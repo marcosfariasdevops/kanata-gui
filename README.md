@@ -1,16 +1,16 @@
 # kanata-gui
 
-A KDE desktop GUI for [kanata](https://github.com/jtroo/kanata), built with Rust, [CXX-Qt](https://github.com/KDAB/cxx-qt) and [Kirigami](https://develop.kde.org/frameworks/kirigami/).
+A KDE (Kirigami) GUI for kanata: manage keyboard remapping configs and the kanata service.
 
-Manage kanata configuration files (`.kbd`), validate them, and start, stop and reload kanata (a systemd user service), with its log in view.
+Built with Rust, [CXX-Qt](https://github.com/KDAB/cxx-qt) and [Kirigami](https://develop.kde.org/frameworks/kirigami/).
 
-## Build
-
-Fedora:
+## Run
 
 ```sh
-sudo dnf install qt6-qtbase-devel qt6-qtdeclarative-devel kf6-kirigami-devel kanata
-cargo run
+sh scripts/dev/setup.sh            # once: builds the dev image and its toolbox
+sh scripts/dev/box cargo run -p kanata-gui
 ```
 
-CXX-Qt finds Qt through `qmake6`; set `QMAKE=/path/to/qmake6` if it is not on `PATH`.
+## Development
+
+`sh scripts/dev/setup.sh` once, then run everything in the dev box: `sh scripts/dev/box <command>`. See `AGENTS.md` for the workflow and `docs/` for the decisions behind the project.

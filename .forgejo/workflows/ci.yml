@@ -1,0 +1,53 @@
+name: ci
+
+on:
+  # why: dev and master take only pull requests, so a push there was already checked; edited reruns a retitled WIP: pull request
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+# why: a newer push or edit makes the running job's result stale
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: docker
+    container:
+      # why: also the dev toolbox's image (scripts/dev/box); built on the runner's host by scripts/ci/image.sh. Bump the tag with
+      # any change to .forgejo/ci.Containerfile
+      image: localhost/kanata-gui-ci:1
+    env:
+      # standard:begin rust-env
+      # why: the runner's cache volume keeps the registry and the build between jobs; one target dir per repo
+      CARGO_HOME: /ci-cache/cargo-home
+      CARGO_TARGET_DIR: /ci-cache/target/kanata-gui
+      # standard:end rust-env
+    steps:
+      # standard:begin common-steps
+      # why: drop the job token from .git/config once fetched, so the scripts a pull request changes run without it
+      - name: checkout
+        run: |
+          server='${{ github.server_url }}'
+          git init -q .
+          git remote add origin "${server%%://*}://ci:${{ github.token }}@${server#*://}/${{ github.repository }}.git"
+          git fetch -q --tags origin '+refs/heads/*:refs/remotes/origin/*' '+refs/pull/*/head:refs/remotes/pull/*'
+          git remote set-url origin "${server}/${{ github.repository }}.git"
+          git checkout -q --detach '${{ github.sha }}'
+      # why: the checks that take seconds run first
+      - name: commits
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: sh scripts/check/commits.sh "origin/$BASE_REF..HEAD"
+      - name: secrets
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: gitleaks git --no-banner --redact --log-opts="origin/$BASE_REF..HEAD" .
+      - name: docs
+        run: sh scripts/check/docs.sh
+      # standard:end common-steps
+      # standard:begin rust-steps
+      - name: rust
+        if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') }}
+        run: sh scripts/check/rust.sh
+      # standard:end rust-steps
