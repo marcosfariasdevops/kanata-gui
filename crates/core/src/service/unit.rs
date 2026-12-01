@@ -1,11 +1,12 @@
 //! The text and the file of the unit `kanata-gui-kanata.service`, and the default TCP port.
 //!
-//! The unit settings are fixed by [ADR 0003](../../../../docs/adr/0003-drive-kanata.md) and [ADR 0009](../../../../docs/adr/0009-user-unit-and-foreign-kanata.md).
+//! The unit settings are fixed by [ADR 0003](../../../../docs/adr/0003-drive-kanata.md) and [ADR 0007](../../../../docs/adr/0007-user-unit-and-foreign-kanata.md).
 
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// The name of the unit the app owns.
 pub const UNIT_NAME: &str = "kanata-gui-kanata.service";
@@ -17,7 +18,11 @@ const PORT_SPAN: u32 = 10_000;
 /// port stays below the ephemeral range (ADR 0003).
 #[must_use]
 pub fn default_port(uid: u32) -> u16 {
-    u16::try_from(uid % PORT_SPAN).map_or(PORT_BASE, |n| PORT_BASE + n)
+    // why: uid % 10_000 is below 10_000, so it fits a u16 and PORT_BASE + it is at most 29_999: no cast can truncate
+    // and the sum cannot overflow
+    #[allow(clippy::cast_possible_truncation)]
+    let offset = (uid % PORT_SPAN) as u16;
+    PORT_BASE + offset
 }
 
 /// Everything that goes into the unit's `ExecStart`.
@@ -101,24 +106,29 @@ pub fn unit_text(spec: &UnitSpec) -> io::Result<String> {
     ))
 }
 
-/// Writes `dir/name` atomically: a dot-prefixed `.tmp` file in the same directory, fsynced, renamed over the target.
-/// A failure removes the temp file and leaves the old one.
+static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+/// Writes `dir/name` atomically: a dot-prefixed `.tmp` file with a unique name (pid and counter) in the same
+/// directory, fsynced, renamed over the target, then the directory is fsynced so the rename survives a crash. The
+/// file mode is 0644: a unit file holds no secret and systemd reads it as the user. A failure removes the temp file
+/// and leaves the old one.
 ///
 /// # Errors
 /// Any I/O error.
 pub fn write_atomic(dir: &Path, name: &str, text: &str) -> io::Result<()> {
     fs::create_dir_all(dir)?;
-    let tmp = dir.join(format!(".{name}.tmp"));
+    let n = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let tmp = dir.join(format!(".{name}.{}.{n}.tmp", std::process::id()));
     let result = (|| {
         let mut file = OpenOptions::new()
             .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
+            .create_new(true)
+            .mode(0o644)
             .open(&tmp)?;
         file.write_all(text.as_bytes())?;
         file.sync_all()?;
-        fs::rename(&tmp, dir.join(name))
+        fs::rename(&tmp, dir.join(name))?;
+        File::open(dir)?.sync_all()
     })();
     if result.is_err() {
         let _ = fs::remove_file(&tmp);
@@ -180,6 +190,58 @@ mod tests {
     }
 
     #[test]
+    fn the_unit_file_is_world_readable() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("kanata-gui-unit-mode-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        write_atomic(&dir, "a.service", "x").unwrap();
+        let mode = fs::metadata(dir.join("a.service"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o644);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// `systemd-analyze verify` on the generated text, when the tool is installed (the dev box does not have it).
+    #[test]
+    fn systemd_analyze_accepts_the_unit() {
+        let dir =
+            std::env::temp_dir().join(format!("kanata-gui-unit-verify-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        // the verifier checks that ExecStart is an executable file: use the test binary
+        let spec = UnitSpec {
+            binary: std::env::current_exe().unwrap(),
+            config: "/tmp/active.kbd".into(),
+            port: 21000,
+        };
+        write_atomic(
+            &dir,
+            "kanata-gui-kanata.service",
+            &unit_text(&spec).unwrap(),
+        )
+        .unwrap();
+        let out = std::process::Command::new("systemd-analyze")
+            .arg("--user")
+            .arg("verify")
+            .arg(dir.join("kanata-gui-kanata.service"))
+            .output();
+        match out {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                eprintln!("skipped: systemd-analyze is not installed here");
+            }
+            Err(e) => panic!("systemd-analyze: {e}"),
+            Ok(out) => assert!(
+                out.status.success(),
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+        }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn relative_paths_are_refused() {
         let mut s = spec();
         s.binary = "kanata".into();
@@ -213,7 +275,11 @@ mod tests {
         fs::remove_file(dir.join("a.service")).unwrap();
         fs::create_dir(dir.join("a.service")).unwrap();
         assert!(write_atomic(&dir, "a.service", "new").is_err());
-        assert!(!dir.join(".a.service.tmp").exists());
+        let names: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names, ["a.service"], "no temp file is left");
         fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -3,16 +3,18 @@
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
-use super::{Action, Scope, Systemd, SystemdError, UnitProperties};
+use super::{Action, ListedUnit, Scope, Systemd, SystemdError, UnitProperties};
 
 /// The properties asked of `systemctl show`.
-const PROPERTIES: [&str; 7] = [
+const PROPERTIES: [&str; 9] = [
+    "Id",
     "LoadState",
     "ActiveState",
     "SubState",
     "Result",
     "MainPID",
     "UnitFileState",
+    "NeedDaemonReload",
     "ExecStart",
 ];
 
@@ -66,20 +68,17 @@ pub fn action_args(scope: Scope, action: Action, unit: &str) -> Vec<String> {
     scoped(scope, &[verb, unit])
 }
 
-/// Arguments of `systemctl show` for one unit.
+/// Arguments of `systemctl show` for one or more units (one record each, separated by a blank line).
 #[must_use]
-pub fn show_args(scope: Scope, unit: &str) -> Vec<String> {
-    let mut rest = vec!["show", "--no-pager"];
-    let props: Vec<String> = PROPERTIES
-        .iter()
-        .map(|p| format!("--property={p}"))
-        .collect();
-    rest.extend(props.iter().map(String::as_str));
-    rest.push(unit);
+pub fn show_args(scope: Scope, units: &[String]) -> Vec<String> {
+    let mut rest = vec!["show".to_owned(), "--no-pager".to_owned()];
+    rest.extend(PROPERTIES.iter().map(|p| format!("--property={p}")));
+    rest.extend(units.iter().cloned());
+    let rest: Vec<&str> = rest.iter().map(String::as_str).collect();
     scoped(scope, &rest)
 }
 
-/// Arguments of `systemctl list-units` for service units.
+/// Arguments of `systemctl list-units` for the service units that are loaded.
 #[must_use]
 pub fn list_args(scope: Scope) -> Vec<String> {
     scoped(
@@ -88,6 +87,22 @@ pub fn list_args(scope: Scope) -> Vec<String> {
             "list-units",
             "--type=service",
             "--all",
+            "--plain",
+            "--no-legend",
+            "--no-pager",
+        ],
+    )
+}
+
+/// Arguments of `systemctl list-unit-files` for the service unit files that start at login.
+#[must_use]
+pub fn list_enabled_args(scope: Scope) -> Vec<String> {
+    scoped(
+        scope,
+        &[
+            "list-unit-files",
+            "--type=service",
+            "--state=enabled,enabled-runtime",
             "--plain",
             "--no-legend",
             "--no-pager",
@@ -112,14 +127,27 @@ pub fn journal_args(unit: &str, lines: usize) -> Vec<String> {
     )
 }
 
-/// The unit names in `systemctl list-units --plain --no-legend` output: the first column of each line.
+/// The units in `systemctl list-units --plain --no-legend` output: name and whether the active column (the third)
+/// is active, activating or reloading.
 #[must_use]
-pub fn parse_unit_list(text: &str) -> Vec<String> {
+pub fn parse_unit_list(text: &str) -> Vec<(String, bool)> {
     text.lines()
         .filter_map(|l| {
-            l.split_whitespace()
-                .find(|w| !matches!(*w, "●" | "*" | "×"))
+            let mut words = l
+                .split_whitespace()
+                .filter(|w| !matches!(*w, "●" | "*" | "×"));
+            let name = words.next().filter(|w| w.contains('.'))?;
+            let active = matches!(words.nth(1), Some("active" | "activating" | "reloading"));
+            Some((name.to_owned(), active))
         })
+        .collect()
+}
+
+/// The unit names in `systemctl list-unit-files --plain --no-legend` output: the first column.
+#[must_use]
+pub fn parse_unit_file_list(text: &str) -> Vec<String> {
+    text.lines()
+        .filter_map(|l| l.split_whitespace().next())
         .filter(|w| w.contains('.'))
         .map(str::to_owned)
         .collect()
@@ -152,11 +180,43 @@ impl Systemd for Systemctl {
     }
 
     fn properties(&self, scope: Scope, unit: &str) -> Result<UnitProperties, SystemdError> {
-        run(&self.systemctl, &show_args(scope, unit)).map(|t| UnitProperties::parse(&t))
+        run(&self.systemctl, &show_args(scope, &[unit.to_owned()]))
+            .map(|t| UnitProperties::parse(&t))
     }
 
-    fn list_services(&self, scope: Scope) -> Result<Vec<String>, SystemdError> {
-        run(&self.systemctl, &list_args(scope)).map(|t| parse_unit_list(&t))
+    fn properties_many(
+        &self,
+        scope: Scope,
+        units: &[String],
+    ) -> Result<Vec<UnitProperties>, SystemdError> {
+        if units.is_empty() {
+            return Ok(Vec::new());
+        }
+        run(&self.systemctl, &show_args(scope, units)).map(|t| UnitProperties::parse_many(&t))
+    }
+
+    fn list_services(&self, scope: Scope) -> Result<Vec<ListedUnit>, SystemdError> {
+        let loaded = parse_unit_list(&run(&self.systemctl, &list_args(scope))?);
+        let enabled = parse_unit_file_list(&run(&self.systemctl, &list_enabled_args(scope))?);
+        let mut out: Vec<ListedUnit> = loaded
+            .into_iter()
+            .map(|(name, active)| ListedUnit {
+                enabled: enabled.contains(&name),
+                name,
+                active,
+            })
+            .collect();
+        // installed and enabled but not loaded: it starts at the next login
+        for name in enabled {
+            if !out.iter().any(|u| u.name == name) {
+                out.push(ListedUnit {
+                    name,
+                    active: false,
+                    enabled: true,
+                });
+            }
+        }
+        Ok(out)
     }
 
     fn journal(&self, unit: &str, lines: usize) -> Result<Vec<String>, SystemdError> {
@@ -183,21 +243,34 @@ mod tests {
             journal_args("a.service", 5)[..3],
             ["--user", "--unit", "a.service"]
         );
-        let show = show_args(Scope::User, "a.service");
+        let show = show_args(
+            Scope::User,
+            &["a.service".to_owned(), "b.service".to_owned()],
+        );
         assert_eq!(show[..2], ["--user", "show"]);
         assert!(show.contains(&"--property=ExecStart".to_owned()));
-        assert_eq!(show.last().unwrap(), "a.service");
+        assert_eq!(show[show.len() - 2..], ["a.service", "b.service"]);
     }
 
     #[test]
-    fn unit_list_takes_the_first_column() {
+    fn unit_list_takes_the_name_and_the_active_state() {
         let text = "kanata.service loaded active running Kanata\n\
                     ● broken.service loaded failed failed Broken\n\
                     \n\
-                    dbus.service loaded active running D-Bus\n";
+                    wait.service loaded activating auto-restart Wait\n\
+                    off.service loaded inactive dead Off\n";
         assert_eq!(
             parse_unit_list(text),
-            ["kanata.service", "broken.service", "dbus.service"]
+            [
+                ("kanata.service".to_owned(), true),
+                ("broken.service".to_owned(), false),
+                ("wait.service".to_owned(), true),
+                ("off.service".to_owned(), false),
+            ]
+        );
+        assert_eq!(
+            parse_unit_file_list("a.service enabled enabled\nb.service enabled-runtime enabled\n"),
+            ["a.service", "b.service"]
         );
     }
 }

@@ -31,6 +31,8 @@ fn session_gids(proc_status: &str) -> Vec<u32> {
 
 /// Decides from `uinput_gid` (the group id owning /dev/uinput), the `user` name, the text of `/proc/self/status`
 /// and the text of `/etc/group`.
+/// Only `/etc/group` is read: a group that comes from NSS alone (sssd, LDAP) is not seen, so such a user is reported as
+/// [`UinputAccess::NotMember`]. An empty `user` is never a member.
 #[must_use]
 pub fn uinput_access(
     uinput_gid: u32,
@@ -40,6 +42,9 @@ pub fn uinput_access(
 ) -> UinputAccess {
     if session_gids(proc_status).contains(&uinput_gid) {
         return UinputAccess::Ready;
+    }
+    if user.is_empty() {
+        return UinputAccess::NotMember;
     }
     // name:password:gid:member,member
     let in_database = etc_group.lines().find_map(|line| {
@@ -91,5 +96,10 @@ mod tests {
             UinputAccess::NotMember
         );
         assert_eq!(uinput_access(986, "alice", "", ""), UinputAccess::NotMember);
+        // an empty name must not match the empty member list of a group
+        assert_eq!(
+            uinput_access(986, "", &status("1000"), "uinput:x:986:\n"),
+            UinputAccess::NotMember
+        );
     }
 }
