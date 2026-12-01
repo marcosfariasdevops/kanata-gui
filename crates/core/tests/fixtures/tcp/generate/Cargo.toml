@@ -1,0 +1,13 @@
+# Throwaway generator for the fixtures next to it, not part of the app's workspace (the empty table below).
+# Run it as docs/testing.md says (section "Kanata TCP fixtures").
+[package]
+name = "tcp-fixtures"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+serde_json = "1"
+kanata-tcp-protocol = { path = "../../../../../../third_party/kanata/tcp_protocol" }
