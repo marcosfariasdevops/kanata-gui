@@ -8,7 +8,7 @@ kanata has no command that dumps a config, and the app never reimplements kanata
 ## Decision
 
 ### Two kinds of preset
-- **App preset.** A JSON model is the source of truth. The app generates the .kbd text from it; it never parses a .kbd back into the model. A change to that rule, such as reading a .kbd to fill the model (issue 47), needs a superseding record.
+- **App preset.** A JSON model is the source of truth. The app generates the .kbd text from it; it never parses a .kbd back into the model. A change to that rule, such as reading a .kbd to fill the model (#47), needs a superseding record.
 - **Text preset.** A hand-written .kbd the user imports. It is stored as text, edited as text, validated with `kanata --check` on its file path ([ADR 0003](0003-drive-kanata.md)), and not shown key by key. The app does not rewrite its content. Import copies the file; it does not link to the original.
 - A preset's name is its file stem. The extension tells the kinds apart: .json for an app preset, .kbd for a text preset. Two presets cannot share a name across kinds; the app refuses the second.
 
@@ -17,7 +17,7 @@ kanata has no command that dumps a config, and the app never reimplements kanata
 - The generated config kanata runs: `$XDG_STATE_HOME/kanata-gui/active.kbd`. It is state, derived from the active preset, and the app overwrites it on every apply. Nobody edits it.
 - Both honour the XDG variables; when one is unset the app uses the specification's default (`~/.config`, `~/.local/state`). `core` takes the two base directories as values, and the app resolves them once.
 - The app creates its directories with mode 0700 and the files with 0600: a config can hold text the user does not want other users to read, and kanata's TCP server can return a layer's text ([ADR 0003](0003-drive-kanata.md)).
-- A text preset is copied to active.kbd on apply. `include` lines in a text preset resolve relative to the file kanata reads, which is active.kbd, not the preset. The app does not rewrite them and does not copy included files; the user keeps such files where the paths point, or avoids `include`.
+- A text preset is copied to active.kbd on apply, and the apply runs `kanata --check` on that candidate active.kbd after the copy ([ADR 0003](0003-drive-kanata.md)), because `include` resolves relative to the file kanata reads. `include` lines in a text preset resolve relative to the file kanata reads, which is active.kbd, not the preset. The app does not rewrite them and does not copy included files; the user keeps such files where the paths point, or avoids `include`.
 
 ### Preset JSON schema version
 - The top-level key `schema` holds an integer, starting at 1. A file without it, or with a non-integer, is invalid.
@@ -29,7 +29,7 @@ kanata has no command that dumps a config, and the app never reimplements kanata
 Every file the app writes (a preset, active.kbd, the unit file, a backup) is written to a temp file in the same directory, flushed (fsync), and renamed over the target. kanata reads active.kbd on a reload and on start, so it must never see a half-written file; rename within a directory is atomic on the file systems this runs on. A failed write leaves the old file and removes the temp file. The temp file's name starts with a dot and ends in .tmp so a directory listing of presets ignores it, and the app removes stale ones at start.
 
 ### Settings
-Settings are in KConfig, file kanata-guirc, and are owned by `crates/app` (issue 57), not by `crates/core`. They hold what is not part of a preset: the active preset name, the TCP port, the kanata binary path and window state. `core` takes them as plain values in its function arguments and never reads KConfig, so it builds and tests without Qt ([ADR 0002](0002-stack.md)).
+Settings are in KConfig, file kanata-guirc, and are owned by `crates/app` (#57), not by `crates/core`. They hold what is not part of a preset: the active preset name, the TCP port, the kanata binary path and window state. `core` takes them as plain values in its function arguments and never reads KConfig, so it builds and tests without Qt ([ADR 0002](0002-stack.md)).
 
 ## Consequences
 - Import is lossless: a text preset round-trips byte for byte.
