@@ -14,3 +14,10 @@ No mocking libraries: write a fake that behaves like the real thing.
 ## Hunting a bug
 1. Reproduce it in a failing test in `crates/core`.
 2. Fix the code until it passes, and keep the test.
+
+## Kanata TCP fixtures
+`crates/core/tests/fixtures/tcp/*.jsonl` are the lines of kanata's TCP protocol that the fake kanata (`crates/core/src/kanata/tcp/fake.rs`) replays and the client's messages are compared with. Real kanata cannot run in the dev box (no uinput, no input devices), so they are not captured: a throwaway program serialises upstream's own types from `third_party/kanata/tcp_protocol` at the pinned tag. Regenerate them after moving the pin ([upstream kanata](kanata.md)):
+
+```sh
+sh scripts/dev/box cargo run -q --manifest-path crates/core/tests/fixtures/tcp/generate/Cargo.toml --target-dir target/fixtures -- crates/core/tests/fixtures/tcp
+```
