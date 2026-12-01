@@ -16,7 +16,7 @@ jobs:
     container:
       # why: also the dev toolbox's image (scripts/dev/box); built on the runner's host by scripts/ci/image.sh. Bump the tag with
       # any change to .forgejo/ci.Containerfile
-      image: localhost/kanata-gui-ci:1
+      image: localhost/kanata-gui-ci:2
     env:
       # standard:begin rust-env
       # why: the runner's cache volume keeps the registry and the build between jobs; one target dir per repo
@@ -46,6 +46,9 @@ jobs:
       - name: docs
         run: sh scripts/check/docs.sh
       # standard:end common-steps
+      # why: the core tests compare against upstream kanata pinned there (docs/kanata.md)
+      - name: submodules
+        run: git submodule update --init --depth 1 third_party/kanata
       # standard:begin rust-steps
       - name: rust
         if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') }}
