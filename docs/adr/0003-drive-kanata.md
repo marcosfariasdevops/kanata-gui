@@ -3,7 +3,7 @@
 Status: accepted, 2026-12-01.
 
 ## Context
-The app never reimplements kanata's config language ([AGENTS.md](../../AGENTS.md)) and never runs as root. It needs to validate a config, run kanata, follow the active layer and apply a changed config. Every claim below was checked against the upstream source at the pinned tag v1.12.0 (the reference submodule, `third_party/kanata`; the pin and the version rule are in docs/kanata.md). The files are named in plain text so the check can be repeated: src/main.rs, src/lib.rs, src/main_lib/args.rs, src/tcp_server.rs, src/kanata/mod.rs, src/oskbd/linux.rs, parser/src/cfg/defcfg.rs, parser/src/cfg/mod.rs, parser/src/cfg/cmd.rs and tcp_protocol/src/lib.rs.
+The app never reimplements kanata's config language ([AGENTS.md](../../AGENTS.md)) and never runs as root. It needs to validate a config, run kanata, follow the active layer and apply a changed config. Every claim below was checked against the upstream source at the pinned tag v1.12.0 (the reference submodule, `third_party/kanata`; the pin and the version rule are in [docs/kanata.md](../kanata.md)). The files are named in plain text so the check can be repeated: src/main.rs, src/lib.rs, src/main_lib/args.rs, src/tcp_server.rs, src/kanata/mod.rs, src/oskbd/linux.rs, parser/src/cfg/defcfg.rs, parser/src/cfg/mod.rs, parser/src/cfg/cmd.rs and tcp_protocol/src/lib.rs.
 
 ## Decision
 
@@ -68,7 +68,7 @@ Not mitigated:
 - There is no per-session token; kanata offers none. A Unix socket would remove the exposure and kanata does not offer one in v1.12.0. Using one needs a superseding record.
 
 ### Minimum version
-- The minimum is the pinned version, kanata::PINNED_VERSION (1.12.0; see docs/kanata.md). The locate step (#53, kanata::locate with Version::minimum()) reads it from `kanata --version` before the unit is written or started, and refuses an older or unparseable binary. The app parses that one line of output and nothing else. Once the unit runs, the `version` of `HelloOk` is compared against the same constant; a lower version stops the unit and reports an unsupported kanata.
+- The minimum is the pinned version, kanata::PINNED_VERSION (1.12.0; see [docs/kanata.md](../kanata.md)). The locate step (#53, kanata::locate with Version::minimum()) reads it from `kanata --version` before the unit is written or started, and refuses an older or unparseable binary. The app parses that one line of output and nothing else. Once the unit runs, the `version` of `HelloOk` is compared against the same constant; a lower version stops the unit and reports an unsupported kanata.
 - 1.11 is the release that introduced `Hello` and `Reload` with `wait` answered by `ReloadResult` (tcp_protocol/src/lib.rs); it is the floor of what the protocol code needs, not the version the app accepts.
 - `Subscribe` is not in v1.12.0 and the app never requires it: `LayerChange` is pushed to every connected client by default, including once on connect and after each reload (src/tcp_server.rs, src/kanata/mod.rs). One connection therefore both asks and follows (#11 and #53).
 

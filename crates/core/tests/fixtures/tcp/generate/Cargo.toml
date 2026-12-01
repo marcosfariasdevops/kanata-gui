@@ -1,0 +1,14 @@
+# why: a separate package, not a workspace member. It depends on third_party/kanata/tcp_protocol by path, and a path
+# dependency from crates/core would make every build and test need the submodule checked out; this one is run by hand
+# after moving the pin (docs/testing.md, "Kanata TCP fixtures").
+[package]
+name = "tcp-fixtures"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+serde_json = "1"
+kanata-tcp-protocol = { path = "../../../../../../third_party/kanata/tcp_protocol" }
