@@ -2,12 +2,14 @@
 
 pub mod check;
 pub mod conflict;
+pub mod fsutil;
 pub mod kanata;
 pub mod kbd;
 pub mod keys;
 pub mod layout;
 pub mod preset;
 pub mod service;
+pub mod store;
 
 /// The app's identity, shared by the window, the desktop file and the settings.
 pub mod about {
