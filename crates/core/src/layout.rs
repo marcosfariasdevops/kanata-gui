@@ -6,6 +6,7 @@
 
 use crate::keys;
 use serde::Deserialize;
+use std::collections::HashSet;
 
 /// The layouts that ship with the app.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,17 +101,84 @@ pub struct Layout {
     pub keys: Vec<Key>,
 }
 
+/// Why a layout was refused.
+#[derive(Debug)]
+pub enum LayoutError {
+    /// The text is not JSON in the layout format.
+    Json(serde_json::Error),
+    /// A rectangle of this key has a width or height that is not positive.
+    BadSize(u16),
+    /// Two keys have this evdev code.
+    DuplicateCode(u16),
+    /// This code has no kanata name in `keys`.
+    NoKanataName(u16),
+    /// The keys with these codes share area.
+    Overlap(u16, u16),
+}
+
+impl std::fmt::Display for LayoutError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            LayoutError::Json(e) => write!(f, "not a layout: {e}"),
+            LayoutError::BadSize(c) => {
+                write!(f, "key {c} has a width or height that is not positive")
+            }
+            LayoutError::DuplicateCode(c) => write!(f, "evdev code {c} appears twice"),
+            LayoutError::NoKanataName(c) => write!(f, "evdev code {c} has no kanata name"),
+            LayoutError::Overlap(a, b) => write!(f, "keys {a} and {b} overlap"),
+        }
+    }
+}
+
+impl std::error::Error for LayoutError {}
+
+impl From<serde_json::Error> for LayoutError {
+    fn from(e: serde_json::Error) -> Self {
+        LayoutError::Json(e)
+    }
+}
+
 impl Layout {
-    /// Reads a layout from its JSON and puts the keys in row-major order.
+    /// Reads a layout from its JSON, checks it with [`Layout::validate`] and puts the keys in
+    /// row-major order.
     ///
     /// # Errors
-    /// When the text is not a layout in the format ADR 0005 describes.
-    pub fn parse(json: &str) -> Result<Layout, serde_json::Error> {
+    /// When the text is not a layout in the format ADR 0005 describes, or fails `validate`.
+    pub fn parse(json: &str) -> Result<Layout, LayoutError> {
         let mut layout: Layout = serde_json::from_str(json)?;
+        layout.validate()?;
         layout
             .keys
             .sort_by(|a, b| a.y.total_cmp(&b.y).then(a.x.total_cmp(&b.x)));
         Ok(layout)
+    }
+
+    /// Checks that every rectangle has a positive width and height, no code appears twice, every
+    /// code has a kanata name, and no two keys overlap (every rectangle of an L-shaped key counts).
+    ///
+    /// # Errors
+    /// The first problem found.
+    pub fn validate(&self) -> Result<(), LayoutError> {
+        let mut seen = HashSet::new();
+        for k in &self.keys {
+            if k.rects().any(|r| r.w <= 0.0 || r.h <= 0.0) {
+                return Err(LayoutError::BadSize(k.code));
+            }
+            if !seen.insert(k.code) {
+                return Err(LayoutError::DuplicateCode(k.code));
+            }
+            if k.kanata_name().is_none() {
+                return Err(LayoutError::NoKanataName(k.code));
+            }
+        }
+        for (i, a) in self.keys.iter().enumerate() {
+            for b in &self.keys[i + 1..] {
+                if a.rects().any(|ra| b.rects().any(|rb| ra.overlaps(&rb))) {
+                    return Err(LayoutError::Overlap(a.code, b.code));
+                }
+            }
+        }
+        Ok(())
     }
 
     /// One of the layouts that ship with the app.
@@ -126,8 +194,6 @@ impl Layout {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashSet;
-
     fn all() -> impl Iterator<Item = (LayoutId, Layout)> {
         LayoutId::ALL
             .into_iter()
@@ -141,36 +207,102 @@ mod tests {
     }
 
     #[test]
-    fn no_two_keys_overlap() {
+    fn builtins_pass_validate() {
         for (id, l) in all() {
-            for (i, a) in l.keys.iter().enumerate() {
-                for b in &l.keys[i + 1..] {
-                    for (ra, rb) in a.rects().flat_map(|ra| b.rects().map(move |rb| (ra, rb))) {
-                        assert!(
-                            !ra.overlaps(&rb),
-                            "{id:?}: {} and {} overlap",
-                            a.code,
-                            b.code
-                        );
-                    }
-                }
-            }
+            assert!(l.validate().is_ok(), "{id:?}");
         }
     }
 
     #[test]
-    fn every_key_has_a_kanata_name_and_no_code_repeats() {
-        for (id, l) in all() {
-            let mut seen = HashSet::new();
-            for k in &l.keys {
-                assert!(
-                    k.kanata_name().is_some(),
-                    "{id:?}: code {} has no kanata name",
-                    k.code
-                );
-                assert!(seen.insert(k.code), "{id:?}: code {} appears twice", k.code);
-            }
+    fn validate_refuses_what_it_checks() {
+        let parse = |keys: &str| Layout::parse(&format!(r#"{{"name":"x","keys":[{keys}]}}"#));
+        let key =
+            |code: u16, x: f32, w: f32| format!(r#"{{"code":{code},"x":{x},"y":0,"w":{w},"h":1}}"#);
+        assert!(parse(&key(30, 0.0, 1.0)).is_ok());
+        assert!(matches!(
+            parse(&key(30, 0.0, 0.0)),
+            Err(LayoutError::BadSize(30))
+        ));
+        let dup = format!("{},{}", key(30, 0.0, 1.0), key(30, 2.0, 1.0));
+        assert!(matches!(parse(&dup), Err(LayoutError::DuplicateCode(30))));
+        assert!(matches!(
+            parse(&key(0, 0.0, 1.0)),
+            Err(LayoutError::NoKanataName(0))
+        ));
+        let over = format!("{},{}", key(30, 0.0, 1.0), key(31, 0.5, 1.0));
+        assert!(matches!(parse(&over), Err(LayoutError::Overlap(30, 31))));
+        let touch = format!("{},{}", key(30, 0.0, 1.0), key(31, 1.0, 1.0));
+        assert!(parse(&touch).is_ok());
+    }
+
+    #[test]
+    fn l_shaped_key_overlap_counts_the_extra_rectangle() {
+        let json = r#"{"name":"x","keys":[
+            {"code":28,"x":1,"y":0,"w":1,"h":2,"extra":{"x":0,"y":0,"w":2,"h":1}},
+            {"code":30,"x":0,"y":0.5,"w":0.5,"h":0.25}]}"#;
+        assert!(matches!(
+            Layout::parse(json),
+            Err(LayoutError::Overlap(28, 30))
+        ));
+    }
+
+    /// Where the keys a reader would check by eye sit: (layout, code, x, w, h).
+    #[test]
+    fn geometry_expectations() {
+        use LayoutId::{Abnt2, Ansi, Iso};
+        #[rustfmt::skip]
+        let expected = [
+            (Ansi, 15, 0.0, 1.5, 1.0),    // Tab
+            (Iso, 15, 0.0, 1.5, 1.0),
+            (Abnt2, 15, 0.0, 1.5, 1.0),
+            (Ansi, 58, 0.0, 1.75, 1.0),   // Caps Lock
+            (Iso, 58, 0.0, 1.75, 1.0),
+            (Abnt2, 58, 0.0, 1.75, 1.0),
+            (Ansi, 42, 0.0, 2.25, 1.0),   // left Shift
+            (Iso, 42, 0.0, 1.25, 1.0),
+            (Abnt2, 42, 0.0, 1.25, 1.0),
+            (Ansi, 54, 12.25, 2.75, 1.0), // right Shift
+            (Iso, 54, 12.25, 2.75, 1.0),
+            (Abnt2, 54, 13.25, 1.75, 1.0),
+            (Ansi, 28, 12.75, 2.25, 1.0), // Enter: a bar on ANSI, the tall part of the L on ISO
+            (Iso, 28, 13.75, 1.25, 2.0),
+            (Abnt2, 28, 13.75, 1.25, 2.0),
+            (Ansi, 14, 13.0, 2.0, 1.0),   // Backspace
+            (Iso, 14, 13.0, 2.0, 1.0),
+            (Abnt2, 14, 13.0, 2.0, 1.0),
+            (Ansi, 57, 3.75, 6.25, 1.0),  // Space
+            (Iso, 57, 3.75, 6.25, 1.0),
+            (Abnt2, 57, 3.75, 6.25, 1.0),
+            (Ansi, 82, 18.5, 2.0, 1.0),   // numpad 0
+            (Iso, 82, 18.5, 2.0, 1.0),
+            (Abnt2, 82, 18.5, 2.0, 1.0),
+            (Ansi, 78, 21.5, 1.0, 2.0),   // numpad +: 2 tall, except on ABNT2
+            (Iso, 78, 21.5, 1.0, 2.0),
+            (Abnt2, 78, 21.5, 1.0, 1.0),
+            (Abnt2, 121, 21.5, 1.0, 1.0), // ABNT2 numpad comma, under +
+        ];
+        for (id, code, x, w, h) in expected {
+            let l = Layout::builtin(id);
+            let k = l
+                .keys
+                .iter()
+                .find(|k| k.code == code)
+                .unwrap_or_else(|| panic!("{id:?}: no key {code}"));
+            assert_eq!((k.x, k.w, k.h), (x, w, h), "{id:?} key {code}");
         }
+        let comma = Layout::builtin(Abnt2)
+            .keys
+            .into_iter()
+            .find(|k| k.code == 121)
+            .unwrap();
+        assert_eq!(comma.y, 3.5);
+        let iso_enter = Layout::builtin(Iso)
+            .keys
+            .into_iter()
+            .find(|k| k.code == 28)
+            .unwrap();
+        let top = iso_enter.extra.unwrap();
+        assert_eq!((top.x, top.y, top.w, top.h), (13.5, 2.5, 1.5, 1.0));
     }
 
     #[test]

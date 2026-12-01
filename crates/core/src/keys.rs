@@ -1,7 +1,8 @@
 //! Kanata's names for the keys a keyboard has, keyed by Linux evdev code (the KEY_* numbers of
 //! linux/input-event-codes.h). See ADR 0005 for how a name is chosen and why the table is checked in.
 
-/// Evdev code and the canonical kanata name, sorted by code. The test below parses
+/// Evdev code and the canonical kanata name, sorted by code. It covers the keys the built-in layouts
+/// use; a new layout (JIS needs `KEY_YEN`, 124) adds its entries. The test below parses
 /// `third_party/kanata/parser/src/keys/mod.rs` and fails when an entry disagrees with it.
 const TABLE: &[(u16, &str)] = &[
     (1, "esc"),     // KEY_ESC
@@ -191,6 +192,12 @@ mod tests {
         let mut cfg: Option<&str> = None;
         for l in &lines[from..to] {
             if l.starts_with("#[cfg") {
+                // why: the check below only looks for "linux" in the attribute, which is wrong for
+                // not(target_os = "linux"); stop rather than read such an arm the wrong way.
+                assert!(
+                    !l.contains("not("),
+                    "upstream uses {l}: teach this parser about not()"
+                );
                 cfg = Some(l);
             } else if let Some((left, right)) = l.split_once("=>") {
                 let on_linux = cfg.take().is_none_or(|c| c.contains("\"linux\""));
