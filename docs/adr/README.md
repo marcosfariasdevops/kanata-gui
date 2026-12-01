@@ -8,3 +8,4 @@ Each record says what was decided and why. A later record that changes one says 
 | [0002](0002-stack.md) | Rust, CXX-Qt and Kirigami | Accepted |
 | [0003](0003-drive-kanata.md) | Drive kanata through its CLI, a user unit and its TCP port | Accepted |
 | [0004](0004-config-ownership.md) | The app owns the configs it writes; imported .kbd files are text presets | Accepted |
+| [0006](0006-flatpak-sandbox.md) | What the app can reach from a Flatpak sandbox | Accepted |
