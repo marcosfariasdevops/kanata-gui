@@ -1,5 +1,6 @@
-# Throwaway generator for the fixtures next to it, not part of the app's workspace (the empty table below).
-# Run it as docs/testing.md says (section "Kanata TCP fixtures").
+# why: a separate package, not a workspace member. It depends on third_party/kanata/tcp_protocol by path, and a path
+# dependency from crates/core would make every build and test need the submodule checked out; this one is run by hand
+# after moving the pin (docs/testing.md, "Kanata TCP fixtures").
 [package]
 name = "tcp-fixtures"
 version = "0.0.0"

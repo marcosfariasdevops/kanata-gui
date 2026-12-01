@@ -16,8 +16,16 @@ No mocking libraries: write a fake that behaves like the real thing.
 2. Fix the code until it passes, and keep the test.
 
 ## Kanata TCP fixtures
-`crates/core/tests/fixtures/tcp/*.jsonl` are the lines of kanata's TCP protocol that the fake kanata (`crates/core/src/kanata/tcp/fake.rs`) replays and the client's messages are compared with. Real kanata cannot run in the dev box (no uinput, no input devices), so they are not captured: a throwaway program serialises upstream's own types from `third_party/kanata/tcp_protocol` at the pinned tag. Regenerate them after moving the pin ([upstream kanata](kanata.md)):
+`crates/core/tests/fixtures/tcp/*.jsonl` are the lines of kanata's TCP protocol that the fake kanata (`crates/core/src/kanata/tcp/fake.rs`) replays and the client's messages are compared with. They are serialised from upstream's own `tcp_protocol` types at the pinned tag, not captured from a running binary: real kanata cannot run in the dev box (no uinput, no input devices). The generator is a separate package, outside the workspace, because a path dependency on the submodule from `crates/core` would make every build need it. It is not part of CI. After moving the pin ([upstream kanata](kanata.md)), regenerate the fixtures and review the diff:
 
 ```sh
-sh scripts/dev/box cargo run -q --manifest-path crates/core/tests/fixtures/tcp/generate/Cargo.toml --target-dir target/fixtures -- crates/core/tests/fixtures/tcp
+M=crates/core/tests/fixtures/tcp/generate/Cargo.toml
+sh scripts/dev/box cargo run -q --manifest-path $M --locked --target-dir target/fixtures -- crates/core/tests/fixtures/tcp
+```
+
+Format and lint the generator with the same rules as the workspace:
+
+```sh
+sh scripts/dev/box cargo fmt --manifest-path $M
+sh scripts/dev/box cargo clippy --manifest-path $M --locked --target-dir target/fixtures -- -D warnings -W clippy::pedantic
 ```

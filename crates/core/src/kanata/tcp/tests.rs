@@ -1,6 +1,5 @@
 use super::fake::{Conn, Fake, fixture};
 use super::*;
-use std::sync::mpsc::RecvTimeoutError;
 
 fn fast() -> Timing {
     Timing {
@@ -9,6 +8,7 @@ fn fast() -> Timing {
         hello_timeout: Duration::from_millis(300),
         backoff_initial: Duration::from_millis(10),
         backoff_max: Duration::from_millis(40),
+        stable_after: Duration::from_secs(10),
         reload_grace: Duration::from_millis(100),
     }
 }
@@ -221,6 +221,11 @@ fn reload_kanata_never_answers_is_unknown_after_the_timeout() {
         start.elapsed() >= Duration::from_millis(200),
         "timeout plus grace"
     );
+    assert_eq!(
+        next(&link),
+        Event::Disconnected,
+        "a stuck server is dropped"
+    );
 }
 
 #[test]
@@ -237,6 +242,7 @@ fn a_second_reload_while_one_runs_is_refused() {
         Event::ReloadDone(ReloadOutcome::Failed { .. })
     ));
     assert_eq!(next(&link), Event::ReloadDone(ReloadOutcome::Unknown));
+    assert_eq!(next(&link), Event::Disconnected);
 }
 
 #[test]
@@ -295,7 +301,7 @@ fn a_server_that_never_answers_hello_is_too_old() {
     });
     let link = TcpLink::connect(fake.addr, fast());
     assert_eq!(next(&link), Event::TooOld { version: None });
-    assert_stopped(&link);
+    assert_finished(&link);
 }
 
 #[test]
@@ -307,7 +313,7 @@ fn a_server_that_answers_hello_with_an_error_is_too_old() {
     });
     let link = TcpLink::connect(fake.addr, fast());
     assert_eq!(next(&link), Event::TooOld { version: None });
-    assert_stopped(&link);
+    assert_finished(&link);
 }
 
 #[test]
@@ -335,14 +341,17 @@ fn a_hello_ok_below_the_pinned_version_is_too_old() {
             version: Some("1.11.0".to_owned())
         }
     );
-    assert_stopped(&link);
+    assert_finished(&link);
 }
 
-fn assert_stopped(link: &TcpLink) {
+fn assert_finished(link: &TcpLink) {
+    reload(link, 5000);
     assert_eq!(
-        link.events().recv_timeout(Duration::from_secs(5)),
-        Err(RecvTimeoutError::Disconnected),
-        "the link stops after TooOld"
+        next(link),
+        Event::ReloadDone(ReloadOutcome::Failed {
+            msg: "kanata link closed".to_owned()
+        }),
+        "a finished link answers reloads and sends nothing else"
     );
 }
 
@@ -368,27 +377,130 @@ fn it_reconnects_after_kanata_restarts() {
 fn it_keeps_trying_while_the_connection_is_refused() {
     let addr = Fake::unused_addr();
     let link = TcpLink::connect(addr, fast());
-    // Several refused tries (10, 20, 40 ms apart) before anything listens.
-    thread::sleep(Duration::from_millis(150));
+    // Wait until several refused tries have happened (10, 20, 40 ms apart) before anything listens.
+    let start = Instant::now();
+    while link.attempts() < 3 {
+        assert!(
+            start.elapsed() < Duration::from_secs(5),
+            "tries keep coming"
+        );
+        thread::sleep(Duration::from_millis(5));
+    }
     let _fake = Fake::start_on(addr, |conn| {
         conn.handshake();
         conn.hold();
     });
     assert_eq!(next(&link), connected());
+    assert!(
+        link.attempts() > 3,
+        "connected on a later try, not the first"
+    );
     assert_eq!(next(&link), layer("base"));
 }
 
 #[test]
-fn the_backoff_doubles_up_to_its_cap() {
-    // Refused tries are not events, so check the rule the loop uses: 100 ms, 200, 400 ... capped at 5 s.
+fn the_backoff_doubles_up_to_its_cap_and_starts_over_after_a_stable_connection() {
     let timing = Timing::default();
-    let mut wait = timing.backoff_initial;
-    let mut waits = Vec::new();
-    for _ in 0..8 {
-        waits.push(wait.as_millis());
-        wait = timing.next_backoff(wait);
-    }
+    let mut backoff = Backoff::new(&timing);
+    let waits: Vec<u128> = (0..8)
+        .map(|_| backoff.next_wait(None).as_millis())
+        .collect();
     assert_eq!(waits, [100, 200, 400, 800, 1600, 3200, 5000, 5000]);
+    // A connection that dropped at once (crash loop) does not reset it.
+    assert_eq!(
+        backoff
+            .next_wait(Some(Duration::from_millis(50)))
+            .as_millis(),
+        5000
+    );
+    // One that lasted stable_after does.
+    assert_eq!(
+        backoff.next_wait(Some(timing.stable_after)).as_millis(),
+        100
+    );
+    assert_eq!(backoff.next_wait(None).as_millis(), 200);
+}
+
+#[test]
+fn three_connections_closed_before_hello_ok_make_the_server_too_old() {
+    let fake = Fake::start(|conn| {
+        conn.send("layer_change_base");
+        // The script ends: the connection closes before any HelloOk.
+    });
+    let link = TcpLink::connect(fake.addr, fast());
+    assert_eq!(next(&link), Event::TooOld { version: None });
+    assert_eq!(link.attempts(), 3);
+    assert_finished(&link);
+}
+
+#[test]
+fn a_connection_that_got_through_hello_resets_the_count_of_early_closes() {
+    let fake = Fake::start(|conn| match conn.index {
+        0 | 1 => conn.send("layer_change_base"),
+        2 => conn.handshake(),
+        _ => conn.hold(),
+    });
+    let link = TcpLink::connect(fake.addr, fast());
+    assert_eq!(next(&link), connected());
+    assert_eq!(next(&link), layer("base"));
+    // Two early closes, then a good connection that ends: the count starts over, so no TooOld follows.
+    assert_eq!(next(&link), Event::Disconnected);
+    assert_eq!(link.attempts(), 3);
+}
+
+#[test]
+fn a_chatty_server_cannot_keep_the_handshake_open() {
+    let fake = Fake::start(|conn| {
+        for _ in 0..100 {
+            conn.send("layer_change_nav");
+            thread::sleep(Duration::from_millis(10));
+        }
+    });
+    let link = TcpLink::connect(fake.addr, fast());
+    assert_eq!(next(&link), Event::TooOld { version: None });
+}
+
+#[test]
+fn a_line_split_across_writes_is_read_whole() {
+    let fake = kanata(|conn| {
+        conn.send_raw("{\"LayerChange\":{\"new\":\"na");
+        // Longer than the poll interval, so the read times out in the middle of the line.
+        thread::sleep(Duration::from_millis(60));
+        conn.send_raw("v\"}}\n");
+    });
+    let link = connect(&fake);
+    assert_eq!(next(&link), layer("nav"));
+}
+
+#[test]
+fn two_messages_in_one_write_are_both_read() {
+    let fake = kanata(|conn| {
+        let both = format!(
+            "{}{}",
+            fixture("layer_change_nav"),
+            fixture("layer_change_base")
+        );
+        conn.send_raw(&both);
+    });
+    let link = connect(&fake);
+    assert_eq!(next(&link), layer("nav"));
+    assert_eq!(next(&link), layer("base"));
+}
+
+#[test]
+fn a_line_over_the_limit_drops_the_connection() {
+    let fake = Fake::start(|conn| {
+        conn.handshake();
+        if conn.index == 0 {
+            conn.send_raw(&"x".repeat(MAX_LINE + 10));
+            thread::sleep(Duration::from_millis(100));
+        } else {
+            conn.hold();
+        }
+    });
+    let link = connect(&fake);
+    assert_eq!(next(&link), Event::Disconnected);
+    assert_eq!(next(&link), connected());
 }
 
 #[test]
