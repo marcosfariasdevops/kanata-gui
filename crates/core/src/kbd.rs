@@ -3,26 +3,38 @@
 //!
 //! What the file holds:
 //! - A header saying it is generated, with no timestamp, so the same preset gives the same bytes.
-//! - No `defcfg`: the model has no options yet, and the generator never writes
-//!   `danger-enable-cmd` or `danger-tcp-allow-keylogging`. The TCP port is not a config option;
-//!   kanata takes it on the command line only (ADR 0003).
-//! - `defsrc` lists every key of the physical layout in row-major order, one text row per
-//!   keyboard row. Because every key of the layout is in `defsrc`, the generator does not emit
-//!   `process-unmapped-keys`: it only affects keys outside `defsrc`, which then pass through
-//!   untouched (kanata's default).
-//! - One `deflayer` per layer. Passthrough is the key's own name on the base layer and `_`
-//!   (transparent) on every other layer.
+//! - A fixed `defcfg`, [`DEFCFG`]: `process-unmapped-keys no` and `delegate-to-first-layer yes`.
+//!   The model has no user-facing options yet. The generator never writes `danger-enable-cmd` or
+//!   `danger-tcp-allow-keylogging`. The TCP port is not a config option; kanata takes it on the
+//!   command line only (ADR 0003).
+//! - `defsrc` lists every key of the layout in row-major order, one text row per keyboard row.
+//!   Because every key of the layout is in `defsrc`, `process-unmapped-keys` is `no`: it only
+//!   affects keys outside `defsrc`, which then pass through untouched.
+//! - One `deflayer` per layer. Passthrough means "the same as the base layer" on every other
+//!   layer, including one reached by `layer-switch`: the base layer writes the key's own name,
+//!   every other layer writes `_` (transparent), and `delegate-to-first-layer yes` makes a
+//!   transparent key fall to the first (base) layer instead of to `defsrc` (kanata's default for a
+//!   `layer-switch` layer, which would lose the base layer's remaps).
+//!   Cells are separated by one space, so a change to one key changes one line.
 //! - Layer names are sanitised, see [`sanitize_layer_name`] and [`layer_names`].
 
 use crate::keys;
 use crate::layout::Layout;
-use crate::preset::{Action, LayerId, Preset};
+use crate::preset::{Action, LayerId, Preset, SCHEMA};
 use std::collections::{BTreeSet, HashMap};
 use std::fmt;
+
+/// The `defcfg` every generated file starts with. `process-unmapped-keys no` because `defsrc` holds
+/// every key of the layout (see the module note) and it also silences kanata's "no defcfg" warning;
+/// `delegate-to-first-layer yes` gives passthrough its meaning on `layer-switch` layers.
+pub const DEFCFG: &str = "(defcfg\n  process-unmapped-keys no\n  delegate-to-first-layer yes\n)\n";
 
 /// Why a preset cannot be turned into a config.
 #[derive(Debug, PartialEq, Eq)]
 pub enum GenerateError {
+    /// The preset's `schema` is not the one this generator writes (`preset::SCHEMA`); the store
+    /// migrates before generating.
+    SchemaMismatch { found: u32 },
     /// The preset has no layers.
     NoLayers,
     /// Two layers share this id.
@@ -38,6 +50,9 @@ pub enum GenerateError {
 impl fmt::Display for GenerateError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            GenerateError::SchemaMismatch { found } => {
+                write!(f, "the preset has schema {found}, expected {SCHEMA}")
+            }
             GenerateError::NoLayers => write!(f, "the preset has no layers"),
             GenerateError::DuplicateLayerId(id) => write!(f, "two layers have the id {}", id.0),
             GenerateError::UnknownLayer(id) => {
@@ -121,6 +136,11 @@ pub fn generate(preset: &Preset) -> Result<String, GenerateError> {
 /// # Errors
 /// See [`GenerateError`].
 pub fn generate_on(preset: &Preset, layout: &Layout) -> Result<String, GenerateError> {
+    if preset.schema != SCHEMA {
+        return Err(GenerateError::SchemaMismatch {
+            found: preset.schema,
+        });
+    }
     if preset.layers.is_empty() {
         return Err(GenerateError::NoLayers);
     }
@@ -168,7 +188,7 @@ pub fn generate_on(preset: &Preset, layout: &Layout) -> Result<String, GenerateE
         columns.push(cells);
     }
 
-    // Keys sharing a y are one text row; a cell is padded to the widest of its column.
+    // Keys sharing a y are one text row; cells are separated by one space.
     let mut row_ends = Vec::new();
     for (i, key) in layout.keys.iter().enumerate() {
         if layout
@@ -179,18 +199,12 @@ pub fn generate_on(preset: &Preset, layout: &Layout) -> Result<String, GenerateE
             row_ends.push(i + 1);
         }
     }
-    let widths: Vec<usize> = (0..layout.keys.len())
-        .map(|i| columns.iter().map(|c| c[i].len()).max().unwrap_or(0))
-        .collect();
     let block = |cells: &[String]| {
         let mut text = String::new();
         let mut start = 0;
         for &end in &row_ends {
-            let line: Vec<String> = (start..end)
-                .map(|i| format!("{:<w$}", cells[i], w = widths[i]))
-                .collect();
             text.push_str("  ");
-            text.push_str(line.join(" ").trim_end());
+            text.push_str(&cells[start..end].join(" "));
             text.push('\n');
             start = end;
         }
@@ -201,7 +215,8 @@ pub fn generate_on(preset: &Preset, layout: &Layout) -> Result<String, GenerateE
         ";; generated by kanata-gui, do not edit.\n\
          ;; Change the preset in kanata-gui; this file is overwritten on every apply.\n\n",
     );
-    out.push_str("(defsrc\n");
+    out.push_str(DEFCFG);
+    out.push_str("\n(defsrc\n");
     out.push_str(&block(&columns[0]));
     out.push_str(")\n");
     for (name, cells) in names.iter().zip(&columns[1..]) {
@@ -391,14 +406,11 @@ mod tests {
         let p = Preset::new(LayoutId::Abnt2);
         let out = generate(&p).unwrap();
         assert_eq!(out, generate(&p.clone()).unwrap());
-        for banned in [
-            "danger-enable-cmd",
-            "danger-tcp-allow-keylogging",
-            "defcfg",
-            "process-unmapped-keys",
-        ] {
+        for banned in ["danger-enable-cmd", "danger-tcp-allow-keylogging"] {
             assert!(!out.contains(banned), "{banned}");
         }
+        assert_eq!(out.matches("(defcfg").count(), 1);
+        assert!(out.contains(DEFCFG));
         assert!(out.starts_with(";; generated by kanata-gui, do not edit."));
     }
 
@@ -406,7 +418,7 @@ mod tests {
     fn display_names_cannot_inject_text() {
         let p = preset(vec![layer(0, "x)\n(defcfg danger-enable-cmd yes)", &[])]);
         let out = generate_on(&p, &tiny()).unwrap();
-        assert!(!out.contains("(defcfg"), "{out}");
+        assert_eq!(out.matches("(defcfg").count(), 1, "{out}");
         assert_eq!(out.matches('(').count(), out.matches(')').count(), "{out}");
         assert!(
             out.contains("(deflayer x-defcfg-danger-enable-cmd-yes\n"),
@@ -419,6 +431,12 @@ mod tests {
         let t = tiny();
         let bad = |layers| generate_on(&preset(layers), &t).unwrap_err();
         assert_eq!(bad(vec![]), GenerateError::NoLayers);
+        let mut old = preset(vec![layer(0, "a", &[])]);
+        old.schema = SCHEMA + 1;
+        assert_eq!(
+            generate_on(&old, &t).unwrap_err(),
+            GenerateError::SchemaMismatch { found: SCHEMA + 1 }
+        );
         assert_eq!(
             bad(vec![layer(0, "a", &[]), layer(0, "b", &[])]),
             GenerateError::DuplicateLayerId(LayerId(0))

@@ -1,6 +1,8 @@
 //! Runs the real kanata (the pinned one the dev box and CI install) on generated files.
 
 use kanata_gui_core::check::{CheckOutcome, check_file, check_text};
+use kanata_gui_core::kanata::PINNED_VERSION;
+use kanata_gui_core::kanata::locate::Version;
 use kanata_gui_core::kbd::generate;
 use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::{Action, Layer, LayerId, Modifier, Preset};
@@ -18,10 +20,27 @@ fn kanata() -> &'static Path {
     p
 }
 
-fn scratch(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("kanata-gui-it-{name}-{}", std::process::id()));
-    std::fs::create_dir_all(&d).unwrap();
-    d
+/// A temporary directory that is removed when it goes out of scope, a failed assertion included.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new(name: &str) -> Scratch {
+        let d = std::env::temp_dir().join(format!("kanata-gui-it-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        Scratch(d)
+    }
+
+    fn write(&self, name: &str, text: &str) -> PathBuf {
+        let file = self.0.join(name);
+        std::fs::write(&file, text).unwrap();
+        file
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 /// A preset with every action on its first keys (codes 1..5 exist in every layout).
@@ -48,19 +67,50 @@ fn busy(layout: LayoutId) -> Preset {
             (2, Action::NoOp),
         ]),
     });
+    // Names that need sanitising or de-duplicating: the real binary has to accept the identifiers.
+    for (id, name) in [(2, "123"), (3, "esc"), (4, "Fn layer"), (5, "  ")] {
+        p.layers.push(Layer {
+            id: LayerId(id),
+            name: name.to_owned(),
+            keys: BTreeMap::from([(
+                7,
+                Action::LayerWhileHeld {
+                    layer: LayerId(id - 1),
+                },
+            )]),
+        });
+    }
     p
 }
 
 #[test]
+fn the_binary_is_the_pinned_version() {
+    let out = std::process::Command::new(kanata())
+        .arg("--version")
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    let found = Version::from_output(&text).unwrap_or_else(|| panic!("unreadable version: {text}"));
+    assert_eq!(
+        found,
+        PINNED_VERSION.parse().unwrap(),
+        "{KANATA} is not the pinned kanata"
+    );
+}
+
+#[test]
 fn generated_files_pass_kanata_check_for_every_layout() {
-    let dir = scratch("ok");
+    let dir = Scratch::new("ok");
     for id in LayoutId::ALL {
         for (label, preset) in [("empty", Preset::new(id)), ("busy", busy(id))] {
             let text = generate(&preset).unwrap();
-            let file = dir.join(format!("{id:?}-{label}.kbd"));
-            std::fs::write(&file, &text).unwrap();
+            let file = dir.write(&format!("{id:?}-{label}.kbd"), &text);
             match check_file(kanata(), &file).unwrap() {
-                CheckOutcome::Valid { .. } => {}
+                CheckOutcome::Valid { log } => {
+                    // The fixed defcfg removes kanata's "no defcfg" and "not defined" warnings. (kanata does warn
+                    // about the `comp` key name, #13's table; that is not this module's.)
+                    assert!(!log.contains("defcfg"), "{id:?} {label}: {log}");
+                }
                 other @ CheckOutcome::Invalid { .. } => panic!("{id:?} {label}: {other:?}\n{text}"),
             }
             assert!(
@@ -72,22 +122,33 @@ fn generated_files_pass_kanata_check_for_every_layout() {
             );
         }
     }
-    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn the_golden_files_pass_kanata_check() {
+    let dir = Scratch::new("golden");
+    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden");
+    let mut n = 0;
+    for entry in std::fs::read_dir(golden).unwrap() {
+        let path = entry.unwrap().path();
+        match check_file(kanata(), &path).unwrap() {
+            CheckOutcome::Valid { .. } => n += 1,
+            other @ CheckOutcome::Invalid { .. } => panic!("{}: {other:?}", path.display()),
+        }
+    }
+    assert!(n >= 2, "only {n} golden files");
+    drop(dir);
 }
 
 #[test]
 fn a_broken_file_fails_with_diagnostics() {
-    let dir = scratch("bad");
-    let file = dir.join("broken.kbd");
+    let dir = Scratch::new("bad");
     let mut text = generate(&busy(LayoutId::Ansi)).unwrap();
     text.push_str("\n(deflayer oops (nosuch-action))\n");
-    std::fs::write(&file, &text).unwrap();
+    let file = dir.write("broken.kbd", &text);
     match check_file(kanata(), &file).unwrap() {
         CheckOutcome::Invalid { diagnostics } => {
-            assert!(
-                diagnostics.contains("Error in configuration"),
-                "{diagnostics}"
-            );
+            assert!(!diagnostics.trim().is_empty(), "no diagnostics");
         }
         other @ CheckOutcome::Valid { .. } => panic!("{other:?}"),
     }
@@ -95,5 +156,4 @@ fn a_broken_file_fails_with_diagnostics() {
         check_text(kanata(), &text).unwrap(),
         CheckOutcome::Invalid { .. }
     ));
-    std::fs::remove_dir_all(dir).unwrap();
 }

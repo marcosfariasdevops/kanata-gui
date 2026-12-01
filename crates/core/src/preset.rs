@@ -4,6 +4,10 @@
 //! layer. Each layer maps evdev codes to actions; a key with no entry is passthrough. The model
 //! serialises to JSON with a top-level integer `schema`; reading older or newer versions is the
 //! store's job (#52), this module only holds the field and the current number.
+//!
+//! Every type here refuses unknown fields, so a file written by a newer app fails to load instead
+//! of silently losing data. Adding a field to the file format therefore bumps [`SCHEMA`], with a
+//! migration in #52.
 
 use crate::layout::LayoutId;
 use serde::{Deserialize, Serialize};
@@ -61,10 +65,12 @@ impl Modifier {
 
 /// What a physical key does on a layer.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
-    /// The key keeps its meaning: the key itself on the base layer, transparent (`_`, the layer
-    /// below) on any other layer.
+    /// The key means the same as on the base layer, on every layer. The generated file writes the
+    /// key's own name on the base layer and `_` elsewhere, and its `defcfg` has
+    /// `delegate-to-first-layer yes`, so a layer reached by `layer-switch` falls back to the base
+    /// layer's action and not to the bare key.
     Passthrough,
     /// Another key, by evdev code.
     Key { code: u16 },
@@ -80,6 +86,7 @@ pub enum Action {
 
 /// One layer: a name to show, and the actions of the keys that are not passthrough.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Layer {
     pub id: LayerId,
     /// Shown to the user; the generator derives the kanata identifier from it.
@@ -90,8 +97,10 @@ pub struct Layer {
 
 /// An app preset.
 ///
-/// The model has no `defcfg` options yet, so the generated file has no `defcfg`.
+/// The model has no user-facing `defcfg` options yet; the generated file has a fixed `defcfg`
+/// (`kbd::DEFCFG`). Device options come with later issues.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Preset {
     /// The schema version of this file, ADR 0004.
     pub schema: u32,
@@ -137,5 +146,17 @@ mod tests {
         assert!(json.starts_with(r#"{"schema":1,"layout":"iso","#), "{json}");
         assert!(json.contains(r#""type":"key_with_mods""#), "{json}");
         assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
+    }
+
+    #[test]
+    fn unknown_fields_are_refused() {
+        let json = serde_json::to_string(&Preset::new(LayoutId::Ansi)).unwrap();
+        let extra = json.replacen('{', r#"{"future":1,"#, 1);
+        assert!(serde_json::from_str::<Preset>(&extra).is_err());
+        let layer = json.replacen(r#""id":0"#, r#""id":0,"future":1"#, 1);
+        assert!(serde_json::from_str::<Preset>(&layer).is_err());
+        // serde cannot refuse extra fields on the unit variants of a tagged enum, only on the others.
+        let action = r#"{"type":"key","code":1,"future":1}"#;
+        assert!(serde_json::from_str::<Action>(action).is_err());
     }
 }
