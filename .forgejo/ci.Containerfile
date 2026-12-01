@@ -9,3 +9,8 @@ RUN dnf install -y --setopt=install_weak_deps=False rust cargo clippy rustfmt gc
       qt6-qtbase-devel qt6-qtdeclarative-devel kf6-kirigami-devel kf6-qqc2-desktop-style mesa-dri-drivers \
  && dnf clean all
 # standard:end rust-kirigami
+# kanata at the tag third_party/kanata pins (docs/kanata.md), for the tests that run the real binary. Default features,
+# so the TCP server is in and cmd is not.
+RUN git clone -q --depth 1 --branch v1.12.0 https://github.com/jtroo/kanata /tmp/kanata \
+ && CARGO_HOME=/tmp/cargo cargo install -q --locked --root /usr/local --path /tmp/kanata \
+ && rm -rf /tmp/kanata /tmp/cargo /usr/local/.crates.toml /usr/local/.crates2.json

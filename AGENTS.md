@@ -1,7 +1,7 @@
 # AGENTS.md
 
 - What it is: A KDE (Kirigami) GUI for kanata: manage keyboard remapping configs and the kanata service.
-- How it talks to kanata: it drives the `kanata` binary and its systemd user unit, validates configs with `kanata --check`, and reads live layer state from kanata's TCP server (`--port`) where enabled. It never reimplements kanata's config language. Upstream: https://github.com/jtroo/kanata
+- How it talks to kanata: it drives the `kanata` binary and its systemd user unit, validates configs with `kanata --check`, and reads live layer state from kanata's TCP server (`--port`) where enabled. It never reimplements kanata's config language. Upstream: https://github.com/jtroo/kanata, pinned as the submodule `third_party/kanata` (`docs/kanata.md`), the reference for its protocol, key names and config language; read it there rather than guess.
 - Privileged setup (the uinput group and udev rule kanata needs) goes through polkit, never by running the GUI as root.
 - Read `docs/adr/` for why things are as they are; a change that contradicts an ADR needs a new ADR, not a silent edit. After adding one run `sh scripts/check/adr-index.sh > docs/adr/README.md`. Docs describe the present: no plans or write-ups of finished work in the tree (git history and issues keep them).
 - Testing: `docs/testing.md`. Every tool runs with its full standard rule set and the tree holds zero findings. Fix a finding rather than suppress it; a suppression that cannot be avoided carries a `why:` comment.
