@@ -10,3 +10,4 @@ Each record says what was decided and why. A later record that changes one says 
 | [0004](0004-config-ownership.md) | The app owns the configs it writes; imported .kbd files are text presets | Accepted |
 | [0005](0005-keyboard-layouts.md) | Keyboard layout format and the key-name table | Accepted |
 | [0006](0006-flatpak-sandbox.md) | What the app can reach from a Flatpak sandbox | Accepted |
+| [0009](0009-user-unit-and-foreign-kanata.md) | The unit's settings, its lifecycle, and other kanatas | Accepted |

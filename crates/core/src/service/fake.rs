@@ -56,6 +56,14 @@ impl FakeSystemd {
         fake
     }
 
+    /// Adds a unit as if it were loaded already.
+    pub fn add(&self, scope: Scope, name: &str, p: UnitProperties) {
+        self.0
+            .borrow_mut()
+            .units
+            .insert((scope, name.to_owned()), p);
+    }
+
     pub fn calls(&self) -> Vec<String> {
         self.0.borrow().calls.clone()
     }
@@ -71,6 +79,11 @@ impl FakeSystemd {
 
     pub fn set_journal(&self, lines: &[&str]) {
         self.0.borrow_mut().journal = lines.iter().map(|s| (*s).to_owned()).collect();
+    }
+
+    /// Makes every call fail as if there were no bus.
+    pub fn set_unreachable(&self, on: bool) {
+        self.0.borrow_mut().unreachable = on;
     }
 
     /// kanata ended by SIGTERM (the emergency exit): systemd counts it as a clean stop.
