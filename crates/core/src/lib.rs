@@ -3,6 +3,7 @@
 pub mod kanata;
 pub mod keys;
 pub mod layout;
+pub mod service;
 
 /// The app's identity, shared by the window, the desktop file and the settings.
 pub mod about {
