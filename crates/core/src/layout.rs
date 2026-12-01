@@ -5,11 +5,12 @@
 //! run, so a generator can walk them and get a stable result.
 
 use crate::keys;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
 /// The layouts that ship with the app.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum LayoutId {
     /// 104 keys.
     Ansi,

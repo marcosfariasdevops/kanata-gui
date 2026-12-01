@@ -1,0 +1,464 @@
+//! Generates the .kbd text kanata runs from a preset (ADR 0004: the app writes it, never reads it
+//! back).
+//!
+//! What the file holds:
+//! - A header saying it is generated, with no timestamp, so the same preset gives the same bytes.
+//! - A fixed `defcfg`, [`DEFCFG`]: `process-unmapped-keys no` and `delegate-to-first-layer yes`.
+//!   The model has no user-facing options yet. The generator never writes `danger-enable-cmd` or
+//!   `danger-tcp-allow-keylogging`. The TCP port is not a config option; kanata takes it on the
+//!   command line only (ADR 0003).
+//! - `defsrc` lists every key of the layout in row-major order, one text row per keyboard row.
+//!   Because every key of the layout is in `defsrc`, `process-unmapped-keys` is `no`: it only
+//!   affects keys outside `defsrc`, which then pass through untouched.
+//! - One `deflayer` per layer. Passthrough means "the same as the base layer" on every other
+//!   layer, including one reached by `layer-switch`: the base layer writes the key's own name,
+//!   every other layer writes `_` (transparent), and `delegate-to-first-layer yes` makes a
+//!   transparent key fall to the first (base) layer instead of to `defsrc` (kanata's default for a
+//!   `layer-switch` layer, which would lose the base layer's remaps).
+//!   Cells are separated by one space, so a change to one key changes one line.
+//! - Layer names are sanitised, see [`sanitize_layer_name`] and [`layer_names`].
+
+use crate::keys;
+use crate::layout::Layout;
+use crate::preset::{Action, LayerId, Preset, SCHEMA};
+use std::collections::{BTreeSet, HashMap};
+use std::fmt;
+
+/// The `defcfg` every generated file starts with. `process-unmapped-keys no` because `defsrc` holds
+/// every key of the layout (see the module note) and it also silences kanata's "no defcfg" warning;
+/// `delegate-to-first-layer yes` gives passthrough its meaning on `layer-switch` layers.
+pub const DEFCFG: &str = "(defcfg\n  process-unmapped-keys no\n  delegate-to-first-layer yes\n)\n";
+
+/// Why a preset cannot be turned into a config.
+#[derive(Debug, PartialEq, Eq)]
+pub enum GenerateError {
+    /// The preset's `schema` is not the one this generator writes (`preset::SCHEMA`); the store
+    /// migrates before generating.
+    SchemaMismatch { found: u32 },
+    /// The preset has no layers.
+    NoLayers,
+    /// Two layers share this id.
+    DuplicateLayerId(LayerId),
+    /// An action points at a layer id no layer has.
+    UnknownLayer(LayerId),
+    /// A layer has an action for a code the physical layout has no key for.
+    KeyNotInLayout { layer: LayerId, code: u16 },
+    /// An action uses a code with no kanata name.
+    UnnamedKey(u16),
+}
+
+impl fmt::Display for GenerateError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            GenerateError::SchemaMismatch { found } => {
+                write!(f, "the preset has schema {found}, expected {SCHEMA}")
+            }
+            GenerateError::NoLayers => write!(f, "the preset has no layers"),
+            GenerateError::DuplicateLayerId(id) => write!(f, "two layers have the id {}", id.0),
+            GenerateError::UnknownLayer(id) => {
+                write!(
+                    f,
+                    "an action points at layer {}, which does not exist",
+                    id.0
+                )
+            }
+            GenerateError::KeyNotInLayout { layer, code } => {
+                write!(
+                    f,
+                    "layer {} maps key {code}, which the layout does not have",
+                    layer.0
+                )
+            }
+            GenerateError::UnnamedKey(code) => write!(f, "key {code} has no kanata name"),
+        }
+    }
+}
+
+impl std::error::Error for GenerateError {}
+
+/// A kanata layer identifier made from a display name: ASCII lower-case letters and digits, with
+/// every other run of characters turned into one `-`, no leading or trailing `-`; `layer` when
+/// nothing is left. It is always safe as an atom: no whitespace, parentheses, quotes, `$`, `;`
+/// or non-ASCII. It does not make names unique; [`layer_names`] does.
+#[must_use]
+pub fn sanitize_layer_name(name: &str) -> String {
+    let mut out = String::new();
+    let mut pending_dash = false;
+    for c in name.chars() {
+        if c.is_ascii_alphanumeric() {
+            if pending_dash && !out.is_empty() {
+                out.push('-');
+            }
+            pending_dash = false;
+            out.push(c.to_ascii_lowercase());
+        } else {
+            pending_dash = true;
+        }
+    }
+    if out.is_empty() {
+        "layer".to_owned()
+    } else {
+        out
+    }
+}
+
+/// The kanata identifier of each layer of the preset, in layer order: the sanitised display
+/// names, made unique by appending `-2`, `-3`, ... to a later layer whose name is taken.
+#[must_use]
+pub fn layer_names(preset: &Preset) -> Vec<String> {
+    let mut used = BTreeSet::new();
+    preset
+        .layers
+        .iter()
+        .map(|layer| {
+            let stem = sanitize_layer_name(&layer.name);
+            let mut candidate = stem.clone();
+            let mut n = 2;
+            while !used.insert(candidate.clone()) {
+                candidate = format!("{stem}-{n}");
+                n += 1;
+            }
+            candidate
+        })
+        .collect()
+}
+
+/// Generates the .kbd text for a preset on its built-in physical layout.
+///
+/// # Errors
+/// See [`GenerateError`].
+pub fn generate(preset: &Preset) -> Result<String, GenerateError> {
+    generate_on(preset, &Layout::builtin(preset.layout))
+}
+
+/// Like [`generate`], on a given layout; `preset.layout` is ignored.
+///
+/// # Errors
+/// See [`GenerateError`].
+pub fn generate_on(preset: &Preset, layout: &Layout) -> Result<String, GenerateError> {
+    if preset.schema != SCHEMA {
+        return Err(GenerateError::SchemaMismatch {
+            found: preset.schema,
+        });
+    }
+    if preset.layers.is_empty() {
+        return Err(GenerateError::NoLayers);
+    }
+    let names = layer_names(preset);
+    let mut by_id: HashMap<LayerId, &str> = HashMap::new();
+    for (layer, name) in preset.layers.iter().zip(&names) {
+        if by_id.insert(layer.id, name).is_some() {
+            return Err(GenerateError::DuplicateLayerId(layer.id));
+        }
+    }
+
+    // One column per layout key; one list of cells (defsrc first) per layer.
+    let mut src = Vec::new();
+    for key in &layout.keys {
+        src.push(
+            key.kanata_name()
+                .ok_or(GenerateError::UnnamedKey(key.code))?
+                .to_owned(),
+        );
+    }
+    let mut columns = vec![src];
+    for (n, layer) in preset.layers.iter().enumerate() {
+        if let Some(&code) = layer
+            .keys
+            .keys()
+            .find(|c| layout.keys.iter().all(|k| k.code != **c))
+        {
+            return Err(GenerateError::KeyNotInLayout {
+                layer: layer.id,
+                code,
+            });
+        }
+        let mut cells = Vec::new();
+        for key in &layout.keys {
+            let cell = match layer.keys.get(&key.code) {
+                None | Some(Action::Passthrough) if n > 0 => "_".to_owned(),
+                None | Some(Action::Passthrough) => key
+                    .kanata_name()
+                    .ok_or(GenerateError::UnnamedKey(key.code))?
+                    .to_owned(),
+                Some(action) => action_text(action, &by_id)?,
+            };
+            cells.push(cell);
+        }
+        columns.push(cells);
+    }
+
+    // Keys sharing a y are one text row; cells are separated by one space.
+    let mut row_ends = Vec::new();
+    for (i, key) in layout.keys.iter().enumerate() {
+        if layout
+            .keys
+            .get(i + 1)
+            .is_none_or(|next| next.y.to_bits() != key.y.to_bits())
+        {
+            row_ends.push(i + 1);
+        }
+    }
+    let block = |cells: &[String]| {
+        let mut text = String::new();
+        let mut start = 0;
+        for &end in &row_ends {
+            text.push_str("  ");
+            text.push_str(&cells[start..end].join(" "));
+            text.push('\n');
+            start = end;
+        }
+        text
+    };
+
+    let mut out = String::from(
+        ";; generated by kanata-gui, do not edit.\n\
+         ;; Change the preset in kanata-gui; this file is overwritten on every apply.\n\n",
+    );
+    out.push_str(DEFCFG);
+    out.push_str("\n(defsrc\n");
+    out.push_str(&block(&columns[0]));
+    out.push_str(")\n");
+    for (name, cells) in names.iter().zip(&columns[1..]) {
+        out.push_str("\n(deflayer ");
+        out.push_str(name);
+        out.push('\n');
+        out.push_str(&block(cells));
+        out.push_str(")\n");
+    }
+    Ok(out)
+}
+
+fn action_text(action: &Action, layers: &HashMap<LayerId, &str>) -> Result<String, GenerateError> {
+    let layer = |id: &LayerId| {
+        layers
+            .get(id)
+            .copied()
+            .ok_or(GenerateError::UnknownLayer(*id))
+    };
+    let key = |code: u16| keys::kanata_name(code).ok_or(GenerateError::UnnamedKey(code));
+    Ok(match action {
+        // The caller handles passthrough: it depends on the layer's position.
+        Action::Passthrough => "_".to_owned(),
+        Action::Key { code } => key(*code)?.to_owned(),
+        Action::KeyWithMods { mods, code } => {
+            let prefix: String = mods.iter().map(|m| m.prefix()).collect();
+            format!("{prefix}{}", key(*code)?)
+        }
+        Action::NoOp => "XX".to_owned(),
+        Action::LayerWhileHeld { layer: id } => format!("(layer-while-held {})", layer(id)?),
+        Action::LayerSwitch { layer: id } => format!("(layer-switch {})", layer(id)?),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::layout::{Key, LayoutId};
+    use crate::preset::{Layer, Modifier};
+    use std::collections::BTreeMap;
+    use std::path::Path;
+
+    /// Compares with `tests/golden/<name>`; `UPDATE_GOLDEN=1` rewrites the file instead.
+    fn golden(name: &str, actual: &str) {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/golden")
+            .join(name);
+        if std::env::var_os("UPDATE_GOLDEN").is_some() {
+            std::fs::write(&path, actual).unwrap();
+        }
+        let want =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        assert_eq!(actual, want, "{name} differs; UPDATE_GOLDEN=1 rewrites it");
+    }
+
+    fn key(code: u16, x: f32, y: f32) -> Key {
+        Key {
+            code,
+            x,
+            y,
+            w: 1.0,
+            h: 1.0,
+            extra: None,
+        }
+    }
+
+    /// Two rows: esc 1 2, then a s.
+    fn tiny() -> Layout {
+        Layout {
+            name: "tiny".to_owned(),
+            keys: vec![
+                key(1, 0.0, 0.0),
+                key(2, 1.0, 0.0),
+                key(3, 2.0, 0.0),
+                key(30, 0.0, 1.0),
+                key(31, 1.0, 1.0),
+            ],
+        }
+    }
+
+    fn layer(id: u32, name: &str, keys: &[(u16, Action)]) -> Layer {
+        Layer {
+            id: LayerId(id),
+            name: name.to_owned(),
+            keys: keys.iter().cloned().collect::<BTreeMap<_, _>>(),
+        }
+    }
+
+    fn preset(layers: Vec<Layer>) -> Preset {
+        Preset {
+            layers,
+            ..Preset::new(LayoutId::Ansi)
+        }
+    }
+
+    #[test]
+    fn every_action_matches_the_golden_file() {
+        let p = preset(vec![
+            layer(
+                0,
+                "Base",
+                &[
+                    (2, Action::Key { code: 30 }),
+                    (
+                        3,
+                        Action::KeyWithMods {
+                            mods: [Modifier::RightShift, Modifier::LeftCtrl, Modifier::RightAlt]
+                                .into(),
+                            code: 31,
+                        },
+                    ),
+                    (30, Action::NoOp),
+                    (31, Action::LayerWhileHeld { layer: LayerId(1) }),
+                ],
+            ),
+            layer(
+                1,
+                "Navigation",
+                &[
+                    (1, Action::Passthrough),
+                    (3, Action::Key { code: 2 }),
+                    (30, Action::LayerSwitch { layer: LayerId(0) }),
+                    (31, Action::NoOp),
+                ],
+            ),
+        ]);
+        golden("actions.kbd", &generate_on(&p, &tiny()).unwrap());
+    }
+
+    #[test]
+    fn modifier_sets_are_ordered_whatever_the_input() {
+        let a = Action::KeyWithMods {
+            mods: [Modifier::LeftMeta, Modifier::LeftShift].into(),
+            code: 30,
+        };
+        let b = Action::KeyWithMods {
+            mods: [Modifier::LeftShift, Modifier::LeftMeta].into(),
+            code: 30,
+        };
+        let g = |a| generate_on(&preset(vec![layer(0, "b", &[(1, a)])]), &tiny()).unwrap();
+        assert_eq!(g(a), g(b));
+    }
+
+    #[test]
+    fn layer_names_are_sanitised_and_unique_in_the_golden_file() {
+        let names = [
+            "Base Layer!",
+            "base layer",
+            "Ünïcode ñ",
+            "  ",
+            "(a;b)$c",
+            "Base-Layer",
+            "日本",
+            "123",
+        ];
+        let layers = names
+            .iter()
+            .zip(0..)
+            .map(|(n, i)| layer(i, n, &[]))
+            .collect();
+        let p = preset(layers);
+        assert_eq!(
+            layer_names(&p),
+            [
+                "base-layer",
+                "base-layer-2",
+                "n-code",
+                "layer",
+                "a-b-c",
+                "base-layer-3",
+                "layer-2",
+                "123"
+            ]
+        );
+        golden("layer_names.kbd", &generate_on(&p, &tiny()).unwrap());
+    }
+
+    #[test]
+    fn sanitising_rules() {
+        assert_eq!(sanitize_layer_name("--A  b__C--"), "a-b-c");
+        assert_eq!(sanitize_layer_name(""), "layer");
+        assert_eq!(sanitize_layer_name("\n"), "layer");
+    }
+
+    #[test]
+    fn same_preset_same_bytes_and_no_dangerous_options() {
+        let p = Preset::new(LayoutId::Abnt2);
+        let out = generate(&p).unwrap();
+        assert_eq!(out, generate(&p.clone()).unwrap());
+        for banned in ["danger-enable-cmd", "danger-tcp-allow-keylogging"] {
+            assert!(!out.contains(banned), "{banned}");
+        }
+        assert_eq!(out.matches("(defcfg").count(), 1);
+        assert!(out.contains(DEFCFG));
+        assert!(out.starts_with(";; generated by kanata-gui, do not edit."));
+    }
+
+    #[test]
+    fn display_names_cannot_inject_text() {
+        let p = preset(vec![layer(0, "x)\n(defcfg danger-enable-cmd yes)", &[])]);
+        let out = generate_on(&p, &tiny()).unwrap();
+        assert_eq!(out.matches("(defcfg").count(), 1, "{out}");
+        assert_eq!(out.matches('(').count(), out.matches(')').count(), "{out}");
+        assert!(
+            out.contains("(deflayer x-defcfg-danger-enable-cmd-yes\n"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn bad_presets_are_refused() {
+        let t = tiny();
+        let bad = |layers| generate_on(&preset(layers), &t).unwrap_err();
+        assert_eq!(bad(vec![]), GenerateError::NoLayers);
+        let mut old = preset(vec![layer(0, "a", &[])]);
+        old.schema = SCHEMA + 1;
+        assert_eq!(
+            generate_on(&old, &t).unwrap_err(),
+            GenerateError::SchemaMismatch { found: SCHEMA + 1 }
+        );
+        assert_eq!(
+            bad(vec![layer(0, "a", &[]), layer(0, "b", &[])]),
+            GenerateError::DuplicateLayerId(LayerId(0))
+        );
+        assert_eq!(
+            bad(vec![layer(
+                0,
+                "a",
+                &[(1, Action::LayerSwitch { layer: LayerId(9) })]
+            )]),
+            GenerateError::UnknownLayer(LayerId(9))
+        );
+        assert_eq!(
+            bad(vec![layer(0, "a", &[(99, Action::NoOp)])]),
+            GenerateError::KeyNotInLayout {
+                layer: LayerId(0),
+                code: 99
+            }
+        );
+        assert_eq!(
+            bad(vec![layer(0, "a", &[(1, Action::Key { code: 0 })])]),
+            GenerateError::UnnamedKey(0)
+        );
+    }
+}

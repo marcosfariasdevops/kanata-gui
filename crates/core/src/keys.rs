@@ -111,8 +111,13 @@ const TABLE: &[(u16, &str)] = &[
     (121, "kp,"),   // KEY_KPCOMMA
     (125, "lmeta"), // KEY_LEFTMETA
     (126, "rmeta"), // KEY_RIGHTMETA
-    (127, "comp"),  // KEY_COMPOSE
+    (127, "menu"),  // KEY_COMPOSE, see EXCEPTIONS
 ];
+
+/// Codes whose table name is not the canonical one ADR 0005 describes (the first ASCII name without a
+/// capital). `comp` is that name for `KEY_COMPOSE`, but kanata warns that it is not a compose key and
+/// asks for `menu`, which resolves to the same key; a generated file must not warn.
+pub const EXCEPTIONS: &[u16] = &[127];
 
 /// The kanata name of the key with this evdev code, or `None` when the table does not hold it.
 #[must_use]
@@ -282,9 +287,10 @@ mod tests {
                 "evdev code {code} is not an upstream key any more"
             );
             assert!(
-                variants
-                    .iter()
-                    .any(|v| canonical(&up, v).as_deref() == Some(name)),
+                EXCEPTIONS.contains(&code)
+                    || variants
+                        .iter()
+                        .any(|v| canonical(&up, v).as_deref() == Some(name)),
                 "evdev code {code}: the table says {name:?}, upstream says {:?}",
                 variants
                     .iter()
