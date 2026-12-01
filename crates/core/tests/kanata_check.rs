@@ -107,9 +107,11 @@ fn generated_files_pass_kanata_check_for_every_layout() {
             let file = dir.write(&format!("{id:?}-{label}.kbd"), &text);
             match check_file(kanata(), &file).unwrap() {
                 CheckOutcome::Valid { log } => {
-                    // The fixed defcfg removes kanata's "no defcfg" and "not defined" warnings. (kanata does warn
-                    // about the `comp` key name, #13's table; that is not this module's.)
-                    assert!(!log.contains("defcfg"), "{id:?} {label}: {log}");
+                    // No warnings at all; the fixed defcfg also removes kanata's "no defcfg" one.
+                    assert!(
+                        !log.lines().any(|l| l.contains("WARN")),
+                        "{id:?} {label}: {log}"
+                    );
                 }
                 other @ CheckOutcome::Invalid { .. } => panic!("{id:?} {label}: {other:?}\n{text}"),
             }
