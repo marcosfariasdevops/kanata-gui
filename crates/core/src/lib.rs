@@ -1,6 +1,8 @@
 //! The app's logic, with no Qt: everything here is tested with plain `cargo test`.
 
 pub mod kanata;
+pub mod keys;
+pub mod layout;
 
 /// The app's identity, shared by the window, the desktop file and the settings.
 pub mod about {
