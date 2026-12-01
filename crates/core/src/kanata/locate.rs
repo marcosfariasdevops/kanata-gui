@@ -12,18 +12,23 @@
 use std::ffi::OsStr;
 use std::fmt;
 use std::fs;
+use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use super::PINNED_VERSION;
 
-/// A `major.minor.patch` release number. A pre-release or build suffix is ignored.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+/// A `major.minor.patch[-pre]` release number. A prerelease orders below its release (`1.12.0-prerelease-1 < 1.12.0`);
+/// a build suffix (`+...`) is ignored.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Version {
     pub major: u32,
     pub minor: u32,
     pub patch: u32,
+    /// The text after `-`, if any.
+    pub pre: Option<String>,
 }
 
 impl Version {
@@ -38,10 +43,15 @@ impl Version {
             .expect("PINNED_VERSION is a valid version")
     }
 
-    /// Reads the version from the output of `kanata --version` (`kanata 1.12.0`).
+    /// Reads the version from the output of `kanata --version` (`kanata 1.12.0`): the first word must be `kanata`
+    /// and the second a version.
     #[must_use]
     pub fn from_output(output: &str) -> Option<Self> {
-        output.split_whitespace().find_map(|word| word.parse().ok())
+        let mut words = output.split_whitespace();
+        if words.next()? != "kanata" {
+            return None;
+        }
+        words.next()?.parse().ok()
     }
 }
 
@@ -49,7 +59,11 @@ impl std::str::FromStr for Version {
     type Err = ();
 
     fn from_str(s: &str) -> Result<Self, ()> {
-        let core = s.split(['-', '+']).next().unwrap_or(s);
+        let s = s.split('+').next().unwrap_or(s);
+        let (core, pre) = match s.split_once('-') {
+            Some((core, pre)) => (core, Some(pre.to_owned())),
+            None => (s, None),
+        };
         let mut parts = core.split('.').map(|p| p.parse::<u32>().map_err(|_| ()));
         let major = parts.next().ok_or(())??;
         let minor = parts.next().ok_or(())??;
@@ -61,13 +75,38 @@ impl std::str::FromStr for Version {
             major,
             minor,
             patch,
+            pre,
         })
+    }
+}
+
+impl Ord for Version {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        use std::cmp::Ordering;
+        let release =
+            (self.major, self.minor, self.patch).cmp(&(other.major, other.minor, other.patch));
+        release.then_with(|| match (&self.pre, &other.pre) {
+            (None, None) => Ordering::Equal,
+            (None, Some(_)) => Ordering::Greater,
+            (Some(_), None) => Ordering::Less,
+            (Some(a), Some(b)) => a.cmp(b),
+        })
+    }
+}
+
+impl PartialOrd for Version {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
     }
 }
 
 impl fmt::Display for Version {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}.{}.{}", self.major, self.minor, self.patch)
+        write!(f, "{}.{}.{}", self.major, self.minor, self.patch)?;
+        match &self.pre {
+            Some(pre) => write!(f, "-{pre}"),
+            None => Ok(()),
+        }
     }
 }
 
@@ -122,13 +161,22 @@ pub enum Located {
     Broken { path: PathBuf, reason: String },
 }
 
+/// How long `kanata --version` or `--help` may take before the binary counts as broken.
+const RUN_TIMEOUT: Duration = Duration::from_secs(5);
+
 /// Checks the candidates in order and returns the first usable kanata. When none is usable, the first problem found
 /// (too old, broken) is returned, so a stale binary is reported rather than hidden; with no binary at all, `NotFound`.
+///
+/// This blocks while it runs the candidates (up to a few seconds each): call it off the UI thread.
 #[must_use]
-pub fn locate(candidates: &[Candidate], minimum: Version) -> Located {
+pub fn locate(candidates: &[Candidate], minimum: &Version) -> Located {
+    locate_with_timeout(candidates, minimum, RUN_TIMEOUT)
+}
+
+fn locate_with_timeout(candidates: &[Candidate], minimum: &Version, timeout: Duration) -> Located {
     let mut first_problem = None;
     for candidate in candidates.iter().filter(|c| is_executable(&c.path)) {
-        let result = inspect(&candidate.path, minimum);
+        let result = inspect(&candidate.path, minimum, timeout);
         if matches!(result, Located::Found { .. }) {
             return result;
         }
@@ -139,16 +187,18 @@ pub fn locate(candidates: &[Candidate], minimum: Version) -> Located {
     })
 }
 
+/// A cheap filter on the mode bits. A file the user cannot run (wrong owner, no exec for them, noexec mount) passes
+/// this and ends as `Broken` when spawning it fails.
 fn is_executable(path: &Path) -> bool {
     fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
-fn inspect(path: &Path, minimum: Version) -> Located {
+fn inspect(path: &Path, minimum: &Version, timeout: Duration) -> Located {
     let broken = |reason: String| Located::Broken {
         path: path.to_path_buf(),
         reason,
     };
-    let version_out = match run(path, "--version") {
+    let version_out = match run(path, "--version", timeout) {
         Ok(out) => out,
         Err(reason) => return broken(reason),
     };
@@ -158,14 +208,14 @@ fn inspect(path: &Path, minimum: Version) -> Located {
             version_out.trim()
         ));
     };
-    if version < minimum {
+    if version < *minimum {
         return Located::TooOld {
             path: path.to_path_buf(),
             version,
-            minimum,
+            minimum: minimum.clone(),
         };
     }
-    match run(path, "--help") {
+    match run(path, "--help", timeout) {
         Ok(help) => Located::Found {
             path: path.to_path_buf(),
             version,
@@ -175,15 +225,39 @@ fn inspect(path: &Path, minimum: Version) -> Located {
     }
 }
 
-fn run(path: &Path, arg: &str) -> Result<String, String> {
-    let output = Command::new(path)
+fn run(path: &Path, arg: &str, timeout: Duration) -> Result<String, String> {
+    let mut child = Command::new(path)
         .arg(arg)
-        .output()
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
         .map_err(|e| format!("cannot run {arg}: {e}"))?;
-    if !output.status.success() {
-        return Err(format!("{arg} exited with {}", output.status));
+    let deadline = Instant::now() + timeout;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() >= deadline => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!("{arg} timed out"));
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(10)),
+            Err(e) => return Err(format!("cannot wait for {arg}: {e}")),
+        }
+    };
+    if !status.success() {
+        return Err(format!("{arg} exited with {status}"));
     }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    let mut out = String::new();
+    if let Some(mut stdout) = child.stdout.take() {
+        let mut bytes = Vec::new();
+        stdout
+            .read_to_end(&mut bytes)
+            .map_err(|e| format!("cannot read {arg}: {e}"))?;
+        out = String::from_utf8_lossy(&bytes).into_owned();
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -209,12 +283,20 @@ mod tests {
             Self(path)
         }
 
-        /// Installs a fake `kanata` at `rel` that answers `--version` and `--help`.
+        /// Installs a fake `kanata` at `rel` that answers `--version` and `--help` from data files next to it, so no
+        /// text is interpolated into shell.
         fn fake(&self, rel: &str, version_out: &str, help: &str) -> PathBuf {
-            let script = format!(
-                "#!/bin/sh\ncase \"$1\" in\n--version) printf '%s\\n' '{version_out}' ;;\n--help) printf '%s' '{help}' ;;\nesac\n"
+            let path = self.script(
+                rel,
+                "#!/bin/sh\ncase \"$1\" in\n--version) cat \"$0.version\" ;;\n--help) cat \"$0.help\" ;;\nesac\n",
+                0o755,
             );
-            self.script(rel, &script, 0o755)
+            for (ext, text) in [("version", version_out), ("help", help)] {
+                let mut data = path.clone().into_os_string();
+                data.push(format!(".{ext}"));
+                fs::write(data, text).unwrap();
+            }
+            path
         }
 
         fn script(&self, rel: &str, body: &str, mode: u32) -> PathBuf {
@@ -237,6 +319,14 @@ mod tests {
             major,
             minor,
             patch,
+            pre: None,
+        }
+    }
+
+    fn pre(major: u32, minor: u32, patch: u32, tag: &str) -> Version {
+        Version {
+            pre: Some(tag.to_owned()),
+            ..v(major, minor, patch)
         }
     }
 
@@ -255,8 +345,10 @@ mod tests {
         assert_eq!(Version::from_output("kanata 1.12.0\n"), Some(v(1, 12, 0)));
         assert_eq!(
             Version::from_output("kanata 1.11.0-prerelease-1"),
-            Some(v(1, 11, 0))
+            Some(pre(1, 11, 0, "prerelease-1"))
         );
+        assert_eq!(Version::from_output("other 1.12.0"), None);
+        assert_eq!(Version::from_output("1.12.0"), None);
         assert_eq!(Version::from_output("kanata"), None);
         assert_eq!(Version::from_output("kanata 1.12"), None);
         assert_eq!(Version::from_output("garbage"), None);
@@ -267,6 +359,40 @@ mod tests {
         assert!(v(1, 9, 0) < v(1, 12, 0));
         assert!(v(1, 12, 1) > v(1, 12, 0));
         assert!(v(2, 0, 0) > v(1, 99, 99));
+        assert!(pre(1, 12, 0, "prerelease-1") < v(1, 12, 0));
+        assert!(pre(1, 12, 0, "prerelease-1") > v(1, 11, 9));
+    }
+
+    #[test]
+    fn prerelease_of_the_minimum_is_too_old() {
+        let dir = Dir::new();
+        dir.fake("bin/kanata", "kanata 1.12.0-prerelease-1", HELP_TCP);
+        assert!(matches!(
+            locate(&search(&dir), &v(1, 12, 0)),
+            Located::TooOld { .. }
+        ));
+    }
+
+    #[test]
+    fn wrong_program_name_is_broken() {
+        let dir = Dir::new();
+        dir.fake("bin/kanata", "otherprog 1.12.0", HELP_TCP);
+        assert!(matches!(
+            locate(&search(&dir), &v(1, 12, 0)),
+            Located::Broken { .. }
+        ));
+    }
+
+    #[test]
+    fn hanging_binary_times_out() {
+        let dir = Dir::new();
+        dir.script("bin/kanata", "#!/bin/sh\nexec sleep 30\n", 0o755);
+        let Located::Broken { reason, .. } =
+            locate_with_timeout(&search(&dir), &v(1, 12, 0), Duration::from_millis(200))
+        else {
+            panic!("expected Broken");
+        };
+        assert!(reason.contains("timed out"), "{reason}");
     }
 
     #[test]
@@ -287,7 +413,7 @@ mod tests {
         let dir = Dir::new();
         let path = dir.fake("bin/kanata", "kanata 1.12.0", HELP_TCP);
         assert_eq!(
-            locate(&search(&dir), v(1, 12, 0)),
+            locate(&search(&dir), &v(1, 12, 0)),
             Located::Found {
                 path,
                 version: v(1, 12, 0),
@@ -301,7 +427,7 @@ mod tests {
         let dir = Dir::new();
         let path = dir.fake("home/.cargo/bin/kanata", "kanata 1.13.1", HELP_TCP);
         assert_eq!(
-            locate(&search(&dir), v(1, 12, 0)),
+            locate(&search(&dir), &v(1, 12, 0)),
             Located::Found {
                 path,
                 version: v(1, 13, 1),
@@ -315,7 +441,7 @@ mod tests {
         let dir = Dir::new();
         dir.fake("home/.cargo/bin/kanata", "kanata 1.13.0", HELP_TCP);
         let path = dir.fake("other/kanata", "kanata 1.12.0", HELP_TCP);
-        let Located::Found { path: found, .. } = locate(&search(&dir), v(1, 12, 0)) else {
+        let Located::Found { path: found, .. } = locate(&search(&dir), &v(1, 12, 0)) else {
             panic!("expected Found");
         };
         assert_eq!(found, path);
@@ -328,7 +454,7 @@ mod tests {
         dir.script("bin/kanata", "#!/bin/sh\n", 0o644);
         fs::create_dir_all(dir.0.join("other/kanata")).unwrap();
         let list = search(&dir);
-        let Located::NotFound { searched } = locate(&list, v(1, 12, 0)) else {
+        let Located::NotFound { searched } = locate(&list, &v(1, 12, 0)) else {
             panic!("expected NotFound");
         };
         assert_eq!(searched.len(), 3);
@@ -340,7 +466,7 @@ mod tests {
         let dir = Dir::new();
         let path = dir.fake("bin/kanata", "kanata 1.10.1", HELP_TCP);
         assert_eq!(
-            locate(&search(&dir), v(1, 12, 0)),
+            locate(&search(&dir), &v(1, 12, 0)),
             Located::TooOld {
                 path,
                 version: v(1, 10, 1),
@@ -354,7 +480,7 @@ mod tests {
         let dir = Dir::new();
         dir.fake("bin/kanata", "kanata 1.10.1", HELP_TCP);
         let path = dir.fake("home/.cargo/bin/kanata", "kanata 1.12.0", HELP_TCP);
-        let Located::Found { path: found, .. } = locate(&search(&dir), v(1, 12, 0)) else {
+        let Located::Found { path: found, .. } = locate(&search(&dir), &v(1, 12, 0)) else {
             panic!("expected Found");
         };
         assert_eq!(found, path);
@@ -365,7 +491,7 @@ mod tests {
         let dir = Dir::new();
         let path = dir.fake("bin/kanata", "kanata 1.12.0", HELP_NO_TCP);
         assert_eq!(
-            locate(&search(&dir), v(1, 12, 0)),
+            locate(&search(&dir), &v(1, 12, 0)),
             Located::Found {
                 path,
                 version: v(1, 12, 0),
@@ -378,7 +504,7 @@ mod tests {
     fn failing_binary_is_broken() {
         let dir = Dir::new();
         let path = dir.script("bin/kanata", "#!/bin/sh\nexit 3\n", 0o755);
-        let Located::Broken { path: p, reason } = locate(&search(&dir), v(1, 12, 0)) else {
+        let Located::Broken { path: p, reason } = locate(&search(&dir), &v(1, 12, 0)) else {
             panic!("expected Broken");
         };
         assert_eq!(p, path);
@@ -390,7 +516,7 @@ mod tests {
         let dir = Dir::new();
         dir.fake("bin/kanata", "hello world", HELP_TCP);
         assert!(matches!(
-            locate(&search(&dir), v(1, 12, 0)),
+            locate(&search(&dir), &v(1, 12, 0)),
             Located::Broken { .. }
         ));
     }

@@ -2,7 +2,7 @@
 
 `third_party/kanata` is [kanata](https://github.com/jtroo/kanata) as a git submodule, pinned to a stable release tag (never a prerelease). It is the reference for what the app does not invent: the TCP protocol (`tcp_protocol/src/lib.rs` there), the config language, the key names (`parser/src/keys/`) and how `--check` behaves. Clone with `git clone --recurse-submodules`, or run `git submodule update --init` in a clone that has it empty.
 
-The pinned tag is the version the app is tested against and the oldest it supports. `crates/core/src/kanata.rs` holds it as `PINNED_VERSION`; the rest of core reads it from there. The dev image (`.forgejo/ci.Containerfile`) builds kanata at that tag into `/usr/local/bin`, with its default features (TCP server in, `cmd` out), so `sh scripts/dev/box kanata --version` prints it and tests can run the real binary.
+The pinned tag is the version the app is tested against and the oldest it supports. `crates/core/src/kanata.rs` holds it as `PINNED_VERSION`; the rest of core reads it from there. `kanata::locate` refuses any kanata older than `PINNED_VERSION` (a prerelease of it included). The dev image (`.forgejo/ci.Containerfile`) builds kanata at that tag into `/usr/local/bin`, with its default features (TCP server in, `cmd` out), so `sh scripts/dev/box kanata --version` prints it and tests can run the real binary.
 
 ## Moving to a new release
 
