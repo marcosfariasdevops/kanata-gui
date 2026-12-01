@@ -226,13 +226,14 @@ fn inspect(path: &Path, minimum: &Version, timeout: Duration) -> Located {
 }
 
 fn run(path: &Path, arg: &str, timeout: Duration) -> Result<String, String> {
-    let mut child = Command::new(path)
-        .arg(arg)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| format!("cannot run {arg}: {e}"))?;
+    let mut child = spawn(path, arg).map_err(|e| format!("cannot run {arg}: {e}"))?;
+    // why: read while the child runs, so output larger than the pipe buffer cannot stall it into the timeout
+    let reader = child.stdout.take().map(|mut stdout| {
+        std::thread::spawn(move || {
+            let mut bytes = Vec::new();
+            stdout.read_to_end(&mut bytes).map(|_| bytes)
+        })
+    });
     let deadline = Instant::now() + timeout;
     let status = loop {
         match child.try_wait() {
@@ -249,15 +250,35 @@ fn run(path: &Path, arg: &str, timeout: Duration) -> Result<String, String> {
     if !status.success() {
         return Err(format!("{arg} exited with {status}"));
     }
-    let mut out = String::new();
-    if let Some(mut stdout) = child.stdout.take() {
-        let mut bytes = Vec::new();
-        stdout
-            .read_to_end(&mut bytes)
-            .map_err(|e| format!("cannot read {arg}: {e}"))?;
-        out = String::from_utf8_lossy(&bytes).into_owned();
+    let bytes = match reader {
+        Some(handle) => handle
+            .join()
+            .map_err(|_| format!("cannot read {arg}: reader panicked"))?
+            .map_err(|e| format!("cannot read {arg}: {e}"))?,
+        None => Vec::new(),
+    };
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// Starts `path arg`, retrying briefly while the file is busy: a binary that was just written (being installed, or a
+/// test's fake) fails exec with ETXTBSY while any process forked in the meantime still holds the write descriptor.
+fn spawn(path: &Path, arg: &str) -> std::io::Result<std::process::Child> {
+    let mut attempts = 0;
+    loop {
+        let result = Command::new(path)
+            .arg(arg)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn();
+        match result {
+            Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy && attempts < 20 => {
+                attempts += 1;
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            other => return other,
+        }
     }
-    Ok(out)
 }
 
 #[cfg(test)]
