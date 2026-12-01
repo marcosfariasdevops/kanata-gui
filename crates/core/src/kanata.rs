@@ -1,6 +1,7 @@
 //! Which kanata the app is built and tested against, and finding the one to run.
 
 pub mod locate;
+pub mod tcp;
 
 /// The kanata release `third_party/kanata` pins and the dev image installs: the version the app is tested against and
 /// the oldest it supports. `docs/kanata.md` says how to move it.
