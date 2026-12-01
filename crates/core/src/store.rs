@@ -1,15 +1,30 @@
-//! The preset store: app presets (.json) and text presets (.kbd) under one root directory, plus
-//! the active-preset pointer (ADR 0004).
+//! The preset store: app presets (.json) and text presets (.kbd) under one root directory
+//! (ADR 0004).
 //!
 //! The caller resolves `$XDG_CONFIG_HOME/kanata-gui` and passes it as the root; nothing here reads
-//! the environment. Layout under the root:
+//! the environment. Presets are files in `<root>/presets/`: `<name>.json` is an app preset and
+//! `<name>.kbd` a text preset. Which preset is active is a setting, owned by the app (`KConfig`,
+//! #57); the store only helps to resolve it, see [`Store::resolve_active`].
 //!
-//! - `presets/<name>.json` an app preset, `presets/<name>.kbd` a text preset;
-//! - `active-preset` the name of the active preset, as plain text.
+//! # Names
+//! A name is a file stem: at most 200 bytes (so the temp and backup file names stay under
+//! `NAME_MAX`), no leading or trailing whitespace, no leading dot, no `/`, `\`, NUL or other
+//! control character, and no Unicode format (Cf) character such as a zero-width space or a
+//! right-to-left override. No normalisation is done: two names are the same only if their bytes
+//! are, and a name is shown as it was saved. Names are unique across kinds.
 //!
-//! Names are file stems. A name is valid when it is 1 to 100 characters, does not start with a
-//! dot, and has no path separator, NUL or other control character. Names are unique across kinds.
+//! # Concurrency
+//! Checks such as "does this name exist" and the act that follows are not one atomic step, so two
+//! processes writing the same store can race. The app runs as a single instance (#67); the store
+//! does not lock.
+//!
+//! # Files
+//! A text preset must be UTF-8: `list` marks one that is not [`Status::Invalid`] and `load` refuses
+//! it. A preset file that is a symlink is followed, by `list`, `load` and `save` alike; a save
+//! replaces the file the link points to and the link stays. File names that are not UTF-8 are
+//! skipped by `list`.
 
+use std::error::Error as StdError;
 use std::fmt;
 use std::fs;
 use std::io;
@@ -23,8 +38,8 @@ use crate::preset::{Preset, SCHEMA};
 
 /// The name of the preset created at first run.
 pub const DEFAULT_NAME: &str = "default";
-const MAX_NAME: usize = 100;
-const POINTER: &str = "active-preset";
+/// The longest name, in bytes.
+pub const MAX_NAME_BYTES: usize = 200;
 
 /// Which kind of preset a file is, told apart by its extension.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,49 +60,61 @@ impl Kind {
 }
 
 /// Whether the app can use a preset file.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Status {
     /// Loads (after migration, for an older schema), or is a text preset.
     Readable,
     /// Written by a newer app (schema number given): refused, never overwritten.
     TooNew(u64),
-    /// Not a preset this app can read: bad JSON, no integer `schema`, or a wrong shape.
-    Invalid,
+    /// Not a preset this app can read; the reason is short and fit to show.
+    Invalid(String),
 }
 
 /// One preset in the store.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
+    /// The file stem.
     pub name: String,
+    /// The kind, from the extension.
     pub kind: Kind,
+    /// Whether the file can be used.
     pub status: Status,
 }
 
 /// A loaded preset.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Loaded {
+    /// An app preset, migrated to the current schema.
     App(Preset),
+    /// The text of a text preset, byte for byte.
     Text(String),
 }
 
+/// Why a store call failed.
 #[derive(Debug)]
 pub enum Error {
-    /// The name is not a safe file stem.
+    /// The name is not a safe file stem (see the module docs).
     InvalidName(String),
     /// No preset with that name.
     NotFound(String),
     /// A preset with that name exists as the other kind, or both kinds exist on disk.
     NameTaken(String),
-    /// The file's schema is newer than this app's.
+    /// The file's schema is newer than this app's; the app never writes it.
     TooNew {
+        /// The preset's name.
         name: String,
+        /// The schema number in the file.
         found: u64,
     },
-    /// The file is not a readable preset.
+    /// The file, or the preset to save, is not valid; `why` carries the parser's or the
+    /// migration's message.
     Invalid {
+        /// The preset's name.
         name: String,
+        /// The reason.
         why: String,
     },
+    /// An I/O error, including permission denied.
     Io(io::Error),
 }
 
@@ -96,21 +123,30 @@ impl fmt::Display for Error {
         match self {
             Error::InvalidName(n) => write!(f, "{n:?} is not a valid preset name"),
             Error::NotFound(n) => write!(f, "no preset named {n:?}"),
-            Error::NameTaken(n) => write!(
-                f,
-                "the name {n:?} is already used by another kind of preset"
-            ),
+            Error::NameTaken(n) => {
+                write!(
+                    f,
+                    "the name {n:?} is already used by another kind of preset"
+                )
+            }
             Error::TooNew { name, found } => write!(
                 f,
                 "preset {name:?} has schema {found}, newer than the {SCHEMA} this app reads"
             ),
-            Error::Invalid { name, why } => write!(f, "preset {name:?} cannot be read: {why}"),
+            Error::Invalid { name, why } => write!(f, "preset {name:?} cannot be used: {why}"),
             Error::Io(e) => write!(f, "{e}"),
         }
     }
 }
 
-impl std::error::Error for Error {}
+impl StdError for Error {
+    fn source(&self) -> Option<&(dyn StdError + 'static)> {
+        match self {
+            Error::Io(e) => Some(e),
+            _ => None,
+        }
+    }
+}
 
 impl From<io::Error> for Error {
     fn from(e: io::Error) -> Error {
@@ -118,25 +154,89 @@ impl From<io::Error> for Error {
     }
 }
 
-/// One migration step: takes a preset document at schema N and returns it at N+1.
+/// A preset file that cannot be read, before it is tied to a name.
+#[derive(Debug)]
+enum Fail {
+    Io(io::Error),
+    TooNew(u64),
+    Invalid(String),
+}
+
+impl Fail {
+    fn into_error(self, name: &str) -> Error {
+        match self {
+            Fail::Io(e) => Error::Io(e),
+            Fail::TooNew(found) => Error::TooNew {
+                name: name.to_owned(),
+                found,
+            },
+            Fail::Invalid(why) => Error::Invalid {
+                name: name.to_owned(),
+                why,
+            },
+        }
+    }
+
+    fn into_status(self) -> Status {
+        match self {
+            Fail::Io(e) => Status::Invalid(e.to_string()),
+            Fail::TooNew(n) => Status::TooNew(n),
+            Fail::Invalid(why) => Status::Invalid(why),
+        }
+    }
+}
+
+/// One migration step: takes a preset document at schema N and returns it at N+1 (the framework
+/// sets `schema`), or the reason it cannot.
 pub type Step = fn(Value) -> Result<Value, String>;
 
 /// The steps from schema N to N+1, at index N-1. Empty while `SCHEMA` is 1. Changing the model
 /// in a way an old reader cannot read bumps `SCHEMA` and appends a step here, in the same change.
 const STEPS: &[Step] = &[];
 
-/// Checks a name is a safe file stem.
+/// Unicode format (Cf) characters, as of Unicode 16, by hand: the standard library has no
+/// category lookup and the project takes no new crates.
+const FORMAT_CHARS: &[(u32, u32)] = &[
+    (0x00AD, 0x00AD),
+    (0x0600, 0x0605),
+    (0x061C, 0x061C),
+    (0x06DD, 0x06DD),
+    (0x070F, 0x070F),
+    (0x0890, 0x0891),
+    (0x08E2, 0x08E2),
+    (0x180E, 0x180E),
+    (0x200B, 0x200F),
+    (0x202A, 0x202E),
+    (0x2060, 0x2064),
+    (0x2066, 0x206F),
+    (0xFEFF, 0xFEFF),
+    (0xFFF9, 0xFFFB),
+    (0x110BD, 0x110BD),
+    (0x110CD, 0x110CD),
+    (0x13430, 0x1343F),
+    (0x1BCA0, 0x1BCA3),
+    (0x1D173, 0x1D17A),
+    (0xE0001, 0xE0001),
+    (0xE0020, 0xE007F),
+];
+
+fn is_format_char(c: char) -> bool {
+    let c = u32::from(c);
+    FORMAT_CHARS.iter().any(|&(lo, hi)| (lo..=hi).contains(&c))
+}
+
+/// Checks a name is a safe file stem; see the module docs for the rules.
 ///
 /// # Errors
-/// `Error::InvalidName` for an empty or over-long name, a leading dot, a path separator, NUL or a
-/// control character.
+/// `Error::InvalidName` when it breaks one of them.
 pub fn check_name(name: &str) -> Result<(), Error> {
     let bad = name.is_empty()
-        || name.chars().count() > MAX_NAME
+        || name.len() > MAX_NAME_BYTES
+        || name.trim() != name
         || name.starts_with('.')
         || name
             .chars()
-            .any(|c| c == '/' || c == '\\' || c.is_control());
+            .any(|c| c == '/' || c == '\\' || c.is_control() || is_format_char(c));
     if bad {
         Err(Error::InvalidName(name.to_owned()))
     } else {
@@ -151,20 +251,35 @@ fn schema_of(v: &Value) -> Option<u64> {
 
 /// Brings a document up to `current` with `steps` (step N is at index N-1). Documents without
 /// an integer `schema` are invalid; newer ones are refused with the number found.
-fn migrate_with(mut v: Value, steps: &[Step], current: u64) -> Result<Value, Status> {
-    let found = schema_of(&v).ok_or(Status::Invalid)?;
+fn migrate_with(mut v: Value, steps: &[Step], current: u64) -> Result<Value, Fail> {
+    let found = schema_of(&v).ok_or_else(|| {
+        Fail::Invalid("the file has no integer \"schema\" of 1 or more".to_owned())
+    })?;
     if found > current {
-        return Err(Status::TooNew(found));
+        return Err(Fail::TooNew(found));
     }
     for n in found..current {
         let step = usize::try_from(n - 1)
             .ok()
             .and_then(|i| steps.get(i))
-            .ok_or(Status::Invalid)?;
-        v = step(v).map_err(|_| Status::Invalid)?;
+            .ok_or_else(|| Fail::Invalid(format!("no migration from schema {n}")))?;
+        v = step(v).map_err(|e| Fail::Invalid(format!("migration from schema {n} failed: {e}")))?;
         v["schema"] = Value::from(n + 1);
     }
     Ok(v)
+}
+
+/// Reads an app preset file and migrates it to `current`.
+fn read_app(path: &Path, steps: &[Step], current: u64) -> Result<Preset, Fail> {
+    let bytes = fs::read(path).map_err(Fail::Io)?;
+    let v: Value = serde_json::from_slice(&bytes).map_err(|e| Fail::Invalid(e.to_string()))?;
+    let v = migrate_with(v, steps, current)?;
+    serde_json::from_value(v).map_err(|e| Fail::Invalid(e.to_string()))
+}
+
+fn read_text(path: &Path) -> Result<String, Fail> {
+    let bytes = fs::read(path).map_err(Fail::Io)?;
+    String::from_utf8(bytes).map_err(|_| Fail::Invalid("not valid UTF-8".to_owned()))
 }
 
 /// The preset store over one root directory.
@@ -174,18 +289,31 @@ pub struct Store {
 }
 
 impl Store {
-    /// Opens the store at `root`: creates it and `presets/` with mode 0700 and removes temp files a
-    /// crashed write left behind. Does not create any preset; see `ensure_default`.
+    /// Opens the store at `root`: creates it and `presets/` with mode 0700 (tightening ones that
+    /// are wider) and removes temp files a crashed write left behind (see
+    /// [`fsutil::remove_stale_tmp`]). Does not create any preset; see `ensure_default`.
     ///
     /// # Errors
     /// I/O errors from creating the directories or cleaning up.
     pub fn open(root: &Path) -> Result<Store, Error> {
+        Store::open_with(root, Path::new("/proc"), fsutil::STALE_AGE)
+    }
+
+    /// `open` with the process table and the minimum temp file age as values, for tests.
+    ///
+    /// # Errors
+    /// As `open`.
+    pub fn open_with(
+        root: &Path,
+        proc_root: &Path,
+        min_age: std::time::Duration,
+    ) -> Result<Store, Error> {
         let store = Store {
             root: root.to_owned(),
         };
-        fsutil::create_private_dir_all(&store.presets())?;
-        fsutil::remove_stale_tmp(&store.presets())?;
-        fsutil::remove_stale_tmp(&store.root)?;
+        fsutil::ensure_private_dir(&store.root)?;
+        fsutil::ensure_private_dir(&store.presets())?;
+        fsutil::remove_stale_tmp(&store.presets(), proc_root, min_age)?;
         Ok(store)
     }
 
@@ -197,12 +325,13 @@ impl Store {
         self.presets().join(format!("{name}.{}", kind.ext()))
     }
 
-    /// The preset's file, or why there is none.
+    /// The preset's file, or why there is none. Symlinks are followed.
     fn find(&self, name: &str) -> Result<(Kind, PathBuf), Error> {
         check_name(name)?;
+        let is_file = |p: &Path| fs::metadata(p).is_ok_and(|m| m.is_file());
         let app = self.path(name, Kind::App);
         let text = self.path(name, Kind::Text);
-        match (app.is_file(), text.is_file()) {
+        match (is_file(&app), is_file(&text)) {
             (true, false) => Ok((Kind::App, app)),
             (false, true) => Ok((Kind::Text, text)),
             (true, true) => Err(Error::NameTaken(name.to_owned())),
@@ -210,17 +339,19 @@ impl Store {
         }
     }
 
-    /// Every preset, sorted by name. Dot files, other extensions and names that are not valid are
-    /// skipped.
+    /// Every preset, sorted by name without regard to case (bytes break ties). Dot files, other
+    /// extensions, names that are not valid and file names that are not UTF-8 are skipped.
+    /// A preset file that cannot be read is listed with the reason in its [`Status`].
     ///
     /// # Errors
-    /// I/O errors from reading the directory or a file.
+    /// I/O errors from reading the directory.
     pub fn list(&self) -> Result<Vec<Entry>, Error> {
         let mut out = Vec::new();
         for e in fs::read_dir(self.presets())? {
             let e = e?;
-            let file = e.file_name();
-            let file = file.to_string_lossy();
+            let Ok(file) = e.file_name().into_string() else {
+                continue;
+            };
             let Some((name, ext)) = file.rsplit_once('.') else {
                 continue;
             };
@@ -229,23 +360,27 @@ impl Store {
                 "kbd" => Kind::Text,
                 _ => continue,
             };
-            if check_name(name).is_err() || !e.file_type()?.is_file() {
+            if check_name(name).is_err() || !fs::metadata(e.path()).is_ok_and(|m| m.is_file()) {
                 continue;
             }
-            let status = match kind {
-                Kind::Text => Status::Readable,
-                Kind::App => match read_app(&e.path()) {
-                    Ok(_) => Status::Readable,
-                    Err(status) => status,
-                },
+            let read = match kind {
+                Kind::Text => read_text(&e.path()).map(drop),
+                Kind::App => read_app(&e.path(), STEPS, u64::from(SCHEMA)).map(drop),
             };
+            let status = read.map_or_else(Fail::into_status, |()| Status::Readable);
             out.push(Entry {
                 name: name.to_owned(),
                 kind,
                 status,
             });
         }
-        out.sort_by(|a, b| a.name.cmp(&b.name).then(a.kind.ext().cmp(b.kind.ext())));
+        out.sort_by(|a, b| {
+            (a.name.to_lowercase(), &a.name, a.kind.ext()).cmp(&(
+                b.name.to_lowercase(),
+                &b.name,
+                b.kind.ext(),
+            ))
+        });
         Ok(out)
     }
 
@@ -253,137 +388,156 @@ impl Store {
     /// rewritten until the next `save`).
     ///
     /// # Errors
-    /// `NotFound`, `TooNew` for a newer schema, `Invalid`, or I/O errors.
+    /// `NotFound`, `TooNew` for a newer schema, `Invalid` with the parser's or migration's
+    /// message, or `Io`.
     pub fn load(&self, name: &str) -> Result<Loaded, Error> {
+        self.load_with(name, STEPS, u64::from(SCHEMA))
+    }
+
+    fn load_with(&self, name: &str, steps: &[Step], current: u64) -> Result<Loaded, Error> {
         let (kind, path) = self.find(name)?;
         match kind {
-            Kind::Text => Ok(Loaded::Text(fs::read_to_string(path)?)),
-            Kind::App => match read_app(&path) {
-                Ok(p) => Ok(Loaded::App(p)),
-                Err(Status::TooNew(found)) => Err(Error::TooNew {
-                    name: name.to_owned(),
-                    found,
-                }),
-                Err(_) => Err(Error::Invalid {
-                    name: name.to_owned(),
-                    why: "not a valid preset file".to_owned(),
-                }),
-            },
+            Kind::Text => read_text(&path).map(Loaded::Text),
+            Kind::App => read_app(&path, steps, current).map(Loaded::App),
         }
+        .map_err(|f| f.into_error(name))
     }
 
     /// Saves an app preset atomically. The first save over a file of an older schema keeps that
-    /// file as `<name>.json.bak`. A file of a newer schema is never overwritten.
+    /// file as `<name>.json.bak`. A file of a newer schema is never overwritten, and neither is
+    /// one that is not a valid preset (not JSON, or no integer `schema`): that is `Invalid`; use
+    /// [`Store::save_over_invalid`] to replace it on purpose.
     ///
     /// # Errors
-    /// `NameTaken` if `name` is a text preset, `TooNew` if the file on disk is newer, or I/O errors.
+    /// `NameTaken` if `name` is a text preset, `TooNew` or `Invalid` as above, `Invalid` if
+    /// the preset's own schema is not the current one, or `Io`.
     pub fn save(&self, name: &str, preset: &Preset) -> Result<(), Error> {
+        self.save_with(name, preset, u64::from(SCHEMA), false)
+    }
+
+    /// Like `save`, but a file that is not a valid preset is replaced after its bytes are kept as
+    /// `<name>.json.bak` (if that file does not exist yet). A newer schema is still refused.
+    ///
+    /// # Errors
+    /// As `save`, except that an invalid existing file is not an error.
+    pub fn save_over_invalid(&self, name: &str, preset: &Preset) -> Result<(), Error> {
+        self.save_with(name, preset, u64::from(SCHEMA), true)
+    }
+
+    fn save_with(
+        &self,
+        name: &str,
+        preset: &Preset,
+        current: u64,
+        overwrite_invalid: bool,
+    ) -> Result<(), Error> {
         check_name(name)?;
-        if self.path(name, Kind::Text).exists() {
+        if u64::from(preset.schema) != current {
+            return Err(Error::Invalid {
+                name: name.to_owned(),
+                why: format!("the preset has schema {}, not {current}", preset.schema),
+            });
+        }
+        // Check-then-act: see the module docs on concurrency.
+        if fs::metadata(self.path(name, Kind::Text)).is_ok() {
             return Err(Error::NameTaken(name.to_owned()));
         }
-        let path = self.path(name, Kind::App);
-        self.guard_existing(name, u64::from(SCHEMA))?;
+        self.guard_existing(name, current, overwrite_invalid)?;
         let json = serde_json::to_vec_pretty(preset).map_err(|e| Error::Invalid {
             name: name.to_owned(),
             why: e.to_string(),
         })?;
-        fsutil::write_atomic(&path, &json)?;
+        fsutil::write_atomic(&self.path(name, Kind::App), &json)?;
         Ok(())
     }
 
-    /// Before a save: refuses to overwrite a file newer than `current`, and keeps one older than
-    /// it as `<name>.json.bak` (once).
-    fn guard_existing(&self, name: &str, current: u64) -> Result<(), Error> {
+    /// Before a save: refuses to overwrite a file newer than `current`, keeps one older than it as
+    /// `<name>.json.bak` (once), and refuses one that is not a valid preset unless asked.
+    fn guard_existing(
+        &self,
+        name: &str,
+        current: u64,
+        overwrite_invalid: bool,
+    ) -> Result<(), Error> {
         let path = self.path(name, Kind::App);
-        let Ok(old) = fs::read(&path) else {
-            return Ok(());
+        let old = match fs::read(&path) {
+            Ok(b) => b,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => return Err(e.into()),
         };
-        let found = serde_json::from_slice::<Value>(&old)
+        let bak = path.with_extension("json.bak");
+        let keep_bak = || -> Result<(), Error> {
+            if fs::symlink_metadata(&bak).is_err() {
+                fsutil::write_atomic(&bak, &old)?;
+            }
+            Ok(())
+        };
+        match serde_json::from_slice::<Value>(&old)
             .ok()
             .as_ref()
-            .and_then(schema_of);
-        match found {
+            .and_then(schema_of)
+        {
             Some(n) if n > current => Err(Error::TooNew {
                 name: name.to_owned(),
                 found: n,
             }),
-            Some(n) if n < current => {
-                let bak = path.with_extension("json.bak");
-                if !bak.exists() {
-                    fsutil::write_atomic(&bak, &old)?;
-                }
-                Ok(())
-            }
-            _ => Ok(()),
+            Some(n) if n < current => keep_bak(),
+            Some(_) => Ok(()),
+            None if overwrite_invalid => keep_bak(),
+            None => Err(Error::Invalid {
+                name: name.to_owned(),
+                why: "the existing file is not a valid preset; not overwriting it".to_owned(),
+            }),
         }
     }
 
     /// Saves a text preset (.kbd) atomically, byte for byte.
     ///
     /// # Errors
-    /// `NameTaken` if `name` is an app preset, or I/O errors.
+    /// `NameTaken` if `name` is an app preset, or `Io`.
     pub fn save_text(&self, name: &str, text: &str) -> Result<(), Error> {
         check_name(name)?;
-        if self.path(name, Kind::App).exists() {
+        if fs::metadata(self.path(name, Kind::App)).is_ok() {
             return Err(Error::NameTaken(name.to_owned()));
         }
         fsutil::write_atomic(&self.path(name, Kind::Text), text.as_bytes())?;
         Ok(())
     }
 
-    /// The active preset's name: the pointer's, if a preset of that name exists; otherwise
-    /// `DEFAULT_NAME` if it exists; otherwise the first preset by name; `None` for an empty store.
+    /// Resolves the active preset from the name the app's settings hold: `wanted` if a readable
+    /// preset has that name, otherwise `DEFAULT_NAME` if that one is readable, otherwise the first
+    /// readable preset by name, otherwise `None`. Pure: it writes nothing, so a dangling setting
+    /// is the caller's to correct.
     ///
     /// # Errors
-    /// I/O errors other than a missing pointer file.
-    pub fn active(&self) -> Result<Option<String>, Error> {
-        let pointed = match fs::read_to_string(self.root.join(POINTER)) {
-            Ok(s) => Some(s.trim_end_matches(['\n', '\r']).to_owned()),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
-            Err(e) => return Err(e.into()),
-        };
-        if let Some(n) = pointed.filter(|n| self.find(n).is_ok()) {
-            return Ok(Some(n));
-        }
-        if self.find(DEFAULT_NAME).is_ok() {
-            return Ok(Some(DEFAULT_NAME.to_owned()));
-        }
-        Ok(self.list()?.into_iter().next().map(|e| e.name))
-    }
-
-    /// Points the active preset at `name`, atomically.
-    ///
-    /// # Errors
-    /// `NotFound` if there is no such preset, or I/O errors.
-    pub fn set_active(&self, name: &str) -> Result<(), Error> {
-        self.find(name)?;
-        fsutil::write_atomic(&self.root.join(POINTER), name.as_bytes())?;
-        Ok(())
+    /// I/O errors from listing.
+    pub fn resolve_active(&self, wanted: Option<&str>) -> Result<Option<String>, Error> {
+        let usable: Vec<String> = self
+            .list()?
+            .into_iter()
+            .filter(|e| e.status == Status::Readable && self.find(&e.name).is_ok())
+            .map(|e| e.name)
+            .collect();
+        let pick = |n: &str| usable.iter().find(|u| *u == n).cloned();
+        Ok(wanted
+            .and_then(pick)
+            .or_else(|| pick(DEFAULT_NAME))
+            .or_else(|| usable.first().cloned()))
     }
 
     /// On a store with no presets, creates the identity preset `DEFAULT_NAME` (one empty base
-    /// layer, so every key passes through, on `layout`) and makes it active. Returns whether it
-    /// did. A store with any preset, readable or not, is left alone.
+    /// layer, so every key passes through, on `layout`) and returns its name. A store with any
+    /// preset, readable or not, is left alone and gives `None`.
     ///
     /// # Errors
     /// I/O errors.
-    pub fn ensure_default(&self, layout: LayoutId) -> Result<bool, Error> {
+    pub fn ensure_default(&self, layout: LayoutId) -> Result<Option<String>, Error> {
         if !self.list()?.is_empty() {
-            return Ok(false);
+            return Ok(None);
         }
         self.save(DEFAULT_NAME, &Preset::new(layout))?;
-        self.set_active(DEFAULT_NAME)?;
-        Ok(true)
+        Ok(Some(DEFAULT_NAME.to_owned()))
     }
-}
-
-/// Reads an app preset file and migrates it to the current schema.
-fn read_app(path: &Path) -> Result<Preset, Status> {
-    let bytes = fs::read(path).map_err(|_| Status::Invalid)?;
-    let v: Value = serde_json::from_slice(&bytes).map_err(|_| Status::Invalid)?;
-    let v = migrate_with(v, STEPS, u64::from(SCHEMA))?;
-    serde_json::from_value(v).map_err(|_| Status::Invalid)
 }
 
 #[cfg(test)]
@@ -392,6 +546,8 @@ mod tests {
     use crate::fsutil::testutil::TempDir;
     use crate::preset::Action;
     use serde_json::json;
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::time::Duration;
 
     fn open(d: &TempDir) -> Store {
         Store::open(&d.path().join("kanata-gui")).unwrap()
@@ -401,6 +557,14 @@ mod tests {
         let mut p = Preset::new(LayoutId::Iso);
         p.layers[0].keys.insert(30, Action::Key { code: 31 });
         p
+    }
+
+    fn write_file(s: &Store, name: &str, kind: Kind, body: &str) {
+        fs::write(s.path(name, kind), body).unwrap();
+    }
+
+    fn mode(p: &Path) -> u32 {
+        fs::metadata(p).unwrap().permissions().mode() & 0o777
     }
 
     #[test]
@@ -435,28 +599,48 @@ mod tests {
     }
 
     #[test]
-    fn files_and_dirs_are_private() {
-        use std::os::unix::fs::PermissionsExt;
+    fn a_text_preset_that_is_not_utf8_is_invalid() {
         let d = TempDir::new();
         let s = open(&d);
-        s.save("a", &sample()).unwrap();
-        let mode = |p: PathBuf| fs::metadata(p).unwrap().permissions().mode() & 0o777;
-        assert_eq!(mode(s.root.clone()), 0o700);
-        assert_eq!(mode(s.presets()), 0o700);
-        assert_eq!(mode(s.path("a", Kind::App)), 0o600);
+        fs::write(s.path("bin", Kind::Text), [0xff, 0xfe, b'a']).unwrap();
+        assert!(matches!(&s.list().unwrap()[0].status, Status::Invalid(w) if w.contains("UTF-8")));
+        assert!(matches!(s.load("bin"), Err(Error::Invalid { .. })));
     }
 
     #[test]
-    fn a_crashed_write_leaves_no_visible_partial_file() {
+    fn dirs_and_files_are_private_and_wider_dirs_are_tightened() {
         let d = TempDir::new();
+        let root = d.path().join("kanata-gui");
+        fs::create_dir_all(root.join("presets")).unwrap();
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::set_permissions(root.join("presets"), fs::Permissions::from_mode(0o777)).unwrap();
+        let s = Store::open(&root).unwrap();
+        s.save("a", &sample()).unwrap();
+        assert_eq!(mode(&root), 0o700);
+        assert_eq!(mode(&s.presets()), 0o700);
+        assert_eq!(mode(&s.path("a", Kind::App)), 0o600);
+    }
+
+    #[test]
+    fn a_crashed_write_leaves_no_visible_partial_file_and_open_cleans_it() {
+        let d = TempDir::new();
+        let proc = TempDir::new();
         let s = open(&d);
         s.save("a", &sample()).unwrap();
-        // what a crash mid-write leaves: a half-written temp file beside the preset
-        fs::write(s.presets().join(".a.json.9.0.tmp"), "{\"schema\":").unwrap();
+        let tmp = s.presets().join(".a.json.9.0.tmp");
+        let user = s.presets().join(".keep.tmp");
+        fs::write(&tmp, "{\"schema\":").unwrap();
+        fs::write(&user, "mine").unwrap();
         assert_eq!(s.list().unwrap().len(), 1);
         assert_eq!(s.load("a").unwrap(), Loaded::App(sample()));
-        let s = Store::open(&s.root).unwrap();
-        assert!(!s.presets().join(".a.json.9.0.tmp").exists());
+        // pid 9 is alive: left alone
+        fs::create_dir(proc.path().join("9")).unwrap();
+        Store::open_with(&s.root, proc.path(), Duration::ZERO).unwrap();
+        assert!(tmp.exists());
+        fs::remove_dir(proc.path().join("9")).unwrap();
+        let s = Store::open_with(&s.root, proc.path(), Duration::ZERO).unwrap();
+        assert!(!tmp.exists());
+        assert!(user.exists());
         assert_eq!(s.load("a").unwrap(), Loaded::App(sample()));
     }
 
@@ -464,20 +648,19 @@ mod tests {
     fn empty_store_gets_the_identity_default_once() {
         let d = TempDir::new();
         let s = open(&d);
-        assert_eq!(s.active().unwrap(), None);
-        assert!(s.ensure_default(LayoutId::Abnt2).unwrap());
-        assert_eq!(s.active().unwrap().as_deref(), Some(DEFAULT_NAME));
+        assert_eq!(s.resolve_active(None).unwrap(), None);
+        assert_eq!(
+            s.ensure_default(LayoutId::Abnt2).unwrap().as_deref(),
+            Some(DEFAULT_NAME)
+        );
         let Loaded::App(p) = s.load(DEFAULT_NAME).unwrap() else {
             panic!("not an app preset")
         };
         assert_eq!(p, Preset::new(LayoutId::Abnt2));
         assert_eq!(p.layers.len(), 1);
         assert!(p.layers[0].keys.is_empty());
-        // a second run, or a store with presets, changes nothing
         s.save("other", &sample()).unwrap();
-        s.set_active("other").unwrap();
-        assert!(!s.ensure_default(LayoutId::Ansi).unwrap());
-        assert_eq!(s.active().unwrap().as_deref(), Some("other"));
+        assert_eq!(s.ensure_default(LayoutId::Ansi).unwrap(), None);
         assert_eq!(s.list().unwrap().len(), 2);
     }
 
@@ -496,13 +679,17 @@ mod tests {
             s.save("new", &sample()),
             Err(Error::TooNew { found: 99, .. })
         ));
+        assert!(matches!(
+            s.save_over_invalid("new", &sample()),
+            Err(Error::TooNew { found: 99, .. })
+        ));
         assert_eq!(fs::read_to_string(&file).unwrap(), text);
         assert_eq!(s.list().unwrap()[0].status, Status::TooNew(99));
-        assert!(!s.ensure_default(LayoutId::Ansi).unwrap());
+        assert_eq!(s.ensure_default(LayoutId::Ansi).unwrap(), None);
     }
 
     #[test]
-    fn invalid_files_are_reported_not_loaded() {
+    fn invalid_files_are_reported_with_the_reason() {
         let d = TempDir::new();
         let s = open(&d);
         for (n, body) in [
@@ -510,42 +697,99 @@ mod tests {
             ("b", r#"{"layout":"ansi"}"#),
             ("c", r#"{"schema":"1"}"#),
             ("d", r#"{"schema":0}"#),
+            ("e", r#"{"schema":1,"layout":"qwerty","layers":[]}"#),
         ] {
-            fs::write(s.path(n, Kind::App), body).unwrap();
-            assert!(matches!(s.load(n), Err(Error::Invalid { .. })), "{n}");
+            write_file(&s, n, Kind::App, body);
+            let Err(Error::Invalid { why, .. }) = s.load(n) else {
+                panic!("{n}")
+            };
+            assert!(!why.is_empty(), "{n}");
         }
+        let entries = s.list().unwrap();
         assert!(
-            s.list()
-                .unwrap()
+            entries
                 .iter()
-                .all(|e| e.status == Status::Invalid)
+                .all(|e| matches!(&e.status, Status::Invalid(w) if !w.is_empty()))
         );
+        assert!(matches!(&entries[4].status, Status::Invalid(w) if w.contains("qwerty")));
     }
 
     #[test]
-    fn active_pointer_survives_a_reopen_and_dangling_falls_back() {
+    fn an_unreadable_file_is_an_io_error() {
+        let d = TempDir::new();
+        let s = open(&d);
+        s.save("a", &sample()).unwrap();
+        let f = s.path("a", Kind::App);
+        fs::set_permissions(&f, fs::Permissions::from_mode(0o000)).unwrap();
+        if fs::read(&f).is_ok() {
+            return; // running as root: permissions do not apply
+        }
+        let Err(e @ Error::Io(_)) = s.load("a") else {
+            panic!("expected Io")
+        };
+        assert!(StdError::source(&e).is_some());
+        assert!(matches!(s.save("a", &sample()), Err(Error::Io(_))));
+        assert!(matches!(&s.list().unwrap()[0].status, Status::Invalid(_)));
+    }
+
+    #[test]
+    fn an_existing_invalid_file_is_not_overwritten_unless_asked() {
+        let d = TempDir::new();
+        let s = open(&d);
+        let f = s.path("a", Kind::App);
+        for body in ["hand edited, not json", r#"{"layout":"ansi"}"#] {
+            fs::write(&f, body).unwrap();
+            assert!(matches!(s.save("a", &sample()), Err(Error::Invalid { .. })));
+            assert_eq!(fs::read_to_string(&f).unwrap(), body);
+        }
+        fs::write(&f, "hand edited, not json").unwrap();
+        s.save_over_invalid("a", &sample()).unwrap();
+        assert_eq!(s.load("a").unwrap(), Loaded::App(sample()));
+        let bak = s.presets().join("a.json.bak");
+        assert_eq!(fs::read_to_string(&bak).unwrap(), "hand edited, not json");
+    }
+
+    #[test]
+    fn resolve_active_prefers_wanted_then_default_then_first() {
         let d = TempDir::new();
         let s = open(&d);
         s.ensure_default(LayoutId::Ansi).unwrap();
         s.save("work", &sample()).unwrap();
-        s.set_active("work").unwrap();
-        let s = Store::open(&s.root).unwrap();
-        assert_eq!(s.active().unwrap().as_deref(), Some("work"));
-        fs::remove_file(s.path("work", Kind::App)).unwrap();
-        assert_eq!(s.active().unwrap().as_deref(), Some(DEFAULT_NAME));
-        assert!(matches!(s.set_active("work"), Err(Error::NotFound(_))));
-        // no default either: the first preset by name
+        assert_eq!(
+            s.resolve_active(Some("work")).unwrap().as_deref(),
+            Some("work")
+        );
+        assert_eq!(
+            s.resolve_active(Some("gone")).unwrap().as_deref(),
+            Some(DEFAULT_NAME)
+        );
+        assert_eq!(
+            s.resolve_active(None).unwrap().as_deref(),
+            Some(DEFAULT_NAME)
+        );
+        // an unreadable wanted preset is not used
+        write_file(&s, "bad", Kind::App, "x");
+        assert_eq!(
+            s.resolve_active(Some("bad")).unwrap().as_deref(),
+            Some(DEFAULT_NAME)
+        );
         fs::remove_file(s.path(DEFAULT_NAME, Kind::App)).unwrap();
-        s.save("zed", &sample()).unwrap();
+        s.save("Zed", &sample()).unwrap();
         s.save("abe", &sample()).unwrap();
-        assert_eq!(s.active().unwrap().as_deref(), Some("abe"));
+        assert_eq!(
+            s.resolve_active(Some("gone")).unwrap().as_deref(),
+            Some("abe")
+        );
+        // it wrote nothing
+        assert_eq!(s.list().unwrap().len(), 4);
     }
 
     #[test]
     fn unsafe_names_are_refused() {
         let d = TempDir::new();
         let s = open(&d);
-        let long = "x".repeat(101);
+        let long = "x".repeat(201);
+        let wide = "é".repeat(101); // 202 bytes, 101 characters
         for n in [
             "",
             ".hidden",
@@ -555,100 +799,167 @@ mod tests {
             "a\\b",
             "a\0b",
             "a\nb",
+            " a",
+            "a ",
+            "  ",
+            "\u{a0}",
+            "a\u{200b}b",
+            "\u{202e}gnp",
+            "a\u{feff}",
+            "\u{ad}",
             long.as_str(),
+            wide.as_str(),
         ] {
             assert!(matches!(check_name(n), Err(Error::InvalidName(_))), "{n:?}");
             assert!(matches!(s.save(n, &sample()), Err(Error::InvalidName(_))));
             assert!(matches!(s.save_text(n, ""), Err(Error::InvalidName(_))));
             assert!(matches!(s.load(n), Err(Error::InvalidName(_))));
-            assert!(matches!(s.set_active(n), Err(Error::InvalidName(_))));
         }
-        for n in ["work", "my layout", "é-ü", "a.b", "x".repeat(100).as_str()] {
+        let ok_wide = "é".repeat(100); // 200 bytes
+        for n in [
+            "work",
+            "my layout",
+            "é-ü",
+            "a.b",
+            "日本語",
+            "x".repeat(200).as_str(),
+            ok_wide.as_str(),
+        ] {
             check_name(n).unwrap();
         }
     }
 
     #[test]
-    fn listing_ignores_foreign_files_and_sorts() {
+    fn the_longest_name_still_fits_a_file_name_with_its_temp_and_backup() {
+        let d = TempDir::new();
+        let s = open(&d);
+        let name = "é".repeat(100);
+        s.save(&name, &sample()).unwrap();
+        s.guard_existing(&name, 2, false).unwrap(); // writes the longest, the .json.bak
+        let bak = s.presets().join(format!("{name}.json.bak"));
+        assert!(bak.exists());
+        assert_eq!(s.load(&name).unwrap(), Loaded::App(sample()));
+    }
+
+    #[test]
+    fn listing_ignores_foreign_files_sorts_without_case_and_skips_non_utf8() {
+        use std::os::unix::ffi::OsStrExt;
         let d = TempDir::new();
         let s = open(&d);
         s.save("b", &sample()).unwrap();
+        s.save("B", &sample()).unwrap();
         s.save_text("a", "(defsrc)").unwrap();
+        s.save("C", &sample()).unwrap();
         for f in [".hidden.json", "c.json.bak", "notes.txt", "noext"] {
             fs::write(s.presets().join(f), "{}").unwrap();
         }
+        fs::write(
+            s.presets()
+                .join(std::ffi::OsStr::from_bytes(b"bad\xff.json")),
+            "{}",
+        )
+        .unwrap();
         fs::create_dir(s.presets().join("dir.json")).unwrap();
-        let got: Vec<_> = s
-            .list()
-            .unwrap()
-            .into_iter()
-            .map(|e| (e.name, e.kind))
-            .collect();
-        assert_eq!(
-            got,
-            [("a".to_owned(), Kind::Text), ("b".to_owned(), Kind::App)]
+        let got: Vec<_> = s.list().unwrap().into_iter().map(|e| e.name).collect();
+        assert_eq!(got, ["a", "B", "b", "C"]);
+    }
+
+    #[test]
+    fn symlinked_presets_are_followed_by_list_load_and_save() {
+        let d = TempDir::new();
+        let s = open(&d);
+        let outside = d.path().join("outside");
+        fs::create_dir(&outside).unwrap();
+        fs::write(
+            outside.join("real.json"),
+            serde_json::to_vec(&sample()).unwrap(),
+        )
+        .unwrap();
+        symlink(outside.join("real.json"), s.path("link", Kind::App)).unwrap();
+        symlink(outside.join("nowhere.json"), s.path("dangling", Kind::App)).unwrap();
+        let got: Vec<_> = s.list().unwrap().into_iter().map(|e| e.name).collect();
+        assert_eq!(got, ["link"]);
+        assert_eq!(s.load("link").unwrap(), Loaded::App(sample()));
+        assert!(matches!(s.load("dangling"), Err(Error::NotFound(_))));
+        let mut changed = sample();
+        changed.layers[0].name = "changed".into();
+        s.save("link", &changed).unwrap();
+        assert!(
+            fs::symlink_metadata(s.path("link", Kind::App))
+                .unwrap()
+                .file_type()
+                .is_symlink()
         );
+        assert_eq!(s.load("link").unwrap(), Loaded::App(changed));
+        let direct: Preset =
+            serde_json::from_slice(&fs::read(outside.join("real.json")).unwrap()).unwrap();
+        assert_eq!(direct.layers[0].name, "changed");
     }
 
     #[test]
     fn the_same_name_in_both_kinds_on_disk_is_ambiguous() {
         let d = TempDir::new();
         let s = open(&d);
-        fs::write(s.path("x", Kind::Text), "").unwrap();
+        write_file(&s, "x", Kind::Text, "");
         s.save("x", &sample()).unwrap_err();
         fs::remove_file(s.path("x", Kind::Text)).unwrap();
         s.save("x", &sample()).unwrap();
-        fs::write(s.path("x", Kind::Text), "").unwrap();
+        write_file(&s, "x", Kind::Text, "");
         assert!(matches!(s.load("x"), Err(Error::NameTaken(_))));
+        assert_eq!(s.resolve_active(Some("x")).unwrap(), None);
     }
 
-    // Migration framework, with a synthetic chain: 1 renames "old" to "layout", 2 adds a field.
+    // Migration with a synthetic chain: step 1 renames "old" to "layout". The fixtures hold a
+    // document of each version.
+    const V1: &str = include_str!("../tests/fixtures/presets/synthetic-v1.json");
+    const V2: &str = include_str!("../tests/fixtures/presets/synthetic-v2.json");
+
     fn v1_to_v2(mut v: Value) -> Result<Value, String> {
         let old = v
             .as_object_mut()
             .and_then(|o| o.remove("old"))
-            .ok_or("no old")?;
+            .ok_or("no old field")?;
         v["layout"] = old;
         Ok(v)
     }
+
     fn v2_to_v3(mut v: Value) -> Result<Value, String> {
         v.as_object_mut()
             .ok_or("not an object")?
-            .insert("layers".into(), json!([]));
+            .insert("extra".into(), json!(true));
         Ok(v)
     }
 
     #[test]
     fn migration_runs_the_chain_in_order() {
         let steps: &[Step] = &[v1_to_v2, v2_to_v3];
-        let v = migrate_with(json!({"schema":1,"old":"iso"}), steps, 3).unwrap();
-        assert_eq!(v, json!({"schema":3,"layout":"iso","layers":[]}));
-        let v = migrate_with(json!({"schema":2,"layout":"iso"}), steps, 3).unwrap();
-        assert_eq!(v, json!({"schema":3,"layout":"iso","layers":[]}));
-        let v = json!({"schema":3,"layout":"iso","layers":[]});
-        assert_eq!(migrate_with(v.clone(), steps, 3).unwrap(), v);
+        let want = json!({"schema":3,"layout":"iso","layers":[{"id":0,"name":"base","keys":{}}],"extra":true});
+        let v1: Value = serde_json::from_str(V1).unwrap();
+        let v2: Value = serde_json::from_str(V2).unwrap();
+        assert_eq!(migrate_with(v1, steps, 3).unwrap(), want);
+        assert_eq!(migrate_with(v2.clone(), steps, 3).unwrap(), want);
+        assert_eq!(migrate_with(want.clone(), steps, 3).unwrap(), want);
+        assert_eq!(migrate_with(v2.clone(), &steps[..1], 2).unwrap(), v2);
     }
 
     #[test]
     fn migration_refuses_newer_missing_and_failing() {
         let steps: &[Step] = &[v1_to_v2];
-        assert_eq!(
-            migrate_with(json!({"schema":3}), steps, 2),
-            Err(Status::TooNew(3))
-        );
-        assert_eq!(migrate_with(json!({}), steps, 2), Err(Status::Invalid));
-        assert_eq!(
-            migrate_with(json!({"schema":1.5}), steps, 2),
-            Err(Status::Invalid)
-        );
-        assert_eq!(
-            migrate_with(json!({"schema":1}), steps, 2),
-            Err(Status::Invalid)
-        ); // step fails
-        assert_eq!(
-            migrate_with(json!({"schema":1,"old":"x"}), &[], 2),
-            Err(Status::Invalid)
-        ); // no step
+        let fail = |v: Value, steps: &[Step]| migrate_with(v, steps, 2).err().unwrap();
+        assert!(matches!(fail(json!({"schema":3}), steps), Fail::TooNew(3)));
+        assert!(matches!(fail(json!({}), steps), Fail::Invalid(_)));
+        assert!(matches!(
+            fail(json!({"schema":1.5}), steps),
+            Fail::Invalid(_)
+        ));
+        let Fail::Invalid(why) = fail(json!({"schema":1}), steps) else {
+            panic!()
+        };
+        assert!(why.contains("no old field"), "{why}");
+        let Fail::Invalid(why) = fail(json!({"schema":1,"old":"x"}), &[]) else {
+            panic!()
+        };
+        assert!(why.contains("no migration"), "{why}");
     }
 
     #[test]
@@ -657,28 +968,40 @@ mod tests {
     }
 
     #[test]
-    fn first_save_over_an_older_file_keeps_a_bak() {
+    fn load_and_save_through_a_migration_keep_one_backup() {
         let d = TempDir::new();
         let s = open(&d);
-        let file = s.path("a", Kind::App);
-        let bak = s.presets().join("a.json.bak");
-        fs::write(&file, r#"{"schema":1,"old":"iso"}"#).unwrap();
-        // as if the current schema were 2
-        s.guard_existing("a", 2).unwrap();
-        assert_eq!(
-            fs::read_to_string(&bak).unwrap(),
-            r#"{"schema":1,"old":"iso"}"#
-        );
-        // a later guard does not replace the first backup
-        fs::write(&file, r#"{"schema":2}"#).unwrap();
-        fs::write(&bak, "first").unwrap();
-        s.guard_existing("a", 3).unwrap();
-        assert_eq!(fs::read_to_string(&bak).unwrap(), "first");
-        // a save at the current schema makes none
-        let d2 = TempDir::new();
-        let s2 = open(&d2);
-        s2.save("a", &sample()).unwrap();
-        s2.save("a", &sample()).unwrap();
-        assert!(!s2.presets().join("a.json.bak").exists());
+        let steps: &[Step] = &[v1_to_v2];
+        write_file(&s, "m", Kind::App, V1);
+        let bak = s.presets().join("m.json.bak");
+
+        // load migrates in memory; the file is untouched
+        let Loaded::App(p) = s.load_with("m", steps, 2).unwrap() else {
+            panic!()
+        };
+        assert_eq!((p.schema, p.layout), (2, LayoutId::Iso));
+        assert_eq!(fs::read_to_string(s.path("m", Kind::App)).unwrap(), V1);
+        assert!(!bak.exists());
+
+        // the first save keeps the old file as .bak and writes the migrated model
+        s.save_with("m", &p, 2, false).unwrap();
+        assert_eq!(fs::read_to_string(&bak).unwrap(), V1);
+        assert_eq!(s.load_with("m", steps, 2).unwrap(), Loaded::App(p.clone()));
+        let on_disk: Value =
+            serde_json::from_slice(&fs::read(s.path("m", Kind::App)).unwrap()).unwrap();
+        assert_eq!(on_disk["schema"], 2);
+
+        // the second save leaves that backup alone
+        let mut again = p.clone();
+        again.layers[0].name = "second".into();
+        s.save_with("m", &again, 2, false).unwrap();
+        assert_eq!(fs::read_to_string(&bak).unwrap(), V1);
+        assert_eq!(s.load_with("m", steps, 2).unwrap(), Loaded::App(again));
+
+        // a preset at the wrong schema is refused
+        assert!(matches!(
+            s.save_with("m", &sample(), 2, false),
+            Err(Error::Invalid { .. })
+        ));
     }
 }
