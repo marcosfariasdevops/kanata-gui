@@ -6,3 +6,4 @@ Each record says what was decided and why. A later record that changes one says 
 |---|---|---|
 | [0001](0001-dev-box.md) | One image for CI and the dev box | Accepted |
 | [0002](0002-stack.md) | Rust, CXX-Qt and Kirigami | Accepted |
+| [0005](0005-keyboard-layouts.md) | Keyboard layout format and the key-name table | Accepted |
