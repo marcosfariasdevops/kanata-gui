@@ -12,7 +12,7 @@ The gate is `scripts/check/rust.sh`, run by CI in the dev box's image; run it wi
 No mocking libraries: write a fake that behaves like the real thing.
 
 ## Running kanata for real
-The tests drive fakes; real kanata cannot run in the dev box (no uinput, no input devices, and the unit runs under the host's systemd). `crates/core/examples/activate.rs` runs the whole path on the host: it activates the active preset (the default one in an empty store), then prints every layer kanata reports until Ctrl+C. Once per machine, give your user uinput access by hand as upstream describes (`third_party/kanata/docs/setup-linux.md`, then log out and back in) and put the image's kanata on your `PATH`:
+The tests drive fakes; real kanata cannot run in the dev box (no uinput, no input devices, and the unit runs under the host's systemd). `crates/core/examples/activate.rs` runs the whole path on the host: it activates the active preset (the default one in an empty store), then prints every layer kanata reports until Ctrl+C. Once per machine, give your user uinput access by hand as upstream describes ([setup-linux.md at the pinned tag](https://github.com/jtroo/kanata/blob/v1.12.0/docs/setup-linux.md), then log out and back in) and put the image's kanata on your `PATH`:
 
 ```sh
 sh scripts/dev/box install -D -m 755 /usr/local/bin/kanata "$HOME/.local/bin/kanata"
