@@ -1,0 +1,259 @@
+//! Activating a preset (#59): ADR 0003's apply order for a start or a restart of kanata.
+//!
+//! [`activate`] picks the preset to run (creating the default preset in an empty store, ADR 0004),
+//! makes its text (generated for an app preset, as it is for a text preset), and writes it as a
+//! candidate next to active.kbd. Only when `kanata --check` passes on that candidate, by path, does
+//! it replace active.kbd. Then the unit is started, or restarted when it already runs, and only then
+//! is the TCP link made, so what it reports comes from the kanata now running; the call waits until
+//! that link reports kanata's current layer and hands the link back to keep following it.
+//!
+//! A start of an inactive unit first probes the port: anything that accepts a connection there is
+//! not our kanata, so nothing is written or started (ADR 0003, "The port"). A restart skips the
+//! probe, since our own kanata holds the port. A kanata that the link finds too old is stopped.
+//! Reloading instead of restarting, and the revert countdown, are later work.
+//!
+//! Paths, the binary and the port come in as values; nothing here reads the environment.
+
+use std::fmt;
+use std::io;
+use std::net::{SocketAddr, TcpStream};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::RecvTimeoutError;
+use std::time::{Duration, Instant};
+
+use crate::check::{self, CheckOutcome};
+use crate::fsutil;
+use crate::kanata::tcp::{Event, KanataLink};
+use crate::kbd::{self, GenerateError};
+use crate::layout::LayoutId;
+use crate::service::{Service, ServiceError, Status, Systemd, UinputAccess, UnitSpec};
+use crate::store::{self, Loaded, Store};
+
+/// The file kanata runs, in the state directory (ADR 0004).
+pub const ACTIVE_FILE: &str = "active.kbd";
+
+/// How many journal lines a failure carries.
+const JOURNAL_LINES: usize = 10;
+
+/// How long the port probe waits for a connection.
+const PROBE_TIMEOUT: Duration = Duration::from_millis(500);
+
+/// What an activation needs besides the store, the unit and the link.
+#[derive(Debug, Clone)]
+pub struct Setup {
+    /// The kanata binary, from `kanata::locate`.
+    pub kanata: PathBuf,
+    /// `$XDG_STATE_HOME/kanata-gui`, which holds active.kbd.
+    pub state_dir: PathBuf,
+    /// The TCP port kanata listens on, on 127.0.0.1.
+    pub port: u16,
+    /// The layout of the default preset, if the store is empty.
+    pub layout: LayoutId,
+    /// How long to wait, after the unit started, for kanata to report its layer.
+    pub wait: Duration,
+}
+
+/// kanata runs the preset.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Activated {
+    /// The preset's name.
+    pub preset: String,
+    /// The version kanata reported.
+    pub version: String,
+    /// The layer kanata reported.
+    pub layer: String,
+}
+
+/// Why an activation failed.
+#[derive(Debug)]
+pub enum Error {
+    /// Reading the store, or creating the default preset, failed.
+    Store(store::Error),
+    /// The store holds presets, but none the app can read.
+    NoPreset,
+    /// An app preset could not be turned into a config.
+    Generate(GenerateError),
+    /// Writing active.kbd, or running `kanata --check`, failed.
+    Io(io::Error),
+    /// `kanata --check` refused the config; active.kbd is unchanged and nothing was started.
+    Check {
+        /// kanata's output, as it printed it.
+        diagnostics: String,
+    },
+    /// Something other than our kanata listens on the port; nothing was written or started.
+    PortTaken(u16),
+    /// Writing, starting or restarting the unit failed.
+    Service(ServiceError),
+    /// What answers on the port is not a kanata the app supports; the unit was stopped.
+    TooOld {
+        /// What `HelloOk` reported, if anything.
+        version: Option<String>,
+    },
+    /// The unit was started but kanata did not report a layer in time.
+    NoAnswer {
+        /// The unit's state at that point.
+        status: Status,
+        /// The last journal lines.
+        journal: Vec<String>,
+    },
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Store(e) => write!(f, "{e}"),
+            Self::NoPreset => f.write_str("no preset can be read"),
+            Self::Generate(e) => write!(f, "{e}"),
+            Self::Io(e) => write!(f, "{e}"),
+            Self::Check { diagnostics } => write!(f, "kanata refused the config:\n{diagnostics}"),
+            Self::PortTaken(port) => write!(
+                f,
+                "another program listens on port {port}; choose another port"
+            ),
+            Self::Service(e) => write!(f, "{e}"),
+            Self::TooOld { version: Some(v) } => {
+                write!(f, "kanata {v} is not supported; kanata was stopped")
+            }
+            Self::TooOld { version: None } => f.write_str(
+                "what listens on kanata's port is not a supported kanata; kanata was stopped",
+            ),
+            Self::NoAnswer { status, .. } => {
+                write!(f, "kanata did not answer on its port (unit: {status:?})")
+            }
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+impl From<store::Error> for Error {
+    fn from(e: store::Error) -> Self {
+        Self::Store(e)
+    }
+}
+
+impl From<GenerateError> for Error {
+    fn from(e: GenerateError) -> Self {
+        Self::Generate(e)
+    }
+}
+
+impl From<io::Error> for Error {
+    fn from(e: io::Error) -> Self {
+        Self::Io(e)
+    }
+}
+
+impl From<ServiceError> for Error {
+    fn from(e: ServiceError) -> Self {
+        Self::Service(e)
+    }
+}
+
+/// Runs the preset `wanted` names (the setting; see [`Store::resolve_active`] for the fallback) and
+/// waits until kanata reports its layer. `connect` makes the app's link to `127.0.0.1:<port>`; it
+/// is called once the unit is up, and the link is returned with the result. Drop the app's previous
+/// link before calling, as a restart ends its connection anyway. Blocks for up to `setup.wait` plus
+/// the time systemd takes: call it off the UI thread.
+///
+/// # Errors
+/// See [`Error`]. On any error before the unit is touched, active.kbd is unchanged.
+pub fn activate<S: Systemd, L: KanataLink>(
+    store: &Store,
+    service: &Service<S>,
+    connect: impl FnOnce() -> L,
+    setup: &Setup,
+    wanted: Option<&str>,
+    uinput: &UinputAccess,
+) -> Result<(Activated, L), Error> {
+    store.ensure_default(setup.layout)?;
+    let preset = store.resolve_active(wanted)?.ok_or(Error::NoPreset)?;
+    let text = match store.load(&preset)? {
+        Loaded::App(p) => kbd::generate(&p)?,
+        Loaded::Text(t) => t,
+    };
+    let running = matches!(service.status()?, Status::Running | Status::Starting);
+    if !running && port_in_use(setup.port) {
+        return Err(Error::PortTaken(setup.port));
+    }
+    let config = write_active(&setup.kanata, &setup.state_dir, &text)?;
+    let spec = UnitSpec {
+        binary: setup.kanata.clone(),
+        config,
+        port: setup.port,
+    };
+    if running {
+        service.restart(&spec, uinput)?;
+    } else {
+        service.start(&spec, uinput)?;
+    }
+    let link = connect();
+    let (version, layer) = wait_for_layer(service, &link, setup.wait)?;
+    Ok((
+        Activated {
+            preset,
+            version,
+            layer,
+        },
+        link,
+    ))
+}
+
+/// Writes `text` as `<state_dir>/active.kbd` if `kanata --check` passes on it in that directory,
+/// and returns the file's path. The directory is created with mode 0700, the file has 0600.
+///
+/// # Errors
+/// [`Error::Check`] with kanata's output, or [`Error::Io`]; either way active.kbd is unchanged.
+pub fn write_active(kanata: &Path, state_dir: &Path, text: &str) -> Result<PathBuf, Error> {
+    fsutil::ensure_private_dir(state_dir)?;
+    let target = state_dir.join(ACTIVE_FILE);
+    let staged = fsutil::stage(&target, text.as_bytes())?;
+    match check::check_file(kanata, staged.path())? {
+        CheckOutcome::Valid { .. } => {
+            staged.commit()?;
+            Ok(target)
+        }
+        CheckOutcome::Invalid { diagnostics } => Err(Error::Check { diagnostics }),
+    }
+}
+
+/// Whether anything accepts a connection on `127.0.0.1:<port>`.
+fn port_in_use(port: u16) -> bool {
+    TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port)), PROBE_TIMEOUT).is_ok()
+}
+
+/// Waits for a `Connected` and then a layer; returns the version and the layer.
+fn wait_for_layer<S: Systemd>(
+    service: &Service<S>,
+    link: &dyn KanataLink,
+    wait: Duration,
+) -> Result<(String, String), Error> {
+    let deadline = Instant::now() + wait;
+    let mut version = None;
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        match link.events().recv_timeout(left) {
+            Ok(Event::Connected { version: v, .. }) => version = Some(v),
+            Ok(Event::LayerChange { name } | Event::CurrentLayerName { name }) => {
+                if let Some(v) = version {
+                    return Ok((v, name));
+                }
+            }
+            Ok(Event::Disconnected) => version = None,
+            Ok(Event::TooOld { version }) => {
+                // why: the stop is best effort; the version problem is what the user must see
+                let _ = service.stop();
+                return Err(Error::TooOld { version });
+            }
+            Ok(_) => {}
+            Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => break,
+        }
+    }
+    Err(Error::NoAnswer {
+        status: service.status()?,
+        journal: service.journal(JOURNAL_LINES).unwrap_or_default(),
+    })
+}
+
+#[cfg(test)]
+mod tests;

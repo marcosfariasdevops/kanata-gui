@@ -40,12 +40,23 @@ pub fn ensure_private_dir(path: &Path) -> io::Result<()> {
 /// # Errors
 /// Any I/O error; `path` must have a parent directory and a file name.
 pub fn write_atomic(path: &Path, data: &[u8]) -> io::Result<()> {
-    static COUNTER: AtomicU32 = AtomicU32::new(0);
-    write_atomic_with(path, data, &mut || COUNTER.fetch_add(1, Ordering::Relaxed))
+    stage(path, data)?.commit()
 }
 
-/// `write_atomic` with the temp file counter as a parameter, so a test can force a name clash.
-fn write_atomic_with(path: &Path, data: &[u8], next: &mut dyn FnMut() -> u32) -> io::Result<()> {
+/// [`write_atomic`] in two steps: the temp file is written and fsynced now, and replaces `path`
+/// only on [`Staged::commit`]. Meanwhile the caller can look at the candidate where it will live,
+/// such as `kanata --check` on a config whose `include` lines resolve from its directory (ADR
+/// 0003). Dropping the [`Staged`] without a commit removes the temp file and leaves `path` alone.
+///
+/// # Errors
+/// As [`write_atomic`], for the part done here.
+pub fn stage(path: &Path, data: &[u8]) -> io::Result<Staged> {
+    static COUNTER: AtomicU32 = AtomicU32::new(0);
+    stage_with(path, data, &mut || COUNTER.fetch_add(1, Ordering::Relaxed))
+}
+
+/// `stage` with the temp file counter as a parameter, so a test can force a name clash.
+fn stage_with(path: &Path, data: &[u8], next: &mut dyn FnMut() -> u32) -> io::Result<Staged> {
     let target = resolve_link(path)?;
     let (Some(dir), Some(name)) = (target.parent(), target.file_name()) else {
         return Err(io::Error::new(
@@ -54,9 +65,9 @@ fn write_atomic_with(path: &Path, data: &[u8], next: &mut dyn FnMut() -> u32) ->
         ));
     };
     let dir = if dir.as_os_str().is_empty() {
-        Path::new(".")
+        PathBuf::from(".")
     } else {
-        dir
+        dir.to_owned()
     };
     let mut attempts = 0;
     let (tmp, mut f) = loop {
@@ -77,20 +88,55 @@ fn write_atomic_with(path: &Path, data: &[u8], next: &mut dyn FnMut() -> u32) ->
             Err(e) => return Err(e),
         }
     };
-    let result = (|| {
-        f.write_all(data)?;
-        f.sync_all()?;
-        drop(f);
-        fs::rename(&tmp, &target)
-    })();
-    if result.is_err() {
-        // why: best effort; the write error is the one worth reporting
-        let _ = fs::remove_file(&tmp);
-    } else {
-        // why: the rename is done; see the doc comment on a directory fsync failure
-        let _ = File::open(dir).and_then(|d| d.sync_all());
+    // from here a failure drops `staged`, which removes the temp file
+    let staged = Staged {
+        tmp,
+        target,
+        dir,
+        committed: false,
+    };
+    f.write_all(data)?;
+    f.sync_all()?;
+    Ok(staged)
+}
+
+/// A temp file written by [`stage`] that has not replaced its target yet.
+#[derive(Debug)]
+pub struct Staged {
+    tmp: PathBuf,
+    target: PathBuf,
+    dir: PathBuf,
+    committed: bool,
+}
+
+impl Staged {
+    /// The temp file, in the target's directory.
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        &self.tmp
     }
-    result
+
+    /// Renames the temp file over the target, then fsyncs the directory (a failure of that fsync is
+    /// ignored, see [`write_atomic`]).
+    ///
+    /// # Errors
+    /// The rename's; the temp file is then removed and the target is untouched.
+    pub fn commit(mut self) -> io::Result<()> {
+        fs::rename(&self.tmp, &self.target)?;
+        self.committed = true;
+        // why: the rename is done; see the doc comment of write_atomic on a directory fsync failure
+        let _ = File::open(&self.dir).and_then(|d| d.sync_all());
+        Ok(())
+    }
+}
+
+impl Drop for Staged {
+    fn drop(&mut self) {
+        if !self.committed {
+            // why: best effort; the error that led here is the one worth reporting
+            let _ = fs::remove_file(&self.tmp);
+        }
+    }
 }
 
 fn resolve_link(path: &Path) -> io::Result<PathBuf> {
@@ -237,12 +283,33 @@ mod tests {
         let pid = std::process::id();
         fs::write(d.path().join(format!(".t.{pid}.5.tmp")), "other writer").unwrap();
         let mut seq = [5, 5, 6].into_iter();
-        write_atomic_with(&d.path().join("t"), b"data", &mut || seq.next().unwrap()).unwrap();
+        stage_with(&d.path().join("t"), b"data", &mut || seq.next().unwrap())
+            .unwrap()
+            .commit()
+            .unwrap();
         assert_eq!(fs::read(d.path().join("t")).unwrap(), b"data");
         assert_eq!(
             fs::read(d.path().join(format!(".t.{pid}.5.tmp"))).unwrap(),
             b"other writer"
         );
+    }
+
+    #[test]
+    fn a_staged_file_replaces_the_target_only_on_commit() {
+        let d = TempDir::new();
+        let f = d.path().join("active.kbd");
+        fs::write(&f, "old").unwrap();
+        let staged = stage(&f, b"new").unwrap();
+        assert_eq!(staged.path().parent(), Some(d.path()));
+        assert_eq!(fs::read(staged.path()).unwrap(), b"new");
+        assert_eq!(fs::read(&f).unwrap(), b"old");
+        drop(staged);
+        assert_eq!(names(d.path()), ["active.kbd"]);
+        assert_eq!(fs::read(&f).unwrap(), b"old");
+        stage(&f, b"new").unwrap().commit().unwrap();
+        assert_eq!(fs::read(&f).unwrap(), b"new");
+        assert_eq!(names(d.path()), ["active.kbd"]);
+        assert_eq!(mode(&f), 0o600);
     }
 
     #[test]
