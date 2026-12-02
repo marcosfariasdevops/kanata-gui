@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use super::PINNED_VERSION;
+use super::{PINNED_VERSION, spawn_retrying};
 
 /// A `major.minor.patch[-pre]` release number. A prerelease orders below its release (`1.12.0-prerelease-1 < 1.12.0`);
 /// a build suffix (`+...`) is ignored.
@@ -260,25 +260,15 @@ fn run(path: &Path, arg: &str, timeout: Duration) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-/// Starts `path arg`, retrying briefly while the file is busy: a binary that was just written (being installed, or a
-/// test's fake) fails exec with ETXTBSY while any process forked in the meantime still holds the write descriptor.
+/// Starts `path arg` (see [`spawn_retrying`] on a busy binary).
 fn spawn(path: &Path, arg: &str) -> std::io::Result<std::process::Child> {
-    let mut attempts = 0;
-    loop {
-        let result = Command::new(path)
+    spawn_retrying(
+        Command::new(path)
             .arg(arg)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn();
-        match result {
-            Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy && attempts < 20 => {
-                attempts += 1;
-                std::thread::sleep(Duration::from_millis(10));
-            }
-            other => return other,
-        }
-    }
+            .stderr(Stdio::null()),
+    )
 }
 
 #[cfg(test)]

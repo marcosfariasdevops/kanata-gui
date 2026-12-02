@@ -1,11 +1,31 @@
 //! Which kanata the app is built and tested against, and finding the one to run.
 
+use std::io;
+use std::process::{Child, Command};
+use std::thread;
+use std::time::Duration;
+
 pub mod locate;
 pub mod tcp;
 
 /// The kanata release `third_party/kanata` pins and the dev image installs: the version the app is tested against and
 /// the oldest it supports. `docs/kanata.md` says how to move it.
 pub const PINNED_VERSION: &str = "1.12.0";
+
+/// Spawns `command`, retrying briefly while its binary is busy: a binary that was just written (being installed, or a
+/// test's fake) fails exec with ETXTBSY while any process forked in the meantime still holds the write descriptor.
+pub(crate) fn spawn_retrying(command: &mut Command) -> io::Result<Child> {
+    let mut attempts = 0;
+    loop {
+        match command.spawn() {
+            Err(e) if e.kind() == io::ErrorKind::ExecutableFileBusy && attempts < 20 => {
+                attempts += 1;
+                thread::sleep(Duration::from_millis(10));
+            }
+            other => return other,
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {

@@ -12,6 +12,8 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 
+use crate::kanata::spawn_retrying;
+
 /// What `kanata --check` said.
 #[derive(Debug, PartialEq, Eq)]
 pub enum CheckOutcome {
@@ -39,12 +41,15 @@ fn outcome(out: &Output) -> io::Result<CheckOutcome> {
 /// # Errors
 /// kanata could not be run, or ended with neither exit 0 nor 1.
 pub fn check_file(kanata: &Path, cfg: &Path) -> io::Result<CheckOutcome> {
-    let out = Command::new(kanata)
-        .args(["--check", "--cfg"])
-        .arg(cfg)
-        .stdin(Stdio::null())
-        .output()?;
-    outcome(&out)
+    let child = spawn_retrying(
+        Command::new(kanata)
+            .args(["--check", "--cfg"])
+            .arg(cfg)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped()),
+    )?;
+    outcome(&child.wait_with_output()?)
 }
 
 /// Runs `kanata --check --cfg-stdin` with `text` on stdin. See the module note on its limits.
@@ -52,12 +57,13 @@ pub fn check_file(kanata: &Path, cfg: &Path) -> io::Result<CheckOutcome> {
 /// # Errors
 /// kanata could not be run, or ended with neither exit 0 nor 1.
 pub fn check_text(kanata: &Path, text: &str) -> io::Result<CheckOutcome> {
-    let mut child = Command::new(kanata)
-        .args(["--check", "--cfg-stdin"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
+    let mut child = spawn_retrying(
+        Command::new(kanata)
+            .args(["--check", "--cfg-stdin"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped()),
+    )?;
     let mut stdin = child
         .stdin
         .take()
