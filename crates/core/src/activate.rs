@@ -8,8 +8,11 @@
 //! that link reports kanata's current layer and hands the link back to keep following it.
 //!
 //! A start of an inactive unit first probes the port: anything that accepts a connection there is
-//! not our kanata, so nothing is written or started (ADR 0003, "The port"). A restart skips the
-//! probe, since our own kanata holds the port. A kanata that the link finds too old is stopped.
+//! not our kanata, so nothing is written or started (ADR 0003, "The port"). A unit that is running,
+//! starting or stopping is restarted without the probe, since our own kanata may hold the port; a
+//! foreign process that took it meanwhile (say while the unit waited in `auto-restart`) is caught
+//! after the restart instead: it does not answer `Hello` as kanata, so the link reports it too old
+//! and the unit is stopped, as is a kanata that is really too old.
 //! Reloading instead of restarting, and the revert countdown, are later work.
 //!
 //! Paths, the binary and the port come in as values; nothing here reads the environment.
@@ -157,7 +160,9 @@ impl From<ServiceError> for Error {
 /// the time systemd takes: call it off the UI thread.
 ///
 /// # Errors
-/// See [`Error`]. On any error before the unit is touched, active.kbd is unchanged.
+/// See [`Error`]. active.kbd is unchanged after an error up to and including the check. From then
+/// on it holds the new, checked config even when the unit then fails to start or kanata does not
+/// answer; putting the previous one back is the revert countdown's job (ADR 0003).
 pub fn activate<S: Systemd, L: KanataLink>(
     store: &Store,
     service: &Service<S>,
@@ -172,7 +177,10 @@ pub fn activate<S: Systemd, L: KanataLink>(
         Loaded::App(p) => kbd::generate(&p)?,
         Loaded::Text(t) => t,
     };
-    let running = matches!(service.status()?, Status::Running | Status::Starting);
+    let running = matches!(
+        service.status()?,
+        Status::Running | Status::Starting | Status::Stopping
+    );
     if !running && port_in_use(setup.port) {
         return Err(Error::PortTaken(setup.port));
     }
@@ -200,12 +208,15 @@ pub fn activate<S: Systemd, L: KanataLink>(
 }
 
 /// Writes `text` as `<state_dir>/active.kbd` if `kanata --check` passes on it in that directory,
-/// and returns the file's path. The directory is created with mode 0700, the file has 0600.
+/// and returns the file's path. The directory is created with mode 0700, the file has 0600, and
+/// temp files a crashed earlier write left there are removed first.
 ///
 /// # Errors
 /// [`Error::Check`] with kanata's output, or [`Error::Io`]; either way active.kbd is unchanged.
 pub fn write_active(kanata: &Path, state_dir: &Path, text: &str) -> Result<PathBuf, Error> {
     fsutil::ensure_private_dir(state_dir)?;
+    // why: leftovers only waste space; failing to remove one must not block an apply
+    let _ = fsutil::remove_stale_tmp(state_dir, Path::new("/proc"), fsutil::STALE_AGE);
     let target = state_dir.join(ACTIVE_FILE);
     let staged = fsutil::stage(&target, text.as_bytes())?;
     match check::check_file(kanata, staged.path())? {

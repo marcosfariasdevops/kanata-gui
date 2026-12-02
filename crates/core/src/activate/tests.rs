@@ -1,6 +1,6 @@
 use std::cell::Cell;
 use std::fs;
-use std::net::SocketAddr;
+use std::net::{SocketAddr, TcpListener};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -216,14 +216,12 @@ fn a_config_kanata_refuses_changes_nothing_and_starts_nothing() {
 #[test]
 fn a_taken_port_writes_and_starts_nothing() {
     let w = World::new();
-    let fake = kanata();
+    let foreign = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = foreign.local_addr().unwrap().port();
 
-    let err = w.run(fake.addr, fake.addr.port(), None).unwrap_err();
+    let err = w.run(Fake::unused_addr(), port, None).unwrap_err();
 
-    assert!(
-        matches!(err, Error::PortTaken(p) if p == fake.addr.port()),
-        "{err:?}"
-    );
+    assert!(matches!(err, Error::PortTaken(p) if p == port), "{err:?}");
     assert!(!w.active().exists());
     assert!(w.systemd.calls().is_empty(), "{:?}", w.systemd.calls());
     assert_eq!(w.links.get(), 0);
@@ -250,6 +248,45 @@ fn a_running_unit_is_restarted_with_a_text_preset_copied_as_it_is() {
     let calls = w.systemd.calls();
     assert!(calls.contains(&RESTART.to_owned()), "{calls:?}");
     assert!(!calls.contains(&START.to_owned()), "{calls:?}");
+}
+
+#[test]
+fn a_stopping_unit_is_restarted_without_probing_the_port_it_still_holds() {
+    let w = World::new();
+    w.systemd.add(
+        Scope::User,
+        UNIT_NAME,
+        props(
+            "deactivating",
+            "stop-sigterm",
+            "success",
+            42,
+            "disabled",
+            "",
+        ),
+    );
+    let fake = kanata();
+
+    let got = w.run(fake.addr, fake.addr.port(), None).unwrap();
+
+    assert_eq!(got.layer, "base");
+    assert!(w.systemd.calls().contains(&RESTART.to_owned()));
+}
+
+#[test]
+fn a_temp_file_left_by_a_crashed_apply_is_removed() {
+    let w = World::new();
+    fs::create_dir_all(w.state_dir()).unwrap();
+    // pid 0 never names a live process in /proc
+    let stale = w.state_dir().join(format!(".{ACTIVE_FILE}.0.0.tmp"));
+    let f = fs::File::create(&stale).unwrap();
+    f.set_modified(std::time::SystemTime::now() - Duration::from_secs(3600))
+        .unwrap();
+    let fake = kanata();
+
+    w.run(fake.addr, free_port(), None).unwrap();
+
+    assert_eq!(names(&w.state_dir()), [ACTIVE_FILE]);
 }
 
 #[test]
