@@ -11,6 +11,23 @@ The gate is `scripts/check/rust.sh`, run by CI in the dev box's image; run it wi
 
 No mocking libraries: write a fake that behaves like the real thing.
 
+## Running kanata for real
+The tests drive fakes; real kanata cannot run in the dev box (no uinput, no input devices, and the unit runs under the host's systemd). `crates/core/examples/activate.rs` runs the whole path on the host: it activates the active preset (the default one in an empty store), then prints every layer kanata reports until Ctrl+C. Once per machine, give your user uinput access by hand as upstream describes (`third_party/kanata/docs/setup-linux.md`, then log out and back in) and put the image's kanata on your `PATH`:
+
+```sh
+sh scripts/dev/box install -D -m 755 /usr/local/bin/kanata "$HOME/.local/bin/kanata"
+```
+
+Then build the example in the box and run it on the host, with the layout of your keyboard (`ansi`, `iso` or `abnt2`) and optionally a preset name:
+
+```sh
+sh scripts/dev/box cargo build -p kanata-gui-core --example activate
+target/debug/examples/activate iso
+systemctl --user stop kanata-gui-kanata.service
+```
+
+The keyboard should type as before (the default preset passes every key through) while kanata holds it. The files it leaves are the app's: presets in `~/.config/kanata-gui/presets`, `~/.local/state/kanata-gui/active.kbd` and the unit in `~/.config/systemd/user`.
+
 ## Hunting a bug
 1. Reproduce it in a failing test in `crates/core`.
 2. Fix the code until it passes, and keep the test.
