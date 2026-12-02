@@ -391,8 +391,9 @@ fn it_keeps_trying_while_the_connection_is_refused() {
         conn.hold();
     });
     assert_eq!(next(&link), connected());
+    // the try that connects may be the third, already counted while the fake started
     assert!(
-        link.attempts() > 3,
+        link.attempts() >= 3,
         "connected on a later try, not the first"
     );
     assert_eq!(next(&link), layer("base"));
