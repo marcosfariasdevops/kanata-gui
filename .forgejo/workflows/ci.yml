@@ -5,14 +5,16 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
 
-# why: a newer push or edit makes the running job's result stale
+# why: the repository's runs share one CARGO_TARGET_DIR, so they queue one at a time; a newer push or edit waits for the older run
+# (Forgejo's concurrency is per workflow: a group cannot both cancel a stale run and queue behind another pull request's)
 concurrency:
-  group: ci-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: ci
+  cancel-in-progress: false
 
 jobs:
   check:
-    runs-on: docker
+    # why: the light runner takes two jobs at once (3 GB each); the heavy Gradle jobs keep the one-job docker runner
+    runs-on: light
     container:
       # why: also the dev toolbox's image (scripts/dev/box); built on the runner's host by scripts/ci/image.sh. Bump the tag with
       # any change to .forgejo/ci.Containerfile
