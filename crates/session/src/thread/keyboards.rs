@@ -324,18 +324,7 @@ impl<S: Systemd> Kit<S> {
             if let Err(e) = service.remove_instance() {
                 // systemd may not know an instance whose template is gone: its files go all the same
                 log::warn(&format!("the instance {id} was not taken out: {e}"));
-                let dropin = service.dropin_path();
-                let removed = remove_file(&dropin).and_then(|()| match dropin.parent() {
-                    Some(dir) => fs::remove_dir(dir).or_else(|e| {
-                        if e.kind() == io::ErrorKind::NotFound {
-                            Ok(())
-                        } else {
-                            Err(e)
-                        }
-                    }),
-                    None => Ok(()),
-                });
-                if let Err(e) = removed {
+                if let Err(e) = remove_dropin(&service.dropin_path()) {
                     log::error(&format!(
                         "the drop-in of the instance {id} was not deleted: {e}"
                     ));
@@ -675,7 +664,12 @@ where
             self.keyboards_refused(Message::ClaimBusy);
             return false;
         }
-        if self.changes.revert_in.is_some() || self.edits.as_ref().is_some_and(|e| e.is_dirty()) {
+        if self.changes.revert_in.is_some()
+            || self
+                .edits
+                .as_ref()
+                .is_some_and(kanata_gui_core::edits::Edits::is_dirty)
+        {
             self.keyboards_refused(Message::InstanceChanges);
             return false;
         }
@@ -1011,7 +1005,7 @@ where
     }
 
     /// The kanata of `claim`, for its row.
-    fn own_kanata(&self, claim: &Claim) -> OwnKanata {
+    fn claim_kanata(&self, claim: &Claim) -> OwnKanata {
         let remembered = self.remembered.value();
         let id = claim.id();
         let (running, failed) = if id == self.shown {
@@ -1053,7 +1047,7 @@ where
                         kinds: kinds_text(&row.kinds),
                     },
                 ),
-                own: row.claim.as_ref().map(|c| self.own_kanata(c)),
+                own: row.claim.as_ref().map(|c| self.claim_kanata(c)),
                 name: row.name,
                 connected: row.connected,
                 claimable: row.claimable,
@@ -1069,5 +1063,17 @@ where
             self.keyboards_sent = Some(view.clone());
             (self.emit)(Event::Keyboards(Box::new(view)));
         }
+    }
+}
+
+/// Deletes an instance's drop-in and its directory, which may be gone already.
+fn remove_dropin(dropin: &Path) -> io::Result<()> {
+    remove_file(dropin)?;
+    let Some(dir) = dropin.parent() else {
+        return Ok(());
+    };
+    match fs::remove_dir(dir) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
     }
 }

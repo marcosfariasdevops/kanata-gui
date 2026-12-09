@@ -83,9 +83,8 @@ impl Entry {
         match self {
             Self::Toggle { .. } => Some(Label::Words(Message::TrayRun)),
             Self::Separator => None,
-            Self::Preset { name, .. } => Some(Label::Name(name)),
+            Self::Preset { name, .. } | Self::Heading(Some(name)) => Some(Label::Name(name)),
             Self::Heading(None) => Some(Label::Words(Message::InstanceDefault)),
-            Self::Heading(Some(name)) => Some(Label::Name(name)),
             Self::Open => Some(Label::Words(Message::TrayOpen)),
             Self::Quit => Some(Label::Words(Message::Quit)),
         }

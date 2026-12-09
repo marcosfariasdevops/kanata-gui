@@ -3,6 +3,13 @@
 //! and the app presets a claimed keyboard can run. Which keyboard can be claimed and what a claim does are the session's;
 //! this converts and forwards (ADR 0008).
 
+// why: cxx-qt makes a boxed constructor for every object, and this one holds a few lists and flags, which clippy finds too
+// small to box
+#![expect(
+    clippy::unnecessary_box_returns,
+    reason = "cxx-qt makes a boxed constructor for every object, and this one is small"
+)]
+
 use core::pin::Pin;
 
 use cxx_qt::{CxxQtType, Threading};
