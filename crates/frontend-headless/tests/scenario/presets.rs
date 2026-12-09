@@ -178,14 +178,14 @@ fn a_preset_is_made_from_each_template_on_the_layout_in_use() {
     // the same template again gets the next free name, and the first one is left as it was
     app.ui.create_preset_from_template(Template::CapsEscCtrl);
     let again = format!("{} 2", text::english(&Template::CapsEscCtrl.name()));
-    list(&mut app, "a second preset from the template", |l| {
+    let l = list(&mut app, "a second preset from the template", |l| {
         l.get(&again).is_some()
     });
     assert_eq!(
         store(&world).load(&again).unwrap(),
         Loaded::App(Template::CapsEscCtrl.preset(LayoutId::Ansi))
     );
-    let l = list(&mut app, "all of them", |l| l.items.len() == 6);
+    assert_eq!(l.items.len(), 6);
     assert_eq!(l.active(), Some("default"), "making a preset runs nothing");
 
     // the keyboard view shows the template's key as remapped once the preset is shown
