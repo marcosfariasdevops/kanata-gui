@@ -147,6 +147,7 @@ fn every() -> Vec<Message> {
         Message::JournalTitle { count: 7 },
         Message::QuitKeepsRunning,
         Message::QuitMayKeepRunning,
+        Message::PresetMenu,
         Message::Cancel,
         Message::Close,
         Message::MainMenu,
