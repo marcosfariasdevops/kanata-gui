@@ -106,10 +106,10 @@ pub struct KanataRust {
     restarts: bool,
 }
 
-// why: the commands forward to the frontend's one session, the hub's, and a Qt invocable has to take self
+// why: the commands forward to the frontend's one session, the hub's, and a method Qt invokes has to take self
 #[expect(
     clippy::unused_self,
-    reason = "the commands forward to the frontend's one session, the hub's, and a Qt invocable has to take self"
+    reason = "the commands forward to the frontend's one session, the hub's, and a method Qt invokes has to take self"
 )]
 impl ffi::Kanata {
     fn start(self: Pin<&mut Self>) {
