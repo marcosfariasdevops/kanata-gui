@@ -104,6 +104,19 @@ impl fmt::Display for GenerateError {
 
 impl std::error::Error for GenerateError {}
 
+impl GenerateError {
+    /// The error of an action's text, which does not know where the action is, with the layer and the key.
+    fn at(self, layer: LayerId, code: u16) -> Self {
+        match self {
+            GenerateError::InvalidTimeout { .. } => GenerateError::InvalidTimeout { layer, code },
+            GenerateError::InvalidOneShotTimeout { .. } => {
+                GenerateError::InvalidOneShotTimeout { layer, code }
+            }
+            other => other,
+        }
+    }
+}
+
 /// A kanata layer identifier made from a display name: ASCII lower-case letters and digits, with
 /// every other run of characters turned into one `-`, no leading or trailing `-`; `layer` when
 /// nothing is left. It is always safe as an atom: no whitespace, parentheses, quotes, `$`, `;`
@@ -218,19 +231,9 @@ pub fn generate_on(preset: &Preset, layout: &Layout) -> Result<String, GenerateE
                     .kanata_name()
                     .ok_or(GenerateError::UnnamedKey(key.code))?
                     .to_owned(),
-                Some(action) => action_text(action, &by_id, preset).map_err(|e| match e {
-                    GenerateError::InvalidTimeout { .. } => GenerateError::InvalidTimeout {
-                        layer: layer.id,
-                        code: key.code,
-                    },
-                    GenerateError::InvalidOneShotTimeout { .. } => {
-                        GenerateError::InvalidOneShotTimeout {
-                            layer: layer.id,
-                            code: key.code,
-                        }
-                    }
-                    other => other,
-                })?,
+                Some(action) => {
+                    action_text(action, &by_id, preset).map_err(|e| e.at(layer.id, key.code))?
+                }
             };
             cells.push(cell);
         }
