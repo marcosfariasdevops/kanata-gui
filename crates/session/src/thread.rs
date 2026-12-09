@@ -11,7 +11,9 @@ use kanata_gui_core::kanata::locate::Located;
 use kanata_gui_core::kanata::tcp::{self, KanataLink};
 use kanata_gui_core::keyboard::{KeyboardView, Mappings};
 use kanata_gui_core::layout::Layout as Geometry;
-use kanata_gui_core::service::{Service, ServiceError, Status, Systemd, SystemdError};
+use kanata_gui_core::service::{
+    Change, Scope, Service, ServiceError, Status, Systemd, SystemdError, UNIT_NAME, UnitChanges,
+};
 use kanata_gui_core::settings::{Settings, Slot, State, WindowState};
 use kanata_gui_core::store::{Loaded, Store};
 
@@ -41,6 +43,10 @@ pub(crate) enum Input {
     Link(u64, tcp::Event),
     /// The link with this generation closed its events.
     LinkEnded(u64),
+    /// The watch with this generation heard systemd announce a change of the unit.
+    UnitChanged(u64),
+    /// The watch with this generation is over: the bus went away.
+    UnitWatchEnded(u64),
 }
 
 /// Sends its answer to the session thread, or `fallback` when dropped without one: the thread that holds it
@@ -67,6 +73,25 @@ impl Drop for Answer {
     }
 }
 
+/// Tells the session thread each time systemd announces a change of the unit, until stopped or the watch is over.
+fn announce(changes: &dyn UnitChanges, generation: u64, stop: &AtomicBool, input: &Sender<Input>) {
+    while !stop.load(Ordering::Relaxed) {
+        match changes.wait(LINK_POLL) {
+            Change::Changed => {
+                if input.send(Input::UnitChanged(generation)).is_err() {
+                    break;
+                }
+            }
+            Change::Quiet => {}
+            Change::Ended => {
+                // why: a failed send means the session was dropped, and nobody is left to tell
+                input.send(Input::UnitWatchEnded(generation)).ok();
+                break;
+            }
+        }
+    }
+}
+
 /// A link's thread; dropping this stops it, and with it the link.
 struct LinkHandle {
     generation: u64,
@@ -74,6 +99,18 @@ struct LinkHandle {
 }
 
 impl Drop for LinkHandle {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+/// A watch's thread; dropping this stops it.
+struct WatchHandle {
+    generation: u64,
+    stop: Arc<AtomicBool>,
+}
+
+impl Drop for WatchHandle {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
     }
@@ -96,6 +133,11 @@ struct Runner<S, E> {
     keyboard_stale: bool,
     link: Option<LinkHandle>,
     generation: u64,
+    /// The watch on the unit, while there is one: the unit is read when it announces a change.
+    watch: Option<WatchHandle>,
+    /// The last tick: the layout is asked for and the link settled at each.
+    ticked: Instant,
+    /// The last read of the unit.
     polled: Instant,
     /// A start or stop ran since the journal was read: a failure now is a new one.
     journal_stale: bool,
@@ -123,6 +165,7 @@ where
         layout: parts.layout,
         default_port: parts.default_port,
         tick: parts.tick,
+        safety: parts.safety,
         wait: parts.wait,
         journal_lines: parts.journal_lines,
     };
@@ -144,6 +187,8 @@ where
             keyboard_stale: true,
             link: None,
             generation: 0,
+            watch: None,
+            ticked: Instant::now(),
             polled: Instant::now(),
             journal_stale: true,
             link_port,
@@ -161,6 +206,7 @@ where
     E: Fn(Event),
 {
     fn run(&mut self, inputs: &Receiver<Input>) {
+        self.start_watch();
         self.poll();
         self.publish();
         let window = self.window.as_ref();
@@ -183,19 +229,49 @@ where
         }
         (self.emit)(Event::Window(Order::Show));
         loop {
-            let left = self.parts.tick.saturating_sub(self.polled.elapsed());
+            let left = self.parts.tick.saturating_sub(self.ticked.elapsed());
             match inputs.recv_timeout(left) {
                 Ok(Input::Halt) | Err(RecvTimeoutError::Disconnected) => break,
                 Ok(input) => self.handle(input),
                 Err(RecvTimeoutError::Timeout) => {}
             }
-            if self.polled.elapsed() >= self.parts.tick {
-                self.poll();
+            if self.ticked.elapsed() >= self.parts.tick {
+                self.ticked = Instant::now();
+                self.follow_unit();
                 self.watch_layout(false);
             }
             self.publish();
             self.publish_keyboard();
         }
+    }
+
+    /// Reads the unit when its watch is silent for `safety`, or at every tick while there is none and a new one is
+    /// not possible; otherwise only makes or drops the link to match what was read last.
+    fn follow_unit(&mut self) {
+        let started = self.watch.is_none() && self.start_watch();
+        if started || self.watch.is_none() || self.polled.elapsed() >= self.parts.safety {
+            self.poll();
+        } else {
+            self.settle_link();
+        }
+    }
+
+    /// Starts following the unit's announcements; whether a watch is running now. The unit is read once after it
+    /// starts, since a change before it is missed.
+    fn start_watch(&mut self) -> bool {
+        let Ok(Some(changes)) = self.parts.systemd.watch_unit(Scope::User, UNIT_NAME) else {
+            return false;
+        };
+        self.generation += 1;
+        let generation = self.generation;
+        let stop = Arc::new(AtomicBool::new(false));
+        self.watch = Some(WatchHandle {
+            generation,
+            stop: stop.clone(),
+        });
+        let input = self.input.clone();
+        thread::spawn(move || announce(changes.as_ref(), generation, &stop, &input));
+        true
     }
 
     /// Asks the layout source and publishes the layout when its answer is not the one published, or when `first`.
@@ -335,6 +411,24 @@ where
                     self.hear(event);
                 }
             }
+            Input::UnitChanged(generation) => {
+                if self
+                    .watch
+                    .as_ref()
+                    .is_some_and(|w| w.generation == generation)
+                {
+                    self.poll();
+                }
+            }
+            Input::UnitWatchEnded(generation) => {
+                if self
+                    .watch
+                    .as_ref()
+                    .is_some_and(|w| w.generation == generation)
+                {
+                    self.watch = None;
+                }
+            }
             Input::LinkEnded(generation) => {
                 // the next poll makes a new one if kanata is up
                 if self.is_current(generation) {
@@ -459,6 +553,11 @@ where
             Err(ServiceError::Systemd(e)) => Unit::Unreachable(e),
             Err(e) => Unit::Unreachable(SystemdError(e.to_string())),
         };
+        self.settle_link();
+    }
+
+    /// Makes or drops the link to match the unit's state.
+    fn settle_link(&mut self) {
         // a start or stop handles the link itself; systemd out of reach says nothing about kanata
         if self.state.busy || matches!(self.state.unit, Unit::Unknown | Unit::Unreachable(_)) {
             return;

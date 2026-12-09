@@ -145,6 +145,8 @@ impl World {
             layout: self.layout.clone(),
             default_port: Fake::unused_addr().port(),
             tick: Duration::from_millis(10),
+            // the unit is followed by its watch; the fake announces every change it makes
+            safety: Duration::from_secs(60),
             wait: Duration::from_secs(3),
             journal_lines: 10,
         }
