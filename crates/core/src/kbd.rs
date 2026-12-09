@@ -367,7 +367,7 @@ fn action_text(
 /// The `macro` action of `steps`: each step by kanata's name, a delay as its milliseconds.
 fn macro_text(steps: &[MacroStep]) -> Result<String, GenerateError> {
     if !macro_fits(steps) {
-        // the caller says where
+        // the placeholder layer and key are replaced by `GenerateError::at(layer, code)` in `generate_on`
         return Err(GenerateError::InvalidMacro {
             layer: LayerId(0),
             code: 0,

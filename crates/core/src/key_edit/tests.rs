@@ -407,6 +407,30 @@ fn a_macros_steps_are_moved_changed_and_cut() {
 }
 
 #[test]
+fn selecting_a_step_loads_it_into_the_fields() {
+    let (p, _) = preset();
+    let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    panel.set_kind(Kind::Macro);
+    panel.choice.steps = vec![
+        MacroStep::Delay { ms: 420 },
+        MacroStep::KeyWithMods {
+            mods: [Modifier::LeftShift].into(),
+            code: KEY_B,
+        },
+        MacroStep::Key { code: KEY_A },
+    ];
+    assert!(panel.select_step(0));
+    assert_eq!(panel.choice.delay, 420);
+    assert!(panel.select_step(1));
+    assert_eq!(panel.choice.key, Some(KEY_B));
+    assert_eq!(panel.choice.mods, [Modifier::LeftShift].into());
+    assert!(panel.select_step(2));
+    assert_eq!(panel.choice.key, Some(KEY_A));
+    assert!(panel.choice.mods.is_empty());
+    assert!(!panel.select_step(3));
+}
+
+#[test]
 fn a_macro_stops_at_its_limits() {
     let (p, _) = preset();
     let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();

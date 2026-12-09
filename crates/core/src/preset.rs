@@ -239,7 +239,8 @@ pub enum Action {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         hold_timeout: Option<u16>,
     },
-    /// The steps in order, each tapped (`macro`, #35).
+    /// The steps in order, each tapped (`macro`, #35). The limits ([`macro_fits`]) are checked when the config is generated,
+    /// so a hand-edited or imported file that breaks them is refused there, not when it is read.
     Macro { steps: Vec<MacroStep> },
     /// The next key press gets a modifier, or lands on a layer, without holding anything (#34, kanata's
     /// `one-shot-press`). A timeout of `None` is the preset's [`Preset::one_shot_timeout`].

@@ -244,10 +244,12 @@ KirigamiDialogs.Dialog {
 
                         Layout.fillWidth: true
 
-                        Controls.Label {
+                        // selecting a step loads it into the fields above
+                        Controls.ItemDelegate {
+                            objectName: "macroStepSelect" + step.index
                             Layout.fillWidth: true
                             text: step.modelData
-                            elide: Text.ElideRight
+                            onClicked: dialog.editor.selectStep(step.index)
                         }
 
                         Controls.ToolButton {
@@ -255,7 +257,7 @@ KirigamiDialogs.Dialog {
                             icon.name: "go-up"
                             text: dialog.editor.moveUp
                             display: Controls.AbstractButton.IconOnly
-                            enabled: step.index > 0
+                            enabled: dialog.editor.opened && step.index > 0
                             Accessible.name: dialog.editor.moveUp
                             Controls.ToolTip.text: dialog.editor.moveUp
                             Controls.ToolTip.visible: hovered
@@ -267,7 +269,7 @@ KirigamiDialogs.Dialog {
                             icon.name: "go-down"
                             text: dialog.editor.moveDown
                             display: Controls.AbstractButton.IconOnly
-                            enabled: step.index < dialog.editor.stepCount - 1
+                            enabled: dialog.editor.opened && step.index < dialog.editor.stepCount - 1
                             Accessible.name: dialog.editor.moveDown
                             Controls.ToolTip.text: dialog.editor.moveDown
                             Controls.ToolTip.visible: hovered
@@ -277,6 +279,7 @@ KirigamiDialogs.Dialog {
                         Controls.ToolButton {
                             objectName: "macroStepChange" + step.index
                             icon.name: "document-edit"
+                            enabled: dialog.editor.opened
                             text: dialog.editor.changeStepText
                             display: Controls.AbstractButton.IconOnly
                             Accessible.name: dialog.editor.changeStepText
@@ -288,6 +291,7 @@ KirigamiDialogs.Dialog {
                         Controls.ToolButton {
                             objectName: "macroStepRemove" + step.index
                             icon.name: "edit-delete"
+                            enabled: dialog.editor.opened
                             text: dialog.editor.removeStepText
                             display: Controls.AbstractButton.IconOnly
                             Accessible.name: dialog.editor.removeStepText

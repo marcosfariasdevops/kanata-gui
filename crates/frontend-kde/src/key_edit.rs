@@ -173,6 +173,10 @@ mod ffi {
         #[qinvokable]
         fn move_step(self: Pin<&mut KeyEditor>, row: i32, later: bool);
 
+        /// Load the step of the row `row` of `stepNames` into the delay and key fields.
+        #[qinvokable]
+        fn select_step(self: Pin<&mut KeyEditor>, row: i32);
+
         /// Take the step of the row `row` of `stepNames` out of the macro.
         #[qinvokable]
         fn remove_step(self: Pin<&mut KeyEditor>, row: i32);
@@ -473,6 +477,14 @@ impl ffi::KeyEditor {
         self.change(|panel| {
             if let Ok(at) = usize::try_from(at) {
                 panel.move_step(at, later);
+            }
+        });
+    }
+
+    fn select_step(self: Pin<&mut Self>, at: i32) {
+        self.change(|panel| {
+            if let Ok(at) = usize::try_from(at) {
+                panel.select_step(at);
             }
         });
     }

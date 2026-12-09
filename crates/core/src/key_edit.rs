@@ -551,6 +551,24 @@ impl Panel {
         true
     }
 
+    /// Select the step `at`: its delay is loaded into the delay field, its key and modifiers into the output key and the
+    /// modifiers held, ready to change it. `false` for a step that is not there.
+    pub fn select_step(&mut self, at: usize) -> bool {
+        match self.choice.steps.get(at).cloned() {
+            Some(MacroStep::Delay { ms }) => self.choice.delay = ms,
+            Some(MacroStep::Key { code }) => {
+                self.choice.key = Some(code);
+                self.choice.mods.clear();
+            }
+            Some(MacroStep::KeyWithMods { mods, code }) => {
+                self.choice.key = Some(code);
+                self.choice.mods = mods;
+            }
+            None => return false,
+        }
+        true
+    }
+
     /// Change the step `at`: a delay takes the chosen length, a key the output key and the modifiers held. `false` for a
     /// step that is not there, or a key step with no key picked.
     pub fn change_step(&mut self, at: usize) -> bool {

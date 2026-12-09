@@ -637,6 +637,34 @@ fn every_macro_passes_kanata_check() {
     }
 }
 
+/// Every key kanata has a name for in the table, plain and with Shift, inside a macro: kanata accepts each name there. A
+/// macro takes only so many steps, so the keys go into as many macros as it takes, one preset each.
+#[test]
+fn every_key_name_passes_kanata_check_inside_a_macro() {
+    let steps: Vec<MacroStep> = kanata_gui_core::keys::codes()
+        .flat_map(|code| {
+            [
+                MacroStep::Key { code },
+                MacroStep::KeyWithMods {
+                    mods: [Modifier::LeftShift].into(),
+                    code,
+                },
+            ]
+        })
+        .collect();
+    assert!(steps.len() > MACRO_MAX_STEPS, "{} steps", steps.len());
+    for chunk in steps.chunks(MACRO_MAX_STEPS) {
+        let text = generate(&macro_on_j(LayoutId::Iso, chunk.to_vec())).unwrap();
+        assert!(
+            matches!(
+                check_text(kanata(), &text).unwrap(),
+                CheckOutcome::Valid { .. }
+            ),
+            "{text}"
+        );
+    }
+}
+
 /// The keys of the output row of `events` that press a letter or a digit, in order (`↓A` is the press of A): the
 /// modifiers and the releases are what the simulator also prints.
 fn pressed(events: &[String]) -> Vec<String> {
