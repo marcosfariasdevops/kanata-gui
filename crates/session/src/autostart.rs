@@ -36,8 +36,9 @@ pub enum AutostartState {
     Disabled,
     /// The desktop was asked and has not answered; the setting shows as unchanged and busy.
     Pending,
-    /// The last change did not happen, with the reason; the setting is off and can be tried again.
-    Failed(Message),
+    /// The last change did not happen, with the reason; `was` is whether the app starts at login still, and the setting can
+    /// be tried again.
+    Failed { was: bool, why: Message },
     /// The desktop has no way to start the app at login, with the reason; the setting cannot be changed.
     Unavailable(Message),
 }
@@ -59,13 +60,24 @@ pub struct AutostartSeam {
 }
 
 impl AutostartSeam {
-    /// The autostart of this run: the portal on the bus at `address` in a Flatpak, else the file for `app_id` in `dir`
-    /// (`$XDG_CONFIG_HOME/autostart`).
+    /// The autostart of this run: the portal on the bus at `address` in a Flatpak, which starts from what its last answer said
+    /// (`remembered`, from `state.toml`), else the file for `app_id` in `dir` (`$XDG_CONFIG_HOME/autostart`).
     #[must_use]
-    pub fn system(sandbox: &Sandbox, address: &BusAddress, dir: &Path, app_id: &str) -> Self {
+    pub fn system(
+        sandbox: &Sandbox,
+        address: &BusAddress,
+        dir: &Path,
+        app_id: &str,
+        remembered: bool,
+    ) -> Self {
         let (sender, events) = channel();
         let autostart: Arc<dyn Autostart> = if sandbox.is_flatpak() {
-            Arc::new(PortalAutostart::new(address, PORTAL_TIMEOUT, sender))
+            Arc::new(PortalAutostart::new(
+                address,
+                PORTAL_TIMEOUT,
+                remembered,
+                sender,
+            ))
         } else {
             Arc::new(FileAutostart::new(autostart::file_path(dir, app_id)))
         };
@@ -76,7 +88,8 @@ impl AutostartSeam {
 /// The XDG autostart file the app owns.
 pub struct FileAutostart {
     path: PathBuf,
-    /// Why the last change failed, until one succeeds.
+    /// Why the last change failed, with the state the file has: told by the next [`Autostart::state`] once, since the file
+    /// is what holds the truth and a failure must not stick to it.
     failure: Mutex<Option<String>>,
 }
 
@@ -92,17 +105,19 @@ impl FileAutostart {
 
 impl Autostart for FileAutostart {
     fn state(&self) -> AutostartState {
+        let was = autostart::read(&self.path);
         let failure = self
             .failure
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .clone();
-        if let Some(detail) = failure {
-            AutostartState::Failed(Message::AutostartFailed { detail })
-        } else if autostart::read(&self.path) {
-            AutostartState::Enabled
-        } else {
-            AutostartState::Disabled
+            .take();
+        match (failure, was) {
+            (Some(detail), was) => AutostartState::Failed {
+                was,
+                why: Message::AutostartFailed { detail },
+            },
+            (None, true) => AutostartState::Enabled,
+            (None, false) => AutostartState::Disabled,
         }
     }
 

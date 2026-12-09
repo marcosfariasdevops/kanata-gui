@@ -394,8 +394,8 @@ mod ffi {
         )]
         #[qproperty(
             QString,
-            login_unit_needs_start,
-            cxx_name = "loginUnitNeedsStart",
+            login_unit_no_kanata,
+            cxx_name = "loginUnitNoKanata",
             READ,
             CONSTANT
         )]
@@ -542,7 +542,7 @@ pub struct WordsRust {
     autostart_reason: QString,
     start_kanata_at_login: QString,
     start_kanata_at_login_hint: QString,
-    login_unit_needs_start: QString,
+    login_unit_no_kanata: QString,
 }
 
 impl Default for WordsRust {
@@ -691,7 +691,7 @@ impl Default for WordsRust {
             autostart_reason: say(&Message::AutostartReason),
             start_kanata_at_login: say(&Message::StartKanataAtLogin),
             start_kanata_at_login_hint: say(&Message::StartKanataAtLoginHint),
-            login_unit_needs_start: say(&Message::LoginUnitNeedsStart),
+            login_unit_no_kanata: say(&Message::LoginUnitNoKanata),
         }
     }
 }

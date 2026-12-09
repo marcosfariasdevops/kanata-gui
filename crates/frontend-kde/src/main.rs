@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use kanata_gui_core::about;
 use kanata_gui_kde::{APP_ID, App, keep_instance};
-use kanata_gui_session::{Claim, Parts, Start, background_taken, claim_session, init_logging};
+use kanata_gui_session::{Claim, Parts, claim_session, init_logging};
 
 #[cfg(test)]
 mod words_bridge;
@@ -26,12 +26,9 @@ fn main() {
         return;
     }
     init_logging();
-    // why: the desktop started this run at login, and the app already runs in the background: nothing is left to do, and a
-    // second launch's raise of the window is not wanted at login either (ADR 0009)
-    if Start::from_args(std::env::args().skip(1)).autostart && background_taken() {
-        return;
-    }
-    // why: before anything else starts, so a second launch exits at once; the session serves the name for the first (ADR 0009)
+    // why: before anything else starts, so a second launch exits at once; the session serves the name for the first (ADR 0009).
+    // An autostarted run that finds a live first instance exits with 0 as any second launch does; one that finds none, or an
+    // owner that does not answer, carries on and queues for the Background name
     match claim_session(APP_ID) {
         Claim::First(instance) => keep_instance(instance),
         Claim::Second => return,

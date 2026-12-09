@@ -351,3 +351,22 @@ fn a_session_without_the_uinput_group_writes_the_config_but_starts_nothing() {
         w.systemd.calls()
     );
 }
+
+#[test]
+fn preparing_writes_the_active_preset_config_and_starts_nothing() {
+    let w = World::new();
+
+    let path = prepare(&w.store(), &w.setup(free_port()), None).unwrap();
+
+    assert_eq!(path, w.active());
+    assert!(w.active().is_file());
+    assert!(w.systemd.calls().is_empty(), "{:?}", w.systemd.calls());
+
+    // a config kanata refuses is an error, and active.kbd stays as it was
+    fs::write(w.active(), "old").unwrap();
+    w.store().save_text("broken", "(defsrc a)").unwrap();
+    w.fail_check();
+    let err = prepare(&w.store(), &w.setup(free_port()), Some("broken")).unwrap_err();
+    assert!(matches!(err, Error::Check { .. }), "{err:?}");
+    assert_eq!(fs::read_to_string(w.active()).unwrap(), "old");
+}

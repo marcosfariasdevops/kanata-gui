@@ -33,6 +33,8 @@ fn the_entry_has_the_exec_and_reads_as_enabled() {
         text.contains("\nExec=kanata-gui-kde --autostart\n"),
         "{text}"
     );
+    assert!(text.contains("\nStartupNotify=false\n"), "{text}");
+    assert!(text.contains("\nX-KDE-autostart-after=panel\n"), "{text}");
     assert!(is_enabled(&text));
 }
 

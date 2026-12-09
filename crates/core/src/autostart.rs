@@ -24,7 +24,8 @@ pub const MINIMIZED_FLAG: &str = "--minimized";
 /// What an autostarted run is: the frontend's own command and the one flag.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Launch {
-    /// The frontend's executable: its binary's name, which the desktop finds on `PATH` (`kanata-gui-kde`).
+    /// The frontend's executable: its absolute path where it is known, else its binary's name, which the desktop finds on
+    /// `PATH` (`kanata-gui-kde`).
     pub program: String,
 }
 
@@ -77,7 +78,7 @@ pub fn file_path(dir: &Path, app_id: &str) -> PathBuf {
 #[must_use]
 pub fn desktop_entry(launch: &Launch) -> String {
     format!(
-        "[Desktop Entry]\nType=Application\nName={}\nExec={}\nTerminal=false\nX-GNOME-Autostart-enabled=true\n",
+        "[Desktop Entry]\nType=Application\nName={}\nExec={}\nTerminal=false\nStartupNotify=false\nX-KDE-autostart-after=panel\nX-GNOME-Autostart-enabled=true\n",
         about::NAME,
         launch.exec()
     )

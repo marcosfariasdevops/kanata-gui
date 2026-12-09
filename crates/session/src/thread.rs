@@ -55,7 +55,10 @@ const SEAM_LOOK: Duration = Duration::from_millis(100);
 /// How long a run that asks for the tray only waits for the tray to be seen before it shows its window instead, and how
 /// often it looks (#26).
 const TRAY_WAIT: Duration = Duration::from_secs(3);
+/// How often a run that waits for the tray host looks for it.
 const TRAY_POLL: Duration = Duration::from_millis(50);
+/// How often a run with its window hidden looks that the tray host is still there.
+const HOST_WATCH: Duration = Duration::from_millis(500);
 
 /// The thread that hands a seam's events to the session's inputs.
 struct Forwarder {
@@ -445,6 +448,19 @@ struct Runner<S, E> {
     tray_sent: Option<kanata_gui_core::tray::State>,
     /// Starting the app at login, when the frontend offers it.
     autostart: Option<Arc<dyn Autostart>>,
+    /// Whether the window is on screen, for a run that keeps it hidden while a tray host shows the app.
+    presence: Presence,
+}
+
+/// Where the window is, in a run that may start with the tray only (#26).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Presence {
+    /// On screen, or ordered to be.
+    Shown,
+    /// Hidden while the tray host is given until the instant to show the item: its registration is on a thread of its own.
+    Waiting(Instant),
+    /// Hidden, and the tray is the way in: the window comes back when the host goes.
+    Hidden,
 }
 
 // why: the runner's fields are set one per line, and each new field of the session is one more
@@ -564,6 +580,7 @@ where
             tray,
             tray_sent: None,
             autostart,
+            presence: Presence::Shown,
             notice: None,
             found: None,
             settings,
@@ -632,19 +649,23 @@ where
         if let Some(window) = &self.window {
             (self.emit)(Event::Window(Order::Restore(*window.value())));
         }
-        if !self.starts_hidden() {
-            (self.emit)(Event::Window(Order::Show));
-        }
+        self.first_presence();
         // the first one is told even when there is nothing to show: the frontend knows the search ended
         self.notice = Notice::of(&found);
         (self.emit)(Event::Installation(self.notice.clone()));
         loop {
-            let left = self.parts.tick.saturating_sub(self.ticked.elapsed());
+            let mut left = self.parts.tick.saturating_sub(self.ticked.elapsed());
+            match self.presence {
+                Presence::Shown => {}
+                Presence::Waiting(_) => left = left.min(TRAY_POLL),
+                Presence::Hidden => left = left.min(HOST_WATCH),
+            }
             match inputs.recv_timeout(left) {
                 Ok(Input::Halt) | Err(RecvTimeoutError::Disconnected) => break,
                 Ok(input) => self.handle(input),
                 Err(RecvTimeoutError::Timeout) => {}
             }
+            self.follow_presence();
             if self.ticked.elapsed() >= self.parts.tick {
                 self.ticked = Instant::now();
                 self.follow_unit();
@@ -664,67 +685,121 @@ where
         }
     }
 
-    /// Whether this run keeps its window hidden: it asked for the tray only, and a tray host shows the icon. The tray is
-    /// given a moment to be seen, since the item registers on a thread of its own; a run whose tray is not seen then shows
-    /// its window, so the user is not left with no way in (#26).
-    fn starts_hidden(&self) -> bool {
+    /// Decides whether the window shows at the start: a run that asked for the tray only keeps it hidden when a tray host
+    /// shows the icon, and waits for one for a moment when there is none yet ([`Runner::follow_presence`]), so the start-up
+    /// events are not held back for it. The window of any other run shows now.
+    fn first_presence(&mut self) {
         let start = self.parts.start;
-        if !start.tray_only() {
-            return false;
-        }
-        let Some(tray) = &self.tray else {
-            return false;
+        let host = self.tray.as_ref().map(|tray| tray.available());
+        self.presence = match host {
+            Some(host) if start.tray_only() => {
+                if start_window(start, host) == StartWindow::Hidden {
+                    Presence::Hidden
+                } else {
+                    Presence::Waiting(Instant::now() + TRAY_WAIT)
+                }
+            }
+            _ => {
+                (self.emit)(Event::Window(Order::Show));
+                Presence::Shown
+            }
         };
-        let end = Instant::now() + TRAY_WAIT;
-        while !tray.available() && Instant::now() < end {
-            thread::sleep(TRAY_POLL);
+    }
+
+    /// Shows the window of a hidden run when the tray host is gone, or when none appeared in time: the user must not be left
+    /// with no way in (#26).
+    fn follow_presence(&mut self) {
+        let Some(host) = self.tray.as_ref().map(|tray| tray.available()) else {
+            return;
+        };
+        match self.presence {
+            Presence::Shown => {}
+            Presence::Waiting(_) if host => self.presence = Presence::Hidden,
+            Presence::Waiting(until) if Instant::now() < until => {}
+            Presence::Waiting(_) | Presence::Hidden if !host => self.show_window(),
+            Presence::Waiting(_) | Presence::Hidden => {}
         }
-        start_window(start, tray.available()) == StartWindow::Hidden
+    }
+
+    fn show_window(&mut self) {
+        self.presence = Presence::Shown;
+        (self.emit)(Event::Window(Order::Show));
+    }
+
+    /// Brings the window up for the user, with the activation token of the launch that asked, if it had one.
+    fn raise_window(&mut self, token: Option<String>) {
+        self.presence = Presence::Shown;
+        (self.emit)(Event::Window(Order::Raise(token)));
     }
 
     /// The window was closed: it hides while a tray host exists to show the app, else the app quits.
     fn window_closed(&mut self) {
         let host = self.tray.as_ref().is_some_and(|tray| tray.available());
         match on_close(host) {
-            Close::Hide => (self.emit)(Event::Window(Order::Hide)),
+            Close::Hide => {
+                self.presence = Presence::Hidden;
+                (self.emit)(Event::Window(Order::Hide));
+            }
             Close::Quit => self.quit(),
         }
     }
 
     /// Tells the frontend whether the app starts at login.
-    fn publish_autostart(&self) {
+    fn publish_autostart(&mut self) {
         if let Some(autostart) = &self.autostart {
-            (self.emit)(Event::Autostart(autostart.state()));
+            let state = autostart.state();
+            self.heard_autostart(state);
         }
     }
 
+    /// Tells the frontend what the desktop says of the start at login. In a Flatpak an answer of the portal, which cannot
+    /// be asked again, is kept in `state.toml` first, so the next run starts from it.
+    fn heard_autostart(&mut self, state: AutostartState) {
+        let answer = match state {
+            AutostartState::Enabled => Some(true),
+            AutostartState::Disabled => Some(false),
+            _ => None,
+        };
+        if let Some(on) = answer
+            && self.parts.sandbox.is_flatpak()
+            && self.remembered.value().autostart != on
+        {
+            let remembered = State {
+                autostart: on,
+                ..self.remembered.value().clone()
+            };
+            if let Err(problem) = self.remembered.set(remembered) {
+                self.settings_problem(problem);
+            }
+        }
+        (self.emit)(Event::Autostart(state));
+    }
+
     /// Turns the app's start at login on or off; the state, which may be pending, goes to the frontend at once.
-    fn set_autostart(&self, on: bool) {
+    fn set_autostart(&mut self, on: bool) {
         if let Some(autostart) = &self.autostart {
             autostart.set(on, &self.parts.launch);
         }
         self.publish_autostart();
     }
 
-    /// Tells the frontend whether kanata's unit starts at login, with `note` when the last change did not happen.
+    /// Tells the frontend whether kanata's unit starts at login, with `note` when the last change did not happen. A unit whose
+    /// state cannot be read shows as off with the reason.
     fn publish_unit_login(&self, note: Option<Message>) {
-        let enabled = self.service().is_enabled().unwrap_or(false);
+        let (enabled, note) = match self.service().is_enabled() {
+            Ok(enabled) => (enabled, note),
+            Err(e) => (false, note.or_else(|| Some(login_failed(&e)))),
+        };
         (self.emit)(Event::UnitAtLogin(LoginUnit { enabled, note }));
     }
 
-    /// Enables or disables kanata's unit at login. Enabling needs a unit that can run, so it waits for a kanata the app
-    /// found and the config a first start wrote.
+    /// Enables or disables kanata's unit at login.
     fn set_unit_at_login(&self, on: bool) {
         let service = self.service();
-        let failed = |e: ServiceError| Message::LoginUnitFailed {
-            detail: e.to_string(),
-        };
         let done = if on {
-            self.login_spec()
-                .ok_or(Message::LoginUnitNeedsStart)
-                .and_then(|spec| service.enable(&spec).map_err(failed))
+            self.enable_at_login(&service)
         } else {
-            service.disable().map_err(failed)
+            service.disable().map_err(|e| login_failed(&e))
         };
         if let Err(note) = &done {
             log::warn(&text::english(note));
@@ -732,17 +807,34 @@ where
         self.publish_unit_login(done.err());
     }
 
-    /// What the unit runs when it starts at login: the kanata the last search found with the config the last start wrote.
-    fn login_spec(&self) -> Option<UnitSpec> {
+    /// Enables the unit with the kanata the last search found and the config of the active preset, which is written as a
+    /// start writes it though nothing starts: kanata need not have run from the app before.
+    fn enable_at_login(&self, service: &Service<Arc<S>>) -> Result<(), Message> {
         let Some(Located::Found { path, .. }) = &self.found else {
-            return None;
+            return Err(Message::LoginUnitNoKanata);
         };
-        let config = self.parts.dirs.state.join(ACTIVE_FILE);
-        config.is_file().then(|| UnitSpec {
-            binary: path.clone(),
-            config,
+        let setup = Setup {
+            kanata: path.clone(),
+            state_dir: self.parts.dirs.state.clone(),
             port: self.port(),
-        })
+            layout: self.layout_check().current(),
+            wait: self.parts.wait,
+        };
+        let store = Store::open(&self.parts.dirs.config)
+            .map_err(|e| login_failed(&activate::Error::Store(e)))?;
+        let config = activate::prepare(
+            &store,
+            &setup,
+            self.remembered.value().active_preset.as_deref(),
+        )
+        .map_err(|e| login_failed(&e))?;
+        service
+            .enable(&UnitSpec {
+                binary: path.clone(),
+                config,
+                port: setup.port,
+            })
+            .map_err(|e| login_failed(&e))
     }
 
     /// Shows the tray's state when it differs from the one shown last.
@@ -772,7 +864,7 @@ where
     /// Does what the user chose on the tray.
     fn tray_event(&mut self, event: TrayEvent) {
         match event {
-            TrayEvent::Activate | TrayEvent::Open => (self.emit)(Event::Window(Order::Raise(None))),
+            TrayEvent::Activate | TrayEvent::Open => self.raise_window(None),
             TrayEvent::Toggle if self.state.unit.is_up() => self.stop(),
             TrayEvent::Toggle => self.start(),
             TrayEvent::Preset(name) => self.handle_presets(Input::SwitchPresetFromTray(name)),
@@ -1226,9 +1318,9 @@ where
             Input::Quit => self.quit(),
             Input::WindowClosed => self.window_closed(),
             Input::SetAutostart(on) => self.set_autostart(on),
-            Input::Autostart(state) => (self.emit)(Event::Autostart(state)),
+            Input::Autostart(state) => self.heard_autostart(state),
             Input::SetUnitAtLogin(on) => self.set_unit_at_login(on),
-            Input::Raise(token) => (self.emit)(Event::Window(Order::Raise(token))),
+            Input::Raise(token) => self.raise_window(token),
             Input::Tray(event) => self.tray_event(event),
             Input::QuitConfirmed => (self.emit)(Event::Window(Order::Quit { code: 0 })),
             Input::Setup(verb) => self.set_up(verb),
@@ -1796,4 +1888,11 @@ fn look<S: Systemd>(
 ) -> (Located, Others) {
     let others = first_run::others(&conflict::detect(systemd, processes, uid, &[]));
     (find(chosen), others)
+}
+
+/// The note of a change of kanata's start at login that did not happen, with the system's reason.
+fn login_failed(e: &impl std::fmt::Display) -> Message {
+    Message::LoginUnitFailed {
+        detail: e.to_string(),
+    }
 }

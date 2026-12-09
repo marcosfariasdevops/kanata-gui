@@ -1848,13 +1848,11 @@ msgstr ""
 "O kanata roda pela sua unidade de usuário, com este aplicativo aberto ou não."
 
 #: crates/core/src/text/message.rs
-msgctxt "@info:status kanata cannot start at login before it ran once"
-msgid ""
-"Start kanata from this app once first, so there is something to start at "
-"login."
+msgctxt "@info:status kanata cannot start at login while none is found"
+msgid "The app found no kanata, so there is nothing to start at login."
 msgstr ""
-"Inicie o kanata uma vez por este aplicativo, para haver o que iniciar ao "
-"entrar na sessão."
+"O aplicativo não encontrou o kanata, então não há o que iniciar ao entrar na "
+"sessão."
 
 #: crates/core/src/text/message.rs
 #, rust-format

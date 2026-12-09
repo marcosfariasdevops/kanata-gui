@@ -64,23 +64,35 @@ fn token() -> String {
     format!("kanata_gui_{}", NEXT.fetch_add(1, Ordering::Relaxed))
 }
 
-/// A bus that has no portal answers `ServiceUnknown`, or cannot start it.
-fn no_portal(e: &zbus::Error) -> bool {
+/// What a failed call of the bus is: a bus that has no portal answers `ServiceUnknown`, or cannot start it.
+fn classify(e: &zbus::Error) -> Failure {
     let text = format!("{e} {e:?}");
-    ["ServiceUnknown", "NameHasNoOwner", "Spawn"]
+    if ["ServiceUnknown", "NameHasNoOwner", "Spawn"]
         .iter()
         .any(|name| text.contains(name))
+    {
+        Failure::NoPortal
+    } else {
+        other(e)
+    }
 }
 
-/// Asks the portal to turn the start at login on or off, and waits at most `timeout` for its answer, which is whether the
-/// app starts at login now.
+/// Asks the portal to turn the start at login on or off, and waits at most `timeout` in all for its answer, which is whether
+/// the app starts at login now.
 async fn request(
     address: &BusAddress,
     enabled: bool,
     argv: &[String],
     timeout: Duration,
 ) -> Result<bool, Failure> {
-    let connection = builder(address).build().await.map_err(other)?;
+    within(timeout, ask(address, enabled, argv))
+        .await
+        .unwrap_or(Err(Failure::TimedOut))
+}
+
+/// The steps of [`request`], which has the one limit of time for all of them.
+async fn ask(address: &BusAddress, enabled: bool, argv: &[String]) -> Result<bool, Failure> {
+    let connection = builder(address).build().await.map_err(|e| classify(&e))?;
     let unique = connection
         .unique_name()
         .map(ToString::to_string)
@@ -92,10 +104,17 @@ async fn request(
     );
     let request = zbus::Proxy::new(&connection, PORTAL, path.as_str(), REQUEST_INTERFACE)
         .await
-        .map_err(other)?;
+        .map_err(|e| classify(&e))?;
     // why: before the call, so the one signal is not missed
-    let mut responses = Box::pin(request.receive_signal("Response").await.map_err(other)?);
-    let background = BackgroundProxy::new(&connection).await.map_err(other)?;
+    let mut responses = Box::pin(
+        request
+            .receive_signal("Response")
+            .await
+            .map_err(|e| classify(&e))?,
+    );
+    let background = BackgroundProxy::new(&connection)
+        .await
+        .map_err(|e| classify(&e))?;
     let reason = text::show(&Message::AutostartReason).text;
     let mut options: HashMap<&str, Variant<'_>> = HashMap::new();
     options.insert("handle_token", Variant::new(token.clone()));
@@ -103,19 +122,13 @@ async fn request(
     options.insert("autostart", Variant::new(enabled));
     options.insert("commandline", Variant::new(argv.to_vec()));
     options.insert("dbus-activatable", Variant::new(false));
-    match within(timeout, background.request_background("", options)).await {
-        None => return Err(Failure::TimedOut),
-        Some(Err(e)) if no_portal(&e) => return Err(Failure::NoPortal),
-        Some(Err(e)) => return Err(other(e)),
-        Some(Ok(_handle)) => {}
-    }
-    let answer = within(
-        timeout,
-        poll_fn(|cx| Pin::new(&mut responses).poll_next(cx)),
-    )
-    .await
-    .ok_or(Failure::TimedOut)?
-    .ok_or_else(|| Failure::Other("the bus went away".to_owned()))?;
+    background
+        .request_background("", options)
+        .await
+        .map_err(|e| classify(&e))?;
+    let answer = poll_fn(|cx| Pin::new(&mut responses).poll_next(cx))
+        .await
+        .ok_or_else(|| Failure::Other("the bus went away".to_owned()))?;
     let (code, results): (u32, HashMap<String, OwnedVariant>) =
         answer.body().deserialize().map_err(other)?;
     match code {
@@ -127,21 +140,23 @@ async fn request(
     }
 }
 
-/// What a finished request makes of the seam's state, for a request of `enabled`.
-fn outcome(enabled: bool, result: Result<bool, Failure>) -> AutostartState {
+/// What a finished request makes of the seam's state, for a request of `enabled` made while the app started at login as
+/// `was` said. An answer that is not what was asked for is a refusal, and the state is what the answer says.
+fn outcome(enabled: bool, was: bool, result: Result<bool, Failure>) -> AutostartState {
+    let failed = |was, why| AutostartState::Failed { was, why };
     match result {
-        Ok(true) => AutostartState::Enabled,
-        Ok(false) if enabled => AutostartState::Failed(Message::AutostartRefused),
-        Ok(false) => AutostartState::Disabled,
+        Ok(now) if now == enabled && now => AutostartState::Enabled,
+        Ok(now) if now == enabled => AutostartState::Disabled,
+        Ok(now) => failed(now, Message::AutostartRefused),
         Err(Failure::NoPortal) => AutostartState::Unavailable(Message::AutostartNoPortal),
-        Err(Failure::Refused) => AutostartState::Failed(Message::AutostartRefused),
-        Err(Failure::TimedOut) => AutostartState::Failed(Message::AutostartTimedOut),
-        Err(Failure::Other(detail)) => AutostartState::Failed(Message::AutostartFailed { detail }),
+        Err(Failure::Refused) => failed(was, Message::AutostartRefused),
+        Err(Failure::TimedOut) => failed(was, Message::AutostartTimedOut),
+        Err(Failure::Other(detail)) => failed(was, Message::AutostartFailed { detail }),
     }
 }
 
 /// Autostart through the Background portal. The portal cannot be asked what it holds, so the state is what its last answer
-/// in this run said, and starts as disabled.
+/// said: this run's, else the one a run before kept in `state.toml` (the session writes it), else disabled.
 pub struct PortalAutostart {
     address: BusAddress,
     timeout: Duration,
@@ -150,13 +165,24 @@ pub struct PortalAutostart {
 }
 
 impl PortalAutostart {
-    /// A seam on the bus at `address`: each call waits at most `timeout` for the portal.
+    /// A seam on the bus at `address`: each call waits at most `timeout` for the portal. `remembered` is whether the last
+    /// answer of an earlier run said the app starts at login.
     #[must_use]
-    pub fn new(address: &BusAddress, timeout: Duration, events: Sender<AutostartState>) -> Self {
+    pub fn new(
+        address: &BusAddress,
+        timeout: Duration,
+        remembered: bool,
+        events: Sender<AutostartState>,
+    ) -> Self {
+        let state = if remembered {
+            AutostartState::Enabled
+        } else {
+            AutostartState::Disabled
+        };
         Self {
             address: address.clone(),
             timeout,
-            state: Arc::new(Mutex::new(AutostartState::Disabled)),
+            state: Arc::new(Mutex::new(state)),
             events,
         }
     }
@@ -171,17 +197,20 @@ impl Autostart for PortalAutostart {
     }
 
     fn set(&self, enabled: bool, launch: &Launch) {
-        {
+        let was = {
             let mut state = self
                 .state
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            // one dialog at a time
-            if *state == AutostartState::Pending {
-                return;
-            }
+            let was = match *state {
+                // one dialog at a time
+                AutostartState::Pending => return,
+                AutostartState::Enabled | AutostartState::Failed { was: true, .. } => true,
+                _ => false,
+            };
             *state = AutostartState::Pending;
-        }
+            was
+        };
         let (address, timeout, argv) = (self.address.clone(), self.timeout, launch.argv());
         let (state, events) = (self.state.clone(), self.events.clone());
         std::thread::spawn(move || {
@@ -189,7 +218,7 @@ impl Autostart for PortalAutostart {
             if let Err(Failure::Other(detail)) = &result {
                 log::warn(&format!("the Background portal: {detail}"));
             }
-            settle(&state, &events, outcome(enabled, result));
+            settle(&state, &events, outcome(enabled, was, result));
         });
     }
 }

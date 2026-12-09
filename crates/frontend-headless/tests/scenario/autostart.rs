@@ -70,11 +70,15 @@ fn a_start_the_desktop_has_not_answered_shows_pending_and_then_its_answer() {
     // a refusal comes with its reason
     app.ui.set_autostart(false);
     autostart(&mut app, "pending again", |s| *s == AutostartState::Pending);
-    world
-        .autostart
-        .answer(AutostartState::Failed(Message::AutostartRefused));
+    world.autostart.answer(AutostartState::Failed {
+        was: false,
+        why: Message::AutostartRefused,
+    });
     autostart(&mut app, "the refusal", |s| {
-        *s == AutostartState::Failed(Message::AutostartRefused)
+        *s == AutostartState::Failed {
+            was: false,
+            why: Message::AutostartRefused,
+        }
     });
 }
 
@@ -91,7 +95,7 @@ fn a_desktop_that_cannot_start_apps_says_so() {
 }
 
 #[test]
-fn kanata_at_login_is_independent_of_the_apps_and_waits_for_a_first_start() {
+fn kanata_at_login_is_independent_of_the_apps_and_needs_no_start_first() {
     let world = World::new(hold);
     let mut app = Frontend::start(&world);
     let at_start = unit_at_login(&mut app, "the state at start-up", |_| true);
@@ -103,20 +107,16 @@ fn kanata_at_login_is_independent_of_the_apps_and_waits_for_a_first_start() {
         }
     );
 
-    // before kanata ran from the app there is no config for the unit to start with
-    app.ui.set_kanata_at_login(true);
-    let refused = unit_at_login(&mut app, "the refusal", |u| u.note.is_some());
-    assert!(!refused.enabled);
-    assert_eq!(refused.note, Some(Message::LoginUnitNeedsStart));
-
-    app.ui.start_kanata();
-    app.until("the start", |e| match e {
-        Event::Started(result) => Some(result.is_ok()),
-        _ => None,
-    });
+    // kanata never ran from the app: the config the unit needs is written as a start writes it, and nothing starts
+    let config = world
+        .dirs()
+        .state
+        .join(kanata_gui_core::activate::ACTIVE_FILE);
+    assert!(!config.exists());
     app.ui.set_kanata_at_login(true);
     let enabled = unit_at_login(&mut app, "the unit enabled", |u| u.enabled);
     assert_eq!(enabled.note, None);
+    assert!(config.is_file());
 
     app.ui.set_kanata_at_login(false);
     unit_at_login(&mut app, "the unit disabled", |u| !u.enabled);
@@ -149,6 +149,57 @@ fn an_autostarted_run_with_a_tray_host_keeps_its_window_hidden() {
     );
     // the tray is the app: it shows kanata's state
     assert!(world.tray.last().is_some());
+}
+
+#[test]
+fn a_hidden_run_shows_its_window_when_the_tray_host_goes() {
+    let world = World::new(hold);
+    world.tray.set_available(true);
+    let mut app = started(
+        &world,
+        Start {
+            autostart: true,
+            minimized: false,
+        },
+    );
+    app.until("the end of the start-up", |e| {
+        matches!(e, Event::Installation(_)).then_some(())
+    });
+    assert!(!app.ui.window().shown);
+
+    // nothing would show the app any more
+    world.tray.set_available(false);
+    app.until("the window", |e| {
+        matches!(e, Event::Window(Order::Show)).then_some(())
+    });
+    assert!(app.ui.window().shown);
+}
+
+#[test]
+fn a_run_whose_tray_host_registers_late_tells_its_start_up_first_and_stays_hidden() {
+    let world = World::new(hold);
+    let mut app = started(
+        &world,
+        Start {
+            autostart: true,
+            minimized: false,
+        },
+    );
+    // the start-up is told whole while the tray is waited for
+    app.until("the end of the start-up", |e| {
+        matches!(e, Event::Installation(_)).then_some(())
+    });
+    world.tray.set_available(true);
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    assert!(!app.ui.window().shown);
+    assert!(
+        !app.ui
+            .seen()
+            .iter()
+            .any(|e| matches!(e, Event::Window(Order::Show))),
+        "{:#?}",
+        app.ui.seen()
+    );
 }
 
 #[test]

@@ -23,7 +23,7 @@ use kanata_gui_core::revert;
 use kanata_gui_core::sandbox::{FLATPAK_INFO, Sandbox};
 use kanata_gui_core::service::dbus::{BusAddress, DbusSystemd};
 use kanata_gui_core::service::{UinputAccess, default_port, uinput_access};
-use kanata_gui_core::settings::{Settings, Slot};
+use kanata_gui_core::settings::{Settings, Slot, State};
 use kanata_gui_core::setup::{self, Outcome, Verb};
 
 /// Where the package installs the bundled kanata ([ADR 0015](../../../docs/adr/0015-packaging.md)). A build for
@@ -208,8 +208,15 @@ impl Parts<DbusSystemd> {
         let layout = system_layout(&sandbox, &dirs);
         let ctl = sandbox.ctl_path();
         let in_sandbox = sandbox.is_flatpak();
-        let autostart =
-            AutostartSeam::system(&sandbox, &BusAddress::Session, &dirs.autostart, app_id);
+        // why: the Background portal cannot be asked what it holds, so the last answer it gave is kept in state.toml
+        let remembered = Slot::<State>::open(&dirs.state).value().autostart;
+        let autostart = AutostartSeam::system(
+            &sandbox,
+            &BusAddress::Session,
+            &dirs.autostart,
+            app_id,
+            remembered,
+        );
         Self {
             systemd: DbusSystemd::new(sandbox.clone()),
             sandbox,
@@ -246,11 +253,24 @@ impl Parts<DbusSystemd> {
             tray: TraySeam::system(&BusAddress::Session),
             autostart: Some(autostart),
             launch: Launch {
-                program: frontend.to_owned(),
+                program: launch_program(in_sandbox, frontend),
             },
             start: Start::from_args(env::args().skip(1)),
         }
     }
+}
+
+/// The command the desktop runs at login: natively this executable's absolute path, so a launcher with a thin `PATH` finds it
+/// (`frontend`, found on `PATH`, when the path cannot be had); in a Flatpak the portal wraps the command, so the binary's name.
+fn launch_program(in_sandbox: bool, frontend: &str) -> String {
+    if in_sandbox {
+        return frontend.to_owned();
+    }
+    env::current_exe()
+        .ok()
+        .filter(|path| path.is_absolute())
+        .and_then(|path| path.to_str().map(str::to_owned))
+        .unwrap_or_else(|| frontend.to_owned())
 }
 
 /// What `<frontend> --version` prints: the frontend and the app's version, then the kanata a start would run (the one the

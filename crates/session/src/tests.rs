@@ -893,6 +893,24 @@ fn a_flatpak_never_runs_the_helper_and_answers_with_the_hosts_commands() {
     assert_eq!(world.access.runs(), []);
 }
 
+#[test]
+fn a_flatpaks_autostart_answer_is_kept_for_the_next_run() {
+    let world = World::new(hold);
+    let mut parts = world.parts();
+    parts.sandbox = Sandbox::Flatpak {
+        files: "/var/lib/flatpak/app/x/current/active/files".into(),
+    };
+    let mut ui = Ui::start(parts);
+    ui.session.set_autostart(true);
+    ui.until("the answer", |e| {
+        matches!(e, Event::Autostart(crate::AutostartState::Enabled)).then_some(())
+    });
+    let kept = kanata_gui_core::settings::Slot::<kanata_gui_core::settings::State>::open(
+        &world.dirs().state,
+    );
+    assert!(kept.value().autostart);
+}
+
 impl Ui {
     /// Undoes the setup; the access as the end of the undo left it, and how the undo ended.
     fn undo(&mut self, delete_data: bool) -> (Access, Undone) {

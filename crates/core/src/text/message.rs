@@ -518,8 +518,8 @@ pub enum Message {
     StartKanataAtLogin,
     /// Under it: kanata does not depend on the window.
     StartKanataAtLoginHint,
-    /// The unit cannot be enabled before kanata ran once from the app.
-    LoginUnitNeedsStart,
+    /// The unit cannot be enabled while the app has found no kanata for it to run.
+    LoginUnitNoKanata,
     /// The unit could not be enabled or disabled.
     LoginUnitFailed {
         detail: String,
@@ -1018,7 +1018,7 @@ impl Message {
             Self::AutostartReason,
             Self::StartKanataAtLogin,
             Self::StartKanataAtLoginHint,
-            Self::LoginUnitNeedsStart,
+            Self::LoginUnitNoKanata,
         ]
     }
 
@@ -1715,7 +1715,7 @@ impl Message {
             Self::AutostartReason => tr("@info the desktop's own dialog asks if the app may start at login", "Start the app when you log in, so its tray icon is there."),
             Self::StartKanataAtLogin => tr("@option:check start kanata when the user logs in", "Start kanata at login"),
             Self::StartKanataAtLoginHint => tr("@info under the option that starts kanata at login", "kanata runs from its user unit, whether this app is open or not."),
-            Self::LoginUnitNeedsStart => tr("@info:status kanata cannot start at login before it ran once", "Start kanata from this app once first, so there is something to start at login."),
+            Self::LoginUnitNoKanata => tr("@info:status kanata cannot start at login while none is found", "The app found no kanata, so there is nothing to start at login."),
             Self::LoginUnitFailed { detail } => tr(
                 "@info:status kanata's start at login could not change; {detail} says why",
                 "kanata's start at login could not be changed: {detail}",

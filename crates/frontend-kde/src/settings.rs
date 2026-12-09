@@ -193,7 +193,7 @@ impl ffi::Settings {
                 true,
                 Some(Message::AutostartPending),
             ),
-            AutostartState::Failed(why) => (false, false, true, Some(why.clone())),
+            AutostartState::Failed { was, why } => (*was, false, true, Some(why.clone())),
             AutostartState::Unavailable(why) => (false, false, false, Some(why.clone())),
         };
         self.as_mut().set_autostart(on);

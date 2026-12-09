@@ -1752,10 +1752,8 @@ msgid "kanata runs from its user unit, whether this app is open or not."
 msgstr ""
 
 #: crates/core/src/text/message.rs
-msgctxt "@info:status kanata cannot start at login before it ran once"
-msgid ""
-"Start kanata from this app once first, so there is something to start at "
-"login."
+msgctxt "@info:status kanata cannot start at login while none is found"
+msgid "The app found no kanata, so there is nothing to start at login."
 msgstr ""
 
 #: crates/core/src/text/message.rs

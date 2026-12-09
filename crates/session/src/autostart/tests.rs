@@ -68,11 +68,16 @@ fn a_file_that_cannot_be_written_is_a_failure_with_its_reason() {
     assert!(
         matches!(
             seam.state(),
-            AutostartState::Failed(Message::AutostartFailed { .. })
+            AutostartState::Failed {
+                was: false,
+                why: Message::AutostartFailed { .. }
+            }
         ),
         "{:?}",
         seam.state()
     );
+    // the failure is told once: after it the state is what the disk holds
+    assert_eq!(seam.state(), AutostartState::Disabled);
 }
 
 /// What the fake portal does with a request.
@@ -224,7 +229,10 @@ fn connect(bus: &PrivateBus) -> Connection {
 
 fn portal(bus: &PrivateBus, timeout: Duration) -> (PortalAutostart, Receiver<AutostartState>) {
     let (sender, events) = channel();
-    (PortalAutostart::new(&bus.bus(), timeout, sender), events)
+    (
+        PortalAutostart::new(&bus.bus(), timeout, false, sender),
+        events,
+    )
 }
 
 /// The next state the seam reports.
@@ -304,7 +312,10 @@ fn a_no_from_the_user_or_the_desktop_is_a_refusal() {
     seam.set(true, &launch());
     assert_eq!(
         answered(&events),
-        AutostartState::Failed(Message::AutostartRefused)
+        AutostartState::Failed {
+            was: false,
+            why: Message::AutostartRefused
+        }
     );
 
     // the portal said yes and set nothing: also a refusal
@@ -318,7 +329,51 @@ fn a_no_from_the_user_or_the_desktop_is_a_refusal() {
     seam.set(true, &launch());
     assert_eq!(
         answered(&events),
-        AutostartState::Failed(Message::AutostartRefused)
+        AutostartState::Failed {
+            was: false,
+            why: Message::AutostartRefused
+        }
+    );
+}
+
+#[test]
+fn a_failure_keeps_what_the_seam_remembered_and_a_disable_that_stays_on_is_a_refusal() {
+    let bus = PrivateBus::start();
+    let desktop = Desktop::start(
+        &bus,
+        Answer::Respond {
+            code: 1,
+            autostart: false,
+        },
+        false,
+    );
+    let (sender, events) = channel();
+    let seam = PortalAutostart::new(&bus.bus(), SLOW, true, sender);
+    assert_eq!(seam.state(), AutostartState::Enabled);
+    // a no to a disable leaves the app starting at login
+    seam.set(false, &launch());
+    assert_eq!(
+        answered(&events),
+        AutostartState::Failed {
+            was: true,
+            why: Message::AutostartRefused
+        }
+    );
+    // an answer that says it is on, to a request to turn it off, is a refusal too
+    *desktop
+        .answer
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = Answer::Respond {
+        code: 0,
+        autostart: true,
+    };
+    seam.set(false, &launch());
+    assert_eq!(
+        answered(&events),
+        AutostartState::Failed {
+            was: true,
+            why: Message::AutostartRefused
+        }
     );
 }
 
@@ -331,7 +386,10 @@ fn a_portal_that_never_answers_times_out() {
     assert_eq!(seam.state(), AutostartState::Pending);
     assert_eq!(
         answered(&events),
-        AutostartState::Failed(Message::AutostartTimedOut)
+        AutostartState::Failed {
+            was: false,
+            why: Message::AutostartTimedOut
+        }
     );
     // and the seam can be asked again
     assert_ne!(seam.state(), AutostartState::Pending);
