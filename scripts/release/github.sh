@@ -1,6 +1,6 @@
 #!/bin/sh
 # Uploads files to the GitHub release of a tag on the repository VCS_URL names (packaging/package.env), making the release
-# first when there is none: the tag's notes are its text, and a -alpha.N or -beta.N tag is a pre-release. The token is read from GITHUB_RELEASE_TOKEN, never taken as an argument.
+# first, as a draft, when there is none, and publishing it once every file is on: the tag's notes are its text, and a -alpha.N or -beta.N tag is a pre-release. The token is read from GITHUB_RELEASE_TOKEN, never taken as an argument.
 # DELETE_ASSETS, when set, names assets (space-separated) to delete from the release first.
 # GITHUB_RELEASE_TOKEN=<token> sh scripts/release/github.sh <tag> <file>...
 set -eu
@@ -22,21 +22,26 @@ got=$(git ls-remote "$VCS_URL" "refs/tags/$tag" "refs/tags/$tag^{}" | awk '$2 ~ 
 hdr=$(umask 077 && mktemp)
 trap 'rm -f "$hdr"' EXIT
 printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\nX-GitHub-Api-Version: 2022-11-28\n' "$GITHUB_RELEASE_TOKEN" > "$hdr"
-release_id() { curl -sf -H "@$hdr" "$api/releases/tags/$tag" | jq -r .id; }
-id=$(release_id || true)
-if [ -z "$id" ]; then
+# why: the repository's releases are immutable, so a published release takes no new asset: the release is made a draft, filled,
+# then published. /releases/tags/<tag> does not see a draft, so the release is looked up in the list
+release() { curl -sf -H "@$hdr" "$api/releases?per_page=100" | jq -c --arg t "$tag" 'map(select(.tag_name == $t)) | first // empty'; }
+found=$(release || true)
+if [ -z "$found" ]; then
   notes=$(git tag -l "$tag" --format='%(contents:body)')
   case $tag in *-*) pre=true ;; *) pre=false ;; esac
   # why: two runs may make it at once (a re-run beside the first); the POST of the second fails and the lookup finds the first's
-  jq -n --arg t "$tag" --arg b "$notes" --argjson p "$pre" '{tag_name: $t, name: $t, body: $b, prerelease: $p}' |
+  jq -n --arg t "$tag" --arg b "$notes" --argjson p "$pre" '{tag_name: $t, name: $t, body: $b, prerelease: $p, draft: true}' |
     curl -sf -X POST -H "@$hdr" -H 'Content-Type: application/json' -d @- "$api/releases" >/dev/null || true
   for _ in 1 2 3 4 5; do
-    id=$(release_id || true)
-    [ -n "$id" ] && break
+    found=$(release || true)
+    [ -n "$found" ] && break
     sleep 5
   done
-  [ -n "$id" ] || { echo "no GitHub release for $tag and it could not be made" >&2; exit 1; }
+  [ -n "$found" ] || { echo "no GitHub release for $tag and it could not be made" >&2; exit 1; }
 fi
+id=$(printf %s "$found" | jq -r .id)
+[ "$(printf %s "$found" | jq -r .draft)" = true ] ||
+  { echo "the GitHub release $tag is already published, and a published release takes no new asset: release a new tag" >&2; exit 1; }
 # why: a rerun without a signing key must not leave the earlier run's SHA256SUMS.sig beside the new unsigned SHA256SUMS
 for n in ${DELETE_ASSETS:-}; do
   old=$(curl -sf -H "@$hdr" "$api/releases/$id/assets?per_page=100" | jq -r --arg n "$n" '.[] | select(.name == $n) | .id')
@@ -54,3 +59,6 @@ for f; do
     "$uploads/releases/$id/assets?name=$(printf %s "$name" | jq -sRr @uri)" >/dev/null
   echo "uploaded $name to the GitHub release $tag"
 done
+# why: publishing is the last step, so a release is never seen with only some of its files
+curl -sf -X PATCH -H "@$hdr" -H 'Content-Type: application/json' -d '{"draft": false}' "$api/releases/$id" >/dev/null
+echo "published the GitHub release $tag"
