@@ -14,7 +14,7 @@ The kanata facts, checked on 2026-12-08:
 
 ### Targets
 - Distros: Fedora 45, Debian 13, Ubuntu 26.04 and Arch. Each is built in a rootless Podman container of that distro, so the package links against the distro's own Qt and Kirigami. The images are fully qualified and pinned as `tag@sha256:...` (the digest of the tag's manifest list), so two builds of one release start from the same base. [ADR 0016](0016-reproducible-offline-builds.md) holds the rules for the build itself.
-- Architectures: x86_64 on every tag. aarch64 and riscv64 run only by manual dispatch, under qemu (#102); no exit criterion needs them.
+- Architectures: x86_64 on every tag. aarch64 runs natively on a tag for Fedora, Debian and Ubuntu; riscv64 and Arch's aarch64 run only by manual dispatch (ADR 0027); no exit criterion needs them.
 - Formats: .rpm, .deb and an Arch package, plus the Flatpak below.
 
 ### Packages

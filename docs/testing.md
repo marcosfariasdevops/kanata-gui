@@ -110,10 +110,16 @@ sh scripts/dev/box sh scripts/package/stage.sh --built target target/stage
 
 On Debian and Ubuntu `sh scripts/package/lint.sh dist` (in a container of the distro, with the network) runs lintian over the two .debs and fails on a warning; the release workflow's build job runs it. The only override is `no-manual-page` on the frontend, with its reason in the package. `smoke.sh` (through `scripts/package/try.sh`) also checks that the frontend's `--version` names the bundled kanata as the one a start would run, and that the install created the group `uinput`: rpm and pacman's hook do it from the sysusers entry, and the .deb has a postinst that runs `systemd-sysusers`, as dpkg has no such hook.
 
-A `v*` tag's release builds and publishes on GitHub's runners (`.github/workflows/release.yml`, x86_64 and aarch64 natively, Arch on x86_64 only; [ADR 0017](adr/0017-release-builds-on-github.md)): the jobs run `run.sh`, `smoke.sh` and the second build of `repro.sh` as on a host, the second build beside the first and a `compare` job over the two ([ADR 0026](adr/0026-release-rebuilds-beside-the-build.md)). It runs as a dry run when dispatched by hand on a branch: the build, the second build with `scripts/package/compare.sh`, the try in a bare container and the SBOMs, then the release's files and `SHA256SUMS` are listed, signed and verified (with the release key `RELEASE_SIGNING_KEY` only on `master`, else with a key made for the run), and nothing is published. Dispatch one after a change to the packaging or the release workflow:
+A `v*` tag's release builds and publishes on GitHub's runners (`.github/workflows/release.yml`, x86_64 and aarch64 natively, Arch on x86_64 only, riscv64 and Arch's aarch64 only by `release-foreign.yml` below; [ADR 0017](adr/0017-release-builds-on-github.md)): the jobs run `run.sh`, `smoke.sh` and the second build of `repro.sh` as on a host, the second build beside the first and a `compare` job over the two ([ADR 0026](adr/0026-release-rebuilds-beside-the-build.md)). It runs as a dry run when dispatched by hand on a branch: the build, the second build with `scripts/package/compare.sh`, the try in a bare container and the SBOMs, then the release's files and `SHA256SUMS` are listed, signed and verified (with the release key `RELEASE_SIGNING_KEY` only on `master`, else with a key made for the run), and nothing is published. Dispatch one after a change to the packaging or the release workflow:
 
 ```sh
 gh workflow run release.yml --repo marcosfariasdevops/kanata-gui --ref <branch>
+```
+
+riscv64 and Arch's aarch64 are never part of a tag's release ([ADR 0027](adr/0027-foreign-packages-on-demand.md)). `.github/workflows/release-foreign.yml`, dispatched by hand, builds the targets you name with `run.sh`, tries them with `smoke.sh` and lints a .deb, on `ubuntu-24.04-arm` (aarch64, natively) or under qemu-user-static on `ubuntu-24.04` (riscv64, an hour or more per target), with no second build, so these packages are not proved reproducible. The packages are the run's artifacts, not release assets. `scripts/ci/foreign-matrix.sh` builds the matrix from the inputs (`foreign-matrix.test.sh` tests it, through `scripts/check/scripts.sh`):
+
+```sh
+gh workflow run release-foreign.yml --repo marcosfariasdevops/kanata-gui --ref <branch> -f targets='debian-13-riscv64 arch-aarch64' [-f ref=<tag or commit>]
 ```
 
 ### The Flatpak
