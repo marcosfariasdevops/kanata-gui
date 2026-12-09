@@ -8,7 +8,7 @@
 use kanata_gui_core::text::Message;
 use kanata_gui_core::xkb::{Labels, Names};
 
-mod follow;
+pub(crate) mod follow;
 mod gnome;
 mod kde;
 mod locale1;

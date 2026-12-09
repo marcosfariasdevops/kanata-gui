@@ -38,10 +38,10 @@ kanata's data is the user's and the same in every frontend:
 
 ### Tray and notifications
 - With two frontends installed, exactly one app per user session shows the tray icon and the notifications. It is the one that owns the bus name `dev.marcosfarias.KanataGui.Background`.
-- The request allows queueing and neither replaces an owner nor lets itself be replaced, as usbguard-gui's ADR 0024 does. A frontend started while another app owns the name opens its window only and waits in the queue. When the owner quits, the bus hands the name to the next app in the queue, which starts the background part. A frontend started with `--autostart` that finds the name owned exits with code 0.
+- The request allows queueing and neither replaces an owner nor lets itself be replaced, as usbguard-gui's ADR 0024 does. A frontend started while another app owns the name opens its window only and waits in the queue. When the owner quits, the bus hands the name to the next app in the queue, which starts the background part. A frontend started with `--autostart` that finds a live first instance (the single-instance claim) exits with code 0; with none it carries on and queues.
 - The name serves no object and nothing calls it. Its only job is to stop a second tray icon and notifications shown twice.
 - A Flatpak needs `--own-name=dev.marcosfarias.KanataGui.Background`, since the name is outside its app id; this adds it to [ADR 0006](0006-flatpak-sandbox.md)'s finish-args ([ADR 0015](0015-packaging.md) lists them). An app may own its own id with no permission.
-- The tray, the notifications, autostart and shortcuts are #110.
+- The tray, the notifications, autostart and shortcuts are #110, decided by [ADR 0020](0020-tray-and-desktop-seams.md).
 
 ## Consequences
 - A user can install a second frontend later without touching the first. No rename, no uninstall, no lost presets.

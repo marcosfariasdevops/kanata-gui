@@ -10,11 +10,16 @@
 )]
 
 use core::pin::Pin;
+use std::path::PathBuf;
 
 use cxx_qt::{CxxQtType, Threading};
-use cxx_qt_lib::{QByteArray, QHash, QHashPair_i32_QByteArray, QModelIndex, QString, QVariant};
+use cxx_qt_lib::{
+    QByteArray, QHash, QHashPair_i32_QByteArray, QModelIndex, QString, QUrl, QVariant,
+};
+use kanata_gui_core::store::Kind;
 use kanata_gui_core::text::Message;
-use kanata_gui_session::{Event, PresetList, Session};
+use kanata_gui_core::transfer;
+use kanata_gui_session::{Event, PresetList, PresetRefusal, Session, Template, Verdict};
 
 use crate::hub;
 use crate::text::qt;
@@ -23,7 +28,7 @@ use crate::text::qt;
 const USER_ROLE: i32 = 0x0100;
 
 /// The role names the QML delegate reads, in role order.
-const ROLES: [&str; 8] = [
+const ROLES: [&str; 13] = [
     "name",
     "active",
     "selected",
@@ -32,6 +37,11 @@ const ROLES: [&str; 8] = [
     "canDuplicate",
     "canRename",
     "canDelete",
+    "canExport",
+    "canExportJson",
+    "canApply",
+    "applyWhy",
+    "canEditText",
 ];
 
 #[cxx_qt::bridge]
@@ -39,6 +49,8 @@ mod ffi {
     unsafe extern "C++" {
         include!("cxx-qt-lib/qstring.h");
         type QString = cxx_qt_lib::QString;
+        include!("cxx-qt-lib/qurl.h");
+        type QUrl = cxx_qt_lib::QUrl;
         include!("cxx-qt-lib/qmodelindex.h");
         type QModelIndex = cxx_qt_lib::QModelIndex;
         include!("cxx-qt-lib/qvariant.h");
@@ -67,6 +79,89 @@ mod ffi {
         #[qsignal]
         fn confirm_select(self: Pin<&mut PresetsModel>, name: &QString, text: &QString);
 
+        /// A file was imported or a preset exported; `text` says which.
+        #[qsignal]
+        fn transferred(self: Pin<&mut PresetsModel>, text: &QString);
+
+        /// The file at `path` would be a preset named like another: ask for another name, `suggested` being a free one, with
+        /// `text` as the question.
+        #[qsignal]
+        fn import_clash(
+            self: Pin<&mut PresetsModel>,
+            path: &QString,
+            suggested: &QString,
+            text: &QString,
+        );
+
+        /// The text of the text preset `name` came, to edit: its `title`, and whether kanata runs the preset (`active`).
+        #[qsignal]
+        fn text_loaded(
+            self: Pin<&mut PresetsModel>,
+            name: &QString,
+            title: &QString,
+            text: &QString,
+            active: bool,
+        );
+
+        /// What kanata said of a text: whether it accepts it (`ok`), the line that says it (`summary`), its `diagnostics` when
+        /// it refused, and the flag for `cmd` (`danger`, empty for none).
+        #[qsignal]
+        fn text_checked(
+            self: Pin<&mut PresetsModel>,
+            ok: bool,
+            summary: &QString,
+            diagnostics: &QString,
+            danger: &QString,
+        );
+
+        /// A text that uses `cmd` is about to run on a kanata that may have it: ask first, with `text` as the question. `draft`
+        /// is the draft to run when `is_draft`, else the stored preset `name` is the one to run.
+        #[qsignal]
+        fn confirm_danger(
+            self: Pin<&mut PresetsModel>,
+            name: &QString,
+            draft: &QString,
+            is_draft: bool,
+            text: &QString,
+        );
+
+        /// A text was saved; `text` says so.
+        #[qsignal]
+        fn text_saved(self: Pin<&mut PresetsModel>, text: &QString);
+
+        /// A text that uses `cmd` is about to run; `text` is the flag.
+        #[qsignal]
+        fn text_warned(self: Pin<&mut PresetsModel>, text: &QString);
+
+        /// Make a new text preset.
+        #[qinvokable]
+        fn create_text(self: Pin<&mut PresetsModel>);
+
+        /// Open the text of the text preset `name`.
+        #[qinvokable]
+        fn edit_text(self: Pin<&mut PresetsModel>, name: &QString);
+
+        /// Ask what kanata says of `text`, the draft of the preset `name`.
+        #[qinvokable]
+        fn check_text(self: Pin<&mut PresetsModel>, name: &QString, text: &QString);
+
+        /// Save `text` as the text of the preset `name`.
+        #[qinvokable]
+        fn save_text(self: Pin<&mut PresetsModel>, name: &QString, text: &QString);
+
+        /// Run `text` as the text of the active preset `name`, on trial.
+        #[qinvokable]
+        fn run_text(self: Pin<&mut PresetsModel>, name: &QString, text: &QString);
+
+        /// The user confirmed the question of `confirm_danger`: run the draft (when `is_draft`) or the stored preset `name`.
+        #[qinvokable]
+        fn confirm_danger_run(
+            self: Pin<&mut PresetsModel>,
+            name: &QString,
+            draft: &QString,
+            is_draft: bool,
+        );
+
         /// Show the preset `name`.
         #[qinvokable]
         fn select(self: Pin<&mut PresetsModel>, name: &QString);
@@ -75,9 +170,29 @@ mod ffi {
         #[qinvokable]
         fn select_confirmed(self: Pin<&mut PresetsModel>, name: &QString);
 
+        /// Run the preset `name` in place of the active one, on trial behind the revert countdown.
+        #[qinvokable]
+        fn apply_to(self: Pin<&mut PresetsModel>, name: &QString);
+
         /// Make a new preset.
         #[qinvokable]
         fn create(self: Pin<&mut PresetsModel>);
+
+        /// Make a new preset from the template at `index` of the list below.
+        #[qinvokable]
+        fn create_from_template(self: Pin<&mut PresetsModel>, index: i32);
+
+        /// How many templates a new preset can start from.
+        #[qinvokable]
+        fn template_count(self: &PresetsModel) -> i32;
+
+        /// The name of the template at `index`.
+        #[qinvokable]
+        fn template_name(self: &PresetsModel, index: i32) -> QString;
+
+        /// The line on what the template at `index` does.
+        #[qinvokable]
+        fn template_about(self: &PresetsModel, index: i32) -> QString;
 
         /// Copy the preset `name`.
         #[qinvokable]
@@ -90,6 +205,19 @@ mod ffi {
         /// Delete the preset `name`.
         #[qinvokable]
         fn remove(self: Pin<&mut PresetsModel>, name: &QString);
+
+        /// Make a preset of the JSON file `file` (a local one), named after the file.
+        #[qinvokable]
+        fn import_file(self: Pin<&mut PresetsModel>, file: &QUrl);
+
+        /// Make a preset of the file at `path`, named `name`.
+        #[qinvokable]
+        fn import_as(self: Pin<&mut PresetsModel>, path: &QString, name: &QString);
+
+        /// Write the preset `name` to the local file `file`, with the extension `suffix` (of the dialog's filter, `kbd` or `json`)
+        /// when the name has none of those.
+        #[qinvokable]
+        fn export_to(self: Pin<&mut PresetsModel>, name: &QString, file: &QUrl, suffix: &QString);
 
         /// The question before `name` is deleted.
         #[qinvokable]
@@ -125,6 +253,14 @@ fn words(message: &Message) -> QString {
     QString::from(qt(message).as_str())
 }
 
+/// The template the page listed at `index`.
+fn template_at(index: i32) -> Option<Template> {
+    usize::try_from(index)
+        .ok()
+        .and_then(|at| Template::ALL.get(at))
+        .copied()
+}
+
 // why: the commands forward to the frontend's one session, the hub's, and a method Qt invokes has to take self
 #[expect(
     clippy::unused_self,
@@ -141,8 +277,66 @@ impl ffi::PresetsModel {
         hub::with(|session| session.select_confirmed(name));
     }
 
+    fn apply_to(self: Pin<&mut Self>, name: &QString) {
+        let name = name.to_string();
+        hub::with(|session| session.switch_preset(name));
+    }
+
     fn create(self: Pin<&mut Self>) {
         hub::with(Session::create_preset);
+    }
+
+    fn create_text(self: Pin<&mut Self>) {
+        hub::with(Session::create_text_preset);
+    }
+
+    fn edit_text(self: Pin<&mut Self>, name: &QString) {
+        let name = name.to_string();
+        hub::with(|session| session.open_text(name));
+    }
+
+    fn check_text(self: Pin<&mut Self>, name: &QString, text: &QString) {
+        let (name, text) = (name.to_string(), text.to_string());
+        hub::with(|session| session.check_text(name, text));
+    }
+
+    fn save_text(self: Pin<&mut Self>, name: &QString, text: &QString) {
+        let (name, text) = (name.to_string(), text.to_string());
+        hub::with(|session| session.save_text(name, text));
+    }
+
+    fn run_text(self: Pin<&mut Self>, name: &QString, text: &QString) {
+        let (name, text) = (name.to_string(), text.to_string());
+        hub::with(|session| session.run_text(name, text));
+    }
+
+    fn confirm_danger_run(self: Pin<&mut Self>, name: &QString, draft: &QString, is_draft: bool) {
+        let (name, draft) = (name.to_string(), draft.to_string());
+        hub::with(move |session| {
+            if is_draft {
+                session.run_text_confirmed(name, draft);
+            } else {
+                session.switch_preset_confirmed(name);
+            }
+        });
+    }
+
+    fn create_from_template(self: Pin<&mut Self>, index: i32) {
+        if let Some(template) = template_at(index) {
+            hub::with(|session| session.create_preset_from_template(template));
+        }
+    }
+
+    fn template_count(&self) -> i32 {
+        i32::try_from(Template::ALL.len()).unwrap_or(i32::MAX)
+    }
+
+    fn template_name(&self, index: i32) -> QString {
+        template_at(index).map_or_else(QString::default, |t| words(&t.name()))
+    }
+
+    fn template_about(&self, index: i32) -> QString {
+        template_at(index).map_or_else(QString::default, |t| words(&t.about()))
     }
 
     fn duplicate(self: Pin<&mut Self>, name: &QString) {
@@ -158,6 +352,29 @@ impl ffi::PresetsModel {
     fn remove(self: Pin<&mut Self>, name: &QString) {
         let name = name.to_string();
         hub::with(|session| session.delete_preset(name));
+    }
+
+    fn import_file(self: Pin<&mut Self>, file: &QUrl) {
+        let Some(path) = file.to_local_file() else {
+            return;
+        };
+        let path = PathBuf::from(path.to_string());
+        hub::with(|session| session.import_preset(path));
+    }
+
+    fn import_as(self: Pin<&mut Self>, path: &QString, name: &QString) {
+        let (path, name) = (PathBuf::from(path.to_string()), name.to_string());
+        hub::with(|session| session.import_preset_as(path, name));
+    }
+
+    fn export_to(self: Pin<&mut Self>, name: &QString, file: &QUrl, suffix: &QString) {
+        let Some(path) = file.to_local_file() else {
+            return;
+        };
+        let path =
+            transfer::with_extension(PathBuf::from(path.to_string()), suffix.to_string() == "kbd");
+        let name = name.to_string();
+        hub::with(|session| session.export_preset(name, path));
     }
 
     fn delete_question(&self, name: &QString) -> QString {
@@ -182,8 +399,19 @@ impl ffi::PresetsModel {
             3 => QVariant::from(&item.note().map_or_else(QString::default, |m| words(&m))),
             4 => QVariant::from(&list.may_select(name).is_ok()),
             5 => QVariant::from(&list.may_duplicate(name).is_ok()),
+            8 => QVariant::from(&list.may_export(name).is_ok()),
             6 => QVariant::from(&list.may_rename(name).is_ok()),
             7 => QVariant::from(&list.may_delete(name).is_ok()),
+            9 => QVariant::from(&(item.kind == Kind::App && list.may_export(name).is_ok())),
+            10 => QVariant::from(&(!item.active && list.may_switch(name).is_ok())),
+            // why the preset cannot be applied now; none for the active one and for one the app cannot read, whose note
+            // says why
+            11 => QVariant::from(&match list.may_switch(name) {
+                Err(PresetRefusal::Unusable(_)) | Ok(()) => QString::default(),
+                Err(_) if item.active => QString::default(),
+                Err(refusal) => words(&refusal.message()),
+            }),
+            12 => QVariant::from(&(item.kind == Kind::Text && list.may_open_text(name).is_ok())),
             _ => QVariant::default(),
         }
     }
@@ -221,6 +449,59 @@ impl ffi::PresetsModel {
                 self.confirm_select(&QString::from(note.name.as_str()), &text);
             }
             Event::PresetRefused(refusal) => self.refused(&words(&refusal.message())),
+            Event::PresetImported(name) => {
+                self.transferred(&words(&Message::PresetImported { name }));
+            }
+            Event::PresetExported { name, path } => {
+                self.transferred(&words(&Message::PresetExported {
+                    name,
+                    path: path.display().to_string(),
+                }));
+            }
+            Event::ImportClash(clash) => self.import_clash(
+                &QString::from(clash.path.to_string_lossy().as_ref()),
+                &QString::from(clash.suggested.as_str()),
+                &words(&clash.message()),
+            ),
+            Event::TextOpened(opened) => {
+                let active = self
+                    .rust()
+                    .list
+                    .get(&opened.name)
+                    .is_some_and(|item| item.active);
+                let title = words(&Message::TextEditorTitle {
+                    name: opened.name.clone(),
+                });
+                self.text_loaded(
+                    &QString::from(opened.name.as_str()),
+                    &title,
+                    &QString::from(opened.text.as_str()),
+                    active,
+                );
+            }
+            Event::TextChecked(checked) => {
+                let danger = checked
+                    .danger_message()
+                    .map_or_else(QString::default, |message| words(&message));
+                self.text_checked(
+                    checked.verdict == Verdict::Valid,
+                    &words(&checked.message()),
+                    &QString::from(checked.diagnostics()),
+                    &danger,
+                );
+            }
+            Event::ConfirmDanger(ask) => self.confirm_danger(
+                &QString::from(ask.name.as_str()),
+                &QString::from(ask.draft.as_deref().unwrap_or_default()),
+                ask.draft.is_some(),
+                &words(&ask.message()),
+            ),
+            Event::TextSaved(name) => self.text_saved(&words(&Message::TextSaved { name })),
+            Event::TextWarned(warned) => {
+                if let Some(message) = warned.message() {
+                    self.text_warned(&words(&message));
+                }
+            }
             _ => {}
         }
     }
@@ -232,7 +513,17 @@ impl cxx_qt::Initialize for ffi::PresetsModel {
         hub::listen(move |event| {
             if !matches!(
                 event,
-                Event::Presets(_) | Event::ConfirmSelect(_) | Event::PresetRefused(_)
+                Event::Presets(_)
+                    | Event::ConfirmSelect(_)
+                    | Event::PresetRefused(_)
+                    | Event::PresetImported(_)
+                    | Event::PresetExported { .. }
+                    | Event::ImportClash(_)
+                    | Event::TextOpened(_)
+                    | Event::TextChecked(_)
+                    | Event::TextSaved(_)
+                    | Event::TextWarned(_)
+                    | Event::ConfirmDanger(_)
             ) {
                 return true;
             }

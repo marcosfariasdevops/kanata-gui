@@ -9,6 +9,7 @@
 #include <QtCore/QCoreApplication>
 #include <QtGui/QAccessible>
 #include <QtGui/QKeyEvent>
+#include <QtGui/QGuiApplication>
 #include <QtGui/QIcon>
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
@@ -157,6 +158,12 @@ QString unnamed_controls(const QQmlApplicationEngine& engine)
         }
     }
     return found.join(QLatin1Char('\n'));
+}
+
+void keep_running_without_window()
+{
+    // why: a window that hides to the tray must not end the app, which Qt does by default when the last window closes
+    QGuiApplication::setQuitOnLastWindowClosed(false);
 }
 
 void set_activation_token(const QString& token)

@@ -6,9 +6,11 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
+use kanata_gui_core::apply::RunningConfig;
 use kanata_gui_core::kanata::tcp::fake::Conn;
 use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::{Action, Layer, LayerId, Preset};
+use kanata_gui_core::revert::{self, Class};
 use kanata_gui_core::sandbox::Sandbox;
 use kanata_gui_core::service::fake::FakeSystemd;
 use kanata_gui_core::service::{FailReason, ServiceError};
@@ -206,8 +208,86 @@ fn a_start_runs_the_remembered_preset_and_remembers_the_one_it_ran() {
     assert_eq!(started.expect("kanata restarts").preset, "default");
     assert_eq!(
         fs::read_to_string(&file).unwrap(),
-        "version = 1\nactive_preset = \"default\"\n"
+        "version = 1\nactive_preset = \"default\"\nkept = [\"default\"]\n"
     );
+}
+
+/// The `kept` line of the remembered state, once it reads `wanted`.
+fn kept_becomes(dirs: &crate::Dirs, wanted: &str) {
+    let file = dirs.state.join("state.toml");
+    let end = Instant::now() + WAIT;
+    loop {
+        let text = fs::read_to_string(&file).unwrap_or_default();
+        let kept = text.lines().find(|l| l.starts_with("kept")).unwrap_or("");
+        if kept == wanted {
+            return;
+        }
+        assert!(Instant::now() < end, "kept is {kept:?}, not {wanted:?}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn kept_world(names: &[&str], kept: &str) -> World {
+    let world = World::new(hold);
+    let dirs = world.dirs();
+    let store = Store::open(&dirs.config).unwrap();
+    for name in names {
+        store.save(name, &Preset::new(LayoutId::Ansi)).unwrap();
+    }
+    fs::create_dir_all(&dirs.state).unwrap();
+    fs::write(
+        dirs.state.join("state.toml"),
+        format!("version = 1\nactive_preset = \"default\"\nkept = {kept}\n"),
+    )
+    .unwrap();
+    world
+}
+
+#[test]
+fn the_kept_presets_follow_a_rename_and_lose_a_deleted_one() {
+    let world = kept_world(&["default", "work"], "[\"work\", \"default\"]");
+    let ui = Ui::start(world.parts());
+    ui.session
+        .rename_preset("work".to_owned(), "job".to_owned());
+    kept_becomes(&world.dirs(), "kept = [\"job\", \"default\"]");
+    ui.session.delete_preset("job".to_owned());
+    kept_becomes(&world.dirs(), "kept = [\"default\"]");
+}
+
+#[test]
+fn a_preset_removed_outside_the_app_is_dropped_from_the_kept_ones() {
+    let world = kept_world(&["default"], "[\"gone\", \"default\"]");
+    let _ui = Ui::start(world.parts());
+    kept_becomes(&world.dirs(), "kept = [\"default\"]");
+}
+
+#[test]
+fn keep_after_a_switch_adds_the_preset_to_the_kept_ones() {
+    let world = kept_world(&["default", "work"], "[\"default\"]");
+    let mut ui = Ui::start(world.parts());
+    ui.session.start_kanata();
+    ui.until("the start", |e| {
+        matches!(e, Event::Started(Ok(_))).then_some(())
+    });
+    ui.session.switch_preset("work".to_owned());
+    ui.until("the switch", |e| match e {
+        Event::Applied(r) => Some(r.is_ok()),
+        _ => None,
+    });
+    ui.until("the countdown", |e| match e {
+        Event::Changes(c) if c.offers_keep() => Some(()),
+        _ => None,
+    });
+    // on trial it is not kept yet
+    assert_eq!(
+        fs::read_to_string(world.dirs().state.join("state.toml"))
+            .unwrap()
+            .lines()
+            .find(|l| l.starts_with("kept")),
+        Some("kept = [\"default\"]")
+    );
+    ui.session.keep_changes();
+    kept_becomes(&world.dirs(), "kept = [\"default\", \"work\"]");
 }
 
 #[test]
@@ -813,6 +893,24 @@ fn a_flatpak_never_runs_the_helper_and_answers_with_the_hosts_commands() {
     assert_eq!(world.access.runs(), []);
 }
 
+#[test]
+fn a_flatpaks_autostart_answer_is_kept_for_the_next_run() {
+    let world = World::new(hold);
+    let mut parts = world.parts();
+    parts.sandbox = Sandbox::Flatpak {
+        files: "/var/lib/flatpak/app/x/current/active/files".into(),
+    };
+    let mut ui = Ui::start(parts);
+    ui.session.set_autostart(true);
+    ui.until("the answer", |e| {
+        matches!(e, Event::Autostart(crate::AutostartState::Enabled)).then_some(())
+    });
+    let kept = kanata_gui_core::settings::Slot::<kanata_gui_core::settings::State>::open(
+        &world.dirs().state,
+    );
+    assert!(kept.value().autostart);
+}
+
 impl Ui {
     /// Undoes the setup; the access as the end of the undo left it, and how the undo ended.
     fn undo(&mut self, delete_data: bool) -> (Access, Undone) {
@@ -1058,4 +1156,99 @@ fn a_reconnect_asks_for_the_current_layer_again() {
         })
         .count();
     assert!(asks >= 2, "asked {asks} times");
+}
+
+impl Ui {
+    fn changes(&mut self, what: &str, wanted: impl Fn(&crate::Changes) -> bool) {
+        self.until(what, |e| match e {
+            Event::Changes(c) if wanted(c) => Some(()),
+            _ => None,
+        });
+    }
+}
+
+/// kanata runs the default preset on trial after a key change: the class of the apply the session made, which tells
+/// whether it reloaded kanata or restarted it.
+fn class_of_apply(world: &World, before_apply: impl FnOnce(&mut Ui)) -> Class {
+    const KEY_CAPSLOCK: u16 = 58;
+    let mut ui = Ui::start(world.parts());
+    ui.session.change_settings(Settings {
+        layout: Some(LayoutId::Ansi),
+        ..Settings::default()
+    });
+    ui.session.start_kanata();
+    ui.until("the start", |e| match e {
+        Event::Started(r) => Some(r.is_ok()),
+        _ => None,
+    });
+    ui.changes("an editable preset", |c| c.editable && !c.unapplied);
+    ui.session.set_key(KEY_CAPSLOCK, Action::NoOp);
+    ui.changes("the change", |c| c.unapplied);
+    before_apply(&mut ui);
+    ui.session.apply_changes();
+    let applied = ui.until("the apply", |e| match e {
+        Event::Applied(r) => Some(r.is_ok()),
+        _ => None,
+    });
+    assert!(applied, "the apply works");
+    revert::read(&world.dirs().state)
+        .unwrap()
+        .expect("the apply left a record")
+        .class
+}
+
+/// A kanata that tells each connection it was reloaded from a file of someone else's, a moment after the start,
+/// then moves to the layer `marker`: the session hears the two in order, so the layer shows the reload was heard.
+fn reloaded_elsewhere(conn: &mut Conn) {
+    conn.handshake();
+    // after the start has taken its answer: what comes later is heard by the session
+    std::thread::sleep(Duration::from_millis(100));
+    conn.send("config_file_reload");
+    conn.send_raw("{\"LayerChange\":{\"new\":\"marker\"}}\n");
+    while let Some(line) = conn.recv() {
+        if line.contains("Reload") {
+            conn.send("status_ok");
+            conn.send("reload_result_ok");
+        } else if line.contains("RequestCurrentLayerName") {
+            conn.send_raw("{\"CurrentLayerName\":{\"name\":\"base\"}}\n");
+        }
+    }
+}
+
+#[test]
+fn a_change_to_what_the_app_started_is_reloaded() {
+    let world = World::new(hold);
+    assert_eq!(class_of_apply(&world, |_| {}), Class::Reload);
+}
+
+#[test]
+fn a_reload_of_another_file_heard_by_the_session_makes_the_apply_a_restart() {
+    let world = World::new(reloaded_elsewhere);
+    let class = class_of_apply(&world, |ui| {
+        ui.state("the layer after the reload", |s| {
+            s.layer.as_deref() == Some("marker")
+        });
+    });
+    assert_eq!(class, Class::Restart);
+}
+
+#[test]
+fn a_kanata_started_with_another_config_makes_the_apply_a_restart() {
+    let world = World::new(hold);
+    // the start reads the process's command line before it answers
+    *world.running_config.lock().unwrap() = RunningConfig::File("/home/user/mine.kbd".into());
+    assert_eq!(class_of_apply(&world, |_| {}), Class::Restart);
+
+    // a command line with no config is kanata's default one
+    let world = World::new(hold);
+    *world.running_config.lock().unwrap() = RunningConfig::Default;
+    assert_eq!(class_of_apply(&world, |_| {}), Class::Restart);
+
+    // a kanata on the app's own file is not one, and a command line that cannot be read says nothing
+    let world = World::new(hold);
+    *world.running_config.lock().unwrap() =
+        RunningConfig::File(world.dirs().state.join("active.kbd"));
+    assert_eq!(class_of_apply(&world, |_| {}), Class::Reload);
+    let world = World::new(hold);
+    assert_eq!(class_of_apply(&world, |_| {}), Class::Reload);
 }

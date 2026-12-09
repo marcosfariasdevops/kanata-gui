@@ -100,6 +100,7 @@ impl World {
                 answer: Duration::from_secs(1),
             },
             last_reload: last_reload.map(str::to_owned),
+            previous_generated: true,
         };
         let addr = self.tcp.addr;
         apply(
@@ -395,19 +396,200 @@ fn a_reload_from_elsewhere_makes_the_next_apply_a_restart() {
     );
 }
 
+/// The text of a text preset, whose `defcfg` the app does not read.
+const TEXT: &str = "(defcfg process-unmapped-keys no)\n(defsrc a)\n(deflayer base a)\n";
+
+impl World {
+    /// An apply of the stored preset `loaded` over what runs.
+    fn switch(&self, loaded: &Loaded) -> Result<Activated, Error> {
+        let setup = Setup {
+            kanata: self.dir.path().join("kanata"),
+            state_dir: self.state_dir(),
+            port: self.port,
+            layout: LayoutId::Ansi,
+            wait: WAIT,
+        };
+        let countdown = Countdown {
+            ctl: PathBuf::from("/usr/libexec/kanata-gui/kanata-gui-ctl"),
+            length: COUNTDOWN,
+            waits: Waits {
+                connect: Duration::from_secs(2),
+                reload: Duration::from_secs(1),
+                answer: Duration::from_secs(1),
+            },
+            last_reload: None,
+            previous_generated: true,
+        };
+        let addr = self.tcp.addr;
+        apply_loaded(
+            "work",
+            loaded,
+            Some("main"),
+            &self.service(),
+            &self.systemd,
+            |_port| TcpLink::connect(addr, fast()),
+            &setup,
+            &countdown,
+            &UinputAccess::Ready,
+        )
+        .map(|(activated, _link)| activated)
+    }
+}
+
+#[test]
+fn switching_to_an_app_preset_with_the_same_device_options_reloads() {
+    let w = running("reload_result_ok", false);
+
+    let got = w.switch(&Loaded::App(other())).unwrap();
+
+    assert_eq!(got.preset, "work");
+    assert_eq!(w.active(), kbd::generate(&other()).unwrap());
+    let record = revert::read(&w.state_dir()).unwrap().unwrap();
+    assert_eq!(record.class, Class::Reload);
+    assert_eq!(record.previous_preset.as_deref(), Some("main"));
+    assert_eq!(reloads(&w), 1);
+}
+
+#[test]
+fn switching_to_a_text_preset_restarts_the_unit_with_its_text() {
+    let w = running("reload_result_ok", false);
+
+    w.switch(&Loaded::Text(TEXT.to_owned())).unwrap();
+
+    assert_eq!(w.active(), TEXT);
+    let record = revert::read(&w.state_dir()).unwrap().unwrap();
+    assert_eq!(record.class, Class::Restart);
+    assert!(w.systemd.calls().iter().any(|c| c.contains("restart")));
+    assert_eq!(reloads(&w), 0);
+}
+
+#[test]
+fn a_text_preset_kanata_refuses_changes_nothing() {
+    let w = running("reload_result_ok", false);
+    let before = w.active();
+    fs::write(w.dir.path().join("check-exit"), "1").unwrap();
+
+    let e = w.switch(&Loaded::Text(TEXT.to_owned())).unwrap_err();
+
+    assert!(
+        matches!(e, Error::Activate(activate::Error::Check { .. })),
+        "{e:?}"
+    );
+    assert_eq!(w.active(), before);
+    assert_eq!(revert::read(&w.state_dir()).unwrap(), None);
+    assert_eq!(w.systemd.timer(REVERT_TIMER), None);
+}
+
+#[test]
+fn switching_while_the_unit_is_stopped_starts_it() {
+    let w = World::new();
+
+    w.switch(&Loaded::App(other())).unwrap();
+
+    let record = revert::read(&w.state_dir()).unwrap().unwrap();
+    assert!(!record.was_active);
+    assert_eq!(record.class, Class::Restart);
+    assert_eq!(w.active(), kbd::generate(&other()).unwrap());
+}
+
 #[test]
 fn a_changed_device_option_is_a_restart() {
     let generated = kbd::generate(&edited()).unwrap();
     let active = Path::new("/state/active.kbd");
     let with_option = generated.replace("(defcfg", "(defcfg\n  linux-dev (/dev/input/x)");
-    let reload = |new: &str| reload_is_enough(Some(&generated), new, None, active);
+    let reload = |new: &str| reload_is_enough(Some(&generated), true, new, None, active);
     assert!(reload(&generated));
     assert!(!reload(&with_option));
     // an option reload does apply is not one
     assert!(reload(
         &generated.replace("(defcfg", "(defcfg\n  log-layer-changes no")
     ));
-    assert!(!reload_is_enough(None, &generated, None, active));
+    assert!(!reload_is_enough(None, true, &generated, None, active));
+    // generated, but the text it holds has no defcfg block of the app's
+    assert!(!reload_is_enough(
+        Some("(defsrc a)\n(deflayer x a)\n"),
+        true,
+        &generated,
+        None,
+        active
+    ));
+    // text that merely holds the app's defcfg block is not the app's own
+    assert!(!reload_is_enough(
+        Some(&generated),
+        false,
+        &generated,
+        None,
+        active
+    ));
+}
+
+/// The settings of the preset's page (#31): the keyboards to leave alone are a device option, which a running kanata
+/// reads only at start, so a change restarts it; `process-unmapped-keys` is read by a reload.
+#[test]
+fn excluding_a_keyboard_restarts_and_the_unmapped_keys_setting_reloads() {
+    let generated = kbd::generate(&edited()).unwrap();
+    let active = Path::new("/state/active.kbd");
+    let reload = |new: &Preset| {
+        reload_is_enough(
+            Some(&generated),
+            true,
+            &kbd::generate(new).unwrap(),
+            None,
+            active,
+        )
+    };
+    assert!(reload(&edited()));
+
+    let mut unmapped = edited();
+    unmapped.process_unmapped_keys = true;
+    assert!(reload(&unmapped));
+
+    let mut excluded = edited();
+    excluded.excluded_devices = ["Keychron K2".to_owned()].into();
+    assert!(!reload(&excluded));
+    // another keyboard, or one name split in two, is a change as well
+    let before = kbd::generate(&excluded).unwrap();
+    let again = |names: &[&str]| {
+        let mut p = edited();
+        p.excluded_devices = names.iter().map(|n| (*n).to_owned()).collect();
+        reload_is_enough(
+            Some(&before),
+            true,
+            &kbd::generate(&p).unwrap(),
+            None,
+            active,
+        )
+    };
+    assert!(again(&["Keychron K2"]));
+    assert!(!again(&["Keychron K3"]));
+    assert!(!again(&["Keychron", "K2"]));
+    assert!(!again(&["Keychron K2", "Other"]));
+    assert!(!again(&[]));
+}
+
+#[test]
+fn a_changed_exclusion_restarts_the_unit_and_a_changed_setting_reloads_it() {
+    let w = running("reload_result_ok", false);
+    let mut unmapped = edited();
+    unmapped.process_unmapped_keys = true;
+    w.apply(&unmapped, WAIT).unwrap();
+    let record = revert::read(&w.state_dir()).unwrap().unwrap();
+    assert_eq!(record.class, Class::Reload);
+    assert_eq!(reloads(&w), 1);
+    revert::keep(&w.state_dir(), &w.systemd).unwrap();
+    w.systemd.clear_calls();
+
+    let mut excluded = unmapped.clone();
+    excluded.excluded_devices = ["Keychron K2".to_owned()].into();
+    w.apply(&excluded, WAIT).unwrap();
+    let record = revert::read(&w.state_dir()).unwrap().unwrap();
+    assert_eq!(record.class, Class::Restart);
+    assert!(w.systemd.calls().iter().any(|c| c.contains("restart")));
+    assert_eq!(reloads(&w), 1);
+    assert!(
+        w.active()
+            .contains("linux-dev-names-exclude (\"Keychron K2\")")
+    );
 }
 
 #[test]
@@ -423,4 +605,56 @@ fn a_unit_that_does_not_start_is_reverted_at_once() {
     assert_eq!(w.active(), "old");
     assert_eq!(revert::read(&w.state_dir()).unwrap(), None);
     assert_eq!(w.systemd.timer(REVERT_TIMER), None);
+}
+
+#[test]
+fn the_config_a_kanata_was_started_with_is_read_from_its_command_line() {
+    let of = |args: &[&str]| config_of_cmdline(args.join("\0").as_bytes());
+    let mine = RunningConfig::File(PathBuf::from("/state/active.kbd"));
+    assert_eq!(
+        of(&[
+            "/usr/bin/kanata",
+            "--cfg",
+            "/state/active.kbd",
+            "--port",
+            "127.0.0.1:5"
+        ]),
+        mine
+    );
+    assert_eq!(of(&["kanata", "-c", "/state/active.kbd"]), mine);
+    assert_eq!(of(&["kanata", "-c/state/active.kbd"]), mine);
+    assert_eq!(of(&["kanata", "-c=/state/active.kbd"]), mine);
+    assert_eq!(of(&["kanata", "--cfg=/state/active.kbd"]), mine);
+    // the first config is the one kanata starts on
+    assert_eq!(
+        of(&["kanata", "-c", "/a.kbd", "/b.kbd"]),
+        RunningConfig::File("/a.kbd".into())
+    );
+    // no config named: kanata runs its default one, which is not ours
+    assert_eq!(of(&["kanata", "--port", "5"]), RunningConfig::Default);
+    assert_eq!(of(&["kanata", "--cfg"]), RunningConfig::Default);
+    assert_eq!(config_of_cmdline(b""), RunningConfig::Default);
+    // the program name is not an argument
+    assert_eq!(of(&["--cfg", "/x.kbd"]), RunningConfig::Default);
+}
+
+#[test]
+fn the_running_config_is_read_from_the_process_table() {
+    let dir = TempDir::new();
+    let proc = dir.path().join("proc");
+    fs::create_dir_all(proc.join("42")).unwrap();
+    fs::write(
+        proc.join("42/cmdline"),
+        b"kanata\0--cfg\0/home/u/mine.kbd\0",
+    )
+    .unwrap();
+    assert_eq!(
+        running_config(&proc, 42),
+        RunningConfig::File(PathBuf::from("/home/u/mine.kbd"))
+    );
+    fs::create_dir_all(proc.join("44")).unwrap();
+    fs::write(proc.join("44/cmdline"), b"kanata\0--port\0\x35\0").unwrap();
+    assert_eq!(running_config(&proc, 44), RunningConfig::Default);
+    // a process that cannot be read says nothing
+    assert_eq!(running_config(&proc, 43), RunningConfig::Unknown);
 }

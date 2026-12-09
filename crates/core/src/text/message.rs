@@ -61,12 +61,30 @@ pub enum Message {
     NewPreset,
     /// The name a new preset is given, made unique with a number.
     PresetNewName,
+    /// Make a new preset from a template (#36).
+    NewFromTemplate,
+    /// The title of the dialog that lists the templates.
+    TemplatesTitle,
+    /// The caps template's name, which is also the name a preset made from it is given.
+    TemplateCapsEscCtrl,
+    /// What the caps template does.
+    TemplateCapsEscCtrlAbout,
+    /// The home row template's name, which is also the name a preset made from it is given.
+    TemplateHomeRowMods,
+    /// What the home row template does, and what it costs.
+    TemplateHomeRowModsAbout,
+    /// The navigation template's name, which is also the name a preset made from it is given.
+    TemplateNavigationLayer,
+    /// What the navigation template does.
+    TemplateNavigationLayerAbout,
     /// The name a copy of the preset `name` is given, made unique with a number.
     PresetCopyName {
         name: String,
     },
     /// Make the preset the one the window shows.
     ShowPreset,
+    /// Make the preset the one kanata runs, on trial behind the revert countdown.
+    ApplyPreset,
     DuplicatePreset,
     RenamePreset,
     DeletePreset,
@@ -105,14 +123,104 @@ pub enum Message {
         name: String,
     },
     PresetDeleteLast,
+    PresetNotKept {
+        name: String,
+    },
     PresetUnusable {
         name: String,
     },
     PresetsLocked,
+    ImportPreset,
+    ExportPreset,
+    ImportTitle,
+    ExportTitle,
+    FilterPresetFile,
+    FilterKbdFile,
+    ImportClashTitle,
+    ImportClashQuestion {
+        name: String,
+    },
+    ImportButton,
+    PresetImported {
+        name: String,
+    },
+    PresetExported {
+        name: String,
+        path: String,
+    },
+    ImportTooBig,
+    ImportTooNew {
+        found: String,
+    },
+    ImportInvalid {
+        reason: String,
+    },
+    ImportInclude,
+    ExportKind {
+        name: String,
+    },
+    ExportInStore,
     /// The page of the presets while the store has none.
     PresetsEmpty,
+    // The text presets (#29).
+    NewTextPreset,
+    EditText,
+    TextEditorLabel,
+    TextCheck,
+    TextSave,
+    TextValid,
+    TextInvalid,
+    /// The name a new text preset is given, made unique with a number.
+    TextPresetNewName,
+    TextEditorTitle {
+        name: String,
+    },
+    TextSaved {
+        name: String,
+    },
+    /// The text uses what only a kanata built with `cmd` runs; `words` names it.
+    TextDanger {
+        words: String,
+    },
+    TextUnchecked {
+        detail: String,
+    },
+    PresetNotText {
+        name: String,
+    },
+    TextTooBig,
+    /// The heading over the source of the layer kanata is on, for a text preset.
+    LayerTextTitle {
+        name: String,
+    },
+    TextDangerTitle,
+    TextDangerConfirm,
+    /// The question before a text that uses cmd runs on a kanata of the user's own.
+    TextDangerQuestion {
+        name: String,
+        words: String,
+    },
     /// The button that shows the journal's last lines of a failed unit.
     ShowJournal,
+    // The tray (#25).
+    /// The tray menu's item that starts kanata, or stops it; checked while it runs.
+    TrayRun,
+    /// The tray menu's item that shows the window.
+    TrayOpen,
+    /// The tray's tooltip while kanata runs: the active preset and the active layer.
+    TrayTooltip {
+        preset: String,
+        layer: String,
+    },
+    /// The tray's tooltip while kanata runs and no layer is known yet.
+    TrayTooltipPreset {
+        preset: String,
+    },
+    // The notification when kanata fails (#28).
+    /// The title of the notification that says kanata failed; its body is the reason.
+    NotifyFailedTitle,
+    /// The notification's button that shows the window, whose main page has the journal's last lines.
+    NotifyShow,
     // The pages and the navigation between them.
     PageKeyboard,
     PageAbout,
@@ -353,6 +461,7 @@ pub enum Message {
     LabelOthers,
     LabelPhysicalLayout,
     LabelKanataConfig,
+    ImportConfig,
     UseBundledKanata,
     SetUpAccess,
     StopAndDisable,
@@ -393,6 +502,35 @@ pub enum Message {
     BundledKanataChosen,
     ChooseKanata,
     ChooseKanataTitle,
+    // Starting at login, and what closing the window does (#26, ADR 0020).
+    /// The setting that starts the app when the user logs in.
+    StartAtLogin,
+    /// Under it: what an autostarted run looks like.
+    StartAtLoginHint,
+    /// While the desktop is asked whether the app may start at login.
+    AutostartPending,
+    /// The desktop answered no.
+    AutostartRefused,
+    /// The desktop has nothing that starts apps at login for the app.
+    AutostartNoPortal,
+    /// The desktop did not answer in time.
+    AutostartTimedOut,
+    /// The autostart file could not be written or removed.
+    AutostartFailed {
+        detail: String,
+    },
+    /// What the desktop's dialog says when it asks whether the app may start at login.
+    AutostartReason,
+    /// The setting that has kanata's unit start at login.
+    StartKanataAtLogin,
+    /// Under it: kanata does not depend on the window.
+    StartKanataAtLoginHint,
+    /// The unit cannot be enabled while the app has found no kanata for it to run.
+    LoginUnitNoKanata,
+    /// The unit could not be enabled or disabled.
+    LoginUnitFailed {
+        detail: String,
+    },
     // Why a settings or state file is not trusted, or was not written (ADR 0010); `reason` is the system's or the parser's.
     SettingsUnreadable {
         path: String,
@@ -453,6 +591,19 @@ pub enum Message {
     /// The action of a key that makes a layer the active one.
     ActionLayerSwitch {
         layer: String,
+    },
+    /// The action of a key that is one key when tapped and another thing when held: both already in words.
+    ActionTapHold {
+        tap: String,
+        hold: String,
+    },
+    /// The action of a key that taps a list of keys and waits: the number of its steps.
+    ActionMacro {
+        count: u32,
+    },
+    /// The action of a key that gives the next key press a modifier or a layer (#34): what it gives, already in words.
+    ActionOneShot {
+        effect: String,
     },
     /// What a screen reader says of a remapped key: the key and its action, both already in words.
     KeyRemapped {
@@ -529,6 +680,67 @@ pub enum Message {
     ResetBase,
     /// What the reset does on another layer.
     ResetLayer,
+    /// The kind of action that taps one key and holds a modifier or a layer (#33), and the words of its fields.
+    KindTapHold,
+    LabelVariant,
+    VariantTapHold,
+    VariantTapHoldPress,
+    VariantTapHoldRelease,
+    LabelTapKey,
+    LabelHold,
+    HoldModifier,
+    HoldLayer,
+    LabelHoldModifier,
+    LabelTapTimeout,
+    LabelHoldTimeout,
+    ResetTimings,
+    /// A tap-hold's hold timeout is 0, which kanata does not take (#33).
+    HoldTimeoutZero,
+    /// The preset's settings page (#31): its title and its entry in the menu, what it is for, the `process-unmapped-keys`
+    /// option and why a tap-hold keeps it on, the keyboards to leave alone with the words of their rows, and the tap-hold
+    /// timings.
+    PagePresetSettings,
+    GoPresetSettings,
+    PresetSettingsIntro,
+    ProcessUnmappedKeys,
+    UnmappedKeysNeeded,
+    DevicesTitle,
+    DevicesIntro,
+    DeviceNotConnected,
+    DeviceNameUnwritable,
+    NoKeyboards,
+    DevicesUnreadable,
+    RefreshDevices,
+    TimingsTitle,
+    TimingsIntro,
+    NoPresetSettings,
+    /// The kind of action that taps a list of keys and delays (#35), and the words of its editor.
+    KindMacro,
+    LabelMacroSteps,
+    MacroNoSteps,
+    /// A step that waits `ms` milliseconds.
+    MacroDelayStep {
+        ms: u16,
+    },
+    MacroAddKey,
+    MacroAddDelay,
+    LabelMacroDelay,
+    MacroMoveUp,
+    MacroMoveDown,
+    MacroChangeStep,
+    MacroRemoveStep,
+    /// What a macro is limited to: `steps` at most, a delay of 1 to `delay` ms; also why a start failed with a macro
+    /// outside them.
+    MacroLimits {
+        steps: u32,
+        delay: u16,
+    },
+    /// The kind of action that applies a modifier or a layer to the next key press only (#34), and the words of its fields.
+    KindOneShot,
+    LabelOneShotEffect,
+    LabelOneShotTimeout,
+    /// A one-shot's timeout is 0, which this app does not write (#34).
+    OneShotTimeoutZero,
 }
 
 /// A key that types no text, by what its cap says: the left and right keys of a pair share a cap, and a modifier held
@@ -682,7 +894,10 @@ impl Message {
             Self::GoPresets,
             Self::PresetsIntro,
             Self::NewPreset,
+            Self::NewFromTemplate,
+            Self::TemplatesTitle,
             Self::ShowPreset,
+            Self::ApplyPreset,
             Self::DuplicatePreset,
             Self::RenamePreset,
             Self::DeletePreset,
@@ -696,6 +911,23 @@ impl Message {
             Self::SelectTitle,
             Self::SelectDiscard,
             Self::PresetsEmpty,
+            Self::NewTextPreset,
+            Self::EditText,
+            Self::TextEditorLabel,
+            Self::TextCheck,
+            Self::TextSave,
+            Self::TextValid,
+            Self::TextInvalid,
+            Self::TextDangerTitle,
+            Self::TextDangerConfirm,
+            Self::ImportPreset,
+            Self::ExportPreset,
+            Self::ImportTitle,
+            Self::ExportTitle,
+            Self::FilterPresetFile,
+            Self::FilterKbdFile,
+            Self::ImportClashTitle,
+            Self::ImportButton,
             Self::Start,
             Self::Restart,
             Self::Stop,
@@ -763,6 +995,7 @@ impl Message {
             Self::LabelOthers,
             Self::LabelPhysicalLayout,
             Self::LabelKanataConfig,
+            Self::ImportConfig,
             Self::UseBundledKanata,
             Self::SetUpAccess,
             Self::StopAndDisable,
@@ -784,6 +1017,16 @@ impl Message {
             Self::BundledKanataChosen,
             Self::ChooseKanata,
             Self::ChooseKanataTitle,
+            Self::StartAtLogin,
+            Self::StartAtLoginHint,
+            Self::AutostartPending,
+            Self::AutostartRefused,
+            Self::AutostartNoPortal,
+            Self::AutostartTimedOut,
+            Self::AutostartReason,
+            Self::StartKanataAtLogin,
+            Self::StartKanataAtLoginHint,
+            Self::LoginUnitNoKanata,
         ]
     }
 
@@ -877,12 +1120,30 @@ impl Message {
             ),
             Self::NewPreset => tr("@action:button make a new preset that passes every key through", "_New preset"),
             Self::PresetNewName => tr("@item the name a new preset is given; a number is added when it is taken", "New preset"),
+            Self::NewFromTemplate => tr("@action:button make a new preset from a template, which asks which", "New from _template…"),
+            Self::TemplatesTitle => tr("@title:window the dialog that lists the templates a new preset can start from", "New preset from a template"),
+            Self::TemplateCapsEscCtrl => tr("@item a template of a new preset, and the name the preset is given; Esc and Ctrl are keys", "Caps as Esc and Ctrl"),
+            Self::TemplateCapsEscCtrlAbout => tr(
+                "@info what the template of Caps as Esc and Ctrl does; Esc and Ctrl are keys",
+                "Caps Lock is Esc when tapped and Ctrl when held.",
+            ),
+            Self::TemplateHomeRowMods => tr("@item a template of a new preset, and the name the preset is given; the keys of the home row are modifiers when held", "Home-row mods"),
+            Self::TemplateHomeRowModsAbout => tr(
+                "@info what the template of the home row modifiers does and what it costs; Meta, Alt, Ctrl and Shift are keys",
+                "A S D F and J K L ; are Meta, Alt, Ctrl and Shift when held, mirrored on both hands. Fast typing can misfire with this variant.",
+            ),
+            Self::TemplateNavigationLayer => tr("@item a template of a new preset, and the name the preset is given; the layer has the arrows", "Navigation layer"),
+            Self::TemplateNavigationLayerAbout => tr(
+                "@info what the template of the navigation layer does; H J K L and Caps Lock are keys",
+                "Hold Caps Lock for the arrows on H J K L.",
+            ),
             Self::PresetCopyName { name } => tr(
                 "@item the name a copy of a preset is given; {name} is the preset's name, a number is added when it is taken",
                 "Copy of {name}",
             )
             .with("name", name),
             Self::ShowPreset => tr("@action:button show this preset on the Keyboard page; kanata keeps running the active one", "_Show"),
+            Self::ApplyPreset => tr("@action:button make this preset the one kanata runs", "_Apply"),
             Self::DuplicatePreset => tr("@action:button make a copy of the preset", "D_uplicate"),
             Self::RenamePreset => tr("@action:button give the preset another name", "_Rename…"),
             Self::DeletePreset => tr("@action:button delete the preset; asks first", "_Delete…"),
@@ -943,14 +1204,125 @@ impl Message {
                 "This app cannot read {name}.",
             )
             .with("name", name),
+            Self::PresetNotKept { name } => tr(
+                "@info:status why the tray cannot run the preset; {name} is its name",
+                "{name} was never kept, so run it from the window first.",
+            )
+            .with("name", name),
             Self::PresetsLocked => tr(
                 "@info:status why the list of presets cannot change now",
                 "Keep or revert the last changes first.",
+            ),
+            Self::ImportPreset => tr(
+                "@action:button choose a file to make a preset of",
+                "_Import…",
+            ),
+            Self::ExportPreset => tr(
+                "@action:button write the preset to a file",
+                "E_xport…",
+            ),
+            Self::ImportTitle => tr(
+                "@title:window the dialog that picks the file to import",
+                "Import preset",
+            ),
+            Self::ExportTitle => tr(
+                "@title:window the dialog that picks where a preset is written",
+                "Export preset",
+            ),
+            Self::FilterPresetFile => tr(
+                "@item file filter of the import and export dialogs: a preset",
+                "Preset (*.json)",
+            ),
+            Self::FilterKbdFile => tr(
+                "@item file filter of the import and export dialogs: kanata's config",
+                "kanata config (*.kbd)",
+            ),
+            Self::ImportClashTitle => tr(
+                "@title:window the name of an imported preset is already used",
+                "Name already used",
+            ),
+            Self::ImportClashQuestion { name } => tr(
+                "@info an imported preset has another's name; {name} is that name",
+                "A preset named {name} already exists. Choose another name:",
+            )
+            .with("name", name),
+            Self::ImportButton => tr(
+                "@action:button import the preset under the name typed",
+                "_Import",
+            ),
+            Self::PresetImported { name } => tr(
+                "@info:status a preset was imported; {name} is its name",
+                "Imported {name}.",
+            )
+            .with("name", name),
+            Self::PresetExported { name, path } => tr(
+                "@info:status preset exported; {name} is its name, {path} the file",
+                "Exported {name} to {path}.",
+            )
+            .with("name", name).with("path", path),
+            Self::ImportTooBig => tr(
+                "@info:status why a file was not imported",
+                "The file is too large to be a preset.",
+            ),
+            Self::ImportTooNew { found } => tr(
+                "@info:status why a file was not imported; {found} is its format",
+                "A newer app made this preset (format {found}); it cannot be imported.",
+            )
+            .with("found", found),
+            Self::ImportInvalid { reason } => tr(
+                "@info:status why a file was not imported; {reason} says why",
+                "The file is not a preset this app can read: {reason}",
+            )
+            .with("reason", reason),
+            Self::ImportInclude => tr(
+                "@info:status why a file was not imported",
+                "The file includes other files; paste their text into it first.",
+            ),
+            Self::ExportKind { name } => tr(
+                "@info:status why a preset was not exported; {name} is its name",
+                "{name} is a text preset: it exports only as a .kbd file.",
+            )
+            .with("name", name),
+            Self::ExportInStore => tr(
+                "@info:status why a preset was not exported",
+                "Choose a place outside the presets folder.",
             ),
             Self::PresetsEmpty => tr(
                 "@info the page of the presets while there is none; New preset is the page's button",
                 "No presets yet. The first start of kanata makes the default one, and New preset makes another.",
             ),
+            Self::NewTextPreset => tr("@action:button make a new preset written as text", "New _text preset"),
+            Self::EditText => tr("@action:button edit the text of a text preset", "_Edit text…"),
+            Self::TextEditorLabel => tr("@label:textbox the config of a text preset", "Config text"),
+            Self::TextCheck => tr("@action:button check the text with kanata", "_Check"),
+            Self::TextSave => tr("@action:button save the text of a text preset", "_Save"),
+            Self::TextValid => tr("@info:status the text passed kanata's check", "kanata accepts this config."),
+            Self::TextInvalid => tr("@info:status kanata refused the text; its words follow", "kanata does not accept this config:"),
+            Self::TextPresetNewName => tr("@item the name a new text preset is given", "New text preset"),
+            Self::TextEditorTitle { name } => tr("@title:window editing a text preset; {name} is its name", "Edit {name}")
+                .with("name", name),
+            Self::TextSaved { name } => tr("@info:status a text preset was saved; {name} is its name", "Saved {name}.")
+                .with("name", name),
+            Self::TextDanger { words } => tr(
+                "@info the text runs programs; {words} is what it uses",
+                "This text uses {words}. The bundled kanata is built without cmd, so it runs only with a kanata of your own, chosen in the settings.",
+            )
+            .with("words", words),
+            Self::TextUnchecked { detail } => tr("@info:status kanata could not check; {detail} says why", "kanata could not check the text: {detail}")
+                .with("detail", detail),
+            Self::PresetNotText { name } => tr("@info:status why a preset has no text; {name} is its name", "{name} is not a text preset.")
+                .with("name", name),
+            Self::TextTooBig => tr("@info:status why a text was not opened or saved", "The text is too large for a preset."),
+            Self::LayerTextTitle { name } => tr("@title:group the config of the active layer; {name} is its name", "Config of layer {name}")
+                .with("name", name),
+            Self::TextDangerTitle => tr("@title:window the question before a text that runs programs", "Run a text that uses cmd?"),
+            Self::TextDangerConfirm => tr("@action:button run the text that uses cmd", "_Run anyway"),
+            Self::TextDangerQuestion { name, words } => tr(
+                "@info the question before a text runs programs; {name} is the preset, {words} what it uses",
+                "{name} uses {words}, which can run programs as you on the kanata you chose. Run it?",
+            )
+            .with("name", name)
+            .with("words", words),
             Self::NoLayer => tr("@item no layer is active", "—"),
             Self::LayerName { name } => tr("@item the active layer, named by the user's config", "{name}").with("name", name),
             Self::CopyDiagnostics => tr("@action:inmenu copy the diagnostic report to the clipboard", "Copy _diagnostics"),
@@ -1287,6 +1659,10 @@ impl Message {
             Self::LabelOthers => tr("@label:state other kanata programs that would fight this one", "Other kanata"),
             Self::LabelPhysicalLayout => tr("@label:listbox the physical keyboard layout", "_Physical layout"),
             Self::LabelKanataConfig => tr("@label:state a config of kanata's own, not the app's", "kanata's own config"),
+            Self::ImportConfig => tr(
+                "@action:button make a text preset of the kanata config found",
+                "Make a _preset of it",
+            ),
             Self::UseBundledKanata => tr("@action:button use the kanata the package brings", "Use the _bundled kanata"),
             Self::SetUpAccess => tr(
                 "@action:button add the user to the input and uinput groups; asks for a password",
@@ -1341,6 +1717,26 @@ impl Message {
             Self::BundledKanataChosen => tr("@info:status no kanata program is chosen, so the bundled one runs", "The bundled kanata"),
             Self::ChooseKanata => tr("@action:button pick another kanata program in a file chooser", "_Choose…"),
             Self::ChooseKanataTitle => tr("@title:window the file chooser of the kanata program", "Choose the kanata program"),
+            Self::StartAtLogin => tr("@option:check start the app when the user logs in", "Start at login"),
+            Self::StartAtLoginHint => tr("@info under the option that starts the app at login", "The app opens hidden in the tray, or with its window when the desktop has no tray."),
+            Self::AutostartPending => tr("@info:status the desktop is asked if the app may start at login", "Waiting for the desktop's answer…"),
+            Self::AutostartRefused => tr("@info:status the desktop did not let the app start at login", "The desktop did not allow the app to start at login."),
+            Self::AutostartNoPortal => tr("@info:status the desktop cannot start the app at login", "This desktop cannot start the app at login."),
+            Self::AutostartTimedOut => tr("@info:status the desktop did not answer in time", "The desktop did not answer."),
+            Self::AutostartFailed { detail } => tr(
+                "@info:status the start at login could not change; {detail} says why",
+                "The start at login could not be changed: {detail}",
+            )
+            .with("detail", detail),
+            Self::AutostartReason => tr("@info the desktop's own dialog asks if the app may start at login", "Start the app when you log in, so its tray icon is there."),
+            Self::StartKanataAtLogin => tr("@option:check start kanata when the user logs in", "Start kanata at login"),
+            Self::StartKanataAtLoginHint => tr("@info under the option that starts kanata at login", "kanata runs from its user unit, whether this app is open or not."),
+            Self::LoginUnitNoKanata => tr("@info:status kanata cannot start at login while none is found", "The app found no kanata, so there is nothing to start at login."),
+            Self::LoginUnitFailed { detail } => tr(
+                "@info:status kanata's start at login could not change; {detail} says why",
+                "kanata's start at login could not be changed: {detail}",
+            )
+            .with("detail", detail),
             Self::SettingsUnreadable { path, reason } => tr(
                 "@info:status a settings file cannot be read; {path} is the file, {reason} the system's message",
                 "{path} cannot be read: {reason}. The app runs on the default settings and leaves the file as it is.",
@@ -1398,6 +1794,23 @@ impl Message {
                 "To layer {layer}",
             )
             .with("layer", layer),
+            Self::ActionTapHold { tap, hold } => tr(
+                "@item the action of a key: {tap} when tapped, {hold} when held",
+                "{tap} on tap, {hold} on hold",
+            )
+            .with("tap", tap)
+            .with("hold", hold),
+            Self::ActionMacro { count } => trn(
+                "@item the action of a key: a macro; {count} is its steps",
+                "Macro of {count} step",
+                "Macro of {count} steps",
+                *count,
+            ),
+            Self::ActionOneShot { effect } => tr(
+                "@item the action of a key: {effect} for the next key",
+                "{effect} on the next key",
+            )
+            .with("effect", effect),
             Self::KeyRemapped { key, action } => tr(
                 "@info what a screen reader says of a remapped key; {key} is the key, {action} its action",
                 "{key}, remapped to {action}",
@@ -1479,10 +1892,75 @@ impl Message {
                 "@info what the reset does on a layer other than the base layer",
                 "The key does what it does on the base layer.",
             ),
+            Self::KindTapHold => tr("@item:inlistbox an action: a key when tapped, another when held", "Tap and hold"),
+            Self::LabelVariant => tr("@label:listbox how a tap-hold decides between its tap and its hold", "Decides by"),
+            Self::VariantTapHold => tr("@item:inlistbox a tap-hold variant: it decides by time alone", "Time alone"),
+            Self::VariantTapHoldPress => tr("@item:inlistbox a tap-hold variant: decides on another key's press", "When another key is pressed"),
+            Self::VariantTapHoldRelease => tr("@item:inlistbox a tap-hold variant: decides on another key's release", "When another key is released"),
+            Self::LabelTapKey => tr("@label the key a tap-hold sends when tapped", "Tap key"),
+            Self::LabelHold => tr("@label:listbox what a tap-hold does when held", "Hold"),
+            Self::HoldModifier => tr("@item:inlistbox what a tap-hold does when held: a modifier", "A modifier"),
+            Self::HoldLayer => tr("@item:inlistbox what a tap-hold does when held: a layer", "A layer"),
+            Self::LabelHoldModifier => tr("@label:listbox the modifier a tap-hold holds", "Modifier"),
+            Self::LabelTapTimeout => tr("@label the tap-hold timeout that repeats a tap, in ms", "Tap repeat timeout (ms)"),
+            Self::LabelHoldTimeout => tr("@label the time after which a tap-hold is a hold, in ms", "Hold timeout (ms)"),
+            Self::ResetTimings => tr("@action:button give the tap-hold the preset's timings", "Use the preset's timings"),
+            Self::HoldTimeoutZero => tr("@info:status why a start failed: a hold timeout is 0", "A tap-hold needs a hold timeout of at least 1 ms."),
+            Self::PagePresetSettings => tr("@title the page of the settings of the active preset", "Preset settings"),
+            Self::GoPresetSettings => tr("@action:inmenu go to the page of the active preset's settings", "Preset settings"),
+            Self::PresetSettingsIntro => tr("@info what the page of the preset's settings is for", "These settings belong to the preset and apply with it."),
+            Self::ProcessUnmappedKeys => tr("@option:check also process the keys the layout does not have", "Also process keys the layout does not have"),
+            Self::UnmappedKeysNeeded => tr("@info:status why process-unmapped-keys cannot be turned off", "A tap-hold that decides on another key needs it."),
+            Self::DevicesTitle => tr("@title:group the keyboards kanata leaves alone", "Keyboards to leave alone"),
+            Self::DevicesIntro => tr("@info what leaving a keyboard alone does", "kanata ignores the keyboards checked here. A change restarts kanata."),
+            Self::DeviceNotConnected => tr("@info:status a keyboard on the list that is not plugged in", "Not connected"),
+            Self::DeviceNameUnwritable => tr("@info:status a keyboard whose name a config cannot hold", "Its name cannot be written in a config."),
+            Self::NoKeyboards => tr("@info:status the list of keyboards is empty", "No keyboards found."),
+            Self::DevicesUnreadable => tr("@info:status the list of keyboards could not be read", "The list of keyboards could not be read."),
+            Self::RefreshDevices => tr("@action:button read the list of keyboards again", "Read the list again"),
+            Self::TimingsTitle => tr("@title:group the tap-hold timings of the preset", "Tap-hold timings"),
+            Self::TimingsIntro => tr("@info what the tap-hold timings of the preset are for", "Each tap-hold uses these unless it has timings of its own."),
+            Self::NoPresetSettings => tr("@info:status why the page of a preset's settings is empty", "A config written as text has no settings here."),
+            Self::KindMacro => tr("@item:inlistbox an action: a sequence of keys and delays", "Macro"),
+            Self::LabelMacroSteps => tr("@label the steps of a macro", "Steps"),
+            Self::MacroNoSteps => tr("@info a macro with no step yet", "No steps yet"),
+            Self::MacroDelayStep { ms } => tr("@item a macro step that waits; {ms} is in milliseconds", "Wait {ms} ms").with("ms", ms),
+            Self::MacroAddKey => tr("@action:button add the output key to the macro as a step", "Add the key as a step"),
+            Self::MacroAddDelay => tr("@action:button add the delay to the macro as a step", "Add the delay as a step"),
+            Self::LabelMacroDelay => tr("@label the wait of a macro step, in ms", "Delay (ms)"),
+            Self::MacroMoveUp => tr("@action:button move a macro step earlier", "Move up"),
+            Self::MacroMoveDown => tr("@action:button move a macro step later", "Move down"),
+            Self::MacroChangeStep => tr("@action:button put the key or delay set above in a step", "Change"),
+            Self::MacroRemoveStep => tr("@action:button take a step out of the macro", "Remove"),
+            Self::MacroLimits { steps, delay } => tr(
+                "@info macro limits; {steps} and {delay} are numbers",
+                "A macro has 1 to {steps} steps; a delay is 1 to {delay} ms.",
+            )
+            .with("steps", steps)
+            .with("delay", delay),
+            Self::KindOneShot => tr("@item:inlistbox an action: for the next key press only", "Next key only"),
+            Self::LabelOneShotEffect => tr("@label:listbox what a one-shot gives the next key", "Next key gets"),
+            Self::LabelOneShotTimeout => tr("@label the time a one-shot waits for the next key, in ms", "Waits for next key (ms)"),
+            Self::OneShotTimeoutZero => tr("@info:status why a start failed: a one-shot timeout is 0", "A one-shot needs a timeout of at least 1 ms."),
             Self::KeyboardTextPreset => tr(
                 "@info the active preset is a config written as text",
                 "The active preset is a config written as text, so the keyboard shows no actions.",
             ),
+            Self::TrayRun => tr("@action:inmenu turn kanata on or off in the tray's menu", "Run kanata"),
+            Self::TrayOpen => tr("@action:inmenu show the window from the tray's menu", "Open"),
+            Self::TrayTooltip { preset, layer } => tr(
+                "@info:tooltip the tray's tooltip; both values are names",
+                "Active preset {preset}, layer {layer}",
+            )
+            .with("preset", preset)
+            .with("layer", layer),
+            Self::TrayTooltipPreset { preset } => tr(
+                "@info:tooltip the tray's tooltip; the value is a name",
+                "Active preset {preset}",
+            )
+            .with("preset", preset),
+            Self::NotifyFailedTitle => tr("@title:notification kanata stopped because of an error", "kanata failed"),
+            Self::NotifyShow => tr("@action:button on a notification: show the window with the journal", "Show"),
         }
     }
 }

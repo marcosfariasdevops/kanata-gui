@@ -444,6 +444,60 @@ msgid "New preset"
 msgstr ""
 
 #: crates/core/src/text/message.rs
+msgctxt "@action:button make a new preset from a template, which asks which"
+msgid "New from _template…"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@title:window the dialog that lists the templates a new preset can start from"
+msgid "New preset from a template"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item a template of a new preset, and the name the preset is given; Esc and "
+"Ctrl are keys"
+msgid "Caps as Esc and Ctrl"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info what the template of Caps as Esc and Ctrl does; Esc and Ctrl are keys"
+msgid "Caps Lock is Esc when tapped and Ctrl when held."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item a template of a new preset, and the name the preset is given; the keys "
+"of the home row are modifiers when held"
+msgid "Home-row mods"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info what the template of the home row modifiers does and what it costs; "
+"Meta, Alt, Ctrl and Shift are keys"
+msgid ""
+"A S D F and J K L ; are Meta, Alt, Ctrl and Shift when held, mirrored on "
+"both hands. Fast typing can misfire with this variant."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item a template of a new preset, and the name the preset is given; the "
+"layer has the arrows"
+msgid "Navigation layer"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info what the template of the navigation layer does; H J K L and Caps Lock "
+"are keys"
+msgid "Hold Caps Lock for the arrows on H J K L."
+msgstr ""
+
+#: crates/core/src/text/message.rs
 #, rust-format
 msgctxt ""
 "@item the name a copy of a preset is given; {name} is the preset's name, a "
@@ -456,6 +510,11 @@ msgctxt ""
 "@action:button show this preset on the Keyboard page; kanata keeps running "
 "the active one"
 msgid "_Show"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button make this preset the one kanata runs"
+msgid "_Apply"
 msgstr ""
 
 #: crates/core/src/text/message.rs
@@ -587,8 +646,105 @@ msgid "This app cannot read {name}."
 msgstr ""
 
 #: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why the tray cannot run the preset; {name} is its name"
+msgid "{name} was never kept, so run it from the window first."
+msgstr ""
+
+#: crates/core/src/text/message.rs
 msgctxt "@info:status why the list of presets cannot change now"
 msgid "Keep or revert the last changes first."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button choose a file to make a preset of"
+msgid "_Import…"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button write the preset to a file"
+msgid "E_xport…"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the dialog that picks the file to import"
+msgid "Import preset"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the dialog that picks where a preset is written"
+msgid "Export preset"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item file filter of the import and export dialogs: a preset"
+msgid "Preset (*.json)"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item file filter of the import and export dialogs: kanata's config"
+msgid "kanata config (*.kbd)"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the name of an imported preset is already used"
+msgid "Name already used"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info an imported preset has another's name; {name} is that name"
+msgid "A preset named {name} already exists. Choose another name:"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button import the preset under the name typed"
+msgid "_Import"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status a preset was imported; {name} is its name"
+msgid "Imported {name}."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status preset exported; {name} is its name, {path} the file"
+msgid "Exported {name} to {path}."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why a file was not imported"
+msgid "The file is too large to be a preset."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why a file was not imported; {found} is its format"
+msgid "A newer app made this preset (format {found}); it cannot be imported."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why a file was not imported; {reason} says why"
+msgid "The file is not a preset this app can read: {reason}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why a file was not imported"
+msgid "The file includes other files; paste their text into it first."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why a preset was not exported; {name} is its name"
+msgid "{name} is a text preset: it exports only as a .kbd file."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why a preset was not exported"
+msgid "Choose a place outside the presets folder."
 msgstr ""
 
 #: crates/core/src/text/message.rs
@@ -598,6 +754,109 @@ msgctxt ""
 msgid ""
 "No presets yet. The first start of kanata makes the default one, and New "
 "preset makes another."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button make a new preset written as text"
+msgid "New _text preset"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button edit the text of a text preset"
+msgid "_Edit text…"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:textbox the config of a text preset"
+msgid "Config text"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button check the text with kanata"
+msgid "_Check"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button save the text of a text preset"
+msgid "_Save"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the text passed kanata's check"
+msgid "kanata accepts this config."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status kanata refused the text; its words follow"
+msgid "kanata does not accept this config:"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item the name a new text preset is given"
+msgid "New text preset"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@title:window editing a text preset; {name} is its name"
+msgid "Edit {name}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status a text preset was saved; {name} is its name"
+msgid "Saved {name}."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info the text runs programs; {words} is what it uses"
+msgid ""
+"This text uses {words}. The bundled kanata is built without cmd, so it runs "
+"only with a kanata of your own, chosen in the settings."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status kanata could not check; {detail} says why"
+msgid "kanata could not check the text: {detail}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why a preset has no text; {name} is its name"
+msgid "{name} is not a text preset."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why a text was not opened or saved"
+msgid "The text is too large for a preset."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@title:group the config of the active layer; {name} is its name"
+msgid "Config of layer {name}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the question before a text that runs programs"
+msgid "Run a text that uses cmd?"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button run the text that uses cmd"
+msgid "_Run anyway"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info the question before a text runs programs; {name} is the preset, "
+"{words} what it uses"
+msgid ""
+"{name} uses {words}, which can run programs as you on the kanata you chose. "
+"Run it?"
 msgstr ""
 
 #: crates/core/src/text/message.rs
@@ -1302,6 +1561,11 @@ msgid "kanata's own config"
 msgstr ""
 
 #: crates/core/src/text/message.rs
+msgctxt "@action:button make a text preset of the kanata config found"
+msgid "Make a _preset of it"
+msgstr ""
+
+#: crates/core/src/text/message.rs
 msgctxt "@action:button use the kanata the package brings"
 msgid "Use the _bundled kanata"
 msgstr ""
@@ -1445,6 +1709,71 @@ msgid "Choose the kanata program"
 msgstr ""
 
 #: crates/core/src/text/message.rs
+msgctxt "@option:check start the app when the user logs in"
+msgid "Start at login"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info under the option that starts the app at login"
+msgid ""
+"The app opens hidden in the tray, or with its window when the desktop has no "
+"tray."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the desktop is asked if the app may start at login"
+msgid "Waiting for the desktop's answer…"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the desktop did not let the app start at login"
+msgid "The desktop did not allow the app to start at login."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the desktop cannot start the app at login"
+msgid "This desktop cannot start the app at login."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the desktop did not answer in time"
+msgid "The desktop did not answer."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status the start at login could not change; {detail} says why"
+msgid "The start at login could not be changed: {detail}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info the desktop's own dialog asks if the app may start at login"
+msgid "Start the app when you log in, so its tray icon is there."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@option:check start kanata when the user logs in"
+msgid "Start kanata at login"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info under the option that starts kanata at login"
+msgid "kanata runs from its user unit, whether this app is open or not."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status kanata cannot start at login while none is found"
+msgid "The app found no kanata, so there is nothing to start at login."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status kanata's start at login could not change; {detail} says why"
+msgid "kanata's start at login could not be changed: {detail}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
 #, rust-format
 msgctxt ""
 "@info:status a settings file cannot be read; {path} is the file, {reason} "
@@ -1539,6 +1868,26 @@ msgstr ""
 msgctxt ""
 "@item the action of a key: it makes {layer}, a layer's name, the active layer"
 msgid "To layer {layer}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@item the action of a key: {tap} when tapped, {hold} when held"
+msgid "{tap} on tap, {hold} on hold"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@item the action of a key: a macro; {count} is its steps"
+msgid "Macro of {count} step"
+msgid_plural "Macro of {count} steps"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@item the action of a key: {effect} for the next key"
+msgid "{effect} on the next key"
 msgstr ""
 
 #: crates/core/src/text/message.rs
@@ -1763,10 +2112,269 @@ msgid "The key does what it does on the base layer."
 msgstr ""
 
 #: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox an action: a key when tapped, another when held"
+msgid "Tap and hold"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox how a tap-hold decides between its tap and its hold"
+msgid "Decides by"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a tap-hold variant: it decides by time alone"
+msgid "Time alone"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a tap-hold variant: decides on another key's press"
+msgid "When another key is pressed"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a tap-hold variant: decides on another key's release"
+msgid "When another key is released"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the key a tap-hold sends when tapped"
+msgid "Tap key"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox what a tap-hold does when held"
+msgid "Hold"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox what a tap-hold does when held: a modifier"
+msgid "A modifier"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox what a tap-hold does when held: a layer"
+msgid "A layer"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox the modifier a tap-hold holds"
+msgid "Modifier"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the tap-hold timeout that repeats a tap, in ms"
+msgid "Tap repeat timeout (ms)"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the time after which a tap-hold is a hold, in ms"
+msgid "Hold timeout (ms)"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button give the tap-hold the preset's timings"
+msgid "Use the preset's timings"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why a start failed: a hold timeout is 0"
+msgid "A tap-hold needs a hold timeout of at least 1 ms."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title the page of the settings of the active preset"
+msgid "Preset settings"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:inmenu go to the page of the active preset's settings"
+msgid "Preset settings"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the page of the preset's settings is for"
+msgid "These settings belong to the preset and apply with it."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@option:check also process the keys the layout does not have"
+msgid "Also process keys the layout does not have"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why process-unmapped-keys cannot be turned off"
+msgid "A tap-hold that decides on another key needs it."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:group the keyboards kanata leaves alone"
+msgid "Keyboards to leave alone"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what leaving a keyboard alone does"
+msgid "kanata ignores the keyboards checked here. A change restarts kanata."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status a keyboard on the list that is not plugged in"
+msgid "Not connected"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status a keyboard whose name a config cannot hold"
+msgid "Its name cannot be written in a config."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the list of keyboards is empty"
+msgid "No keyboards found."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the list of keyboards could not be read"
+msgid "The list of keyboards could not be read."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button read the list of keyboards again"
+msgid "Read the list again"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:group the tap-hold timings of the preset"
+msgid "Tap-hold timings"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the tap-hold timings of the preset are for"
+msgid "Each tap-hold uses these unless it has timings of its own."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why the page of a preset's settings is empty"
+msgid "A config written as text has no settings here."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox an action: a sequence of keys and delays"
+msgid "Macro"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the steps of a macro"
+msgid "Steps"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info a macro with no step yet"
+msgid "No steps yet"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@item a macro step that waits; {ms} is in milliseconds"
+msgid "Wait {ms} ms"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button add the output key to the macro as a step"
+msgid "Add the key as a step"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button add the delay to the macro as a step"
+msgid "Add the delay as a step"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the wait of a macro step, in ms"
+msgid "Delay (ms)"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button move a macro step earlier"
+msgid "Move up"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button move a macro step later"
+msgid "Move down"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button put the key or delay set above in a step"
+msgid "Change"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button take a step out of the macro"
+msgid "Remove"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info macro limits; {steps} and {delay} are numbers"
+msgid "A macro has 1 to {steps} steps; a delay is 1 to {delay} ms."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox an action: for the next key press only"
+msgid "Next key only"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox what a one-shot gives the next key"
+msgid "Next key gets"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the time a one-shot waits for the next key, in ms"
+msgid "Waits for next key (ms)"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why a start failed: a one-shot timeout is 0"
+msgid "A one-shot needs a timeout of at least 1 ms."
+msgstr ""
+
+#: crates/core/src/text/message.rs
 msgctxt "@info the active preset is a config written as text"
 msgid ""
 "The active preset is a config written as text, so the keyboard shows no "
 "actions."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:inmenu turn kanata on or off in the tray's menu"
+msgid "Run kanata"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:inmenu show the window from the tray's menu"
+msgid "Open"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:tooltip the tray's tooltip; both values are names"
+msgid "Active preset {preset}, layer {layer}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:tooltip the tray's tooltip; the value is a name"
+msgid "Active preset {preset}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:notification kanata stopped because of an error"
+msgid "kanata failed"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button on a notification: show the window with the journal"
+msgid "Show"
 msgstr ""
 
 #: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop

@@ -1,7 +1,7 @@
 use super::*;
 use crate::keyboard::{KeyboardView, Mappings};
 use crate::layout::{Layout, LayoutId};
-use crate::preset::Preset;
+use crate::preset::{Preset, TapHoldTimings, TapHoldVariant};
 use crate::xkb::{Labels, Names};
 
 fn labels() -> Labels {
@@ -41,6 +41,42 @@ fn every_action(nav: LayerId) -> Vec<Action> {
         Action::NoOp,
         Action::LayerWhileHeld { layer: nav },
         Action::LayerSwitch { layer: nav },
+        Action::TapHold {
+            variant: TapHoldVariant::TapHoldPress,
+            tap: KEY_B,
+            hold: Hold::Modifier {
+                modifier: Modifier::RightShift,
+            },
+            tap_timeout: Some(150),
+            hold_timeout: None,
+        },
+        Action::TapHold {
+            variant: TapHoldVariant::TapHoldRelease,
+            tap: KEY_B,
+            hold: Hold::Layer { layer: nav },
+            tap_timeout: None,
+            hold_timeout: Some(300),
+        },
+        Action::Macro {
+            steps: vec![
+                MacroStep::Key { code: KEY_B },
+                MacroStep::KeyWithMods {
+                    mods: [Modifier::LeftCtrl, Modifier::LeftShift].into(),
+                    code: KEY_A,
+                },
+                MacroStep::Delay { ms: 250 },
+            ],
+        },
+        Action::OneShot {
+            effect: Hold::Modifier {
+                modifier: Modifier::LeftShift,
+            },
+            timeout: None,
+        },
+        Action::OneShot {
+            effect: Hold::Layer { layer: nav },
+            timeout: Some(900),
+        },
         Action::Passthrough,
     ]
 }
@@ -95,7 +131,15 @@ fn layer_actions_are_offered_only_with_another_layer() {
     let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
     assert_eq!(
         panel.editor.kinds,
-        [Kind::Key, Kind::KeyWithMods, Kind::Disable, Kind::Reset]
+        [
+            Kind::Key,
+            Kind::KeyWithMods,
+            Kind::TapHold,
+            Kind::Macro,
+            Kind::OneShot,
+            Kind::Disable,
+            Kind::Reset
+        ]
     );
     panel.set_kind(Kind::LayerSwitch);
     assert_eq!(panel.choice.kind, Kind::Reset);
@@ -106,7 +150,7 @@ fn layer_actions_are_offered_only_with_another_layer() {
             .editor
             .kinds
             .len(),
-        6
+        9
     );
 }
 
@@ -204,4 +248,287 @@ fn no_panel_without_an_app_preset() {
     assert!(text.editor.is_none());
     assert!(Panel::open(&text, KEY_A).is_none());
     assert_eq!(Panel::modifier_names().len(), MODIFIERS.len());
+}
+
+#[test]
+fn a_tap_hold_needs_a_tap_key_and_what_it_holds() {
+    let (p, nav) = preset();
+    let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    panel.set_kind(Kind::TapHold);
+    assert_eq!(panel.action(), None, "no tap key yet");
+    assert!(panel.pick(KEY_B));
+    // the first modifier, with the variant of kanata's plain tap-hold and the preset's timings
+    assert_eq!(
+        panel.action(),
+        Some(Action::TapHold {
+            variant: TapHoldVariant::TapHold,
+            tap: KEY_B,
+            hold: Hold::Modifier {
+                modifier: Modifier::LeftCtrl
+            },
+            tap_timeout: None,
+            hold_timeout: None,
+        })
+    );
+    assert!(!panel.wants_layer());
+    panel.set_variant(TapHoldVariant::TapHoldRelease);
+    panel.set_hold_modifier(Modifier::RightAlt);
+    panel.set_tap_timeout(Some(0));
+    panel.set_hold_timeout(Some(0));
+    assert_eq!(panel.hold_timeout(), 1, "kanata takes no hold timeout of 0");
+    assert_eq!(panel.tap_timeout(), 0);
+    // a hold of a layer points at the first other layer
+    panel.set_hold(HoldChoice::Layer);
+    assert!(panel.wants_layer());
+    assert_eq!(
+        panel.action(),
+        Some(Action::TapHold {
+            variant: TapHoldVariant::TapHoldRelease,
+            tap: KEY_B,
+            hold: Hold::Layer { layer: nav },
+            tap_timeout: Some(0),
+            hold_timeout: Some(1),
+        })
+    );
+    // the timings go back to the preset's
+    panel.set_tap_timeout(None);
+    panel.set_hold_timeout(None);
+    assert_eq!(
+        (panel.tap_timeout(), panel.hold_timeout()),
+        (200, 200),
+        "the defaults of a preset that sets none"
+    );
+    // the edit of an existing tap-hold opens on it
+    let mut p = p;
+    let action = panel.action().unwrap();
+    p.layers[0].keys.insert(KEY_A, action.clone());
+    let opened = Panel::open(&view(&p, None), KEY_A).unwrap();
+    assert_eq!(opened.choice.kind, Kind::TapHold);
+    assert_eq!(opened.action(), Some(action));
+}
+
+#[test]
+fn a_tap_hold_cannot_hold_a_layer_there_is_none_to_point_at() {
+    let p = Preset::new(LayoutId::Ansi);
+    let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    assert_eq!(panel.editor.holds, [HoldChoice::Modifier]);
+    panel.set_kind(Kind::TapHold);
+    panel.set_hold(HoldChoice::Layer);
+    assert_eq!(panel.choice.hold, HoldChoice::Modifier);
+    assert!(!panel.wants_layer());
+}
+
+#[test]
+fn the_panel_shows_the_timings_of_the_preset() {
+    let mut p = Preset::new(LayoutId::Ansi);
+    p.tap_hold = TapHoldTimings {
+        tap_timeout: 120,
+        hold_timeout: 180,
+    };
+    let panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    assert_eq!((panel.tap_timeout(), panel.hold_timeout()), (120, 180));
+}
+
+#[test]
+fn a_macro_is_built_changed_moved_and_cut_step_by_step() {
+    let (p, _) = preset();
+    let v = view(&p, None);
+    let mut panel = Panel::open(&v, KEY_A).unwrap();
+    panel.set_kind(Kind::Macro);
+    assert!(Kind::Macro.wants_key() && Kind::Macro.wants_modifiers());
+    assert_eq!(panel.action(), None, "a macro with no step is not complete");
+    assert!(!panel.add_key_step(), "no key is picked");
+    assert!(panel.pick(KEY_B));
+    assert!(panel.add_key_step());
+    panel.toggle(Modifier::LeftShift);
+    assert!(panel.pick(KEY_A));
+    assert!(panel.add_key_step());
+    panel.set_delay(300);
+    assert!(panel.add_delay_step());
+    assert_eq!(
+        panel.action(),
+        Some(Action::Macro {
+            steps: vec![
+                MacroStep::Key { code: KEY_B },
+                MacroStep::KeyWithMods {
+                    mods: [Modifier::LeftShift].into(),
+                    code: KEY_A
+                },
+                MacroStep::Delay { ms: 300 },
+            ]
+        })
+    );
+    assert_eq!(panel.steps(&v).len(), 3);
+    assert_eq!(panel.steps(&v)[2], Message::MacroDelayStep { ms: 300 });
+}
+
+#[test]
+fn a_macros_steps_are_moved_changed_and_cut() {
+    let (p, _) = preset();
+    let v = view(&p, None);
+    let mut panel = Panel::open(&v, KEY_A).unwrap();
+    panel.set_kind(Kind::Macro);
+    assert!(panel.pick(KEY_B));
+    assert!(panel.add_key_step());
+    panel.toggle(Modifier::LeftShift);
+    assert!(panel.pick(KEY_A));
+    assert!(panel.add_key_step());
+    panel.set_delay(300);
+    assert!(panel.add_delay_step());
+    panel.toggle(Modifier::LeftShift);
+
+    // a step is moved earlier or later, not past an end
+    assert!(panel.move_step(2, false));
+    assert!(!panel.move_step(0, false) && !panel.move_step(2, true));
+    assert!(!panel.move_step(9, false) && !panel.move_step(9, true));
+    assert_eq!(panel.choice.steps[1], MacroStep::Delay { ms: 300 });
+    assert!(panel.move_step(0, true));
+    assert_eq!(panel.choice.steps[1], MacroStep::Key { code: KEY_B });
+
+    // a key step takes the key and modifiers now set, a delay the delay now set
+    assert!(panel.pick(KEY_CAPSLOCK));
+    assert!(panel.change_step(1));
+    assert_eq!(panel.choice.steps[1], MacroStep::Key { code: KEY_CAPSLOCK });
+    panel.set_delay(40);
+    assert!(panel.change_step(0));
+    assert_eq!(panel.choice.steps[0], MacroStep::Delay { ms: 40 });
+    assert!(!panel.change_step(3));
+
+    // a step is cut out
+    assert!(panel.remove_step(0));
+    assert!(!panel.remove_step(2));
+    assert_eq!(panel.choice.steps.len(), 2);
+    // and the macro survives a panel opened on it
+    let mut p = p;
+    p.layers[0].keys.insert(KEY_A, panel.action().unwrap());
+    let opened = Panel::open(&view(&p, None), KEY_A).unwrap();
+    assert_eq!(opened.choice.kind, Kind::Macro);
+    assert_eq!(opened.action(), panel.action());
+}
+
+#[test]
+fn selecting_a_step_loads_it_into_the_fields() {
+    let (p, _) = preset();
+    let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    panel.set_kind(Kind::Macro);
+    panel.choice.steps = vec![
+        MacroStep::Delay { ms: 420 },
+        MacroStep::KeyWithMods {
+            mods: [Modifier::LeftShift].into(),
+            code: KEY_B,
+        },
+        MacroStep::Key { code: KEY_A },
+    ];
+    assert!(panel.select_step(0));
+    assert_eq!(panel.choice.delay, 420);
+    assert!(panel.select_step(1));
+    assert_eq!(panel.choice.key, Some(KEY_B));
+    assert_eq!(panel.choice.mods, [Modifier::LeftShift].into());
+    assert!(panel.select_step(2));
+    assert_eq!(panel.choice.key, Some(KEY_A));
+    assert!(panel.choice.mods.is_empty());
+    assert!(!panel.select_step(3));
+}
+
+#[test]
+fn a_macro_stops_at_its_limits() {
+    let (p, _) = preset();
+    let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    panel.set_kind(Kind::Macro);
+    assert!(panel.pick(KEY_B));
+    for _ in 0..MACRO_MAX_STEPS {
+        assert!(!panel.macro_is_full());
+        assert!(panel.add_key_step());
+    }
+    assert!(panel.macro_is_full());
+    assert!(!panel.add_key_step() && !panel.add_delay_step());
+    assert_eq!(panel.choice.steps.len(), MACRO_MAX_STEPS);
+    assert!(panel.action().is_some());
+    // a delay is kept from 1 to the longest
+    panel.set_delay(0);
+    assert_eq!(panel.choice.delay, 1);
+    panel.set_delay(u16::MAX);
+    assert_eq!(panel.choice.delay, MACRO_MAX_DELAY_MS);
+    assert_eq!(
+        Panel::macro_limits(),
+        Message::MacroLimits {
+            steps: 32,
+            delay: 5000
+        }
+    );
+}
+
+#[test]
+fn a_one_shot_needs_only_what_it_applies() {
+    let (p, nav) = preset();
+    let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    panel.set_kind(Kind::OneShot);
+    assert!(!panel.choice.kind.wants_key());
+    // the first modifier, with the preset's timeout
+    assert_eq!(
+        panel.action(),
+        Some(Action::OneShot {
+            effect: Hold::Modifier {
+                modifier: Modifier::LeftCtrl
+            },
+            timeout: None,
+        })
+    );
+    assert!(!panel.wants_layer());
+    panel.set_hold_modifier(Modifier::RightShift);
+    panel.set_one_shot_timeout(Some(0));
+    assert_eq!(panel.one_shot_timeout(), 1, "kanata takes no timeout of 0");
+    // a layer is the first other layer
+    panel.set_hold(HoldChoice::Layer);
+    assert!(panel.wants_layer());
+    assert_eq!(
+        panel.action(),
+        Some(Action::OneShot {
+            effect: Hold::Layer { layer: nav },
+            timeout: Some(1),
+        })
+    );
+    // back to the preset's timeout
+    panel.set_one_shot_timeout(None);
+    assert_eq!(panel.one_shot_timeout(), 500);
+    // the edit of an existing one-shot opens on it
+    let mut p = p;
+    let action = panel.action().unwrap();
+    p.layers[0].keys.insert(KEY_A, action.clone());
+    let opened = Panel::open(&view(&p, None), KEY_A).unwrap();
+    assert_eq!(opened.choice.kind, Kind::OneShot);
+    assert_eq!(opened.action(), Some(action));
+    // and the key goes back to its default
+    let mut opened = opened;
+    opened.set_kind(Kind::Reset);
+    assert_eq!(opened.action(), Some(Action::Passthrough));
+}
+
+#[test]
+fn the_panel_shows_the_one_shot_timeout_of_the_preset() {
+    let mut p = Preset::new(LayoutId::Ansi);
+    p.one_shot_timeout = 750;
+    let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    panel.set_kind(Kind::OneShot);
+    assert_eq!(panel.one_shot_timeout(), 750);
+}
+
+#[test]
+fn own_timings_are_those_of_the_kind_only() {
+    let (p, _) = preset();
+    let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    assert!(!panel.has_own_timings());
+    // a one-shot's timeout does not count for a tap-hold, nor a tap-hold's for a one-shot
+    panel.set_kind(Kind::OneShot);
+    panel.set_one_shot_timeout(Some(300));
+    assert!(panel.has_own_timings());
+    panel.set_kind(Kind::TapHold);
+    assert!(!panel.has_own_timings());
+    panel.set_hold_timeout(Some(300));
+    assert!(panel.has_own_timings());
+    panel.set_kind(Kind::OneShot);
+    panel.set_one_shot_timeout(None);
+    assert!(!panel.has_own_timings());
+    panel.set_kind(Kind::Key);
+    assert!(!panel.has_own_timings());
 }

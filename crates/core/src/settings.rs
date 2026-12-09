@@ -96,6 +96,14 @@ pub struct State {
     /// The name of the preset the last start ran.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active_preset: Option<String>,
+    /// The names of the presets that were kept at least once, which the tray offers
+    /// ([ADR 0022](../../../docs/adr/0022-kept-presets.md)).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub kept: Vec<String>,
+    /// In a Flatpak, whether the Background portal's last answer said the app starts at login: the portal cannot be asked
+    /// again, so this seeds the setting on the next run (ADR 0020).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub autostart: bool,
 }
 
 impl Document for State {
@@ -395,8 +403,15 @@ mod tests {
         let mut slot = Slot::<State>::open(dir.path());
         slot.set(State {
             active_preset: Some("work".into()),
+            kept: vec!["home".into()],
+            autostart: true,
         })
         .unwrap();
+        assert!(Slot::<State>::open(dir.path()).value().autostart);
+        assert_eq!(
+            Slot::<State>::open(dir.path()).value().kept,
+            vec!["home".to_owned()]
+        );
         assert_eq!(
             Slot::<State>::open(dir.path())
                 .value()

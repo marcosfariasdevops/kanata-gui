@@ -18,14 +18,12 @@ RUN curl -fsSL -o /tmp/actionlint.tar.gz https://github.com/rhysd/actionlint/rel
       | pip install --quiet --no-cache-dir --no-deps --break-system-packages --require-hashes -r /dev/stdin
 # why: dbus-daemon is the private bus the D-Bus seam's tests run against (crates/core/src/service/dbus/tests.rs)
 RUN dnf install -y --setopt=install_weak_deps=False rust cargo clippy rustfmt gcc mold dbus-daemon && dnf clean all
-# why: sccache, the compiler cache CI's jobs share on the runner's cache volume (RUSTC_WRAPPER in .forgejo/workflows/ci.yml): it keys
-# on the content of the sources and compiler flags, so two pull requests' runs reuse each other's crates without sharing a target dir.
-# The dev box does not use it
-RUN dnf install -y --setopt=install_weak_deps=False sccache && dnf clean all
 # kanata at the tag third_party/kanata pins (docs/kanata.md), for the tests that run the real binary. Default features,
-# so the TCP server is in and cmd is not.
+# so the TCP server is in and cmd is not. Beside it kanata_simulated_input, upstream's input simulator, which runs a config
+# against a script of key events and prints what kanata would send (the tap-hold tests of #33).
 RUN git clone -q --depth 1 --branch v1.12.0 https://github.com/jtroo/kanata /tmp/kanata \
  && CARGO_HOME=/tmp/cargo cargo install -q --locked --root /usr/local --path /tmp/kanata \
+ && CARGO_HOME=/tmp/cargo cargo install -q --locked --root /usr/local --path /tmp/kanata/simulated_input \
  && rm -rf /tmp/kanata /tmp/cargo /usr/local/.crates.toml /usr/local/.crates2.json
 # why: the text catalog's tools (xgettext, msgfmt, msgmerge, msgfilter: scripts/i18n and scripts/check/i18n.sh, ADR 0011), Python for
 # the check, and Portuguese's locale so the pt_BR test can setlocale; gettext-rs reads the catalog through glibc's own libintl
@@ -49,9 +47,17 @@ RUN dnf install -y --setopt=install_weak_deps=False llvm \
 ENV LLVM_COV=/usr/bin/llvm-cov LLVM_PROFDATA=/usr/bin/llvm-profdata
 # why: the SBOMs of a release (scripts/release/sbom.sh, run by .forgejo/workflows/release.yml's sbom job in this image)
 RUN dnf install -y --setopt=install_weak_deps=False cargo-cyclonedx && dnf clean all
+# why: the Flatpak's cargo-sources.json is made from the two lockfiles by flatpak-cargo-generator (scripts/package/cargo-sources.sh) and
+# checked against them (scripts/check/flatpak.sh, ADR 0016); not packaged, so a pinned flatpak-builder-tools commit, checked against its hash
+RUN dnf install -y --setopt=install_weak_deps=False python3-aiohttp python3-tomlkit \
+ && curl -fsSL -o /usr/local/bin/flatpak-cargo-generator \
+      https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/9d86d336a39b9af38b86f114b6ce5820fe260f91/cargo/flatpak-cargo-generator.py \
+ && echo '0a2db6be87d75910facef28ab46d4d6460802e8419ab850d0caa6a364d26b380  /usr/local/bin/flatpak-cargo-generator' | sha256sum -c - \
+ && chmod +x /usr/local/bin/flatpak-cargo-generator && dnf clean all
 
 FROM base AS kde
-RUN dnf install -y --setopt=install_weak_deps=False gcc-c++ \
+# why: ccache keeps the C++ objects of cxx-qt's build script between CI runs (the kde job's CC/CXX, ADR 0021)
+RUN dnf install -y --setopt=install_weak_deps=False gcc-c++ ccache \
       qt6-qtbase-devel qt6-qtdeclarative-devel kf6-kirigami-devel kf6-qqc2-desktop-style mesa-dri-drivers \
  && dnf clean all
 # Qt Widgets comes with qt6-qtbase-devel; Plasma's platform theme draws the KDE frontend's QApplication in the

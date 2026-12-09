@@ -2,8 +2,10 @@
 
 pub mod activate;
 pub mod apply;
+pub mod autostart;
 pub mod check;
 pub mod conflict;
+pub mod devices;
 pub mod diagnostics;
 pub mod edits;
 pub mod first_run;
@@ -17,6 +19,7 @@ pub mod layers;
 pub mod layout;
 pub mod log;
 pub mod preset;
+pub mod preset_settings;
 pub mod presets;
 pub mod revert;
 pub mod sandbox;
@@ -24,7 +27,11 @@ pub mod service;
 pub mod settings;
 pub mod setup;
 pub mod store;
+pub mod templates;
 pub mod text;
+pub mod text_preset;
+pub mod transfer;
+pub mod tray;
 pub mod xkb;
 
 /// The app's identity, the same in every frontend; each frontend adds its own app id (ADR 0009).

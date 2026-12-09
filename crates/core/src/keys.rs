@@ -119,6 +119,11 @@ const TABLE: &[(u16, &str)] = &[
 /// asks for `menu`, which resolves to the same key; a generated file must not warn.
 pub const EXCEPTIONS: &[u16] = &[127];
 
+/// Every evdev code the table names, in order.
+pub fn codes() -> impl Iterator<Item = u16> {
+    TABLE.iter().map(|&(code, _)| code)
+}
+
 /// The kanata name of the key with this evdev code, or `None` when the table does not hold it.
 #[must_use]
 pub fn kanata_name(code: u16) -> Option<&'static str> {

@@ -1,8 +1,8 @@
 //! The smoke test of the KDE frontend: the window's QML, run offscreen on the session's fakes through what a user meets
 //! (kanata not there, the notice of a kanata used in place of the bundled one, the first-run checks with the layout picked
 //! there, every physical layout drawn, kanata running and stopped, a start that fails and a unit that failed with its
-//! journal, the settings page with a port set, put back and refused, the Presets page with a new preset shown, the About
-//! page, the Quit question), logs no warning but the ones on [`KNOWN`], and quits through [`App::exec`] as `main` does,
+//! journal, the settings page with a port set, put back and refused, the Presets page with a new preset shown and one made
+//! from a template, the About page, the Quit question), logs no warning but the ones on [`KNOWN`], and quits through [`App::exec`] as `main` does,
 //! with exit code 0. The logic is the session's and the headless scenario's (docs/testing.md); this proves that the QML
 //! loads and binds.
 //!
@@ -26,9 +26,13 @@ use kanata_gui_core::kanata::locate::{BundledProblem, Located};
 use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::{Action, Preset};
 use kanata_gui_core::store::Store;
+use kanata_gui_core::templates::Template;
+use kanata_gui_core::text;
 use kanata_gui_kde::App;
 use kanata_gui_session::fake::{World, hold};
-use kanata_gui_session::{Answered, Event, KanataState, Link, Order, QuitNote, Settings, Unit};
+use kanata_gui_session::{
+    Answered, Event, KanataState, Link, Order, QuitNote, Settings, TapHoldTimings, Unit, Verdict,
+};
 
 /// Set in the child's environment: run the window.
 const CHILD: &str = "KANATA_GUI_SMOKE_CHILD";
@@ -68,6 +72,10 @@ const KNOWN: &[(&[&str], &str)] = &[
     ),
     (
         &["QML PresetsPage: Created graphical object was not placed in the graphics scene."],
+        "as the Keyboard page: PageRow's",
+    ),
+    (
+        &["QML PresetSettingsPage: Created graphical object was not placed in the graphics scene."],
         "as the Keyboard page: PageRow's",
     ),
     (
@@ -299,9 +307,8 @@ impl Window {
         );
     }
 
-    /// Opens the key edit panel with the keyboard alone: Tab until a key of the keyboard view has the focus, then Enter;
-    /// then chooses the action `kind` (the panel's name of it) and sets it.
-    fn edit_key(&mut self, kind: &str) {
+    /// Opens the key edit panel with the keyboard alone: Tab until a key of the keyboard view has the focus, then Enter.
+    fn open_panel(&mut self) {
         const KEY_TAB: i32 = 0x0100_0001;
         const KEY_RETURN: i32 = 0x0100_0004;
         for _ in 0..200 {
@@ -316,8 +323,91 @@ impl Window {
         self.settle();
         assert!(self.app.shown("keyEditDialog"), "Enter opens no panel");
         self.named("the key edit panel");
+    }
+
+    /// Opens the panel, chooses the action `kind` (the panel's name of it) and sets it.
+    fn edit_key(&mut self, kind: &str) {
+        self.open_panel();
         self.press(&format!("keyKind{kind}"));
         self.press("keyEditApply");
+        self.wait_closed();
+    }
+
+    /// Opens the panel on a tap-hold (#33), whose fields are all named for a screen reader, and leaves it with Esc: with
+    /// no tap key picked there is nothing to apply.
+    fn look_at_tap_hold(&mut self) {
+        const KEY_ESCAPE: i32 = 0x0100_0000;
+        self.open_panel();
+        self.press("keyKindTapHold");
+        self.named("the tap-hold panel");
+        assert!(
+            !self.app.trigger("keyEditApply"),
+            "a tap-hold with no tap key can be applied"
+        );
+        assert!(self.app.press_key(KEY_ESCAPE));
+        self.wait_closed();
+    }
+
+    /// Opens the panel on a macro (#35), whose steps and fields are all named for a screen reader, and leaves it with Esc:
+    /// with no step there is nothing to apply, and with a delay added there is a step to move, change and remove.
+    fn look_at_macro(&mut self) {
+        const KEY_ESCAPE: i32 = 0x0100_0000;
+        self.open_panel();
+        self.press("keyKindMacro");
+        self.named("the macro panel");
+        assert!(
+            !self.app.trigger("keyEditApply"),
+            "a macro with no step can be applied"
+        );
+        // the panel's own button, not the closed copy of an older page's, which is not enabled while its panel is shut
+        self.press("macroAddDelay");
+        self.press("macroAddDelay");
+        self.named("the macro panel with steps");
+        for name in [
+            "macroStepChange0",
+            "macroStepUp1",
+            "macroStepDown0",
+            "macroStepRemove1",
+        ] {
+            self.press(name);
+        }
+        assert!(self.app.press_key(KEY_ESCAPE));
+        self.wait_closed();
+    }
+
+    /// Opens the panel on a one-shot (#34), whose fields are all named for a screen reader, and leaves it with Esc.
+    fn look_at_one_shot(&mut self) {
+        const KEY_ESCAPE: i32 = 0x0100_0000;
+        self.open_panel();
+        self.press("keyKindOneShot");
+        self.named("the one-shot panel");
+        assert!(self.app.press_key(KEY_ESCAPE));
+        self.wait_closed();
+    }
+
+    /// The templates (#36): the dialog the action opens lists each one with its line, and a choice makes the preset, shown on
+    /// the list under the template's name.
+    fn new_from_template(&mut self) {
+        self.press("newFromTemplate");
+        assert!(
+            self.app.shown("templateDialog"),
+            "the action opens no dialog"
+        );
+        self.named("the templates dialog");
+        self.press("template1");
+        let name = text::english(&Template::HomeRowMods.name());
+        self.until("the preset from the template", |e| {
+            matches!(e, Event::Presets(l) if l.get(&name).is_some()).then_some(())
+        });
+        let end = Instant::now() + WAIT;
+        while self.app.shown("templateDialog") {
+            assert!(Instant::now() < end, "the dialog stays open");
+            self.settle();
+        }
+    }
+
+    /// Runs the window until the panel is closed.
+    fn wait_closed(&self) {
         // the panel closes after its exit transition
         let end = Instant::now() + WAIT;
         while self.app.shown("keyEditDialog") {
@@ -340,6 +430,9 @@ impl Window {
 /// then discarded; reset again and left unapplied, which the Quit question then names.
 fn changes(window: &mut Window) {
     // the caps preset that ran is an app preset, so its keys can be changed
+    window.look_at_tap_hold();
+    window.look_at_macro();
+    window.look_at_one_shot();
     window.edit_key("Disable");
     window.until("the unapplied change", |e| {
         matches!(e, Event::Changes(c) if c.offers_apply()).then_some(())
@@ -379,8 +472,8 @@ fn changes(window: &mut Window) {
     window.named("the Quit question");
 }
 
-/// The Presets page: a new preset made from its action, shown in place of the active one and the active one shown
-/// again, both marks on the page.
+/// The Presets page: a preset made from a template, a new preset made from its action, shown in place of the active one
+/// and the active one shown again, both marks on the page.
 fn presets_page(window: &mut Window) {
     window.press("presets");
     // the list sent last, which may have come long before the page
@@ -395,6 +488,7 @@ fn presets_page(window: &mut Window) {
         })
         .expect("an active preset");
     window.named("the presets page");
+    window.new_from_template();
     window.press("newPreset");
     window.until("the new preset", |e| {
         matches!(e, Event::Presets(l) if l.get("New preset").is_some()).then_some(())
@@ -412,7 +506,177 @@ fn presets_page(window: &mut Window) {
     window.until("the active preset shown again", |e| {
         matches!(e, Event::Presets(l) if l.selected() == Some(active.as_str())).then_some(())
     });
+    // the new preset run on trial and kept, then the first one again
+    for name in ["New preset", active.as_str()] {
+        window
+            .app
+            .session(|session| session.switch_preset(name.to_owned()));
+        window.until("the switch", |e| {
+            matches!(e, Event::Applied(Ok(_))).then_some(())
+        });
+        window.until("the countdown", |e| {
+            matches!(e, Event::Changes(c) if c.offers_keep()).then_some(())
+        });
+        window
+            .app
+            .session(kanata_gui_session::Session::keep_changes);
+        window.until("the switch kept", |e| {
+            matches!(e, Event::Answered(Answered::Kept)).then_some(())
+        });
+    }
+    window.until("the first preset active again", |e| {
+        matches!(e, Event::Presets(l) if l.active() == Some(active.as_str()) && !l.locked)
+            .then_some(())
+    });
+    text_editor(window);
+    // a preset imported from a file, then the same file again, whose name is taken: the page asks for another
+    let stem = format!("kanata-gui-smoke-import-{}", std::process::id());
+    let file = std::env::temp_dir().join(format!("{stem}.json"));
+    std::fs::write(
+        &file,
+        kanata_gui_core::transfer::to_json(&Preset::new(LayoutId::Ansi)).unwrap(),
+    )
+    .unwrap();
+    let again = file.clone();
+    window.app.session(|session| session.import_preset(again));
+    window.until("the imported preset", |e| {
+        matches!(e, Event::PresetImported(name) if *name == stem).then_some(())
+    });
+    window.until("the imported preset listed", |e| {
+        matches!(e, Event::Presets(l) if l.get(&stem).is_some()).then_some(())
+    });
+    let again = file.clone();
+    window.app.session(|session| session.import_preset(again));
+    window.until("the name clash", |e| {
+        matches!(e, Event::ImportClash(c) if c.suggested == format!("{stem} 2")).then_some(())
+    });
+    window.named("the presets page with an imported preset and the name question");
+    std::fs::remove_file(&file).unwrap();
+    // a .kbd imported as a text preset (#66)
+    let kbd_stem = format!("kanata-gui-smoke-kbd-{}", std::process::id());
+    let kbd = std::env::temp_dir().join(format!("{kbd_stem}.kbd"));
+    std::fs::write(&kbd, kanata_gui_core::text_preset::STARTER).unwrap();
+    let again = kbd.clone();
+    window.app.session(|session| session.import_preset(again));
+    window.until("the imported config", |e| {
+        matches!(e, Event::PresetImported(name) if *name == kbd_stem).then_some(())
+    });
+    window.until("the imported config listed", |e| {
+        matches!(e, Event::Presets(l) if l.get(&kbd_stem).is_some()).then_some(())
+    });
+    std::fs::remove_file(&kbd).unwrap();
     window.press("keyboard");
+}
+
+/// The preset settings page (#31): its keyboards listed with a screen reader's names, a keyboard left alone, the tap-hold
+/// timings and `process-unmapped-keys` changed, then applied on trial and kept, and a change discarded.
+fn preset_settings_page(window: &mut Window) {
+    window.press("presetSettings");
+    // the settings sent last, which may have come long before the page
+    let view = window
+        .seen
+        .borrow()
+        .iter()
+        .rev()
+        .find_map(|e| match e {
+            Event::PresetSettings(Some(view)) => Some((**view).clone()),
+            _ => None,
+        })
+        .expect("the settings of an app preset");
+    assert!(!view.keyboards.is_empty(), "the fake machine has keyboards");
+    window.named("the preset settings page");
+    window.press("refreshKeyboards");
+    let name = view.keyboards[0].name.clone();
+    // the session may tell the changes before the settings, so both are looked for from here
+    let mark = window.next;
+    window.app.session(|session| {
+        session.exclude_keyboard(name.clone(), true);
+        session.set_unmapped_keys(true);
+        session.set_tap_hold_timings(TapHoldTimings {
+            tap_timeout: 150,
+            hold_timeout: 250,
+        });
+        session.set_one_shot_timeout(900);
+    });
+    window.until("the settings changed", |e| {
+        matches!(e, Event::PresetSettings(Some(v))
+            if v.process_unmapped_keys && v.tap_hold.hold_timeout == 250 && v.one_shot_timeout == 900 && v.keyboards.iter().any(|k| k.name == name && k.excluded))
+        .then_some(())
+    });
+    window.next = mark;
+    window.until("the unapplied change", |e| {
+        matches!(e, Event::Changes(c) if c.offers_apply()).then_some(())
+    });
+    window.named("the preset settings page with changes");
+    window.press("applyChanges");
+    window.until("the countdown", |e| {
+        matches!(e, Event::Changes(c) if c.offers_keep()).then_some(())
+    });
+    window.named("the preset settings page with a change on trial");
+    window.press("keepChanges");
+    window.until("the answer", |e| {
+        matches!(e, Event::Answered(Answered::Kept)).then_some(())
+    });
+    // a change dropped with Discard
+    window
+        .app
+        .session(|session| session.exclude_keyboard(name.clone(), false));
+    window.until("the keyboard back", |e| {
+        matches!(e, Event::Changes(c) if c.offers_apply()).then_some(())
+    });
+    window.press("discardChanges");
+    window.until("no change", |e| {
+        matches!(e, Event::Changes(c) if c.editable && !c.unapplied).then_some(())
+    });
+    window.named("the preset settings page without changes");
+    window.press("keyboard");
+}
+
+/// The text editor (#29): a new text preset opened in the editor, kanata's answer to its text, the text saved, and the
+/// editor closed with Esc.
+fn text_editor(window: &mut Window) {
+    const KEY_ESCAPE: i32 = 0x0100_0000;
+    window.press("newTextPreset");
+    window.until("the new text preset", |e| {
+        matches!(e, Event::Presets(l) if l.get("New text preset").is_some()).then_some(())
+    });
+    // the page's Edit text button is on each text preset's row, and the imported config has one too
+    window
+        .app
+        .session(|session| session.open_text("New text preset".to_owned()));
+    window.until("the text", |e| {
+        matches!(e, Event::TextOpened(o) if o.name == "New text preset").then_some(())
+    });
+    assert!(
+        window.app.shown("textEditorDialog"),
+        "the editor is not open"
+    );
+    window.named("the text editor");
+    window.press("textCheck");
+    window.until("kanata's answer", |e| {
+        matches!(e, Event::TextChecked(c) if c.verdict == Verdict::Valid).then_some(())
+    });
+    window.named("the text editor with kanata's answer");
+    window.press("textSave");
+    window.until("the text saved", |e| {
+        matches!(e, Event::TextSaved(name) if name == "New text preset").then_some(())
+    });
+    assert!(window.app.press_key(KEY_ESCAPE));
+    let end = Instant::now() + WAIT;
+    while window.app.shown("textEditorDialog") {
+        assert!(Instant::now() < end, "the editor stays open");
+        window.settle();
+    }
+}
+
+/// kanata's own config, offered on the checks page and made a text preset (#66). It is the first preset, so it is the active
+/// one, which the text editor step below does not use.
+fn first_run_import(window: &mut Window) {
+    window.press("importFoundConfig");
+    window.until("kanata's own config imported", |e| {
+        matches!(e, Event::PresetImported(name) if *name == "kanata").then_some(())
+    });
+    window.named("the checks page with kanata's config imported");
 }
 
 /// The settings page: a port set and back to the default, then one another program listens on, refused.
@@ -491,6 +755,14 @@ fn child() -> ! {
     }));
     let world = World::new(hold);
     world.systemd.set_journal(&["kanata[1]: error in config"]);
+    // kanata's own config, which the checks page notices and offers to make a preset of (#66)
+    let config_dir = world.dirs().kanata_config;
+    std::fs::create_dir_all(&config_dir).unwrap();
+    std::fs::write(
+        config_dir.join("kanata.kbd"),
+        kanata_gui_core::text_preset::STARTER,
+    )
+    .unwrap();
     let mut window = Window::open(&world);
 
     // start-up: kanata is not there, and the window opens on the checks, since the layout is not picked yet
@@ -511,6 +783,7 @@ fn child() -> ! {
     window.until("the checks run again", |e| {
         matches!(e, Event::Checks(c) if !c.busy).then_some(())
     });
+    first_run_import(&mut window);
     window.press("useThisLayout");
     window.until("the checks passed", |e| {
         matches!(e, Event::Checks(c) if c.passed()).then_some(())
@@ -574,6 +847,7 @@ fn child() -> ! {
     window.state("kanata running again", |s| s.unit == Unit::Running);
 
     presets_page(&mut window);
+    preset_settings_page(&mut window);
     changes(&mut window);
     assert!(
         window.app.trigger("quitConfirmed"),

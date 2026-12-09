@@ -206,6 +206,26 @@ i18n_fresh
 change "$message" 's/tr("@action:button start kanata", "_Start")/tr(CONTEXT, "_Start")/'
 expect 'i18n: a message whose context is not a literal' fail 'takes its context and words as literals' i18n
 
+# flatpak.sh: the manifest as it is, then a copy with one breach (FLATPAK_DIR)
+fl=$tmp/flatpak
+flatpak_check() { FLATPAK_DIR=$fl sh scripts/check/flatpak.sh; }
+manifest=dev.marcosfarias.KanataGui.Kde.yml
+fresh_flatpak() { rm -rf "$fl" && mkdir -p "$fl" && cp packaging/flatpak/$manifest "$fl/"; }
+fresh_flatpak
+expect 'flatpak: the tree passes' ok 'flatpak: ok' flatpak_check
+fresh_flatpak
+sed -i 's|^  - --share=network$|  - --share=network\n  - --talk-name=org.freedesktop.Flatpak|' "$fl/$manifest"
+expect 'flatpak: a permission outside the ADRs' fail 'finish-arg --talk-name=org.freedesktop.Flatpak is not in the ADRs' flatpak_check
+fresh_flatpak
+sed -i 's|^  - --device=dri$|  - --filesystem=host|' "$fl/$manifest"
+expect 'flatpak: a wide filesystem permission' fail 'finish-arg --filesystem=host is not in the ADRs' flatpak_check
+fresh_flatpak
+sed -i '/^  - --talk-name=org.kde.keyboard$/d' "$fl/$manifest"
+expect 'flatpak: a permission the ADRs ask for, missing' fail 'finish-arg --talk-name=org.kde.keyboard is missing' flatpak_check
+fresh_flatpak
+sed -i 's|^separate-locales: false$|separate-locales: true|' "$fl/$manifest"
+expect 'flatpak: locales split off' fail 'separate-locales is not false' flatpak_check
+
 # install.sh: the layout of packaging/install.manifest as it is, then a copy of the manifest with one breach, whose source may be a broken
 # copy of a file in $tmp/files (stage.sh takes the copy from PACKAGE_MANIFEST)
 layout() { sh scripts/check/install.sh; }

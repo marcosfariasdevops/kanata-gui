@@ -26,7 +26,9 @@ fn main() {
         return;
     }
     init_logging();
-    // why: before anything else starts, so a second launch exits at once; the session serves the name for the first (ADR 0009)
+    // why: before anything else starts, so a second launch exits at once; the session serves the name for the first (ADR 0009).
+    // An autostarted run that finds a live first instance exits with 0 as any second launch does; one that finds none, or an
+    // owner that does not answer, carries on and queues for the Background name
     match claim_session(APP_ID) {
         Claim::First(instance) => keep_instance(instance),
         Claim::Second => return,
@@ -34,6 +36,6 @@ fn main() {
     }
     // why: before the first message is shown; the language is the process's and does not change while it runs
     kanata_gui_core::text::init(&locale_dir());
-    let app = App::new(Parts::system(env!("CARGO_PKG_NAME")));
+    let app = App::new(Parts::system(env!("CARGO_PKG_NAME"), APP_ID));
     std::process::exit(app.exec());
 }

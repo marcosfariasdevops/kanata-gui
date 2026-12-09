@@ -3,15 +3,24 @@
 //!
 //! The **active** preset is the one kanata runs, the name the app's state holds ([`Store::resolve_active`]); the
 //! **selected** one is the one the window shows, which the session keeps and which is the active one until the user picks
-//! another. Selecting does not change what kanata runs; switching is #24. Names are unique across kinds (the store's
-//! rule). A new preset is a copy of the default identity preset; the active preset and the last preset cannot be deleted.
+//! another. Selecting does not change what kanata runs; switching runs it on trial. Names are unique across kinds (the store's
+//! rule). A new preset is a copy of the default identity preset, or one of a template (#36); the active preset and the last
+//! preset cannot be deleted.
 //! While a change runs on trial (ADR 0012) the list is `locked`: nothing is selected, renamed or deleted, since Keep
 //! saves the preset the change was made in and a revert puts the active one back by name.
 
+use std::fs;
+use std::path::Path;
+
+use crate::fsutil;
+use crate::kbd;
 use crate::layout::LayoutId;
 use crate::preset::Preset;
 use crate::store::{self, Kind, Loaded, MAX_NAME_BYTES, Status, Store};
+use crate::templates::Template;
 use crate::text::Message;
+use crate::text_preset;
+use crate::transfer::{self, Format, ImportError};
 
 /// One preset of the list.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -56,10 +65,30 @@ pub enum Refusal {
     Last,
     /// The app cannot read this preset, so it cannot be shown or copied.
     Unusable(String),
+    /// The tray runs only the presets the user kept; this one never was.
+    NotKept(String),
     /// A change runs on trial: Keep or Revert first.
     Locked,
+    /// The shown preset has changes that are not applied: apply or discard them before another preset is run.
+    Unapplied,
     /// The store failed; the system's own message.
     Store(String),
+    /// The file to import is larger than a preset can be.
+    ImportTooBig,
+    /// The file to import was made by a newer app: its schema number.
+    ImportTooNew(u64),
+    /// The file to import is not a preset the app can use; why.
+    ImportInvalid(String),
+    /// The .kbd to import includes another file.
+    ImportInclude,
+    /// A text preset exports only as a .kbd.
+    ExportKind(String),
+    /// The file to write is in the store's own directory, where it would be taken for a preset.
+    ExportInStore,
+    /// The preset is not a text preset, so it has no text to edit.
+    NotText(String),
+    /// The text is larger than a text preset can be.
+    TextTooBig,
 }
 
 impl Refusal {
@@ -73,10 +102,34 @@ impl Refusal {
             Self::Active(name) => Message::PresetDeleteActive { name: name.clone() },
             Self::Last => Message::PresetDeleteLast,
             Self::Unusable(name) => Message::PresetUnusable { name: name.clone() },
+            Self::NotKept(name) => Message::PresetNotKept { name: name.clone() },
             Self::Locked => Message::PresetsLocked,
+            Self::Unapplied => Message::ChangesUnapplied,
             Self::Store(detail) => Message::StoreFailed {
                 detail: detail.clone(),
             },
+            Self::ImportTooBig => Message::ImportTooBig,
+            Self::ImportTooNew(found) => Message::ImportTooNew {
+                found: found.to_string(),
+            },
+            Self::ImportInvalid(reason) => Message::ImportInvalid {
+                reason: reason.clone(),
+            },
+            Self::ImportInclude => Message::ImportInclude,
+            Self::ExportKind(name) => Message::ExportKind { name: name.clone() },
+            Self::ExportInStore => Message::ExportInStore,
+            Self::NotText(name) => Message::PresetNotText { name: name.clone() },
+            Self::TextTooBig => Message::TextTooBig,
+        }
+    }
+
+    fn of_import(e: ImportError) -> Self {
+        match e {
+            ImportError::TooBig => Self::ImportTooBig,
+            ImportError::TooNew(found) => Self::ImportTooNew(found),
+            ImportError::Invalid(why) => Self::ImportInvalid(why),
+            ImportError::Include => Self::ImportInclude,
+            ImportError::Io(detail) => Self::Store(detail),
         }
     }
 
@@ -99,6 +152,8 @@ pub struct List {
     pub items: Vec<Item>,
     /// A change runs on trial: the list can grow, but nothing is selected, renamed or deleted.
     pub locked: bool,
+    /// The shown preset has changes that are not applied, which running another preset would lose.
+    pub unapplied: bool,
 }
 
 impl List {
@@ -134,7 +189,11 @@ impl List {
                 status: e.status,
             })
             .collect();
-        Ok(Self { items, locked })
+        Ok(Self {
+            items,
+            locked,
+            unapplied: false,
+        })
     }
 
     /// The preset named `name`.
@@ -187,6 +246,21 @@ impl List {
         }
     }
 
+    /// Whether `name` can be run in place of the active preset: it is there, the app can read it, the list is not
+    /// locked and the shown preset has no changes that are not applied. The active preset is not refused: running it
+    /// again is a no-op the caller skips.
+    ///
+    /// # Errors
+    /// The rule it breaks.
+    pub fn may_switch(&self, name: &str) -> Result<(), Refusal> {
+        self.may_select(name)?;
+        if self.unapplied {
+            Err(Refusal::Unapplied)
+        } else {
+            Ok(())
+        }
+    }
+
     /// Whether `name` can be renamed: it is there and the list is not locked.
     ///
     /// # Errors
@@ -213,6 +287,18 @@ impl List {
         }
     }
 
+    /// Whether `name` can be exported: it is there and the app can read it.
+    ///
+    /// # Errors
+    /// The rule it breaks.
+    pub fn may_export(&self, name: &str) -> Result<(), Refusal> {
+        if self.found(name)?.status == Status::Readable {
+            Ok(())
+        } else {
+            Err(Refusal::Unusable(name.to_owned()))
+        }
+    }
+
     /// Whether `name` can be copied: it is there and the app can read it.
     ///
     /// # Errors
@@ -222,6 +308,50 @@ impl List {
             Ok(())
         } else {
             Err(Refusal::Unusable(name.to_owned()))
+        }
+    }
+
+    /// The text preset `name` the app can read.
+    fn text_item(&self, name: &str) -> Result<&Item, Refusal> {
+        let item = self.found(name)?;
+        if item.status != Status::Readable {
+            Err(Refusal::Unusable(name.to_owned()))
+        } else if item.kind == Kind::Text {
+            Ok(item)
+        } else {
+            Err(Refusal::NotText(name.to_owned()))
+        }
+    }
+
+    /// Whether the text of `name` can be opened: it is a text preset the app can read.
+    ///
+    /// # Errors
+    /// The rule it breaks.
+    pub fn may_open_text(&self, name: &str) -> Result<(), Refusal> {
+        self.text_item(name).map(drop)
+    }
+
+    /// Whether the text of `name` can be saved: it can be opened and the list is not locked, since a change on trial
+    /// may be running it.
+    ///
+    /// # Errors
+    /// The rule it breaks.
+    pub fn may_save_text(&self, name: &str) -> Result<(), Refusal> {
+        self.unlocked()?;
+        self.may_open_text(name)
+    }
+
+    /// Whether the text of `name` can be run again, edited: it is the active preset, a text preset the app can read, and
+    /// the list is not locked.
+    ///
+    /// # Errors
+    /// The rule it breaks; a preset that is not the active one is `NotFound`, as it has nothing to run again.
+    pub fn may_run_text(&self, name: &str) -> Result<(), Refusal> {
+        self.may_save_text(name)?;
+        if self.text_item(name)?.active {
+            Ok(())
+        } else {
+            Err(Refusal::NotFound(name.to_owned()))
         }
     }
 
@@ -269,6 +399,63 @@ pub fn create(store: &Store, list: &List, base: &str, layout: LayoutId) -> Resul
     Ok(name)
 }
 
+/// Creates a preset named after `base` ([`List::unique`]) from `template` (#36), on `layout`: the template's keys and
+/// nothing else. Returns its name.
+///
+/// # Errors
+/// `InvalidName` when `base` gives no name a preset can have, or `Store`.
+pub fn create_from_template(
+    store: &Store,
+    list: &List,
+    base: &str,
+    layout: LayoutId,
+    template: Template,
+) -> Result<String, Refusal> {
+    let name = list.unique(base);
+    store
+        .save(&name, &template.preset(layout))
+        .map_err(Refusal::of)?;
+    Ok(name)
+}
+
+/// Creates a text preset named after `base` ([`List::unique`]), with [`text_preset::STARTER`]. Returns its name.
+///
+/// # Errors
+/// `InvalidName` when `base` gives no name a preset can have, or `Store`.
+pub fn create_text(store: &Store, list: &List, base: &str) -> Result<String, Refusal> {
+    let name = list.unique(base);
+    store
+        .save_text(&name, text_preset::STARTER)
+        .map_err(Refusal::of)?;
+    Ok(name)
+}
+
+/// The text of the text preset `name`, as the editor opens it.
+///
+/// # Errors
+/// `NotFound`, `Unusable` (also for a text larger than [`text_preset::MAX_BYTES`]), `NotText`, or `Store`.
+pub fn open_text(store: &Store, list: &List, name: &str) -> Result<String, Refusal> {
+    list.may_open_text(name)?;
+    // the store reads no more than a text preset can hold: a larger file is one the app cannot read
+    match store.load(name).map_err(Refusal::of)? {
+        Loaded::Text(text) => Ok(text),
+        Loaded::App(_) => Err(Refusal::NotText(name.to_owned())),
+    }
+}
+
+/// Replaces the text of the text preset `name`, as it is: the text is not judged here, since `kanata --check` is, and a
+/// draft that does not pass yet is the user's to keep.
+///
+/// # Errors
+/// `Locked`, `NotFound`, `Unusable`, `NotText`, `TextTooBig`, or `Store`.
+pub fn save_text(store: &Store, list: &List, name: &str, text: &str) -> Result<(), Refusal> {
+    list.may_save_text(name)?;
+    if text.len() > text_preset::MAX_BYTES {
+        return Err(Refusal::TextTooBig);
+    }
+    store.save_text(name, text).map_err(Refusal::of)
+}
+
 /// Copies the preset `source`, as it is stored, to a preset named after `base` ([`List::unique`]). Returns its name.
 ///
 /// # Errors
@@ -294,6 +481,92 @@ pub fn rename(store: &Store, list: &List, from: &str, to: &str) -> Result<(), Re
         return Err(Refusal::Taken(to.to_owned()));
     }
     store.rename(from, to).map_err(Refusal::of)
+}
+
+/// What importing a file did (#30).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Imported {
+    /// The file is a preset of this name now.
+    Done(String),
+    /// The name the file would take is another preset's, and nothing was saved: ask for another, `suggested` being the
+    /// first free one.
+    Clash { name: String, suggested: String },
+}
+
+/// Imports the file at `path` as the preset `name`, or, with no name, as the file's own name ([`transfer::stem`], else
+/// `fallback`), which another preset may have: then it is a [`Imported::Clash`] and nothing is saved. A name given and taken
+/// is `Taken`. A `.kbd` is a text preset, checked as [`transfer::parse_kbd`] does (nothing runs it: a run is checked by
+/// kanata first, #29); any other file is JSON, checked as [`transfer::parse`] does. The list may grow while a change runs on trial, as it does
+/// for a new preset.
+///
+/// # Errors
+/// `ImportTooBig`, `ImportTooNew`, `ImportInvalid`, `ImportInclude`, `InvalidName`, `Taken`, or `Store`.
+pub fn import(
+    store: &Store,
+    list: &List,
+    path: &Path,
+    name: Option<&str>,
+    fallback: &str,
+) -> Result<Imported, Refusal> {
+    let bytes = transfer::read(path).map_err(Refusal::of_import)?;
+    let content = match Format::of(path) {
+        Format::Kbd => Loaded::Text(transfer::parse_kbd(bytes).map_err(Refusal::of_import)?),
+        Format::Json => Loaded::App(transfer::parse(&bytes).map_err(Refusal::of_import)?),
+    };
+    let name = match name {
+        Some(name) if list.get(name).is_some() => return Err(Refusal::Taken(name.to_owned())),
+        Some(name) => name.to_owned(),
+        None => {
+            let name = transfer::stem(path).unwrap_or_else(|| fallback.trim().to_owned());
+            if list.get(&name).is_some() {
+                let suggested = list.unique(&name);
+                return Ok(Imported::Clash { name, suggested });
+            }
+            name
+        }
+    };
+    // why: the store has no save that fails on an existing name, and does not lock (its module docs); the list was read just
+    // before this, and the app is a single instance (#67)
+    match &content {
+        Loaded::App(preset) => store.save(&name, preset),
+        Loaded::Text(text) => store.save_text(&name, text),
+    }
+    .map_err(Refusal::of)?;
+    Ok(Imported::Done(name))
+}
+
+/// Writes the preset `name` to `dest`, as [`Format::of`] says: an app preset as JSON or as its generated .kbd, a text preset
+/// as its .kbd. The file is the stored one, not the unsaved changes of the window. An existing file is replaced, whole or
+/// not at all (a temp file beside it, renamed over it), and a symbolic link at `dest` is replaced and not followed. A
+/// `dest` in the store's own directory is refused: the app would take it for a preset.
+///
+/// # Errors
+/// `NotFound`, `InvalidName`, `Unusable` for a preset the app cannot read, `ExportKind` for a text preset to a JSON file,
+/// `ExportInStore`, or `Store`.
+pub fn export(store: &Store, name: &str, dest: &Path) -> Result<(), Refusal> {
+    let failed = |e: &dyn std::fmt::Display| Refusal::Store(format!("{}: {e}", dest.display()));
+    let parent = dest
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let parent = fs::canonicalize(parent).map_err(|e| failed(&e))?;
+    let presets = fs::canonicalize(store.presets_dir()).map_err(|e| failed(&e))?;
+    if parent.starts_with(&presets) {
+        return Err(Refusal::ExportInStore);
+    }
+    let bytes = match (store.load(name).map_err(Refusal::of)?, Format::of(dest)) {
+        (Loaded::App(preset), Format::Json) => {
+            transfer::to_json(&preset).map_err(|e| Refusal::Store(e.to_string()))?
+        }
+        (Loaded::App(preset), Format::Kbd) => kbd::generate(&preset)
+            .map_err(|e| Refusal::Store(e.to_string()))?
+            .into_bytes(),
+        (Loaded::Text(text), Format::Kbd) => text.into_bytes(),
+        (Loaded::Text(_), Format::Json) => return Err(Refusal::ExportKind(name.to_owned())),
+    };
+    // why: the parent is the canonical one, so a link in the directory part cannot lead into the store after the check
+    let file = dest.file_name().ok_or_else(|| failed(&"no file name"))?;
+    fsutil::write_replacing(&parent.join(file), &bytes).map_err(|e| failed(&e))
 }
 
 /// Deletes `name`, which is neither the active preset nor the last one.

@@ -116,6 +116,13 @@ impl Error {
                 detail: e.to_string(),
             },
             Self::NoPreset => Message::NoPreset,
+            Self::Generate(GenerateError::InvalidTimeout { .. }) => Message::HoldTimeoutZero,
+            Self::Generate(GenerateError::InvalidMacro { .. }) => {
+                crate::key_edit::Panel::macro_limits()
+            }
+            Self::Generate(GenerateError::InvalidOneShotTimeout { .. }) => {
+                Message::OneShotTimeoutZero
+            }
             Self::Generate(e) => Message::GenerateFailed {
                 detail: e.to_string(),
             },
@@ -190,12 +197,7 @@ pub fn activate<S: Systemd, L: KanataLink>(
     wanted: Option<&str>,
     uinput: &UinputAccess,
 ) -> Result<(Activated, L), Error> {
-    store.ensure_default(setup.layout)?;
-    let preset = store.resolve_active(wanted)?.ok_or(Error::NoPreset)?;
-    let text = match store.load(&preset)? {
-        Loaded::App(p) => kbd::generate(&p)?,
-        Loaded::Text(t) => t,
-    };
+    let (preset, text) = preset_text(store, setup.layout, wanted)?;
     let running = matches!(
         service.status()?,
         Status::Running | Status::Starting | Status::Stopping
@@ -224,6 +226,32 @@ pub fn activate<S: Systemd, L: KanataLink>(
         },
         link,
     ))
+}
+
+/// The preset `wanted` names (see [`Store::resolve_active`]; a store with none gets the default one on `layout`) and the
+/// config text it makes.
+fn preset_text(
+    store: &Store,
+    layout: LayoutId,
+    wanted: Option<&str>,
+) -> Result<(String, String), Error> {
+    store.ensure_default(layout)?;
+    let preset = store.resolve_active(wanted)?.ok_or(Error::NoPreset)?;
+    let text = match store.load(&preset)? {
+        Loaded::App(p) => kbd::generate(&p)?,
+        Loaded::Text(t) => t,
+    };
+    Ok((preset, text))
+}
+
+/// Writes the config of the preset `wanted` names as active.kbd, as a start does, and starts nothing: what the unit needs
+/// to be enabled for the next login before kanata ran from the app. Returns the file's path.
+///
+/// # Errors
+/// See [`Error`]; active.kbd is unchanged after an error.
+pub fn prepare(store: &Store, setup: &Setup, wanted: Option<&str>) -> Result<PathBuf, Error> {
+    let (_, text) = preset_text(store, setup.layout, wanted)?;
+    write_active(&setup.kanata, &setup.state_dir, &text)
 }
 
 /// Writes `text` as `<state_dir>/active.kbd` if `kanata --check` passes on it in that directory,

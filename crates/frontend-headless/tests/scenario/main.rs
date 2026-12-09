@@ -5,6 +5,7 @@
 #![cfg(test)]
 
 mod access;
+mod autostart;
 mod changes;
 mod checks;
 mod common;
@@ -13,7 +14,11 @@ mod installation;
 mod instance;
 mod kanata;
 mod keyboard;
+mod notify;
+mod preset_settings;
 mod presets;
 mod settings;
+mod text_presets;
+mod tray;
 mod undo;
 mod window;

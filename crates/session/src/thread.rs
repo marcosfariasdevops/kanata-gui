@@ -5,11 +5,13 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use kanata_gui_core::activate::{self, Activated, Setup, activate};
+use kanata_gui_core::activate::{self, ACTIVE_FILE, Activated, Setup, activate};
+use kanata_gui_core::apply::RunningConfig;
+use kanata_gui_core::autostart::{Close, StartWindow, on_close, start_window};
 use kanata_gui_core::conflict::{self, ProcessLister};
 use kanata_gui_core::diagnostics::{self, Facts};
 use kanata_gui_core::edits::Edits;
@@ -19,28 +21,145 @@ use kanata_gui_core::kanata::tcp::{self, KanataLink};
 use kanata_gui_core::keyboard::{KeyboardView, Mappings};
 use kanata_gui_core::layout::{Layout as Geometry, LayoutId};
 use kanata_gui_core::log;
-use kanata_gui_core::preset::{Action, LayerId};
+use kanata_gui_core::preset::{Action, LayerId, TapHoldTimings};
+use kanata_gui_core::preset_settings::View as SettingsView;
 use kanata_gui_core::sandbox::UinputSetup;
 use kanata_gui_core::service::{
     Change, Scope, Service, ServiceError, Status, Systemd, SystemdError, UNIT_NAME, UinputAccess,
-    UnitChanges,
+    UnitChanges, UnitSpec,
 };
 use kanata_gui_core::settings::{Problem, Settings, Slot, State, WindowState};
 use kanata_gui_core::setup::{Outcome, Verb};
-use kanata_gui_core::store::{Loaded, Store};
+use kanata_gui_core::store::{Kind, Loaded, Store};
+use kanata_gui_core::templates::Template;
 use kanata_gui_core::text::{self, Message};
+use kanata_gui_core::tray::{Facts as TrayFacts, Run as TrayRun, State as TrayState};
 use kanata_gui_core::xkb::Names;
 
+use crate::autostart::{Autostart, AutostartSeam, AutostartState};
 use crate::layout::{Found, Layout, Source};
+use crate::notify::{Notification, NotificationId, Notifier, NotifierSeam, NotifyEvent};
 use crate::parts::{Find, Parts};
 use crate::state::{
-    Access, Answered, ApplyError, Changes, Checks, Data, Event, KanataState, Link, Notice, Order,
-    QuitNote, Refused, StartError, StopError, Undone, Unit,
+    Access, Answered, ApplyError, Changes, Checks, Data, Event, KanataState, LayerText, Link,
+    LoginUnit, Notice, Order, QuitNote, Refused, StartError, StopError, Undone, Unit,
 };
+use crate::tray::{Tray, TrayEvent, TraySeam};
 
 mod changes;
 mod live;
 mod presets;
+
+/// How long the thread that hands a seam's events over waits for one before it looks at whether it is to end.
+const SEAM_LOOK: Duration = Duration::from_millis(100);
+
+/// How long a run that asks for the tray only waits for the tray to be seen before it shows its window instead, and how
+/// often it looks (#26).
+const TRAY_WAIT: Duration = Duration::from_secs(3);
+/// How often a run that waits for the tray host looks for it.
+const TRAY_POLL: Duration = Duration::from_millis(50);
+/// How often a run with its window hidden looks that the tray host is still there.
+const HOST_WATCH: Duration = Duration::from_millis(500);
+
+/// What the notification for a failure told, while the failures that follow it are the same burst.
+struct Burst {
+    reason: Message,
+    /// The notification the server showed.
+    id: Option<NotificationId>,
+    /// The user dismissed it: the rest of the burst stays quiet.
+    dismissed: bool,
+}
+
+#[derive(Default)]
+struct Failures {
+    /// Whether the unit was failed at the last look; none before the first.
+    was_failed: Option<bool>,
+    /// The burst, once the server showed its notification: a notification that was not shown leaves none.
+    burst: Option<Burst>,
+    /// A notification is on its way to the server, from a thread of its own.
+    pending: bool,
+    /// When a notification that was not shown is tried again, while the unit is still failed.
+    retry_at: Option<Instant>,
+    /// Since when the unit has been running with no failure between.
+    calm_since: Option<Instant>,
+}
+
+/// The thread that hands a seam's events to the session's inputs.
+struct Forwarder {
+    stop: Arc<AtomicBool>,
+    thread: thread::JoinHandle<()>,
+}
+
+impl Forwarder {
+    /// Ends the thread and waits for it.
+    fn finish(self) {
+        self.stop.store(true, Ordering::Relaxed);
+        // why: an Err is the thread's panic, which the panic hook has already reported
+        self.thread.join().ok();
+    }
+}
+
+/// Hands the events of a seam, which come on a channel of the seam's own, to the session thread's inputs as `wrap` makes
+/// them. A `Receiver` cannot be waited on beside the inputs, so the events cross by a thread of their own (ADR 0020).
+fn forward<T: Send + 'static>(
+    events: Receiver<T>,
+    input: &Sender<Input>,
+    wrap: fn(T) -> Input,
+) -> Forwarder {
+    let to = input.clone();
+    let stop = Arc::new(AtomicBool::new(false));
+    let ending = stop.clone();
+    let thread = thread::spawn(move || {
+        while !ending.load(Ordering::Relaxed) {
+            match events.recv_timeout(SEAM_LOOK) {
+                Ok(event) => {
+                    if to.send(wrap(event)).is_err() {
+                        break;
+                    }
+                }
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => break,
+            }
+        }
+    });
+    Forwarder { stop, thread }
+}
+
+/// The desktop's seams the session drives and the threads that hand their events over.
+struct Seams {
+    tray: Option<Arc<dyn Tray>>,
+    notifier: Option<Arc<dyn Notifier>>,
+    autostart: Option<Arc<dyn Autostart>>,
+    forwarders: Vec<Forwarder>,
+}
+
+/// Hands the events of the seams to the session's inputs, and returns the seams with the threads that do it.
+fn forward_seams(
+    tray: Option<TraySeam>,
+    notifier: Option<NotifierSeam>,
+    autostart: Option<AutostartSeam>,
+    input: &Sender<Input>,
+) -> Seams {
+    let mut forwarders = Vec::new();
+    let tray = tray.map(|seam| {
+        forwarders.push(forward(seam.events, input, Input::Tray));
+        seam.tray
+    });
+    let notifier = notifier.map(|seam| {
+        forwarders.push(forward(seam.events, input, Input::Notify));
+        seam.notifier
+    });
+    let autostart = autostart.map(|seam| {
+        forwarders.push(forward(seam.events, input, Input::Autostart));
+        seam.autostart
+    });
+    Seams {
+        tray,
+        notifier,
+        autostart,
+        forwarders,
+    }
+}
 
 /// kanata pushes its layer on connect, but a reconnect may follow a restart: asks, so the answer is the layer now.
 fn ask_layer_on_connect(link: &BoxedLink, event: &tcp::Event) {
@@ -76,8 +195,16 @@ pub(crate) enum Input {
     Stop,
     ChangeSettings(Settings),
     WindowState(WindowState),
-    /// The window was closed or Quit was chosen.
+    /// Quit was chosen.
     Quit,
+    /// The window was closed: it hides when a tray host exists, else the app quits.
+    WindowClosed,
+    /// Turn the app's start at login on or off.
+    SetAutostart(bool),
+    /// The desktop answered a call of the autostart seam that waited.
+    Autostart(AutostartState),
+    /// Turn kanata's unit's start at login on or off.
+    SetUnitAtLogin(bool),
     QuitConfirmed,
     /// A second launch asked for the window, with its activation token if it had one.
     Raise(Option<String>),
@@ -130,12 +257,52 @@ pub(crate) enum Input {
     RenameLayer(LayerId, String),
     MoveLayer(LayerId, usize),
     DeleteLayer(LayerId),
+    /// Set the preset's `process-unmapped-keys`.
+    SetUnmappedKeys(bool),
+    /// Have kanata leave this keyboard alone, or stop doing so.
+    ExcludeKeyboard(String, bool),
+    /// Set the timings a tap-hold takes that has none of its own.
+    SetTapHoldTimings(TapHoldTimings),
+    /// Set how long a one-shot waits for the next press.
+    SetOneShotTimeout(u16),
+    /// Read the machine's keyboards again.
+    RefreshKeyboards,
     /// Show this preset; true once the user confirmed that the changes go.
     SelectPreset(String, bool),
     CreatePreset,
+    /// Make a preset from this template.
+    CreateFromTemplate(Template),
     DuplicatePreset(String),
     RenamePreset(String, String),
     DeletePreset(String),
+    /// Run this preset in place of the active one, on trial.
+    SwitchPreset(String),
+    /// The tray reported what the user did with the item.
+    Tray(TrayEvent),
+    /// The notification server reported what the user did with a notification.
+    Notify(NotifyEvent),
+    /// The notification for a failure was sent: the id the server gave it, or none when nothing was shown.
+    Notified(Message, Option<NotificationId>),
+    /// Run this preset from the tray: no countdown is left to the user, and only a preset kept before runs.
+    SwitchPresetFromTray(String),
+    /// Make a preset of this JSON file, under this name or, with none, the file's own.
+    ImportPreset(PathBuf, Option<String>),
+    /// Write the preset to this file.
+    ExportPreset(String, PathBuf),
+    /// Make a text preset.
+    CreateTextPreset,
+    /// Open the text of this text preset.
+    OpenText(String),
+    /// Check this text for this text preset.
+    CheckText(String, String),
+    /// Save this text as this text preset's.
+    SaveText(String, String),
+    /// Run this text as the active text preset's.
+    RunText(String, String),
+    /// The user confirmed the question about a text that uses `cmd`: run the stored preset.
+    SwitchPresetConfirmed(String),
+    /// The same, for this draft of the active text preset.
+    RunTextConfirmed(String, String),
     Apply,
     Discard,
     Keep,
@@ -143,6 +310,13 @@ pub(crate) enum Input {
     Applied(Result<(Activated, BoxedLink), ApplyError>),
     /// Keep, Revert or the revert of a lost timer ended; whether it held the unit (a revert does).
     Answered(Answered, bool),
+}
+
+/// The preset that was active before a switch, which is none when there was none.
+struct SwitchFrom {
+    previous: Option<String>,
+    /// The switch came from the tray: Keep follows the apply at once, so no question is left to the user.
+    keep_at_once: bool,
 }
 
 /// Sends its answer to the session thread, or `fallback` when dropped without one: the thread that holds it
@@ -200,6 +374,8 @@ enum AfterJob {
 struct LinkHandle {
     generation: u64,
     stop: Arc<AtomicBool>,
+    /// Commands for the link's own thread to send, which owns the link.
+    ask: Sender<tcp::Command>,
 }
 
 impl Drop for LinkHandle {
@@ -220,6 +396,14 @@ impl Drop for WatchHandle {
     }
 }
 
+/// What the preset's settings told the frontend last (#31).
+#[derive(PartialEq)]
+enum SettingsSent {
+    Never,
+    NoPreset,
+    Told(SettingsView),
+}
+
 struct Runner<S, E> {
     parts: Parts<Arc<S>>,
     input: Sender<Input>,
@@ -235,6 +419,13 @@ struct Runner<S, E> {
     /// The keyboard view sent last, and whether what it is made of changed since.
     keyboard: Option<KeyboardView>,
     keyboard_stale: bool,
+    /// The machine's keyboards as last read, `None` when the list could not be read, and the settings sent last (#31).
+    keyboards: Option<Vec<String>>,
+    settings_sent: SettingsSent,
+    /// The source text of kanata's active layer, as the link last answered; shown only while kanata runs a text preset.
+    layer_text: Option<LayerText>,
+    /// The layer text sent last.
+    layer_text_sent: Option<LayerText>,
     link: Option<LinkHandle>,
     /// The keyboard access as last read.
     access: Access,
@@ -276,6 +467,9 @@ struct Runner<S, E> {
     /// The file of the last `ConfigFileReload` heard since the last apply (ADR 0003): an apply restarts when kanata
     /// was reloaded from a file other than active.kbd.
     last_reload: Option<String>,
+    /// The process whose config file was looked up: once per process, then the app follows `ConfigFileReload`
+    /// (ADR 0003).
+    config_pid: Option<u32>,
     /// The shown app preset with the user's changes; none for a text preset or none at all.
     edits: Option<Edits>,
     /// The layer of the active preset the keyboard view shows and a key change changes; none for the base layer.
@@ -289,6 +483,18 @@ struct Runner<S, E> {
     presets_sent: Option<kanata_gui_core::presets::List>,
     /// The preset the last start or apply ran, when this session ran one; else the remembered one is what runs.
     running_preset: Option<String>,
+    /// While a switch of the active preset is on trial: the preset that was active (none when there was none), which a
+    /// revert puts back and Keep has nothing to save for.
+    switching_from: Option<SwitchFrom>,
+    /// While the draft of a text preset runs on trial: its preset's name and the text, which Keep saves and a revert drops.
+    trial_text: Option<(String, String)>,
+    /// While a change is on trial: what `running_preset` and `running_kind` were before it, which a revert puts back.
+    before_trial: Option<(Option<String>, Option<Kind>)>,
+    /// The kind of that preset, when this session ran it: what wrote active.kbd. None while kanata runs what an earlier
+    /// run of the app started.
+    running_kind: Option<Kind>,
+    /// The kind of the preset an apply runs on trial, which `running_kind` becomes when it works.
+    trial_kind: Option<Kind>,
     /// The layer [`Runner::active_layer`] found when the keyboard view was last made.
     last_active: Option<LayerId>,
     /// The last active layer of kanata's seen, which the shown layer follows when the setting is on; cleared when the
@@ -301,8 +507,31 @@ struct Runner<S, E> {
     orphan_tried: Option<Instant>,
     /// What to do once the start or stop under way ends.
     after_job: AfterJob,
+    /// The tray, when the desktop serves one, and the state it was shown last.
+    tray: Option<Arc<dyn Tray>>,
+    tray_sent: Option<kanata_gui_core::tray::State>,
+    /// The notification server, when the desktop serves one, and what the session knows of the failure it told about.
+    notifier: Option<Arc<dyn Notifier>>,
+    failures: Failures,
+    /// Starting the app at login, when the frontend offers it.
+    autostart: Option<Arc<dyn Autostart>>,
+    /// Whether the window is on screen, for a run that keeps it hidden while a tray host shows the app.
+    presence: Presence,
 }
 
+/// Where the window is, in a run that may start with the tray only (#26).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Presence {
+    /// On screen, or ordered to be.
+    Shown,
+    /// Hidden while the tray host is given until the instant to show the item: its registration is on a thread of its own.
+    Waiting(Instant),
+    /// Hidden, and the tray is the way in: the window comes back when the host goes.
+    Hidden,
+}
+
+// why: the runner's fields are set one per line, and each new field of the session is one more
+#[expect(clippy::too_many_lines, reason = "one line per field of the runner")]
 pub(crate) fn spawn<S, E>(
     parts: Parts<S>,
     input: Sender<Input>,
@@ -313,6 +542,7 @@ where
     S: Systemd + Send + Sync + 'static,
     E: Fn(Event) + Send + 'static,
 {
+    let (seam, notes, auto) = (parts.tray, parts.notifier, parts.autostart);
     let parts = Parts {
         systemd: Arc::new(parts.systemd),
         sandbox: parts.sandbox,
@@ -321,6 +551,8 @@ where
         uinput: parts.uinput,
         setup: parts.setup,
         processes: parts.processes,
+        keyboards: parts.keyboards,
+        running_config: parts.running_config,
         uid: parts.uid,
         dirs: parts.dirs,
         home: parts.home,
@@ -332,7 +564,15 @@ where
         ctl: parts.ctl,
         monotonic: parts.monotonic,
         journal_lines: parts.journal_lines,
+        calm: parts.calm,
+        retry: parts.retry,
+        tray: None,
+        notifier: None,
+        autostart: None,
+        launch: parts.launch,
+        start: parts.start,
     };
+    let seams = forward_seams(seam, notes, auto, &input);
     thread::spawn(move || {
         let settings = Slot::<Settings>::open(&parts.dirs.config);
         let remembered = Slot::open(&parts.dirs.state);
@@ -354,6 +594,10 @@ where
             preset: None,
             keyboard: None,
             keyboard_stale: true,
+            keyboards: None,
+            settings_sent: SettingsSent::Never,
+            layer_text: None,
+            layer_text_sent: None,
             link: None,
             access,
             kanata_check: KanataCheck::Unusable {
@@ -376,6 +620,7 @@ where
             journal_stale: true,
             link_port,
             last_reload: None,
+            config_pid: None,
             edits: None,
             shown_layer: None,
             selected: None,
@@ -383,12 +628,23 @@ where
             listed: None,
             presets_sent: None,
             running_preset: None,
+            switching_from: None,
+            trial_text: None,
+            before_trial: None,
+            running_kind: None,
+            trial_kind: None,
             last_active: None,
             followed: None,
             changes: Changes::default(),
             changes_sent: None,
             orphan_tried: None,
             after_job: AfterJob::Nothing,
+            tray: seams.tray,
+            tray_sent: None,
+            notifier: seams.notifier,
+            failures: Failures::default(),
+            autostart: seams.autostart,
+            presence: Presence::Shown,
             notice: None,
             found: None,
             settings,
@@ -396,6 +652,7 @@ where
             window,
         };
         runner.run(&inputs);
+        seams.forwarders.into_iter().for_each(Forwarder::finish);
     })
 }
 
@@ -421,12 +678,17 @@ where
         }
         (self.emit)(Event::DefaultPort(self.parts.default_port));
         (self.emit)(Event::Settings(self.settings.value().clone()));
+        self.publish_autostart();
+        self.publish_unit_login(None);
         self.read_preset();
+        self.read_keyboards();
         self.watch_layout(true);
         self.publish_keyboard();
+        self.publish_preset_settings();
         self.follow_countdown();
         self.publish_changes();
         self.publish_presets();
+        self.publish_tray();
         self.read_access();
         // the first checks are whole before the window shows, so the frontend knows whether its main page waits; the look
         // is bounded by the search's timeout per candidate and the bus's own, and nothing is served before the window shows
@@ -446,17 +708,23 @@ where
         if let Some(window) = &self.window {
             (self.emit)(Event::Window(Order::Restore(*window.value())));
         }
-        (self.emit)(Event::Window(Order::Show));
+        self.first_presence();
         // the first one is told even when there is nothing to show: the frontend knows the search ended
         self.notice = Notice::of(&found);
         (self.emit)(Event::Installation(self.notice.clone()));
         loop {
-            let left = self.parts.tick.saturating_sub(self.ticked.elapsed());
+            let mut left = self.parts.tick.saturating_sub(self.ticked.elapsed());
+            match self.presence {
+                Presence::Shown => {}
+                Presence::Waiting(_) => left = left.min(TRAY_POLL),
+                Presence::Hidden => left = left.min(HOST_WATCH),
+            }
             match inputs.recv_timeout(left) {
                 Ok(Input::Halt) | Err(RecvTimeoutError::Disconnected) => break,
                 Ok(input) => self.handle(input),
                 Err(RecvTimeoutError::Timeout) => {}
             }
+            self.follow_presence();
             if self.ticked.elapsed() >= self.parts.tick {
                 self.ticked = Instant::now();
                 self.follow_unit();
@@ -465,9 +733,320 @@ where
             }
             self.publish();
             self.publish_keyboard();
+            self.publish_preset_settings();
             self.publish_changes();
             self.publish_presets();
+            self.notify_failure();
+            self.publish_tray();
             self.publish_checks();
+        }
+        if let Some(tray) = &self.tray {
+            tray.hide();
+        }
+        // the notification of a failure that is still on the screen goes with the app
+        if let Some(notifier) = &self.notifier
+            && let Some(burst) = self.failures.burst.take()
+            && !burst.dismissed
+            && let Some(id) = burst.id
+        {
+            notifier.close(id);
+        }
+        // the seams' own helpers end with them
+        self.tray = None;
+        self.notifier = None;
+        self.autostart = None;
+    }
+
+    /// Decides whether the window shows at the start: a run that asked for the tray only keeps it hidden when a tray host
+    /// shows the icon, and waits for one for a moment when there is none yet ([`Runner::follow_presence`]), so the start-up
+    /// events are not held back for it. The window of any other run shows now.
+    fn first_presence(&mut self) {
+        let start = self.parts.start;
+        let host = self.tray.as_ref().map(|tray| tray.available());
+        self.presence = match host {
+            Some(host) if start.tray_only() => {
+                if start_window(start, host) == StartWindow::Hidden {
+                    Presence::Hidden
+                } else {
+                    Presence::Waiting(Instant::now() + TRAY_WAIT)
+                }
+            }
+            _ => {
+                (self.emit)(Event::Window(Order::Show));
+                Presence::Shown
+            }
+        };
+    }
+
+    /// Shows the window of a hidden run when the tray host is gone, or when none appeared in time: the user must not be left
+    /// with no way in (#26).
+    fn follow_presence(&mut self) {
+        let Some(host) = self.tray.as_ref().map(|tray| tray.available()) else {
+            return;
+        };
+        match self.presence {
+            Presence::Shown => {}
+            Presence::Waiting(until) => {
+                if host {
+                    self.presence = Presence::Hidden;
+                } else if Instant::now() >= until {
+                    self.show_window();
+                }
+            }
+            Presence::Hidden => {
+                if !host {
+                    self.show_window();
+                }
+            }
+        }
+    }
+
+    fn show_window(&mut self) {
+        self.presence = Presence::Shown;
+        (self.emit)(Event::Window(Order::Show));
+    }
+
+    /// Brings the window up for the user, with the activation token of the launch that asked, if it had one.
+    fn raise_window(&mut self, token: Option<String>) {
+        self.presence = Presence::Shown;
+        (self.emit)(Event::Window(Order::Raise(token)));
+    }
+
+    /// The window was closed: it hides while a tray host exists to show the app, else the app quits.
+    fn window_closed(&mut self) {
+        let host = self.tray.as_ref().is_some_and(|tray| tray.available());
+        match on_close(host) {
+            Close::Hide => {
+                self.presence = Presence::Hidden;
+                (self.emit)(Event::Window(Order::Hide));
+            }
+            Close::Quit => self.quit(),
+        }
+    }
+
+    /// Tells the frontend whether the app starts at login.
+    fn publish_autostart(&mut self) {
+        if let Some(autostart) = &self.autostart {
+            let state = autostart.state();
+            self.heard_autostart(state);
+        }
+    }
+
+    /// Tells the frontend what the desktop says of the start at login. In a Flatpak an answer of the portal, which cannot
+    /// be asked again, is kept in `state.toml` first, so the next run starts from it.
+    fn heard_autostart(&mut self, state: AutostartState) {
+        let answer = match state {
+            AutostartState::Enabled => Some(true),
+            AutostartState::Disabled => Some(false),
+            _ => None,
+        };
+        if let Some(on) = answer
+            && self.parts.sandbox.is_flatpak()
+            && self.remembered.value().autostart != on
+        {
+            let remembered = State {
+                autostart: on,
+                ..self.remembered.value().clone()
+            };
+            if let Err(problem) = self.remembered.set(remembered) {
+                self.settings_problem(problem);
+            }
+        }
+        (self.emit)(Event::Autostart(state));
+    }
+
+    /// Turns the app's start at login on or off; the state, which may be pending, goes to the frontend at once.
+    fn set_autostart(&mut self, on: bool) {
+        if let Some(autostart) = &self.autostart {
+            autostart.set(on, &self.parts.launch);
+        }
+        self.publish_autostart();
+    }
+
+    /// Tells the frontend whether kanata's unit starts at login, with `note` when the last change did not happen. A unit whose
+    /// state cannot be read shows as off with the reason.
+    fn publish_unit_login(&self, note: Option<Message>) {
+        let (enabled, note) = match self.service().is_enabled() {
+            Ok(enabled) => (enabled, note),
+            Err(e) => (false, note.or_else(|| Some(login_failed(&e)))),
+        };
+        (self.emit)(Event::UnitAtLogin(LoginUnit { enabled, note }));
+    }
+
+    /// Enables or disables kanata's unit at login.
+    fn set_unit_at_login(&self, on: bool) {
+        let service = self.service();
+        let done = if on {
+            self.enable_at_login(&service)
+        } else {
+            service.disable().map_err(|e| login_failed(&e))
+        };
+        if let Err(note) = &done {
+            log::warn(&text::english(note));
+        }
+        self.publish_unit_login(done.err());
+    }
+
+    /// Enables the unit with the kanata the last search found and the config of the active preset, which is written as a
+    /// start writes it though nothing starts: kanata need not have run from the app before.
+    fn enable_at_login(&self, service: &Service<Arc<S>>) -> Result<(), Message> {
+        let Some(Located::Found { path, .. }) = &self.found else {
+            return Err(Message::LoginUnitNoKanata);
+        };
+        let setup = Setup {
+            kanata: path.clone(),
+            state_dir: self.parts.dirs.state.clone(),
+            port: self.port(),
+            layout: self.layout_check().current(),
+            wait: self.parts.wait,
+        };
+        let store = Store::open(&self.parts.dirs.config)
+            .map_err(|e| login_failed(&activate::Error::Store(e)))?;
+        let config = activate::prepare(
+            &store,
+            &setup,
+            self.remembered.value().active_preset.as_deref(),
+        )
+        .map_err(|e| login_failed(&e))?;
+        service
+            .enable(&UnitSpec {
+                binary: path.clone(),
+                config,
+                port: setup.port,
+            })
+            .map_err(|e| login_failed(&e))
+    }
+
+    /// Shows the tray's state when it differs from the one shown last.
+    fn publish_tray(&mut self) {
+        let Some(tray) = self.tray.clone() else {
+            return;
+        };
+        let list = self.list();
+        let run = match self.state.unit {
+            Unit::Running | Unit::Starting => TrayRun::On,
+            Unit::Failed { .. } => TrayRun::Failed,
+            _ => TrayRun::Off,
+        };
+        let state = TrayState::of(&TrayFacts {
+            run,
+            busy: self.state.busy || self.changes.busy,
+            layer: self.state.layer.as_deref(),
+            presets: &list,
+            kept: &self.remembered.value().kept,
+        });
+        if self.tray_sent.as_ref() != Some(&state) {
+            tray.show(&state);
+            self.tray_sent = Some(state);
+        }
+    }
+
+    /// Tells the user once when the unit enters `failed`, and not again for the failures of the same burst: the ones
+    /// systemd's restarts make, with the same reason or after the user dismissed the notification. A different reason
+    /// replaces the notification. A failure that the first poll finds is not told when the window shows (it shows the
+    /// failure), but is when the window starts hidden. A clean stop, the emergency exit included, is `Stopped`, which tells
+    /// nothing and ends the burst; so does kanata running on for [`Parts::calm`]. The call to the server is made by a thread
+    /// of its own, and a notification that was not shown is tried again after [`Parts::retry`] while the unit is failed.
+    fn notify_failure(&mut self) {
+        let Some(notifier) = self.notifier.clone() else {
+            return;
+        };
+        let reason = match &self.state.unit {
+            Unit::Failed { reason, .. } => Some(reason.message()),
+            _ => None,
+        };
+        let before = self.failures.was_failed.replace(reason.is_some());
+        match &self.state.unit {
+            Unit::Stopped | Unit::NotInstalled => self.end_burst(&notifier),
+            Unit::Running => {
+                let since = *self.failures.calm_since.get_or_insert_with(Instant::now);
+                if since.elapsed() >= self.parts.calm {
+                    self.end_burst(&notifier);
+                }
+            }
+            _ => self.failures.calm_since = None,
+        }
+        let Some(reason) = reason else {
+            self.failures.retry_at = None;
+            return;
+        };
+        // the first look at a run whose window starts hidden is the only way the user hears of a failure that is already there
+        let first_while_hidden = before.is_none() && self.presence != Presence::Shown;
+        let again = self
+            .failures
+            .retry_at
+            .is_some_and(|at| Instant::now() >= at);
+        if before != Some(false) && !first_while_hidden && !again {
+            return;
+        }
+        let replaces = match &self.failures.burst {
+            _ if self.failures.pending => return,
+            Some(burst) if burst.dismissed || burst.reason == reason => return,
+            Some(burst) => burst.id,
+            None => None,
+        };
+        self.failures.retry_at = None;
+        self.failures.pending = true;
+        let notification = Notification {
+            title: text::show(&Message::NotifyFailedTitle).text,
+            body: text::show(&reason).text,
+            action: Some(text::show(&Message::NotifyShow).text),
+            replaces,
+        };
+        let input = self.input.clone();
+        thread::spawn(move || {
+            let id = notifier.notify(&notification);
+            // why: the session ended, and nobody is left to hear the answer
+            input.send(Input::Notified(reason, id)).ok();
+        });
+    }
+
+    /// The server answered the notification for a failure.
+    fn notified(&mut self, reason: Message, id: Option<NotificationId>) {
+        self.failures.pending = false;
+        if id.is_some() {
+            self.failures.burst = Some(Burst {
+                reason,
+                id,
+                dismissed: false,
+            });
+        } else {
+            self.failures.retry_at = Some(Instant::now() + self.parts.retry);
+        }
+    }
+
+    /// The failures of the burst are over: its notification goes, from a thread of its own.
+    fn end_burst(&mut self, notifier: &Arc<dyn Notifier>) {
+        self.failures.calm_since = None;
+        if let Some(burst) = self.failures.burst.take()
+            && !burst.dismissed
+            && let Some(id) = burst.id
+        {
+            let notifier = notifier.clone();
+            thread::spawn(move || notifier.close(id));
+        }
+    }
+
+    /// Does what the user did with the notification.
+    fn notify_event(&mut self, event: NotifyEvent) {
+        let Some(burst) = &mut self.failures.burst else {
+            return;
+        };
+        match event {
+            NotifyEvent::Action { id, token } if burst.id == Some(id) => self.raise_window(token),
+            NotifyEvent::Dismissed(id) if burst.id == Some(id) => burst.dismissed = true,
+            _ => {}
+        }
+    }
+
+    /// Does what the user chose on the tray.
+    fn tray_event(&mut self, event: TrayEvent) {
+        match event {
+            TrayEvent::Activate | TrayEvent::Open => self.raise_window(None),
+            TrayEvent::Toggle if self.state.unit.is_up() => self.stop(),
+            TrayEvent::Toggle => self.start(),
+            TrayEvent::Preset(name) => self.handle_presets(Input::SwitchPresetFromTray(name)),
+            TrayEvent::Quit => self.quit(),
         }
     }
 
@@ -705,6 +1284,33 @@ where
         }
     }
 
+    /// Reads the machine's keyboards, for the preset's settings page (#31); a list that cannot be read is told once in the
+    /// log and shown as unreadable.
+    fn read_keyboards(&mut self) {
+        self.keyboards = match self.parts.keyboards.keyboards() {
+            Ok(keyboards) => Some(keyboards),
+            Err(e) => {
+                log::warn(&format!("the keyboards cannot be listed: {e}"));
+                None
+            }
+        };
+    }
+
+    /// Sends the settings of the preset the window shows, with the keyboards, when they differ from the ones sent last.
+    fn publish_preset_settings(&mut self) {
+        let view = self
+            .edits
+            .as_ref()
+            .map(|edits| SettingsView::new(edits.edited(), self.keyboards.as_deref()));
+        let now = view
+            .clone()
+            .map_or(SettingsSent::NoPreset, SettingsSent::Told);
+        if self.settings_sent != now {
+            self.settings_sent = now;
+            (self.emit)(Event::PresetSettings(view.map(Box::new)));
+        }
+    }
+
     /// The port kanata listens on: the setting, or the default.
     fn port(&self) -> u16 {
         self.settings
@@ -786,8 +1392,35 @@ where
 
     /// Remembers the preset a start ran.
     fn remember(&mut self, preset: &str) {
+        self.set_active(Some(preset.to_owned()));
+    }
+
+    /// Remembers that the preset `name` was kept: the tray offers it from now on (ADR 0022).
+    pub(super) fn mark_kept(&mut self, name: &str) {
+        if self.remembered.value().kept.iter().any(|kept| kept == name) {
+            return;
+        }
+        let mut state = self.remembered.value().clone();
+        state.kept.push(name.to_owned());
+        if let Err(problem) = self.remembered.set(state) {
+            self.settings_problem(problem);
+        }
+    }
+
+    /// Changes the names of the kept presets with `change`, and writes them when they differ.
+    pub(super) fn change_kept(&mut self, change: impl FnOnce(&mut Vec<String>)) {
+        let mut state = self.remembered.value().clone();
+        change(&mut state.kept);
+        if let Err(problem) = self.remembered.set(state) {
+            self.settings_problem(problem);
+        }
+    }
+
+    /// Remembers the active preset, or that there is none.
+    fn set_active(&mut self, active_preset: Option<String>) {
         let state = State {
-            active_preset: Some(preset.to_owned()),
+            active_preset,
+            ..self.remembered.value().clone()
         };
         if let Err(problem) = self.remembered.set(state) {
             self.settings_problem(problem);
@@ -851,6 +1484,8 @@ where
             .in_sandbox(self.parts.sandbox.clone())
     }
 
+    // why: one arm per input; the presets' arms are already forwarded to `handle_presets`
+    #[expect(clippy::too_many_lines, reason = "one arm per input")]
     fn handle(&mut self, input: Input) {
         match input {
             Input::Start => self.start(),
@@ -859,7 +1494,14 @@ where
             Input::WindowState(state) => self.remember_window(state),
             Input::Halt => {}
             Input::Quit => self.quit(),
-            Input::Raise(token) => (self.emit)(Event::Window(Order::Raise(token))),
+            Input::WindowClosed => self.window_closed(),
+            Input::SetAutostart(on) => self.set_autostart(on),
+            Input::Autostart(state) => self.heard_autostart(state),
+            Input::SetUnitAtLogin(on) => self.set_unit_at_login(on),
+            Input::Raise(token) => self.raise_window(token),
+            Input::Tray(event) => self.tray_event(event),
+            Input::Notify(event) => self.notify_event(event),
+            Input::Notified(reason, id) => self.notified(reason, id),
             Input::QuitConfirmed => (self.emit)(Event::Window(Order::Quit { code: 0 })),
             Input::Setup(verb) => self.set_up(verb),
             Input::Undo { delete_data } => self.undo(delete_data),
@@ -875,6 +1517,7 @@ where
             | Input::SetFollowLayer(_)
             | Input::ChooseKanata(_) => self.change_one(input),
             Input::StopOther(unit) => self.stop_other(unit),
+            Input::RefreshKeyboards => self.read_keyboards(),
             Input::Looked(generation, found) => self.looked(generation, found),
             Input::OtherStopped(unit, result) => self.other_stopped(unit, result),
             Input::SetupEnded(verb, outcome) => {
@@ -923,6 +1566,10 @@ where
             | Input::RenameLayer(..)
             | Input::MoveLayer(..)
             | Input::DeleteLayer(_)
+            | Input::SetUnmappedKeys(_)
+            | Input::ExcludeKeyboard(..)
+            | Input::SetTapHoldTimings(_)
+            | Input::SetOneShotTimeout(_)
             | Input::Apply
             | Input::Discard
             | Input::Keep
@@ -931,9 +1578,21 @@ where
             | Input::Answered(..)) => self.handle_changes(input),
             input @ (Input::SelectPreset(..)
             | Input::CreatePreset
+            | Input::CreateFromTemplate(_)
             | Input::DuplicatePreset(_)
             | Input::RenamePreset(..)
-            | Input::DeletePreset(_)) => self.handle_presets(input),
+            | Input::DeletePreset(_)
+            | Input::SwitchPreset(_)
+            | Input::SwitchPresetFromTray(_)
+            | Input::ImportPreset(..)
+            | Input::ExportPreset(..)
+            | Input::CreateTextPreset
+            | Input::OpenText(_)
+            | Input::CheckText(..)
+            | Input::SaveText(..)
+            | Input::RunText(..)
+            | Input::SwitchPresetConfirmed(_)
+            | Input::RunTextConfirmed(..)) => self.handle_presets(input),
             Input::LinkEnded(generation) => {
                 // the next poll makes a new one if kanata is up
                 if self.is_current(generation) {
@@ -954,7 +1613,16 @@ where
         self.state.busy = false;
         let result = result.map(|(activated, link)| {
             self.remember(&activated.preset);
+            self.mark_kept(&activated.preset);
             self.running_preset = Some(activated.preset.clone());
+            self.running_kind = Store::open(&self.parts.dirs.config)
+                .and_then(|store| store.list())
+                .ok()
+                .and_then(|entries| entries.into_iter().find(|e| e.name == activated.preset))
+                .map(|e| e.kind);
+            // the unit runs active.kbd now
+            self.last_reload = None;
+            self.config_pid = None;
             self.read_preset();
             self.adopt(link);
             self.state.link = Link::Connected {
@@ -1177,7 +1845,9 @@ where
     fn poll(&mut self) {
         self.polled = Instant::now();
         let service = self.service();
-        self.state.unit = match service.status() {
+        let read = service.status_with_pid();
+        let pid = read.as_ref().map_or(0, |(_, pid)| *pid);
+        self.state.unit = match read.map(|(status, _)| status) {
             Ok(status @ Status::Failed { .. }) => {
                 // the journal is read once per failure, not at every poll; a read that failed is tried again
                 let journal = match &self.state.unit {
@@ -1193,7 +1863,43 @@ where
             Err(ServiceError::Systemd(e)) => Unit::Unreachable(e),
             Err(e) => Unit::Unreachable(SystemdError(e.to_string())),
         };
+        self.read_config(pid);
         self.settle_link();
+    }
+
+    /// Finds out once per process of kanata whether it runs active.kbd or a file the app did not write (a unit edited by
+    /// hand, a command line with no config): kanata's protocol cannot be asked, so the command line of its process is,
+    /// from `/proc`, which a Flatpak cannot read for the host's pids (nothing is known there). A foreign config marks
+    /// the next apply as a restart, as a `ConfigFileReload` from elsewhere does. `pid` is the unit's, from the poll's
+    /// own read; a read that said nothing is tried again at the next poll.
+    fn read_config(&mut self, pid: u32) {
+        if self.parts.sandbox.is_flatpak() || self.state.busy {
+            return;
+        }
+        if !self.state.unit.is_up() {
+            self.config_pid = None;
+            self.last_reload = None;
+            return;
+        }
+        // a pid of 0 is a unit that has not forked its process yet
+        if pid == 0 || self.config_pid == Some(pid) {
+            return;
+        }
+        let foreign = match (self.parts.running_config)(pid) {
+            RunningConfig::Unknown => return,
+            RunningConfig::File(path) if path == self.parts.dirs.state.join(ACTIVE_FILE) => None,
+            RunningConfig::File(path) => Some(path.to_string_lossy().into_owned()),
+            // kanata's own default path, a name no reload of ours can match
+            RunningConfig::Default => Some("(kanata's default config)".to_owned()),
+        };
+        // a new process knows nothing of the reloads the last one heard
+        if self.config_pid.replace(pid).is_some() {
+            self.last_reload = None;
+        }
+        if let Some(path) = foreign {
+            log::info(&format!("kanata runs {path}, not active.kbd"));
+            self.last_reload = Some(path);
+        }
     }
 
     /// Makes or drops the link to match the unit's state.
@@ -1217,13 +1923,18 @@ where
     fn adopt(&mut self, link: BoxedLink) {
         self.generation += 1;
         let stop = Arc::new(AtomicBool::new(false));
+        let (ask, asked) = channel();
         self.link = Some(LinkHandle {
             generation: self.generation,
             stop: stop.clone(),
+            ask,
         });
         let (generation, input) = (self.generation, self.input.clone());
         thread::spawn(move || {
             while !stop.load(Ordering::Relaxed) {
+                while let Ok(command) = asked.try_recv() {
+                    link.send(command);
+                }
                 let go_on = match link.events().recv_timeout(LINK_POLL) {
                     Ok(event) => {
                         ask_layer_on_connect(&link, &event);
@@ -1253,29 +1964,70 @@ where
         self.link = None;
         self.state.link = Link::Off;
         self.state.layer = None;
+        self.layer_text = None;
+    }
+
+    /// Asks kanata for the source of its active layer, while it runs a text preset: that is what the keyboard page shows
+    /// of one, since the app does not read a text preset's layers (#29).
+    fn ask_layer_text(&self) {
+        if self.running_kind == Some(Kind::Text)
+            && let Some(link) = &self.link
+        {
+            // why: a failed send means the link's thread ended, and with it the link
+            link.ask.send(tcp::Command::RequestCurrentLayerInfo).ok();
+        }
+    }
+
+    /// Sends the layer's text when it differs from the one sent last; none unless kanata runs a text preset.
+    fn publish_layer_text(&mut self) {
+        let shown = if self.running_kind == Some(Kind::Text) {
+            self.layer_text.clone()
+        } else {
+            None
+        };
+        if shown != self.layer_text_sent {
+            self.layer_text_sent.clone_from(&shown);
+            (self.emit)(Event::LayerText(shown));
+        }
     }
 
     fn hear(&mut self, event: tcp::Event) {
         match event {
-            tcp::Event::Connected { version, .. } => self.state.link = Link::Connected { version },
+            tcp::Event::Connected { version, .. } => {
+                self.state.link = Link::Connected { version };
+                self.ask_layer_text();
+            }
             tcp::Event::Disconnected => {
                 self.state.link = Link::Lost;
                 self.state.layer = None;
+                self.layer_text = None;
             }
             tcp::Event::TooOld { version } => {
                 self.state.link = Link::Foreign { version };
                 self.state.layer = None;
+                self.layer_text = None;
             }
             tcp::Event::LayerChange { name } | tcp::Event::CurrentLayerName { name } => {
                 self.state.layer = Some(name);
+                self.ask_layer_text();
             }
-            tcp::Event::ConfigFileReload { path } => self.last_reload = Some(path),
+            tcp::Event::CurrentLayerInfo { name, cfg_text } => {
+                self.layer_text = Some(LayerText {
+                    layer: name,
+                    text: cfg_text,
+                });
+            }
+            tcp::Event::ConfigFileReload { path } => {
+                log::info(&format!("kanata reloaded {path}"));
+                self.last_reload = Some(path);
+            }
             _ => {}
         }
     }
 
     /// Sends kanata's state when it changed since it was last sent.
     fn publish(&mut self) {
+        self.publish_layer_text();
         if self.published.as_ref() != Some(&self.state) {
             if self.published.as_ref().map(|p| &p.unit) != Some(&self.state.unit) {
                 log::info(&format!(
@@ -1316,4 +2068,11 @@ fn look<S: Systemd>(
 ) -> (Located, Others) {
     let others = first_run::others(&conflict::detect(systemd, processes, uid, &[]));
     (find(chosen), others)
+}
+
+/// The note of a change of kanata's start at login that did not happen, with the system's reason.
+fn login_failed(e: &impl std::fmt::Display) -> Message {
+    Message::LoginUnitFailed {
+        detail: e.to_string(),
+    }
 }

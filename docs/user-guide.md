@@ -1,0 +1,49 @@
+# User guide
+
+How to set up and use Kanata GUI. The words in quotes are the ones on screen; the terms are in the [glossary](glossary.md).
+
+## What you should know first
+
+Kanata GUI runs [kanata](https://github.com/jtroo/kanata), which reads your keyboards directly. For that, your account must be in the `input` and `uinput` groups. **A member of `input` lets every program that runs as you read every keystroke you type, passwords included, and a member of `uinput` lets a program type as a keyboard.** Join only on a machine and an account you trust with that. The app asks for the change once, with an administrator's password, and never runs as root ([ADR 0014](adr/0014-privileged-setup.md)). The [undo](#undoing-the-setup) takes it back.
+
+## Setup
+
+1. Install the packages ([README](../README.md#install)). The first start opens "Getting started": kanata needs these before it can remap the keyboard, and each line says what is missing and how to fix it.
+2. "Keyboard access": press "Set up access…" and give the administrator's password. The app adds your account to the two groups.
+3. Log out and back in. A session that started before the change cannot use the groups yet; the app says so ("Log out and back in for this session to use them").
+4. "Other kanata": if another kanata runs or starts at login, it fights this one for the keyboard. For a user unit of yours, "Stop and disable" fixes it. A system service or a process of another user needs root, and the app shows the command to run in a terminal.
+5. "Physical layout": pick the keyboard you type on (ANSI, ISO or ABNT2, with or without a numpad). The app only guesses it from the desktop's keyboard layout.
+6. "Check again", then "Continue" once everything passes.
+
+## Editing
+
+- The "Keyboard" page shows the shown preset as a keyboard, with the labels of your own layout, and a tab per layer. The base layer is first and cannot be deleted. "Add layer…", "Rename layer…", "Move left", "Move right" and "Delete layer" work on the shown layer.
+- Pick a key to open "Change the key". The "Action" is one of "Remap to a key", "Key with modifiers", "Disable", "Layer while held", "Switch to layer" or "Reset to default". To choose the output key, click it on the keyboard below or use "Press it". While kanata runs it holds the keyboard, so a key pressed there is what kanata sends for it.
+- The "Presets" page lists your presets. "New preset" makes one that passes every key through, and "New from template…" one that starts from a template: "Caps as Esc and Ctrl", "Home-row mods" (which can misfire when you type fast) or "Navigation layer" (the arrows on H J K L while you hold Caps Lock); "Show" puts one on the Keyboard page without changing what kanata runs; "Duplicate", "Rename…" and "Delete…" do what they say. The active preset cannot be deleted, nor can the last one.
+- A preset written as a kanata config (text) is shown without actions, and the app leaves its text as it is. "New text preset" makes one, with a starter config, and "Edit text…" opens it in an editor. "Check" asks kanata (`kanata --check`) whether it accepts the text and shows kanata's own words when it does not; "Save" keeps the text whether kanata accepts it or not. For the active text preset, "Apply" checks the text and runs it on trial like any change (below), and Keep saves it; a text kanata refuses is reported and nothing runs, and a revert leaves the saved text as it was. The first-run checks page offers the same for kanata's own config, when it finds one, and for a `.kbd` file you pick. "Import…" also takes a `.kbd` and makes a text preset of it, as written, named after the file; a `.kbd` that has `(include …)` is refused (its path would not mean the same from the app's folder), so paste the included text into it first. Importing runs nothing: the text is checked by kanata before it runs, and `cmd` is flagged as above. A text preset runs only as kanata reads it, so running one, or leaving one, restarts kanata. A text that uses `cmd` (`danger-enable-cmd`, or an action that runs a program) is flagged before it runs: the bundled kanata is built without `cmd`, so it refuses such a text, and with a kanata of your own the app asks you first.
+- Edits are not live: "The preset has changes that are not applied." "Discard" drops them.
+
+## Apply, then keep or revert
+
+"Apply" writes the config, has `kanata --check` validate it and starts or restarts kanata on it. If kanata refuses it, the app reverts to the previous config by itself and says why.
+
+A change that runs is on trial: "Keep these changes? Reverting in N seconds." The countdown starts at 20 seconds. "Keep" makes it the active preset; "Revert" goes back at once. If you do nothing, the timer reverts it, even if you closed the app ([ADR 0012](adr/0012-revert-outlives-the-app.md)). This is the safety net for a mapping that makes the keyboard unusable. You cannot apply again before you keep or revert.
+
+## Emergency exit
+
+If the keyboard does not work, press **Left Ctrl, Space and Esc together**: kanata stops and the keyboard is as it was. The app shows this next to the question.
+
+## Settings and problems
+
+- "Settings": "Follow the active layer" makes the view switch to the layer kanata is on; "TCP port" is the port the app reads the layer through, on this computer only; "kanata program" picks another kanata than the bundled one.
+- "Start at login" starts the app when you log in: with its window hidden in the tray when the desktop has a tray, with its window otherwise. It is a file in `~/.config/autostart` (in a Flatpak, a request to the desktop's Background portal, which may ask you first; the app remembers the portal's last answer, since the portal cannot be asked, so a change made in the desktop's own settings shows here after the next change). If the desktop refuses or does not answer, the box keeps what it was and a note says why. "Start kanata at login" is separate: it enables kanata's user unit, so kanata runs whether the app is open or not; it writes the active preset's config for the unit, so kanata need not have run from the app, but needs the app to have found kanata. Run by hand, `--minimized` starts the app the same way as the login does; the autostart entry runs it with `--autostart`, which does nothing when another instance is already running. If the tray goes away while the window is hidden, the window comes back.
+- Closing the window keeps the app in the tray while the desktop has one; the tray's "Open" shows the window again and "Quit" quits. Without a tray, closing the window quits.
+- When kanata does not start, "Show journal" shows its last lines, and the "Copy diagnostics" menu entry puts a report on the clipboard for an issue.
+- Quitting the app does not stop kanata. Stop it first to get the keyboard back as it was.
+- Presets and settings are in `$XDG_CONFIG_HOME/kanata-gui` (default `~/.config/kanata-gui`); the generated config and the revert record are in `$XDG_STATE_HOME/kanata-gui` (default `~/.local/state/kanata-gui`) ([ADR 0010](adr/0010-settings-and-state.md)).
+
+## Undoing the setup
+
+Open the "Setup" page and press "Undo the setup…". It stops kanata, removes its service from your account and takes your account out of the `input` and `uinput` groups, which asks for an administrator's password. Your presets and settings are kept unless you tick "Also delete my presets and settings". The groups apply until you log out, so log out and back in afterwards.
+
+The program files, the udev rule and the `uinput` group belong to the package `kanata-gui-common`; uninstalling it removes them. In a Flatpak the app shows the commands to run on the host instead.

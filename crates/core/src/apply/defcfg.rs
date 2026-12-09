@@ -31,8 +31,10 @@ enum Token {
     Atom(String),
 }
 
-/// Splits `text` into tokens; `;;` comments to the end of the line and `#| |#` comments are skipped, a `"string"` is
-/// one atom.
+/// Splits `text` into tokens as kanata's lexer does (parser/src/cfg/sexpr.rs): `;;` comments to the end of the line and
+/// `#| |#` comments are skipped, a `"string"` is one atom that ends at the next quote (there are no escapes) and a raw
+/// string `r#"..."#` one that ends at the next `"#`. A device name the app writes (#31) is either, so the two must read
+/// as kanata reads them for a changed name to be seen as changed.
 fn tokens(text: &str) -> Vec<Token> {
     let chars: Vec<char> = text.chars().collect();
     let mut out = Vec::new();
@@ -47,7 +49,7 @@ fn tokens(text: &str) -> Vec<Token> {
                 out.push(Token::Close);
                 i += 1;
             }
-            c if c.is_whitespace() => i += 1,
+            c if c.is_ascii_whitespace() => i += 1,
             ';' if chars.get(i + 1) == Some(&';') => {
                 while i < chars.len() && chars[i] != '\n' {
                     i += 1;
@@ -63,19 +65,28 @@ fn tokens(text: &str) -> Vec<Token> {
             '"' => {
                 let mut atom = String::new();
                 i += 1;
-                while i < chars.len() && chars[i] != '"' {
-                    if chars[i] == '\\' && i + 1 < chars.len() {
-                        i += 1;
-                    }
+                while i < chars.len() && chars[i] != '"' && chars[i] != '\n' {
                     atom.push(chars[i]);
                     i += 1;
                 }
                 i += 1;
                 out.push(Token::Atom(atom));
             }
+            'r' if chars.get(i + 1) == Some(&'#') && chars.get(i + 2) == Some(&'"') => {
+                let mut atom = String::new();
+                i += 3;
+                while i < chars.len() && !(chars[i] == '"' && chars.get(i + 1) == Some(&'#')) {
+                    atom.push(chars[i]);
+                    i += 1;
+                }
+                i += 2;
+                out.push(Token::Atom(atom));
+            }
             _ => {
                 let start = i;
-                while i < chars.len() && !chars[i].is_whitespace() && !matches!(chars[i], '(' | ')')
+                while i < chars.len()
+                    && !chars[i].is_ascii_whitespace()
+                    && !matches!(chars[i], '(' | ')' | '"')
                 {
                     i += 1;
                 }
@@ -84,6 +95,18 @@ fn tokens(text: &str) -> Vec<Token> {
         }
     }
     out
+}
+
+/// A list item as it is joined with the others: one that holds a space, a quote or a parenthesis, or nothing, in quotes,
+/// so that two names are not one name with a space in it.
+fn list_item(atom: &str) -> String {
+    if atom.is_empty()
+        || atom.contains(|c: char| c.is_ascii_whitespace() || matches!(c, '"' | '(' | ')'))
+    {
+        format!("{atom:?}")
+    } else {
+        atom.to_owned()
+    }
 }
 
 /// The device options `text` sets in its `defcfg`; empty when it has none or no `defcfg`.
@@ -116,7 +139,7 @@ pub fn device_options(text: &str) -> DeviceOptions {
             (Token::Open, None) => list = Some((1, Vec::new())),
             (Token::Open, Some((n, _))) => *n += 1,
             (Token::Atom(a), None) => items.push(a.clone()),
-            (Token::Atom(a), Some((_, atoms))) => atoms.push(a.clone()),
+            (Token::Atom(a), Some((_, atoms))) => atoms.push(list_item(a)),
             (Token::Close, Some((n, atoms))) => {
                 *n -= 1;
                 if *n == 0 {
@@ -138,6 +161,18 @@ pub fn device_options(text: &str) -> DeviceOptions {
 mod tests {
     use super::*;
 
+    /// `process-unmapped-keys` is no device option: kanata's live reload parses it again (`do_live_reload` replaces the
+    /// layout and the mapped keys), so the app's two `defcfg`s (`kbd::DEFCFG` and `kbd::DEFCFG_PRESS`, #33) differ by
+    /// a value a reload takes and a change from one to the other is no restart.
+    #[test]
+    fn process_unmapped_keys_is_read_on_a_reload_and_is_no_device_option() {
+        assert_eq!(
+            device_options(crate::kbd::DEFCFG),
+            device_options(crate::kbd::DEFCFG_PRESS)
+        );
+        assert!(device_options(crate::kbd::DEFCFG_PRESS).is_empty());
+    }
+
     #[test]
     fn reads_the_device_options_and_only_those() {
         let text = "(defcfg\n  process-unmapped-keys no\n  linux-dev (/dev/input/a /dev/input/b)\n  allow-hardware-repeat no\n  linux-output-device-name \"my kbd\"\n)\n(defsrc a)\n(deflayer x a)";
@@ -154,6 +189,57 @@ mod tests {
         let got = device_options(text);
         assert_eq!(got.len(), 1, "{got:?}");
         assert_eq!(got["linux-device-detect-mode"], "any");
+    }
+
+    /// The names of the keyboards to leave alone (#31) are a device option, read as kanata reads the strings that hold
+    /// them: a change of one name, or of how the names split, is a change.
+    #[test]
+    fn the_excluded_keyboards_are_read_as_kanata_reads_them() {
+        use crate::kbd::defcfg;
+        let excluded = |names: &[&str]| {
+            let set = names.iter().map(|n| (*n).to_owned()).collect();
+            device_options(&defcfg(false, &set).unwrap())
+                .get("linux-dev-names-exclude")
+                .cloned()
+        };
+        assert_eq!(excluded(&[]), None);
+        let one = excluded(&["a b"]);
+        assert_ne!(one, excluded(&["a", "b"]));
+        assert_ne!(one, excluded(&["a b", "c"]));
+        assert_ne!(one, excluded(&["a  b"]));
+        // a raw string, a backslash, a lone quote at the end and the characters of the other forms
+        for names in [
+            &["Das \"K\" 4"][..],
+            &["back\\", "slash"],
+            &["ends\""],
+            &["x;; y", "#| z", "(w)"],
+            &["r#\"x"],
+        ] {
+            let got = excluded(names).unwrap();
+            let again = excluded(names).unwrap();
+            assert_eq!(got, again);
+            // the rest of the file is read as it was: a name does not end the defcfg early
+            let set = names.iter().map(|n| (*n).to_owned()).collect();
+            let text = defcfg(false, &set).unwrap() + "(defsrc a)\n(deflayer x a)\n";
+            assert_eq!(device_options(&text).len(), 1, "{names:?}: {text}");
+        }
+        assert_ne!(excluded(&["x\\"]), excluded(&["x"]));
+    }
+
+    /// kanata's lexer splits atoms at ASCII whitespace only: a no-break space is part of a name.
+    #[test]
+    fn a_no_break_space_is_part_of_an_unquoted_atom() {
+        let text = "(defcfg linux-dev-names-exclude (a\u{a0}b c))";
+        let got = device_options(text);
+        assert_eq!(got.len(), 1);
+        let one = got.get("linux-dev-names-exclude").unwrap();
+        // two names, `a<nbsp>b` and `c`, not three
+        let split = device_options("(defcfg linux-dev-names-exclude (a b c))");
+        assert_ne!(one, split.get("linux-dev-names-exclude").unwrap());
+        assert_eq!(
+            device_options("(defcfg linux-dev-names-exclude (a\u{a0}b c))"),
+            got
+        );
     }
 
     #[test]

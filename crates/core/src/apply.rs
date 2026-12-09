@@ -13,8 +13,8 @@
 //! device options as the new one, and kanata was not reloaded from elsewhere since the last apply (ADR 0003, "Reload
 //! or restart"): kanata then reloads the file over its port and the call waits for `ReloadResult`. Anything else is
 //! restart-class, the safe default: a text preset, whose `defcfg` the app does not parse, a changed device option, an
-//! unexpected `ConfigFileReload`, a unit that is not running. A reload kanata refuses, does not answer, or a kanata
-//! that dies after it is reverted at once, like a unit that does not start.
+//! unexpected `ConfigFileReload` or a kanata that was started on another file, a unit that is not running. A reload
+//! kanata refuses, does not answer, or a kanata that dies after it is reverted at once, like a unit that does not start.
 
 use std::fmt;
 use std::fs;
@@ -33,6 +33,7 @@ use crate::kbd;
 use crate::preset::Preset;
 use crate::revert::{self, Class, RECORD_FILE, Record, UnitBackup, Waits};
 use crate::service::{Service, Status, Systemd, UinputAccess, UnitSpec, unit_text};
+use crate::store::Loaded;
 use crate::text::{self, Message};
 
 /// The countdown the user is shown before an unanswered change is reverted.
@@ -51,6 +52,9 @@ pub struct Countdown {
     /// the files the app asked for, so any other path means someone moved kanata's current config (ADR 0003): the
     /// apply restarts instead of reloading.
     pub last_reload: Option<String>,
+    /// Whether the app wrote active.kbd: the preset the unit runs is an app preset, not a text one. The decision does
+    /// not read that out of the text, which a text preset can imitate.
+    pub previous_generated: bool,
 }
 
 /// Why an apply failed.
@@ -118,17 +122,59 @@ mod defcfg;
 /// Whether a reload is enough to bring `new` in over `previous`, the text of active.kbd.
 fn reload_is_enough(
     previous: Option<&str>,
+    previous_generated: bool,
     new: &str,
     last_reload: Option<&str>,
     active: &Path,
 ) -> bool {
-    // the app generated the previous config only when it holds the app's own defcfg (kanata allows one); a text
-    // preset's is not read
-    let Some(previous) = previous.filter(|p| p.contains(kbd::DEFCFG)) else {
+    // only a config the app wrote has a defcfg it parsed (kanata allows one); a text preset's is not read, even when
+    // its text holds the app's block
+    let Some(previous) = previous.filter(|p| previous_generated && kbd::is_generated(p)) else {
         return false;
     };
     last_reload.is_none_or(|path| Path::new(path) == active)
         && defcfg::device_options(previous) == defcfg::device_options(new)
+}
+
+/// What a kanata's command line says about the config it runs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RunningConfig {
+    /// It was started on this file: the first value of `--cfg` (or `-c`).
+    File(PathBuf),
+    /// The command line names none: kanata looks for its own default config, which is not active.kbd.
+    Default,
+    /// The command line could not be read (no such process, another pid namespace): nothing is known.
+    Unknown,
+}
+
+/// The config a kanata was started with, from `/proc/<pid>/cmdline`'s text: arguments separated by NUL, the first
+/// of which is the program. Reads `--cfg X`, `--cfg=X`, `-c X`, `-cX` and `-c=X`.
+#[must_use]
+pub fn config_of_cmdline(cmdline: &[u8]) -> RunningConfig {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    let file = |v: &[u8]| RunningConfig::File(PathBuf::from(OsStr::from_bytes(v)));
+    let mut args = cmdline.split(|&b| b == 0).filter(|a| !a.is_empty()).skip(1);
+    while let Some(arg) = args.next() {
+        if arg == b"--cfg" || arg == b"-c" {
+            return args.next().map_or(RunningConfig::Default, file);
+        }
+        if let Some(v) = arg.strip_prefix(b"--cfg=") {
+            return file(v);
+        }
+        if let Some(v) = arg.strip_prefix(b"-c").filter(|_| !arg.starts_with(b"--")) {
+            return file(v.strip_prefix(b"=").unwrap_or(v));
+        }
+    }
+    RunningConfig::Default
+}
+
+/// The config the process `pid` runs, read from `proc_root` (`/proc`): what kanata was started with, which
+/// kanata's protocol cannot be asked (it only announces a reload).
+#[must_use]
+pub fn running_config(proc_root: &Path, pid: u32) -> RunningConfig {
+    fs::read(proc_root.join(pid.to_string()).join("cmdline"))
+        .map_or(RunningConfig::Unknown, |text| config_of_cmdline(&text))
 }
 
 /// The text of `path`, or `None` when there is no file.
@@ -161,6 +207,59 @@ pub fn apply<S: Systemd, T: Systemd, L: KanataLink>(
     countdown: &Countdown,
     uinput: &UinputAccess,
 ) -> Result<(Activated, L), Error> {
+    let config = kbd::generate(preset).map_err(activate::Error::from)?;
+    apply_config(
+        name, &config, true, active, service, systemd, connect, setup, countdown, uinput,
+    )
+}
+
+/// Runs the stored preset `loaded`, named `name`, with a revert countdown: the switch of the active preset. An app preset is
+/// generated as [`apply`] does; a text preset's text is run as it is and is always a restart, since its `defcfg` is
+/// not read (ADR 0003).
+///
+/// # Errors
+/// See [`Error`].
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the start's parts and the countdown's; a struct would only name them again"
+)]
+pub fn apply_loaded<S: Systemd, T: Systemd, L: KanataLink>(
+    name: &str,
+    loaded: &Loaded,
+    active: Option<&str>,
+    service: &Service<S>,
+    systemd: &T,
+    connect: impl Fn(u16) -> L,
+    setup: &Setup,
+    countdown: &Countdown,
+    uinput: &UinputAccess,
+) -> Result<(Activated, L), Error> {
+    match loaded {
+        Loaded::App(preset) => apply(
+            name, preset, active, service, systemd, connect, setup, countdown, uinput,
+        ),
+        Loaded::Text(text) => apply_config(
+            name, text, false, active, service, systemd, connect, setup, countdown, uinput,
+        ),
+    }
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the start's parts and the countdown's; a struct would only name them again"
+)]
+fn apply_config<S: Systemd, T: Systemd, L: KanataLink>(
+    name: &str,
+    config: &str,
+    generated: bool,
+    active: Option<&str>,
+    service: &Service<S>,
+    systemd: &T,
+    connect: impl Fn(u16) -> L,
+    setup: &Setup,
+    countdown: &Countdown,
+    uinput: &UinputAccess,
+) -> Result<(Activated, L), Error> {
     let state_dir = &setup.state_dir;
     // held from the look at the record until the timer exists (revert::Lock): a second apply or a session that starts
     // meanwhile sees either no record or one with its timer
@@ -168,7 +267,6 @@ pub fn apply<S: Systemd, T: Systemd, L: KanataLink>(
     if revert::read(state_dir)?.is_some() {
         return Err(Error::Pending);
     }
-    let config = kbd::generate(preset).map_err(activate::Error::from)?;
     let status = service.status().map_err(activate::Error::from)?;
     let running = matches!(
         status,
@@ -186,10 +284,13 @@ pub fn apply<S: Systemd, T: Systemd, L: KanataLink>(
         return Err(activate::Error::Check { diagnostics }.into());
     }
     let previous_text = previous(&target)?;
+    // a text preset's defcfg is not read either: switching to one restarts
     let by_reload = running
+        && generated
         && reload_is_enough(
             previous_text.as_deref(),
-            &config,
+            countdown.previous_generated,
+            config,
             countdown.last_reload.as_deref(),
             &target,
         );

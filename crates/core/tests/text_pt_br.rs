@@ -119,3 +119,17 @@ fn the_english_of_an_error_is_kept_for_the_log() {
         "Another program listens on port 5829; choose another port"
     );
 }
+
+#[test]
+fn every_template_name_is_a_name_a_preset_can_have_in_portuguese() {
+    portuguese();
+    for template in kanata_gui_core::templates::Template::ALL {
+        let shown = text::show(&template.name());
+        assert!(shown.translated, "{:?}", template.name());
+        assert!(
+            kanata_gui_core::store::check_name(&shown.text).is_ok(),
+            "{}",
+            shown.text
+        );
+    }
+}

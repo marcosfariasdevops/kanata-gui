@@ -24,6 +24,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "import"
+path = "fuzz_targets/import.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "preset"
 path = "fuzz_targets/preset.rs"
 test = false

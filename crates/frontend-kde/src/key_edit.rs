@@ -6,7 +6,8 @@ use core::pin::Pin;
 
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QString, QStringList};
-use kanata_gui_core::key_edit::{Kind, MODIFIERS, Panel};
+use kanata_gui_core::key_edit::{HoldChoice, Kind, MODIFIERS, Panel, variant_message};
+use kanata_gui_core::preset::{MACRO_MAX_DELAY_MS, TapHoldVariant};
 use kanata_gui_core::text::Message;
 use kanata_gui_session::{Event, KeyboardView};
 
@@ -31,7 +32,15 @@ mod ffi {
         /// `wantsLayer` and `resets` say what the chosen one needs. `output` is the output key picked, or the words for
         /// none; `modifierNames` the modifiers, `held` a bit per row of those held. `targetNames` the layers a layer action
         /// can point at, `target` the row of the chosen one (-1 for none). `resetNote` what the reset does on this layer.
-        /// `canAccept`: the choice is complete.
+        /// `canAccept`: the choice is complete. For a tap-hold (`tapHold`): `variantNames` and the row `variant` of the chosen
+        /// one, `holdNames` what it can hold and the row `hold` of the chosen one, `wantsHoldModifier` and the row
+        /// `holdModifier` of `modifierNames`, the `tapTimeout` and `holdTimeout` it gets in ms, whether the key has
+        /// timings of its own (`ownTimings`), and the words of its fields (`label*`, `resetTimings`). A one-shot (`oneShot`, #34) uses
+        /// `holdNames`, `hold`, `wantsHoldModifier` and `holdModifier` for what it gives the next key, and has its
+        /// `oneShotTimeout` in ms.
+        /// For a macro (`macroKind`): `stepNames` the steps in words and their number (`stepCount`), the `delay` the next delay step gets and the longest one (`maxDelay`),
+        /// whether the macro is full (`macroFull`) and a key can be added (`canAddKey`), its limits in words
+        /// (`macroLimits`) and the words of its fields.
         #[qobject]
         #[qml_element]
         #[qproperty(bool, opened)]
@@ -52,6 +61,44 @@ mod ffi {
         #[qproperty(i32, target)]
         #[qproperty(QString, reset_note)]
         #[qproperty(bool, can_accept)]
+        #[qproperty(bool, tap_hold)]
+        #[qproperty(QStringList, variant_names)]
+        #[qproperty(i32, variant)]
+        #[qproperty(QStringList, hold_names)]
+        #[qproperty(i32, hold)]
+        #[qproperty(bool, wants_hold_modifier)]
+        #[qproperty(i32, hold_modifier)]
+        #[qproperty(i32, tap_timeout)]
+        #[qproperty(i32, hold_timeout)]
+        #[qproperty(bool, own_timings)]
+        #[qproperty(QString, label_variant)]
+        #[qproperty(QString, label_tap_key)]
+        #[qproperty(QString, label_hold)]
+        #[qproperty(QString, label_hold_modifier)]
+        #[qproperty(QString, label_tap_timeout)]
+        #[qproperty(QString, label_hold_timeout)]
+        #[qproperty(QString, reset_timings)]
+        #[qproperty(bool, macro_kind)]
+        #[qproperty(QStringList, step_names)]
+        #[qproperty(i32, step_count)]
+        #[qproperty(i32, delay)]
+        #[qproperty(i32, max_delay)]
+        #[qproperty(bool, macro_full)]
+        #[qproperty(bool, can_add_key)]
+        #[qproperty(QString, macro_limits)]
+        #[qproperty(QString, label_steps)]
+        #[qproperty(QString, no_steps)]
+        #[qproperty(QString, add_key)]
+        #[qproperty(QString, add_delay)]
+        #[qproperty(QString, label_delay)]
+        #[qproperty(QString, move_up)]
+        #[qproperty(QString, move_down)]
+        #[qproperty(QString, change_step_text)]
+        #[qproperty(QString, remove_step_text)]
+        #[qproperty(bool, one_shot)]
+        #[qproperty(i32, one_shot_timeout)]
+        #[qproperty(QString, label_one_shot_effect)]
+        #[qproperty(QString, label_one_shot_timeout)]
         type KeyEditor = super::KeyEditorRust;
 
         /// Open the panel on the key with evdev `code`; false when the keyboard view cannot change it.
@@ -77,6 +124,62 @@ mod ffi {
         /// Point the layer action at the layer of the row `row` of `targetNames`.
         #[qinvokable]
         fn choose_target(self: Pin<&mut KeyEditor>, row: i32);
+
+        /// Choose the tap-hold variant of the row `row` of `variantNames`.
+        #[qinvokable]
+        fn choose_variant(self: Pin<&mut KeyEditor>, row: i32);
+
+        /// Choose what the tap-hold holds, the row `row` of `holdNames`.
+        #[qinvokable]
+        fn choose_hold(self: Pin<&mut KeyEditor>, row: i32);
+
+        /// Hold the modifier of the row `row` of `modifierNames`.
+        #[qinvokable]
+        fn choose_hold_modifier(self: Pin<&mut KeyEditor>, row: i32);
+
+        /// Give the tap-hold its own tap repeat timeout, in ms.
+        #[qinvokable]
+        fn set_tap_timeout_ms(self: Pin<&mut KeyEditor>, ms: i32);
+
+        /// Give the tap-hold its own hold timeout, in ms.
+        #[qinvokable]
+        fn set_hold_timeout_ms(self: Pin<&mut KeyEditor>, ms: i32);
+
+        /// Give the one-shot its own timeout, in ms.
+        #[qinvokable]
+        fn set_one_shot_timeout_ms(self: Pin<&mut KeyEditor>, ms: i32);
+
+        /// Give the tap-hold or the one-shot the preset's timings again.
+        #[qinvokable]
+        fn use_preset_timings(self: Pin<&mut KeyEditor>);
+
+        /// Give the next delay step of a macro `ms` milliseconds.
+        #[qinvokable]
+        fn set_delay_ms(self: Pin<&mut KeyEditor>, ms: i32);
+
+        /// Add the output key, with the modifiers held, as the macro's last step.
+        #[qinvokable]
+        fn add_key_step(self: Pin<&mut KeyEditor>);
+
+        /// Add a delay as the macro's last step.
+        #[qinvokable]
+        fn add_delay_step(self: Pin<&mut KeyEditor>);
+
+        /// Put the key or the delay now set in the step of the row `row` of `stepNames`.
+        #[qinvokable]
+        fn change_step(self: Pin<&mut KeyEditor>, row: i32);
+
+        /// Move the step of the row `row` of `stepNames` one place earlier, or later.
+        #[qinvokable]
+        fn move_step(self: Pin<&mut KeyEditor>, row: i32, later: bool);
+
+        /// Load the step of the row `row` of `stepNames` into the delay and key fields.
+        #[qinvokable]
+        fn select_step(self: Pin<&mut KeyEditor>, row: i32);
+
+        /// Take the step of the row `row` of `stepNames` out of the macro.
+        #[qinvokable]
+        fn remove_step(self: Pin<&mut KeyEditor>, row: i32);
 
         /// Set the key's action on the shown layer, and close the panel.
         #[qinvokable]
@@ -115,6 +218,44 @@ pub struct KeyEditorRust {
     target: i32,
     reset_note: QString,
     can_accept: bool,
+    tap_hold: bool,
+    variant_names: QStringList,
+    variant: i32,
+    hold_names: QStringList,
+    hold: i32,
+    wants_hold_modifier: bool,
+    hold_modifier: i32,
+    tap_timeout: i32,
+    hold_timeout: i32,
+    own_timings: bool,
+    label_variant: QString,
+    label_tap_key: QString,
+    label_hold: QString,
+    label_hold_modifier: QString,
+    label_tap_timeout: QString,
+    label_hold_timeout: QString,
+    reset_timings: QString,
+    macro_kind: bool,
+    step_names: QStringList,
+    step_count: i32,
+    delay: i32,
+    max_delay: i32,
+    macro_full: bool,
+    can_add_key: bool,
+    macro_limits: QString,
+    label_steps: QString,
+    no_steps: QString,
+    add_key: QString,
+    add_delay: QString,
+    label_delay: QString,
+    move_up: QString,
+    move_down: QString,
+    change_step_text: QString,
+    remove_step_text: QString,
+    one_shot: bool,
+    one_shot_timeout: i32,
+    label_one_shot_effect: QString,
+    label_one_shot_timeout: QString,
     /// The view the session sent last; none before the first.
     view: Option<KeyboardView>,
     /// The panel while it is open.
@@ -142,6 +283,47 @@ impl Default for KeyEditorRust {
             target: -1,
             reset_note: QString::default(),
             can_accept: false,
+            tap_hold: false,
+            variant_names: TapHoldVariant::ALL
+                .iter()
+                .map(|variant| words(&variant_message(*variant)))
+                .collect(),
+            variant: 0,
+            hold_names: QStringList::default(),
+            hold: 0,
+            wants_hold_modifier: false,
+            hold_modifier: 0,
+            tap_timeout: 0,
+            hold_timeout: 1,
+            own_timings: false,
+            label_variant: words(&Message::LabelVariant),
+            label_tap_key: words(&Message::LabelTapKey),
+            label_hold: words(&Message::LabelHold),
+            label_hold_modifier: words(&Message::LabelHoldModifier),
+            label_tap_timeout: words(&Message::LabelTapTimeout),
+            label_hold_timeout: words(&Message::LabelHoldTimeout),
+            reset_timings: words(&Message::ResetTimings),
+            macro_kind: false,
+            step_names: QStringList::default(),
+            step_count: 0,
+            delay: 100,
+            max_delay: i32::from(MACRO_MAX_DELAY_MS),
+            macro_full: false,
+            can_add_key: false,
+            macro_limits: words(&Panel::macro_limits()),
+            label_steps: words(&Message::LabelMacroSteps),
+            no_steps: words(&Message::MacroNoSteps),
+            add_key: words(&Message::MacroAddKey),
+            add_delay: words(&Message::MacroAddDelay),
+            label_delay: words(&Message::LabelMacroDelay),
+            move_up: words(&Message::MacroMoveUp),
+            move_down: words(&Message::MacroMoveDown),
+            change_step_text: words(&Message::MacroChangeStep),
+            remove_step_text: words(&Message::MacroRemoveStep),
+            one_shot: false,
+            one_shot_timeout: 1,
+            label_one_shot_effect: words(&Message::LabelOneShotEffect),
+            label_one_shot_timeout: words(&Message::LabelOneShotTimeout),
             view: None,
             panel: None,
         }
@@ -157,6 +339,9 @@ const fn key(kind: Kind) -> &'static str {
     match kind {
         Kind::Key => "Key",
         Kind::KeyWithMods => "KeyWithMods",
+        Kind::TapHold => "TapHold",
+        Kind::Macro => "Macro",
+        Kind::OneShot => "OneShot",
         Kind::Disable => "Disable",
         Kind::LayerWhileHeld => "LayerWhileHeld",
         Kind::LayerSwitch => "LayerSwitch",
@@ -210,6 +395,104 @@ impl ffi::KeyEditor {
         self.change(|panel| {
             if let Some(modifier) = usize::try_from(at).ok().and_then(|at| MODIFIERS.get(at)) {
                 panel.toggle(*modifier);
+            }
+        });
+    }
+
+    fn choose_variant(self: Pin<&mut Self>, at: i32) {
+        self.change(|panel| {
+            if let Some(variant) = usize::try_from(at)
+                .ok()
+                .and_then(|at| TapHoldVariant::ALL.get(at))
+            {
+                panel.set_variant(*variant);
+            }
+        });
+    }
+
+    fn choose_hold(self: Pin<&mut Self>, at: i32) {
+        self.change(|panel| {
+            let hold: Option<HoldChoice> = usize::try_from(at)
+                .ok()
+                .and_then(|at| panel.editor.holds.get(at).copied());
+            if let Some(hold) = hold {
+                panel.set_hold(hold);
+            }
+        });
+    }
+
+    fn choose_hold_modifier(self: Pin<&mut Self>, at: i32) {
+        self.change(|panel| {
+            if let Some(modifier) = usize::try_from(at).ok().and_then(|at| MODIFIERS.get(at)) {
+                panel.set_hold_modifier(*modifier);
+            }
+        });
+    }
+
+    fn set_tap_timeout_ms(self: Pin<&mut Self>, ms: i32) {
+        self.change(|panel| panel.set_tap_timeout(u16::try_from(ms).ok()));
+    }
+
+    fn set_hold_timeout_ms(self: Pin<&mut Self>, ms: i32) {
+        self.change(|panel| panel.set_hold_timeout(u16::try_from(ms).ok()));
+    }
+
+    fn set_one_shot_timeout_ms(self: Pin<&mut Self>, ms: i32) {
+        self.change(|panel| panel.set_one_shot_timeout(u16::try_from(ms).ok()));
+    }
+
+    fn use_preset_timings(self: Pin<&mut Self>) {
+        self.change(|panel| {
+            panel.set_tap_timeout(None);
+            panel.set_hold_timeout(None);
+            panel.set_one_shot_timeout(None);
+        });
+    }
+
+    fn set_delay_ms(self: Pin<&mut Self>, ms: i32) {
+        self.change(|panel| panel.set_delay(u16::try_from(ms).unwrap_or(u16::MAX)));
+    }
+
+    fn add_key_step(self: Pin<&mut Self>) {
+        self.change(|panel| {
+            panel.add_key_step();
+        });
+    }
+
+    fn add_delay_step(self: Pin<&mut Self>) {
+        self.change(|panel| {
+            panel.add_delay_step();
+        });
+    }
+
+    fn change_step(self: Pin<&mut Self>, at: i32) {
+        self.change(|panel| {
+            if let Ok(at) = usize::try_from(at) {
+                panel.change_step(at);
+            }
+        });
+    }
+
+    fn move_step(self: Pin<&mut Self>, at: i32, later: bool) {
+        self.change(|panel| {
+            if let Ok(at) = usize::try_from(at) {
+                panel.move_step(at, later);
+            }
+        });
+    }
+
+    fn select_step(self: Pin<&mut Self>, at: i32) {
+        self.change(|panel| {
+            if let Ok(at) = usize::try_from(at) {
+                panel.select_step(at);
+            }
+        });
+    }
+
+    fn remove_step(self: Pin<&mut Self>, at: i32) {
+        self.change(|panel| {
+            if let Ok(at) = usize::try_from(at) {
+                panel.remove_step(at);
             }
         });
     }
@@ -289,8 +572,8 @@ impl ffi::KeyEditor {
         self.as_mut()
             .set_kind(row(panel.editor.kinds.iter().position(|k| *k == kind)));
         self.as_mut().set_wants_key(kind.wants_key());
-        self.as_mut().set_wants_modifiers(kind == Kind::KeyWithMods);
-        self.as_mut().set_wants_layer(kind.wants_layer());
+        self.as_mut().set_wants_modifiers(kind.wants_modifiers());
+        self.as_mut().set_wants_layer(panel.wants_layer());
         self.as_mut().set_resets(kind == Kind::Reset);
         self.as_mut().set_output(words(&output));
         self.as_mut().set_held(held);
@@ -308,8 +591,65 @@ impl ffi::KeyEditor {
             .iter()
             .position(|t| Some(t.id) == panel.choice.layer)));
         self.as_mut().set_reset_note(words(&panel.editor.reset));
+        self.as_mut().show_tap_hold(&panel);
+        self.as_mut().show_macro(&panel);
         self.as_mut().set_can_accept(panel.action().is_some());
         self.set_opened(true);
+    }
+
+    /// Sets the properties of a macro's fields from `panel`.
+    fn show_macro(mut self: Pin<&mut Self>, panel: &Panel) {
+        let steps = self
+            .rust()
+            .view
+            .as_ref()
+            .map_or_else(Vec::new, |view| panel.steps(view));
+        self.as_mut()
+            .set_macro_kind(panel.choice.kind == Kind::Macro);
+        self.as_mut()
+            .set_step_count(i32::try_from(steps.len()).unwrap_or(i32::MAX));
+        self.as_mut()
+            .set_step_names(steps.iter().map(words).collect());
+        self.as_mut().set_delay(i32::from(panel.choice.delay));
+        self.as_mut().set_macro_full(panel.macro_is_full());
+        self.as_mut()
+            .set_can_add_key(panel.choice.key.is_some() && !panel.macro_is_full());
+    }
+
+    /// Sets the properties of a tap-hold's and a one-shot's fields from `panel`.
+    fn show_tap_hold(mut self: Pin<&mut Self>, panel: &Panel) {
+        self.as_mut()
+            .set_tap_hold(panel.choice.kind == Kind::TapHold);
+        self.as_mut()
+            .set_one_shot(panel.choice.kind == Kind::OneShot);
+        self.as_mut()
+            .set_one_shot_timeout(i32::from(panel.one_shot_timeout()));
+        self.as_mut().set_variant(row(TapHoldVariant::ALL
+            .iter()
+            .position(|v| *v == panel.choice.variant)));
+        self.as_mut().set_hold_names(
+            panel
+                .editor
+                .holds
+                .iter()
+                .map(|hold| words(&hold.message()))
+                .collect(),
+        );
+        self.as_mut().set_hold(row(panel
+            .editor
+            .holds
+            .iter()
+            .position(|h| *h == panel.choice.hold)));
+        self.as_mut()
+            .set_wants_hold_modifier(panel.choice.hold == HoldChoice::Modifier);
+        self.as_mut().set_hold_modifier(row(MODIFIERS
+            .iter()
+            .position(|m| *m == panel.choice.hold_modifier)));
+        self.as_mut()
+            .set_tap_timeout(i32::from(panel.tap_timeout()));
+        self.as_mut()
+            .set_hold_timeout(i32::from(panel.hold_timeout()));
+        self.as_mut().set_own_timings(panel.has_own_timings());
     }
 
     /// Runs on the UI thread: the view the session sent. An open panel follows it, or closes when its key or layer is

@@ -48,6 +48,28 @@ fn the_presets() -> Vec<Message> {
     let s = |text: &str| text.to_owned();
     vec![
         Message::PresetNewName,
+        Message::TextPresetNewName,
+        Message::TextEditorTitle { name: s("work") },
+        Message::TextSaved { name: s("work") },
+        Message::TextDanger {
+            words: s("danger-enable-cmd, cmd"),
+        },
+        Message::TextUnchecked {
+            detail: s("no kanata"),
+        },
+        Message::PresetNotText { name: s("work") },
+        Message::TextTooBig,
+        Message::LayerTextTitle { name: s("nav") },
+        Message::TextDangerQuestion {
+            name: s("text"),
+            words: s("cmd"),
+        },
+        Message::TemplateCapsEscCtrl,
+        Message::TemplateCapsEscCtrlAbout,
+        Message::TemplateHomeRowMods,
+        Message::TemplateHomeRowModsAbout,
+        Message::TemplateNavigationLayer,
+        Message::TemplateNavigationLayerAbout,
         Message::PresetCopyName { name: s("work") },
         Message::PresetTooNew,
         Message::PresetUnreadable {
@@ -61,7 +83,22 @@ fn the_presets() -> Vec<Message> {
         Message::PresetDeleteActive { name: s("work") },
         Message::PresetDeleteLast,
         Message::PresetUnusable { name: s("work") },
+        Message::PresetNotKept { name: s("work") },
         Message::PresetsLocked,
+        Message::ImportClashQuestion { name: s("work") },
+        Message::PresetImported { name: s("work") },
+        Message::PresetExported {
+            name: s("work"),
+            path: s("/home/u/work.json"),
+        },
+        Message::ImportTooBig,
+        Message::ImportTooNew { found: s("99") },
+        Message::ImportInvalid {
+            reason: s("expected value"),
+        },
+        Message::ImportInclude,
+        Message::ExportKind { name: s("work") },
+        Message::ExportInStore,
     ]
 }
 
@@ -109,6 +146,8 @@ fn every() -> Vec<Message> {
             diagnostics: s("bad config"),
         },
         Message::PortTaken { port: 5829 },
+        Message::AutostartFailed { detail: s("no") },
+        Message::LoginUnitFailed { detail: s("no") },
         Message::TooOld {
             version: s("1.9.0"),
         },
@@ -255,6 +294,19 @@ fn about_the_kanata_program() -> Vec<Message> {
 fn outside_the_window() -> Vec<Message> {
     let mut all = in_a_flatpak().to_vec();
     all.extend([Message::LayoutSystemDefault, Message::LayoutFallback]);
+    all.extend([
+        Message::TrayRun,
+        Message::TrayOpen,
+        Message::TrayTooltip {
+            preset: "work".to_owned(),
+            layer: "nav".to_owned(),
+        },
+        Message::TrayTooltipPreset {
+            preset: "work".to_owned(),
+        },
+        Message::NotifyFailedTitle,
+        Message::NotifyShow,
+    ]);
     all.extend(the_setup());
     all
 }
@@ -493,4 +545,45 @@ fn the_check_script_and_the_role_agree_on_which_tags_take_a_mnemonic() {
             "{tag}"
         );
     }
+}
+
+#[test]
+fn a_one_shot_says_what_it_gives_the_next_key() {
+    assert_eq!(
+        english(&Message::ActionOneShot {
+            effect: "Shift".to_owned(),
+        }),
+        "Shift on the next key"
+    );
+}
+
+#[test]
+fn a_tap_hold_says_its_tap_and_its_hold() {
+    assert_eq!(
+        english(&Message::ActionTapHold {
+            tap: "A".to_owned(),
+            hold: "Ctrl".to_owned(),
+        }),
+        "A on tap, Ctrl on hold"
+    );
+}
+
+#[test]
+fn a_macro_says_its_steps_and_its_limits() {
+    assert_eq!(
+        english(&Message::ActionMacro { count: 1 }),
+        "Macro of 1 step"
+    );
+    assert_eq!(
+        english(&Message::ActionMacro { count: 3 }),
+        "Macro of 3 steps"
+    );
+    assert_eq!(english(&Message::MacroDelayStep { ms: 250 }), "Wait 250 ms");
+    assert_eq!(
+        english(&Message::MacroLimits {
+            steps: 32,
+            delay: 5000
+        }),
+        "A macro has 1 to 32 steps; a delay is 1 to 5000 ms."
+    );
 }

@@ -19,6 +19,7 @@ mod key_edit;
 mod keyboard;
 mod layers;
 mod platform;
+mod preset_settings;
 mod presets;
 mod settings;
 mod text;
@@ -57,6 +58,7 @@ impl App {
         }
         QGuiApplication::set_desktop_file_name(&QString::from(APP_ID));
         platform::choose_icon_theme();
+        platform::keep_running_without_window();
 
         let mut engine = QQmlApplicationEngine::new();
         if let Some(mut engine) = engine.as_mut() {

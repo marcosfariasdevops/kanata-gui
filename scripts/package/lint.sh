@@ -11,7 +11,8 @@ cd "$(dirname "$0")/../.."
 # why: os-release is read in a shell of its own: its NAME would shadow package.env's
 distro=$(env -i sh -c ". /etc/os-release && echo \"\$ID\$VERSION_ID\"")
 arch=$(dpkg --print-architecture)
-apt-get update -qq
+# why: a mirror mid-sync serves an index of the wrong size for a moment (apt: "Mirror sync in progress?"), so the update is retried
+for try in 1 2 3; do apt-get update -qq && break; [ "$try" = 3 ] && exit 1; sleep 30; done
 DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends lintian >/dev/null
 for name in "$NAME-common" ${PACKAGE:+"$PACKAGE"}; do
   deb=$(sh scripts/package/newest.sh "$dir/$name"_*_"${distro}_$arch".deb)

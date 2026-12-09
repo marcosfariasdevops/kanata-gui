@@ -19,6 +19,7 @@ fn main() {
                 "qml/KeyEditDialog.qml",
                 "qml/SetupPage.qml",
                 "qml/PresetsPage.qml",
+                "qml/PresetSettingsPage.qml",
             ]),
     )
     .file("src/kanata.rs")
@@ -31,6 +32,7 @@ fn main() {
     .file("src/identity.rs")
     .file("src/undo.rs")
     .file("src/presets.rs")
+    .file("src/preset_settings.rs")
     .file("src/words.rs")
     .file("src/platform.rs")
     .cpp_file("src/platform.cpp")
