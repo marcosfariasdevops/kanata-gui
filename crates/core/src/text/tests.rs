@@ -100,7 +100,20 @@ fn every() -> Vec<Message> {
         Message::ConflictProcessOtherUser { pid: 7 },
         Message::Colon { label: s("Layer") },
     ]);
+    all.extend(in_a_flatpak());
     all
+}
+
+/// What the app says where it runs in a Flatpak.
+fn in_a_flatpak() -> [Message; 2] {
+    [
+        Message::JournalOnHost {
+            command: "journalctl --user -u x".to_owned(),
+        },
+        Message::SetupOnHost {
+            commands: "sudo a\nsudo b".to_owned(),
+        },
+    ]
 }
 
 #[test]

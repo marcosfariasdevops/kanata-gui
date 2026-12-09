@@ -1,0 +1,401 @@
+//! The user manager over D-Bus: [`Systemd`] on `org.freedesktop.systemd1` with the typed proxies of [`proxy`] (ADR 0013).
+//!
+//! One implementation serves the native app and the Flatpak: the user manager on the session bus (not its private
+//! socket, which a Flatpak cannot reach), the system manager on the system bus where the sandbox allows it. zbus 6
+//! is async only and runs on its own runtime, driven by a thread inside [`zbus::block_on`] or else by a helper
+//! thread; each call of the synchronous trait is one `block_on`, on the session's std threads, never inside a task.
+//! Only the journal is not on the bus: natively it is `journalctl --user`, in a Flatpak it is reported as
+//! unavailable with the host command ([`Sandbox::journal_command`]).
+
+use std::fmt::Write as _;
+use std::future::{Future, poll_fn};
+use std::path::PathBuf;
+use std::pin::Pin;
+use std::sync::mpsc::{self, Receiver};
+use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
+
+use zbus::export::futures_core::Stream;
+use zbus::{Connection, OwnedObjectPath};
+
+use super::journalctl;
+use super::{Action, ListedUnit, Scope, Systemd, SystemdError, UnitProperties, is_enabled_state};
+use crate::sandbox::Sandbox;
+use crate::text::{self, Message};
+
+pub mod proxy;
+
+#[cfg(test)]
+mod tests;
+
+use proxy::{ManagerProxy, ServiceProxy, UnitProxy};
+
+/// The well-known name of systemd's manager.
+const MANAGER_NAME: &str = "org.freedesktop.systemd1";
+
+/// The mode of a job: `replace` is what `systemctl` sends.
+const MODE: &str = "replace";
+
+/// Which bus a manager is reached on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BusAddress {
+    /// The user's session bus, `DBUS_SESSION_BUS_ADDRESS`.
+    Session,
+    /// The system bus.
+    System,
+    /// A bus at this address: a private one in a test.
+    Address(String),
+}
+
+impl BusAddress {
+    async fn connect(&self) -> zbus::Result<Connection> {
+        match self {
+            Self::Session => Connection::session().await,
+            Self::System => Connection::system().await,
+            Self::Address(a) => zbus::connection::Builder::address(a.as_str()).build().await,
+        }
+    }
+}
+
+/// A connection, made on first use and made again after one that broke, so a bus that appears later is found.
+struct Bus {
+    address: BusAddress,
+    /// The connection, and whether it has called `Subscribe` (needed before systemd sends `JobRemoved`).
+    slot: Mutex<Option<(Connection, bool)>>,
+}
+
+impl Bus {
+    fn new(address: BusAddress) -> Self {
+        Self {
+            address,
+            slot: Mutex::new(None),
+        }
+    }
+
+    fn slot(&self) -> std::sync::MutexGuard<'_, Option<(Connection, bool)>> {
+        self.slot.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    async fn connection(&self) -> Result<Connection, SystemdError> {
+        let known = self.slot().as_ref().map(|(c, _)| c.clone());
+        if let Some(c) = known {
+            return Ok(c);
+        }
+        let c = self
+            .address
+            .connect()
+            .await
+            .map_err(|e| SystemdError(format!("the D-Bus: {e}")))?;
+        *self.slot() = Some((c.clone(), false));
+        Ok(c)
+    }
+
+    /// Forgets a connection whose call failed with an I/O error, so the next call connects again.
+    fn forget_if_broken(&self, e: &zbus::Error) {
+        if matches!(e, zbus::Error::InputOutput(_)) {
+            *self.slot() = None;
+        }
+    }
+
+    fn mark_subscribed(&self) -> bool {
+        self.slot()
+            .as_mut()
+            .is_some_and(|(_, done)| std::mem::replace(done, true))
+    }
+}
+
+/// The changes of one unit's properties, as systemd announces them: `PropertiesChanged` on the unit's object, taken only
+/// from the owner of the manager's name.
+pub struct UnitWatch {
+    changes: Receiver<()>,
+}
+
+impl UnitWatch {
+    /// Waits up to `timeout` for a change; whether one came. Changes that arrived meanwhile count as one. What changed
+    /// is read again with [`Systemd::properties`]: the announcement can carry only a name, as `ExecStart` does.
+    #[must_use]
+    pub fn wait(&self, timeout: Duration) -> bool {
+        let came = self.changes.recv_timeout(timeout).is_ok();
+        while self.changes.try_recv().is_ok() {}
+        came
+    }
+}
+
+/// systemd over the session and the system bus.
+pub struct DbusSystemd {
+    user: Bus,
+    system: Bus,
+    sandbox: Sandbox,
+    journalctl: PathBuf,
+}
+
+fn failed(e: &zbus::Error) -> SystemdError {
+    // why: a D-Bus error carries the member and a message; the message is what systemd says
+    SystemdError(match e {
+        zbus::Error::MethodError(_, Some(detail), _) => detail.clone(),
+        other => other.to_string(),
+    })
+}
+
+async fn next<S: Stream + Unpin>(stream: &mut S) -> Option<S::Item> {
+    poll_fn(|cx| Pin::new(&mut *stream).poll_next(cx)).await
+}
+
+impl DbusSystemd {
+    /// Starts following a unit's properties. The listener ends with the watch, at the next change after it was dropped.
+    ///
+    /// # Errors
+    /// When the manager cannot be reached.
+    pub fn watch(&self, scope: Scope, unit: &str) -> Result<UnitWatch, SystemdError> {
+        let unit = unit.to_owned();
+        let (conn, path) = self.with_manager(scope, |conn, manager| async move {
+            let path = manager.load_unit(&unit).await?;
+            Ok((conn, path))
+        })?;
+        let (changes, receiver) = mpsc::channel();
+        let (ready, started) = mpsc::channel();
+        std::thread::spawn(move || {
+            zbus::block_on(async move {
+                let stream = async {
+                    let properties = zbus::fdo::PropertiesProxy::builder(&conn)
+                        .destination(MANAGER_NAME)
+                        .path(path)
+                        .build()
+                        .await?;
+                    properties.receive_properties_changed().await
+                };
+                let mut stream = match stream.await {
+                    Ok(s) => {
+                        let _ = ready.send(Ok(()));
+                        s
+                    }
+                    Err(e) => {
+                        let _ = ready.send(Err(failed(&e)));
+                        return;
+                    }
+                };
+                while next(&mut stream).await.is_some() {
+                    if changes.send(()).is_err() {
+                        break;
+                    }
+                }
+            });
+        });
+        started
+            .recv()
+            .map_err(|_| SystemdError("the watch ended before it started".to_owned()))??;
+        Ok(UnitWatch { changes: receiver })
+    }
+
+    /// The session and the system bus of the process's environment.
+    #[must_use]
+    pub fn new(sandbox: Sandbox) -> Self {
+        Self::on(
+            BusAddress::Session,
+            BusAddress::System,
+            sandbox,
+            "journalctl".into(),
+        )
+    }
+
+    /// The given buses and `journalctl` program, for a private bus in a test.
+    #[must_use]
+    pub fn on(user: BusAddress, system: BusAddress, sandbox: Sandbox, journalctl: PathBuf) -> Self {
+        Self {
+            user: Bus::new(user),
+            system: Bus::new(system),
+            sandbox,
+            journalctl,
+        }
+    }
+
+    fn bus(&self, scope: Scope) -> Result<&Bus, SystemdError> {
+        match scope {
+            Scope::User => Ok(&self.user),
+            // why: a Flatpak has no `--system-talk-name=org.freedesktop.systemd1` (ADR 0013), so the system manager is
+            // not searched there; the caller lists it as skipped
+            Scope::System if self.sandbox.is_flatpak() => Err(SystemdError(
+                "the system manager is not reachable from a Flatpak".to_owned(),
+            )),
+            Scope::System => Ok(&self.system),
+        }
+    }
+
+    /// Runs `call` on the scope's manager, to completion.
+    fn with_manager<T, F, Fut>(&self, scope: Scope, call: F) -> Result<T, SystemdError>
+    where
+        F: FnOnce(Connection, ManagerProxy<'static>) -> Fut,
+        Fut: Future<Output = zbus::Result<T>>,
+    {
+        let bus = self.bus(scope)?;
+        zbus::block_on(async {
+            let conn = bus.connection().await?;
+            let manager = ManagerProxy::new(&conn).await.map_err(|e| failed(&e))?;
+            call(conn, manager).await.map_err(|e| {
+                bus.forget_if_broken(&e);
+                failed(&e)
+            })
+        })
+    }
+
+    /// Queues a job and waits for it, as `systemctl` does: it listens to `JobRemoved` before the call and waits for
+    /// the job the call returned. A result other than `done` is a failure.
+    fn run_job<F, Fut>(&self, unit: &str, queue: F) -> Result<(), SystemdError>
+    where
+        F: FnOnce(ManagerProxy<'static>) -> Fut,
+        Fut: Future<Output = zbus::Result<OwnedObjectPath>>,
+    {
+        let bus = self.bus(Scope::User)?;
+        let outcome = self.with_manager(Scope::User, |_, manager| async move {
+            if !bus.mark_subscribed() {
+                manager.subscribe().await?;
+            }
+            // the stream must exist before the job is queued: a quick job can end before the call returns
+            let mut removed = manager.receive_job_removed().await?;
+            let job = queue(manager.clone()).await?;
+            while let Some(signal) = next(&mut removed).await {
+                let args = signal.args()?;
+                if args.job == job {
+                    return Ok(args.result);
+                }
+            }
+            Err(zbus::Error::Failure(
+                "the connection closed before the job ended".to_owned(),
+            ))
+        })?;
+        if outcome == "done" {
+            Ok(())
+        } else {
+            // i18n: not shown, the detail of a Message: systemd's own wording, as `systemctl` prints a failed job
+            Err(SystemdError(format!("Job for {unit} failed: {outcome}")))
+        }
+    }
+}
+
+/// `systemctl show`'s rendering of the first `ExecStart` command, from which the conflict search reads the path.
+fn exec_text(commands: &[proxy::ExecCommand]) -> String {
+    let Some((path, argv, ignore, ..)) = commands.first() else {
+        return String::new();
+    };
+    let mut out = format!(
+        "{{ path={path} ; argv[]={} ; ignore_errors=",
+        argv.join(" ")
+    );
+    out.push_str(if *ignore { "yes" } else { "no" });
+    let _ = write!(out, " }}");
+    out
+}
+
+impl Systemd for DbusSystemd {
+    fn daemon_reload(&self, scope: Scope) -> Result<(), SystemdError> {
+        self.with_manager(scope, |_, m| async move { m.reload().await })
+    }
+
+    fn action(&self, scope: Scope, action: Action, unit: &str) -> Result<(), SystemdError> {
+        if scope == Scope::System {
+            return Err(SystemdError(
+                "the app does not change the system manager".to_owned(),
+            ));
+        }
+        let unit_name = unit.to_owned();
+        match action {
+            Action::Start => self.run_job(
+                unit,
+                |m| async move { m.start_unit(&unit_name, MODE).await },
+            ),
+            Action::Stop => {
+                self.run_job(unit, |m| async move { m.stop_unit(&unit_name, MODE).await })
+            }
+            Action::Restart => {
+                self.run_job(
+                    unit,
+                    |m| async move { m.restart_unit(&unit_name, MODE).await },
+                )
+            }
+            Action::ResetFailed => self.with_manager(scope, |_, m| async move {
+                m.reset_failed_unit(&unit_name).await
+            }),
+            // like `systemctl enable` and `disable`: change the links, then reload
+            Action::Enable => self.with_manager(scope, |_, m| async move {
+                m.enable_unit_files(&[&unit_name], false, true).await?;
+                m.reload().await
+            }),
+            Action::Disable => self.with_manager(scope, |_, m| async move {
+                m.disable_unit_files(&[&unit_name], false).await?;
+                m.reload().await
+            }),
+        }
+    }
+
+    fn properties(&self, scope: Scope, unit: &str) -> Result<UnitProperties, SystemdError> {
+        let unit = unit.to_owned();
+        self.with_manager(scope, |conn, manager| async move {
+            // LoadUnit answers for a unit that was never loaded too: its LoadState is `not-found`
+            let path = manager.load_unit(&unit).await?;
+            let u = UnitProxy::builder(&conn).path(&path).build().await?;
+            let s = ServiceProxy::builder(&conn).path(&path).build().await?;
+            Ok(UnitProperties {
+                id: u.id().await?,
+                load_state: u.load_state().await?,
+                active_state: u.active_state().await?,
+                sub_state: u.sub_state().await?,
+                unit_file_state: u.unit_file_state().await?,
+                need_daemon_reload: u.need_daemon_reload().await?,
+                // a unit that is not a service has none of these
+                result: s.result().await.unwrap_or_default(),
+                main_pid: s.main_pid().await.unwrap_or_default(),
+                exec_start: exec_text(&s.exec_start().await.unwrap_or_default()),
+            })
+        })
+    }
+
+    fn properties_many(
+        &self,
+        scope: Scope,
+        units: &[String],
+    ) -> Result<Vec<UnitProperties>, SystemdError> {
+        units.iter().map(|u| self.properties(scope, u)).collect()
+    }
+
+    fn list_services(&self, scope: Scope) -> Result<Vec<ListedUnit>, SystemdError> {
+        let (loaded, files) = self.with_manager(scope, |_, m| async move {
+            Ok((m.list_units().await?, m.list_unit_files().await?))
+        })?;
+        let enabled: Vec<String> = files
+            .into_iter()
+            .filter(|(_, state)| is_enabled_state(state))
+            .filter_map(|(path, _)| path.rsplit('/').next().map(str::to_owned))
+            .filter(|name| name.ends_with(".service"))
+            .collect();
+        let mut out: Vec<ListedUnit> = loaded
+            .into_iter()
+            .filter(|u| u.0.ends_with(".service"))
+            .map(|u| ListedUnit {
+                active: matches!(u.3.as_str(), "active" | "activating" | "reloading"),
+                enabled: enabled.contains(&u.0),
+                name: u.0,
+            })
+            .collect();
+        // installed and enabled but not loaded: it starts at the next login
+        for name in enabled {
+            if !out.iter().any(|u| u.name == name) {
+                out.push(ListedUnit {
+                    name,
+                    active: false,
+                    enabled: true,
+                });
+            }
+        }
+        Ok(out)
+    }
+
+    fn journal(&self, unit: &str, lines: usize) -> Result<Vec<String>, SystemdError> {
+        if self.sandbox.is_flatpak() {
+            return Err(SystemdError(text::english(&Message::JournalOnHost {
+                command: Sandbox::journal_command(),
+            })));
+        }
+        journalctl::run(&self.journalctl, &journalctl::journal_args(unit, lines))
+            .map(|t| t.lines().map(str::to_owned).collect())
+    }
+}

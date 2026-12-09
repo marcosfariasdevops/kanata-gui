@@ -20,7 +20,7 @@ jobs:
       # why: the base stage of .forgejo/ci.Containerfile: no Qt, no KDE, no GTK, so a shared crate that started to need a toolkit
       # fails to build here (ADR 0008). Built on the runner's host by scripts/ci/image.sh with every other stage and the dev
       # toolbox's image. Bump the one number of every localhost/kanata-gui-ci-* tag with any change to that file (here and in the kde job)
-      image: localhost/kanata-gui-ci-base:5
+      image: localhost/kanata-gui-ci-base:8
     env:
       # standard:begin rust-env
       # why: the runner's cache volume keeps the registry and the build between jobs; CARGO_TARGET_DIR is set in the command that builds (the runner's runner.envs wins over a job's env:), one dir per job
@@ -77,7 +77,7 @@ jobs:
   kde:
     runs-on: light
     container:
-      image: localhost/kanata-gui-ci-kde:5
+      image: localhost/kanata-gui-ci-kde:8
     env:
       CARGO_HOME: /ci-cache/cargo-home
     steps:

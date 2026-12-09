@@ -100,6 +100,7 @@ where
 {
     let parts = Parts {
         systemd: Arc::new(parts.systemd),
+        sandbox: parts.sandbox,
         connect: parts.connect,
         kanata: parts.kanata,
         uinput: parts.uinput,
@@ -188,6 +189,7 @@ where
 
     fn service(&self) -> Service<Arc<S>> {
         Service::new(self.parts.systemd.clone(), self.parts.dirs.units.clone())
+            .in_sandbox(self.parts.sandbox.clone())
     }
 
     fn handle(&mut self, input: Input) {

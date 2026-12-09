@@ -11,6 +11,7 @@ use std::time::Duration;
 use kanata_gui_core::kanata::locate::Located;
 use kanata_gui_core::kanata::tcp::fake::{Conn, Fake};
 use kanata_gui_core::kanata::tcp::{KanataLink, TcpLink, Timing};
+use kanata_gui_core::sandbox::Sandbox;
 use kanata_gui_core::service::fake::{FakeSystemd, props};
 use kanata_gui_core::service::{Scope, UNIT_NAME, UinputAccess};
 
@@ -104,6 +105,7 @@ impl World {
         let kanata = self.dir.0.join("kanata");
         Parts {
             systemd: self.systemd.clone(),
+            sandbox: Sandbox::None,
             // the port the unit gets is one nothing listens on, so the activation's port probe passes; the link goes
             // to the fake
             connect: Arc::new(move |_port| -> Box<dyn KanataLink + Send> {

@@ -320,6 +320,25 @@ msgid "{path} does not run: {reason}"
 msgstr ""
 
 #: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status the journal cannot be read from a Flatpak; {command} is a "
+"command to run on the host"
+msgid "The journal is not available in a Flatpak. On the host, run: {command}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a Flatpak cannot set up keyboard access; {commands} are shell "
+"commands, one per line"
+msgid ""
+"A Flatpak cannot set up keyboard access. Run these commands on the host, "
+"then log out and back in:\n"
+"{commands}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
 msgctxt "@info:status why a start failed"
 msgid "The start ended without an answer; look at kanata's state"
 msgstr ""

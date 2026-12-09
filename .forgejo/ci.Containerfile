@@ -9,7 +9,8 @@
 FROM registry.fedoraproject.org/fedora-toolbox:45 AS base
 RUN dnf install -y --setopt=install_weak_deps=False git gitleaks && dnf clean all
 # standard:end base
-RUN dnf install -y --setopt=install_weak_deps=False rust cargo clippy rustfmt gcc mold && dnf clean all
+# why: dbus-daemon is the private bus the D-Bus seam's tests run against (crates/core/src/service/dbus/tests.rs)
+RUN dnf install -y --setopt=install_weak_deps=False rust cargo clippy rustfmt gcc mold dbus-daemon && dnf clean all
 # kanata at the tag third_party/kanata pins (docs/kanata.md), for the tests that run the real binary. Default features,
 # so the TCP server is in and cmd is not.
 RUN git clone -q --depth 1 --branch v1.12.0 https://github.com/jtroo/kanata /tmp/kanata \

@@ -11,7 +11,8 @@ use std::time::Duration;
 use kanata_gui_core::about;
 use kanata_gui_core::kanata::locate::{Located, Version, candidates, locate};
 use kanata_gui_core::kanata::tcp::{KanataLink, TcpLink, Timing};
-use kanata_gui_core::service::systemctl::Systemctl;
+use kanata_gui_core::sandbox::{FLATPAK_INFO, Sandbox};
+use kanata_gui_core::service::dbus::DbusSystemd;
 use kanata_gui_core::service::{UinputAccess, default_port, uinput_access};
 
 /// Where the package installs the bundled kanata ([ADR 0015](../../../docs/adr/0015-packaging.md)). A build for
@@ -62,6 +63,8 @@ impl Dirs {
 pub struct Parts<S> {
     /// The user's systemd.
     pub systemd: S,
+    /// What the app runs in; a Flatpak's unit runs the kanata of the Flatpak's files on the host.
+    pub sandbox: Sandbox,
     /// Makes the link to kanata.
     pub connect: Connect,
     /// Finds the kanata binary to run, given the one the settings name, if any; called on a start, off the UI
@@ -87,8 +90,8 @@ pub const WAIT: Duration = Duration::from_secs(15);
 /// The journal lines a real failed unit carries.
 pub const JOURNAL_LINES: usize = 10;
 
-impl Parts<Systemctl> {
-    /// `systemctl --user`, a real TCP link, the chosen kanata, the bundled one ([`BUNDLED_KANATA`]) or the one on `PATH` or in `~/.cargo/bin`, the user's XDG directories
+impl Parts<DbusSystemd> {
+    /// The user manager over D-Bus, a real TCP link, the chosen kanata, the bundled one ([`BUNDLED_KANATA`]) or the one on `PATH` or in `~/.cargo/bin`, the user's XDG directories
     /// and default port. The port, the binary and the layout come from the settings.
     #[must_use]
     pub fn system() -> Self {
@@ -99,8 +102,10 @@ impl Parts<Systemctl> {
             env::var_os("XDG_STATE_HOME").map(PathBuf::from),
         );
         let proc_status = fs::read_to_string("/proc/self/status").unwrap_or_default();
+        let sandbox = Sandbox::detect(fs::read_to_string(FLATPAK_INFO).ok().as_deref());
         Self {
-            systemd: Systemctl::default(),
+            systemd: DbusSystemd::new(sandbox.clone()),
+            sandbox,
             connect: Arc::new(|port| {
                 Box::new(TcpLink::connect(
                     SocketAddr::from(([127, 0, 0, 1], port)),
