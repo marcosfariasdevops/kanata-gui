@@ -26,7 +26,8 @@ use kanata_gui_core::setup::{Outcome, Verb};
 
 use crate::{
     Autostart, AutostartSeam, AutostartState, Dirs, Found, LayoutSource, Notification,
-    NotificationId, Notifier, NotifierSeam, NotifyEvent, Parts, Tray, TrayEvent, TraySeam,
+    NotificationId, Notifier, NotifierSeam, NotifyEvent, Parts, ShortcutAction, ShortcutEvent,
+    Shortcuts, ShortcutsSeam, ShortcutsState, Tray, TrayEvent, TraySeam,
 };
 use kanata_gui_core::autostart::{Launch, Start};
 
@@ -87,6 +88,8 @@ pub struct World {
     pub tray: Arc<FakeTray>,
     /// Starting the app at login: off, and answering at once, until a test says otherwise.
     pub autostart: Arc<FakeAutostart>,
+    /// The global shortcuts: registered at once, none assigned, until a test says otherwise.
+    pub shortcuts: Arc<FakeShortcuts>,
     /// The notification server: it shows what the session sends and numbers it, until a test says otherwise.
     pub notifier: Arc<FakeNotifier>,
 }
@@ -274,6 +277,100 @@ impl Autostart for FakeAutostart {
         } else {
             AutostartState::Disabled
         };
+    }
+}
+
+/// The desktop's global shortcuts, as a test sets them: it records each registration and lets a test press a shortcut or
+/// change what the user assigned.
+pub struct FakeShortcuts {
+    state: Mutex<ShortcutsState>,
+    calls: Mutex<Vec<Vec<ShortcutAction>>>,
+    events: Mutex<Option<Sender<ShortcutEvent>>>,
+}
+
+impl Default for FakeShortcuts {
+    fn default() -> Self {
+        Self {
+            state: Mutex::new(Self::unassigned()),
+            calls: Mutex::new(Vec::new()),
+            events: Mutex::new(None),
+        }
+    }
+}
+
+impl FakeShortcuts {
+    /// Every action registered and none assigned.
+    fn unassigned() -> ShortcutsState {
+        ShortcutsState::Bound(
+            ShortcutAction::ALL
+                .into_iter()
+                .map(|action| (action, String::new()))
+                .collect(),
+        )
+    }
+
+    /// The actions of each call of `bind`.
+    ///
+    /// # Panics
+    /// When another thread panicked holding the lock.
+    #[must_use]
+    pub fn calls(&self) -> Vec<Vec<ShortcutAction>> {
+        self.calls.lock().unwrap().clone()
+    }
+
+    /// The desktop already has the shortcuts in `state`, which the next call of `bind` keeps.
+    ///
+    /// # Panics
+    /// When another thread panicked holding the lock.
+    pub fn preset(&self, state: ShortcutsState) {
+        *self.state.lock().unwrap() = state;
+    }
+
+    /// The desktop's state changes to `state`, and the session is told.
+    ///
+    /// # Panics
+    /// When no session was started on these parts yet.
+    pub fn change(&self, state: ShortcutsState) {
+        *self.state.lock().unwrap() = state.clone();
+        self.send(ShortcutEvent::Changed(state));
+    }
+
+    /// The user presses the shortcut of `action`.
+    ///
+    /// # Panics
+    /// When no session was started on these parts yet.
+    pub fn press(&self, action: ShortcutAction) {
+        self.send(ShortcutEvent::Activated(action));
+    }
+
+    fn send(&self, event: ShortcutEvent) {
+        self.events
+            .lock()
+            .unwrap()
+            .as_ref()
+            .expect("a session was started on these parts")
+            .send(event)
+            .expect("the session is running");
+    }
+
+    /// The seam of a session: its events come on a new channel.
+    fn seam(self: &Arc<Self>) -> ShortcutsSeam {
+        let (sender, events) = channel();
+        *self.events.lock().unwrap() = Some(sender);
+        ShortcutsSeam {
+            shortcuts: self.clone(),
+            events,
+        }
+    }
+}
+
+impl Shortcuts for FakeShortcuts {
+    fn state(&self) -> ShortcutsState {
+        self.state.lock().unwrap().clone()
+    }
+
+    fn bind(&self, actions: &[ShortcutAction]) {
+        self.calls.lock().unwrap().push(actions.to_vec());
     }
 }
 
@@ -568,6 +665,7 @@ impl World {
             }),
             tray: Arc::new(FakeTray::default()),
             autostart: Arc::new(FakeAutostart::default()),
+            shortcuts: Arc::new(FakeShortcuts::default()),
             notifier: Arc::new(FakeNotifier::default()),
         }
     }
@@ -664,6 +762,7 @@ impl World {
             retry: Duration::from_millis(50),
             tray: Some(self.tray.seam()),
             autostart: Some(self.autostart.seam()),
+            shortcuts: Some(self.shortcuts.seam()),
             notifier: Some(self.notifier.seam()),
             launch: Launch {
                 program: "kanata-gui-fake".to_owned(),

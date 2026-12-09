@@ -18,6 +18,7 @@ mod notify;
 mod preset_settings;
 mod presets;
 mod settings;
+mod shortcuts;
 mod text_presets;
 mod tray;
 mod undo;

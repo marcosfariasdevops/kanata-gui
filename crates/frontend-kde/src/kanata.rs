@@ -244,6 +244,7 @@ impl ffi::Kanata {
             Event::Settings(_)
             | Event::Autostart(_)
             | Event::UnitAtLogin(_)
+            | Event::Shortcuts(_)
             | Event::SettingsProblem(_)
             | Event::DefaultPort(_)
             | Event::SettingsRefused(_)
