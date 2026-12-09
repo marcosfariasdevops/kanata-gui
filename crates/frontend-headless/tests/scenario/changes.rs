@@ -173,3 +173,72 @@ fn a_record_whose_timer_was_lost_is_reverted_when_a_frontend_starts() {
     assert_eq!(active(&world), default_config());
     assert_eq!(revert::read(&world.dirs().state).unwrap(), None);
 }
+
+#[test]
+fn keep_in_a_restarted_session_saves_what_runs() {
+    let world = World::new(hold);
+    let app = applied(&world);
+    // the app quits, or is killed, in the middle of the countdown: the record and the timer stay
+    drop(app);
+    assert!(revert::read(&world.dirs().state).unwrap().is_some());
+    assert_ne!(active(&world), default_config());
+    let running = active(&world);
+
+    let mut app = Frontend::start(&world);
+    let c = changes(
+        &mut app,
+        "the countdown the first session left",
+        Changes::offers_keep,
+    );
+    assert!(!c.offers_apply());
+    app.ui.keep_changes();
+    assert_eq!(answered(&mut app), Answered::Kept);
+    changes(&mut app, "no countdown and no change", |c| {
+        c.revert_in.is_none() && !c.unapplied
+    });
+
+    // the stored preset is what runs
+    let Loaded::App(saved) = Store::open(&world.dirs().config)
+        .unwrap()
+        .load("default")
+        .unwrap()
+    else {
+        panic!("the default preset is an app preset");
+    };
+    assert_eq!(saved.layers[0].keys.get(&KEY_CAPSLOCK), Some(&Action::NoOp));
+    assert_eq!(kbd::generate(&saved).unwrap(), running);
+    assert_eq!(active(&world), running);
+    assert_eq!(revert::read(&world.dirs().state).unwrap(), None);
+    assert!(
+        world
+            .systemd
+            .fire(kanata_gui_core::service::REVERT_TIMER)
+            .is_none()
+    );
+}
+
+#[test]
+fn revert_in_a_restarted_session_restores_the_previous_preset() {
+    let world = World::new(hold);
+    let app = applied(&world);
+    drop(app);
+
+    let mut app = Frontend::start(&world);
+    changes(
+        &mut app,
+        "the countdown the first session left",
+        Changes::offers_keep,
+    );
+    app.ui.revert_changes();
+    assert_eq!(answered(&mut app), Answered::Reverted);
+    assert_eq!(active(&world), default_config());
+    let Loaded::App(stored) = Store::open(&world.dirs().config)
+        .unwrap()
+        .load("default")
+        .unwrap()
+    else {
+        panic!("the default preset is an app preset");
+    };
+    assert_eq!(stored.layers[0].keys.get(&KEY_CAPSLOCK), None);
+    assert_eq!(revert::read(&world.dirs().state).unwrap(), None);
+}

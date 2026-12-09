@@ -54,6 +54,9 @@ pub enum Message {
     KeepFailed {
         detail: String,
     },
+    KeepRefused {
+        detail: String,
+    },
     // The preset list (#23).
     PagePresets,
     GoPresets,
@@ -1140,6 +1143,11 @@ impl Message {
             Self::KeepFailed { detail } => tr(
                 "@info:status the changes could not be kept; {detail} is the system's own message",
                 "The changes could not be kept: {detail}",
+            )
+            .with("detail", detail),
+            Self::KeepRefused { detail } => tr(
+                "@info:status Keep was refused; {detail} says why",
+                "The changes stay on trial: {detail}",
             )
             .with("detail", detail),
             Self::PagePresets => tr("@title the page of the list of presets", "Presets"),

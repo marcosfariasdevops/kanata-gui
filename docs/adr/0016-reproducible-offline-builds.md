@@ -1,6 +1,6 @@
 # 0016: Package builds are reproducible and build offline
 
-Status: accepted, 2026-12-08. Builds on [ADR 0001](0001-dev-box.md) (the build runs in an image pinned like the dev box's), [ADR 0003](0003-drive-kanata.md) and [ADR 0015](0015-packaging.md) (what is packaged, and kanata built from source). Names the packages of [ADR 0009](0009-frontend-identity.md). #96 asked for it.
+Status: accepted, 2026-12-08. Builds on [ADR 0001](0001-dev-box.md) (the build runs in an image pinned like the dev box's), [ADR 0003](0003-drive-kanata.md) and [ADR 0015](0015-packaging.md) (what is packaged, and kanata built from source). Names the packages of [ADR 0009](0009-frontend-identity.md). #96 asked for it. Amended by [ADR 0026](0026-release-rebuilds-beside-the-build.md): the second build runs beside the first, and a comparison job judges the two.
 
 ## Context
 A package that two builds of one commit make byte for byte alike lets anyone check that the file on a release is what the commit builds. Fedora asks the packages it builds to be reproducible, and Debian and Arch test their archives the same way. A build that fetches crates while it runs is not repeatable either: the network decides what goes in.
