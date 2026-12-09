@@ -46,12 +46,15 @@ pub use instance::{Claim, Instance, claim, claim_session};
 /// What a start that worked reports: the preset, kanata's version and its layer.
 pub use kanata_gui_core::activate::Activated;
 pub use kanata_gui_core::autostart::{Launch, Start};
+pub use kanata_gui_core::chords::ChordChange;
 pub use kanata_gui_core::defcfg_options::{DefcfgOptions, DetectMode, RawOption, RepeatRate};
 pub use kanata_gui_core::devices::Row as KeyboardRow;
 pub use kanata_gui_core::first_run::{KanataCheck, LayoutCheck, OtherKanata, Others};
-pub use kanata_gui_core::keyboard::{KeyView, KeyboardView, LayerTab, Neighbours};
+pub use kanata_gui_core::keyboard::{ChordView, KeyView, KeyboardView, LayerTab, Neighbours};
 pub use kanata_gui_core::layout::LayoutId;
-pub use kanata_gui_core::preset::{Action, LayerId, MouseTimings, TapHoldTimings};
+pub use kanata_gui_core::preset::{
+    Action, Chord, ChordRelease, LayerId, MouseTimings, TapHoldTimings,
+};
 pub use kanata_gui_core::preset_settings::View as PresetSettings;
 pub use kanata_gui_core::presets::{
     Item as PresetItem, List as PresetList, Refusal as PresetRefusal,
@@ -313,6 +316,15 @@ impl Session {
     /// option when the change is applied, and a refusal there keeps the old config.
     pub fn set_defcfg_options(&self, options: DefcfgOptions) {
         self.send(Input::SetDefcfgOptions(Box::new(options)));
+    }
+
+    /// Change the active preset's chords (#43): add one, change its action, timeout, release or layers, remove one, or
+    /// set the chords' idle time. The change stays unapplied until [`Session::apply_changes`] and is refused, as
+    /// [`Session::set_key`] is, while a change is on trial or another preset is shown; one the preset cannot hold is
+    /// refused with [`Event::ChordRefused`]. Ends with the keyboard view, whose chords list the change, and
+    /// [`Event::PresetSettings`].
+    pub fn change_chord(&self, change: ChordChange) {
+        self.send(Input::ChangeChord(Box::new(change)));
     }
 
     /// Read the machine's keyboards again, for the list of [`Event::PresetSettings`]; the session reads them once at

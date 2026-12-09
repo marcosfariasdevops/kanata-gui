@@ -950,6 +950,9 @@ pub enum Event {
     /// A change to the active preset's layers was refused, and why: a name that is empty or another layer's, or a place
     /// that is the base layer's.
     LayerRefused(Message),
+    /// A change to the active preset's chords was refused, and why: too few or too many keys, the keys of another chord,
+    /// or a chord that is gone (#43).
+    ChordRefused(Message),
     /// The presets, with the active one and the selected one marked: once at start-up, after the changes, and whenever
     /// the list, a mark or whether it is locked changes.
     Presets(Box<PresetList>),

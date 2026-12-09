@@ -8,6 +8,7 @@ mod access;
 mod autostart;
 mod changes;
 mod checks;
+mod chords;
 mod common;
 mod diagnostics;
 mod geometry;

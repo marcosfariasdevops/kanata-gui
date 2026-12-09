@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use kanata_gui_core::activate::Setup;
 use kanata_gui_core::apply::{self, Countdown};
+use kanata_gui_core::chords::ChordChange;
 use kanata_gui_core::edits::Edits;
 use kanata_gui_core::kanata::locate::Located;
 use kanata_gui_core::layers::LayerError;
@@ -81,6 +82,7 @@ where
             Input::SetMouseTimings(timings) => {
                 self.change_preset_settings(|p| p.set_mouse(timings));
             }
+            Input::ChangeChord(change) => self.change_chord(*change),
             Input::Apply => self.apply(),
             Input::Discard => self.discard(),
             Input::Keep => self.keep(),
@@ -116,6 +118,25 @@ where
         }
         if let Some(edits) = &mut self.edits {
             edits.change_settings(change);
+        }
+    }
+
+    /// Changes the active preset's chords (#43), as [`Self::change_preset_settings`] does; a refused change is told with
+    /// [`Event::ChordRefused`].
+    fn change_chord(&mut self, change: ChordChange) {
+        let mut refused = None;
+        self.change_preset_settings(|p| {
+            p.change_chord(change).unwrap_or_else(|e| {
+                refused = Some(e);
+                false
+            })
+        });
+        match refused {
+            Some(e) => {
+                log::info(&format!("a change to the chords was refused: {e:?}"));
+                (self.emit)(Event::ChordRefused(e.message()));
+            }
+            None => self.keyboard_stale = true,
         }
     }
 
