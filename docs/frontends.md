@@ -1,0 +1,37 @@
+# Frontends
+
+A frontend is the toolkit's side of the app: windows, pages, dialogs, bindings and its toolkit's style. Everything else is in the shared crates ([ADR 0008](adr/0008-session-and-frontends.md)): `crates/core` (no toolkit: kanata, presets, the unit, the TCP client, the file formats, the text and the pure decisions) and the session (what only a frontend needs: threads, clocks, the state of kanata's unit and link, and the rules for tray, notifications, close and quit). This is the contract between them. A script in `scripts/check` holds the boundary in CI (#100).
+
+| Crate | What |
+|---|---|
+| crates/frontend-kde | The KDE app: CXX-Qt bridges, the Kirigami QML, `main` |
+| crates/frontend-headless | A frontend with no toolkit, driven by scenario tests; never packaged |
+| crates/frontend-gnome | The GNOME app, after the first release (#105) |
+
+The crates named in plain text do not exist yet: #97 to #100 create them.
+
+## What a frontend provides
+- **Its identity**: its app id, its binary and the name of its XDG directories ([ADR 0009](adr/0009-frontend-identity.md)). Each frontend is its own desktop application.
+- **A way to run a closure on its UI thread**: the `ui` argument of `Session::start` (Qt's queued call in the KDE frontend, a channel in the headless one). Every event reaches the frontend's handler through it.
+- **The desktop's parts** it has, behind the seams ([ADR 0013](adr/0013-desktop-integrations.md)). A part left out is not there.
+- **What happens to its window**, reported to the session: shown, hidden, closed, focused; Quit chosen and confirmed.
+- **The user's commands**, as calls on `Session`: start, stop, restart, apply a preset, save a preset, change a setting. A chosen file reaches the session as a path. A frontend sends what the user chose and never the step that follows an answer.
+
+## What a frontend gets
+- Typed `Event`s on its UI thread: the connection state (the unit and the TCP link as one), the presets and the active preset, the live layer, the settings, the outcome of each request, and the orders for the window.
+- An order says what to do with the window or the app: show, hide, raise with an activation token, ask to confirm Quit, quit with an exit code. The frontend obeys it; the rules behind it are the session's.
+- Messages finished, from the one catalog ([ADR 0011](adr/0011-user-facing-text-in-core.md)). A time is a value; how a date or a clock time reads is the frontend's.
+- Answers to what a page asks, decided in the shared crates and never in a bridge or a page: what an action offers now, what a state says, what is asked before a risky change. A frontend turns them into widgets and holds only what its toolkit needs, such as which dialog is open.
+- Enums, not string keys. A frontend that needs a name for one (QML cannot match a Rust enum) turns it into a name of its own at its edge.
+
+## What a frontend does not do
+- Parse kanata's output or config, or run `kanata`, `systemctl` or `journalctl`.
+- Open a socket or a bus connection, or start a thread, a timer that carries a rule, or an executor.
+- Read or write a file the shared code owns: the presets, the unit, the settings and the state.
+- Decide what the user is told outside the window, or when the window closes or the app quits.
+- Hold a sentence ([ADR 0011](adr/0011-user-facing-text-in-core.md)).
+
+## How it is checked
+- The shared crates build and test with no Qt and no GTK in their dependency tree.
+- A frontend crate depends on the session and its toolkit, and uses no thread, process, socket or file under the app's directories.
+- The headless frontend drives the session from start to quit against a fake unit and a fake kanata, in an image with no toolkit. It is what a new frontend copies first.
