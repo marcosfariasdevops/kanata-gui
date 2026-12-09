@@ -207,6 +207,13 @@ fn v1_to_v2(v: Value) -> Result<Value, String> {
 
 /// Schema 3 added the one-shot action and the one-shot timeout (#34), which a document of schema 2 does not have and
 /// needs nothing for: the bump only makes an older app call a file with a one-shot too new.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "a migration step returns a result"
+)]
+fn v2_to_v3(v: Value) -> Result<Value, String> {
+    Ok(v)
+}
 
 /// Schema 4 added the preset's `process-unmapped-keys` setting and its keyboards to leave alone (#31), which a document
 /// of schema 3 does not have and needs nothing for (both default to off and empty): the bump only makes an older app
@@ -216,13 +223,6 @@ fn v1_to_v2(v: Value) -> Result<Value, String> {
     reason = "a migration step returns a result"
 )]
 fn v3_to_v4(v: Value) -> Result<Value, String> {
-    Ok(v)
-}
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "a migration step returns a result"
-)]
-fn v2_to_v3(v: Value) -> Result<Value, String> {
     Ok(v)
 }
 
@@ -1136,7 +1136,10 @@ mod tests {
 
         assert!(v1.excluded_devices.is_empty() && !v1.process_unmapped_keys);
         assert!(v2.excluded_devices.is_empty() && !v2.process_unmapped_keys);
+    }
 
+    #[test]
+    fn a_preset_with_a_one_shot_reads_and_a_newer_one_is_too_new() {
         let v3 = parse_app(
             "v3",
             include_bytes!("../tests/fixtures/presets/app-v3-one-shot.json"),
@@ -1162,7 +1165,10 @@ mod tests {
             parse_app("newer", newer.as_bytes()),
             Err(Error::TooNew { found: 99, .. })
         ));
+    }
 
+    #[test]
+    fn a_preset_with_settings_reads_and_a_newer_one_is_too_new() {
         let v4 = parse_app(
             "v4",
             include_bytes!("../tests/fixtures/presets/app-v4-settings.json"),
