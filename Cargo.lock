@@ -513,6 +513,7 @@ name = "kanata-gui-session"
 version = "0.0.0"
 dependencies = [
  "kanata-gui-core",
+ "serde",
  "zbus",
  "zruntime",
 ]
