@@ -30,6 +30,12 @@ case $kind in
       kde-deb) toolkit="g++ mold libxkbcommon-dev qt6-base-dev qt6-declarative-dev qt6-declarative-dev-tools" ;;
       kde-rpm) toolkit="gcc-c++ mold qt6-qtbase-devel qt6-qtdeclarative-devel" ;;
       kde-arch) toolkit="mold qt6-base qt6-declarative" ;;
+      # why: the GNOME frontend (ADR 0031) links GTK 4 and libadwaita (no older than gtk v4_18 and libadwaita v1_7, the bindings' features),
+      # and its build script runs blueprint-compiler and glib-compile-resources (libglib2.0-dev-bin, glib2-devel); Debian's GTK does not pull
+      # in libxkbcommon's headers, which core's xkbcommon crate links
+      gnome-deb) toolkit="libxkbcommon-dev libgtk-4-dev libadwaita-1-dev libglib2.0-dev libglib2.0-dev-bin blueprint-compiler" ;;
+      gnome-rpm) toolkit="gtk4-devel libadwaita-devel glib2-devel blueprint-compiler" ;;
+      gnome-arch) toolkit="gtk4 libadwaita blueprint-compiler" ;;
       *) echo "no build dependencies for $part" >&2; exit 2 ;;
     esac
     echo "$common${toolkit:+ $toolkit}" ;;
@@ -40,6 +46,9 @@ case $kind in
       kde-rpm) lines "systemd kf6-kirigami qt6-qtdeclarative" ;;
       # why: the app's icon is in the hicolor theme, whose directories namcap asks the package to depend on
       kde-arch) lines "systemd kirigami qt6-declarative hicolor-icon-theme" ;;
+      # why: GTK 4 and libadwaita are shared libraries, found from the binary; the unit is systemd's
+      gnome-deb | gnome-rpm) lines systemd ;;
+      gnome-arch) lines "systemd hicolor-icon-theme" ;;
       # why: the .deb's postinst runs systemd-sysusers for the uinput group (scripts/package/native.sh), an alternative on one line, so not
       # through lines; the setup helper (ADR 0014) runs under pkexec and calls gpasswd
       common-deb) printf '%s\n' 'systemd | systemd-sysusers' pkexec passwd ;;
@@ -52,7 +61,7 @@ case $kind in
       kde-deb) echo qml6-module-org-kde-desktop ;;
       kde-rpm) echo kf6-qqc2-desktop-style ;;
       kde-arch) echo qqc2-desktop-style ;;
-      common-*) ;;
+      gnome-* | common-*) ;;
       *) usage ;;
     esac ;;
   *) usage ;;
