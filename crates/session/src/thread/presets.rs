@@ -53,7 +53,7 @@ where
     }
 
     /// The list as it is now, read again when the store changed since.
-    fn list(&mut self) -> List {
+    pub(super) fn list(&mut self) -> List {
         let locked = self.locked();
         if self.listed.is_none() {
             // why: a store whose directory an undo deleted is not made again by reading it

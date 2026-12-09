@@ -347,6 +347,7 @@ where
     S: Systemd + Send + Sync + 'static,
     E: Fn(Event) + Send + 'static,
 {
+    let seam = parts.tray;
     let parts = Parts {
         systemd: Arc::new(parts.systemd),
         sandbox: parts.sandbox,
@@ -370,7 +371,7 @@ where
         tray: None,
     };
     // why: the tray's clicks come on a channel of the seam's own; this thread hands them to the session thread's inputs
-    let tray = parts.tray.map(|seam| {
+    let tray = seam.map(|seam| {
         let events = seam.events;
         let to = input.clone();
         thread::spawn(move || {
