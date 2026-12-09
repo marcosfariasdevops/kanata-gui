@@ -86,4 +86,10 @@ sh scripts/dev/box sh -c 'cargo build --release -p kanata-gui-kde && cargo build
 sh scripts/dev/box sh scripts/package/stage.sh --built target target/stage
 ```
 
-`smoke.sh` (through `scripts/package/try.sh`) also checks that the install created the group `uinput`: rpm and pacman's hook do it from the sysusers entry, and the .deb has a postinst that runs `systemd-sysusers`, as dpkg has no such hook.
+`smoke.sh` (through `scripts/package/try.sh`) also checks that the frontend's `--version` names the bundled kanata as the one a start would run, and that the install created the group `uinput`: rpm and pacman's hook do it from the sysusers entry, and the .deb has a postinst that runs `systemd-sysusers`, as dpkg has no such hook.
+
+The release workflow (`.forgejo/workflows/release.yml`) runs as a dry run when dispatched by hand on a branch: the gate, the build, the second build with `scripts/package/compare.sh`, the try in a bare container and the SBOMs, then the release's files and `SHA256SUMS` are listed, and nothing is published. Dispatch it after a change to the packaging or the workflow:
+
+```sh
+tea api -X POST repos/linux-gui/kanata-gui/actions/workflows/release.yml/dispatches -d '{"ref":"<branch>"}'
+```

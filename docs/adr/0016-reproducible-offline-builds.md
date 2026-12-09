@@ -27,7 +27,7 @@ Two builds of one commit give byte-identical packages. The proof is made in two 
 
 ### Offline
 - A fetch step runs first and is the only step with the network. It vendors the crates of both lockfiles with `cargo vendor` into one directory (the workspace manifest, and kanata's with `--sync`), which is the build's input and is not committed. Each tree still builds against its own `Cargo.lock`.
-- The build then runs `cargo build --release --locked --offline` with the container's network off (`podman run --network=none`). A crate missing from the vendor directory fails the build instead of being fetched.
+- The build then runs `cargo build --release --locked --offline` with the network off: `podman run --network=none` on a host (scripts/package/run.sh), `unshare --net` in a release job, whose container is the target distro itself. A crate missing from the vendor directory fails the build instead of being fetched.
 - The Flatpak's `cargo-sources.json` is generated from the same two lockfiles (flatpak-cargo-generator), and a check fails when the committed file differs from what the lockfiles give. A Flatpak build has no network by design, so it consumes that file the way the native builds consume the vendor directory.
 - The system packages of the build (compiler, Qt development files) come from the pinned image, or from the distro's repositories in the fetch step; they are recorded in the `.buildinfo`.
 
