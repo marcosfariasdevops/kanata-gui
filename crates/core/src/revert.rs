@@ -354,30 +354,26 @@ pub fn revert<S: Systemd, L: KanataLink>(
         return Ok(Reverted::NothingPending);
     };
     stop_timer(systemd)?;
-    match &record.previous_text {
-        Some(text) => {
-            fsutil::write_atomic(&record.active, text.as_bytes()).map_err(io_at(&record.active))?
-        }
-        None => remove(&record.active)?,
-    }
+    put_back(&record.active, record.previous_text.as_deref())?;
     if let Some(unit) = &record.unit {
-        match &unit.previous_text {
-            Some(text) => {
-                fsutil::write_atomic(&unit.path, text.as_bytes()).map_err(io_at(&unit.path))?
-            }
-            None => remove(&unit.path)?,
-        }
+        put_back(&unit.path, unit.previous_text.as_deref())?;
         systemd.daemon_reload(Scope::User)?;
     }
     let mut state = Slot::<State>::open(state_dir);
-    let previous = State {
-        active_preset: record.previous_preset.clone(),
-        ..state.value().clone()
-    };
+    let mut previous = state.value().clone();
+    previous.active_preset.clone_from(&record.previous_preset);
     state.set(previous).map_err(Error::State)?;
     bring_back(systemd, &record, connect, waits)?;
     remove(&state_dir.join(RECORD_FILE))?;
     Ok(Reverted::Reverted)
+}
+
+/// Writes `text` over `path` atomically, or removes the file when there was none.
+fn put_back(path: &Path, text: Option<&str>) -> Result<(), Error> {
+    match text {
+        Some(text) => fsutil::write_atomic(path, text.as_bytes()).map_err(io_at(path)),
+        None => remove(path),
+    }
 }
 
 fn bring_back<S: Systemd, L: KanataLink>(

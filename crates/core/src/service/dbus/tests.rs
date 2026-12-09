@@ -121,7 +121,7 @@ impl FakeManager {
             .at(path.clone(), object.clone())
             .await
             .map_err(|e| failure(&e))?;
-        if object.name.ends_with(".timer") {
+        if object.name.rsplit('.').next() == Some("timer") {
             served
                 .at(path.clone(), FakeTimer(object))
                 .await
@@ -176,7 +176,7 @@ impl FakeManager {
         #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
     ) -> fdo::Result<OwnedObjectPath> {
         assert_eq!(mode, "replace");
-        let timer = transient(name, properties, aux).map_err(fdo::Error::InvalidArgs)?;
+        let timer = transient(name, &properties, &aux).map_err(fdo::Error::InvalidArgs)?;
         self.fake
             .start_transient_timer(&timer)
             .map_err(|e| failure(&e))?;
@@ -318,17 +318,17 @@ fn property<T: TryFrom<OwnedVariant>>(
 /// The timer `StartTransientUnit` was asked for, when it is the one ADR 0012 describes.
 fn transient(
     name: String,
-    timer: Vec<(String, OwnedVariant)>,
-    aux: Vec<(String, Vec<(String, OwnedVariant)>)>,
+    timer: &[(String, OwnedVariant)],
+    aux: &[(String, Vec<(String, OwnedVariant)>)],
 ) -> Result<TransientTimer, String> {
-    let monotonic: Vec<(String, u64)> = property(&timer, "TimersMonotonic")?;
+    let monotonic: Vec<(String, u64)> = property(timer, "TimersMonotonic")?;
     let [(base, after)] = &monotonic[..] else {
         return Err(format!("one monotonic timer, not {monotonic:?}"));
     };
-    if base != "OnActiveSec" || property::<bool>(&timer, "RemainAfterElapse")? {
+    if base != "OnActiveSec" || property::<bool>(timer, "RemainAfterElapse")? {
         return Err("OnActiveSec with RemainAfterElapse=false".to_owned());
     }
-    let [(service, on_service)] = &aux[..] else {
+    let [(service, on_service)] = aux else {
         return Err("one auxiliary service".to_owned());
     };
     if property::<String>(on_service, "Type")? != "oneshot"
@@ -347,7 +347,7 @@ fn transient(
         timer: name,
         service: service.clone(),
         after: Duration::from_micros(*after),
-        accuracy: Duration::from_micros(property(&timer, "AccuracyUSec")?),
+        accuracy: Duration::from_micros(property(timer, "AccuracyUSec")?),
         command: command.clone(),
     })
 }
