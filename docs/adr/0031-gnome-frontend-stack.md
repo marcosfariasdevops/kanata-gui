@@ -13,7 +13,7 @@ What is already there: the session's `ui` closure was named for "a glib invoke i
 
 ### The crate
 - crates/frontend-gnome, the package and binary `kanata-gui-gnome` ([ADR 0009](0009-frontend-identity.md)), a library with a `main`, as crates/frontend-kde is: the library's `App` runs on the session's fakes for the tests.
-- It depends on the session and on gtk4, libadwaita, glib and gio from one gtk-rs release, and on glib-build-tools at build time. Their version features go no higher than what the oldest distro of [ADR 0015](0015-packaging.md) ships, Debian 13 (GTK 4.18 and libadwaita 1.7 there); each distro's package build is the check.
+- It depends on the session and on gtk4, libadwaita, glib and gio from one gtk-rs release, and on glib-build-tools at build time. Their version features go no higher than what the oldest distro of [ADR 0015](0015-packaging.md) ships. Read in each distro's pinned build image (scripts/package/image.sh) on 2026-12-09: Debian 13 has GTK 4.18.6, libadwaita 1.7.6 and blueprint-compiler 0.16.0; Ubuntu 26.04 has 4.22.4, 1.9.1 and 0.19.0; Fedora 45 and Arch have 4.24.2, 1.10.0 and 0.22.2. So the bindings' features stop at `v4_18` for gtk4 and `v1_7` for libadwaita, and the Blueprint files use nothing newer than blueprint-compiler 0.16 compiles; each distro's package build is the check.
 - No relm4 and no other framework over gtk-rs. relm4's components own a model and an update loop, a second state machine beside the session's, and its messages would repeat the session's events; it also trails gtk-rs's releases. The session already is the model ([ADR 0008](0008-session-and-frontends.md)); the frontend binds its events to widgets.
 - No async on the GTK side beyond the main loop: no `spawn_future` doing work, no gio D-Bus, `GSettings`, `GFile` or subprocess. They are the session's ([docs/frontends.md](../frontends.md)), and `scripts/check/boundary.sh` gains GLib's forms of each breach (`timeout_add`, `spawn`, `gio::File`, `gio::Subprocess`, `gio::DBusConnection`, `gio::Settings`).
 
@@ -25,7 +25,7 @@ What is already there: the session's `ui` closure was named for "a glib invoke i
 
 ### The UI in Blueprint
 - Windows, pages, dialogs and rows are Blueprint files in crates/frontend-gnome/ui, compiled to GtkBuilder XML at build time by `blueprint-compiler batch-compile` from the crate's build.rs, bundled into a GResource with glib-build-tools, and loaded as composite templates (`#[template(resource = ...)]`). The binary needs no Blueprint at run time; blueprint-compiler is a build dependency of the box, of each distro's build and of the Flatpak.
-- A Blueprint file holds structure and no words: no `_()` or `C_()`, and no string literal in a property a user sees. The words are set from Rust, through the adapter below; `scripts/check/i18n.sh` holds it, as [ADR 0011](0011-user-facing-text-in-core.md) said it would for Blueprint.
+- A Blueprint file holds structure and no words: no `_()` or `C_()`, and no string literal in a property a user sees. The words are set from Rust, through the adapter below; `scripts/check/i18n.sh` reads only QML and Rust today; the change that adds the frontend teaches it Blueprint files, as [ADR 0011](0011-user-facing-text-in-core.md) said it would.
 - scripts/check/blueprint.sh, new, fails on a Blueprint file that `blueprint-compiler format` would change or that compiles with a warning. It runs in the `gnome` scope of `scripts/check/rust.sh`, as `qmlformat` and `qmllint` run in the `kde` one.
 - Widgets follow the GNOME Human Interface Guidelines with libadwaita's: `AdwApplicationWindow`, `AdwNavigationView`, `AdwToolbarView`, `AdwHeaderBar`, preference rows, `AdwAlertDialog`, `AdwAboutDialog`, toasts, and breakpoints for a narrow window; no deprecated widget and no hard-coded colour.
 
@@ -56,7 +56,7 @@ crates/frontend-gnome's adapter does for GNOME what crates/frontend-kde/src/text
 ## Consequences
 - The GNOME frontend is widgets, templates and bindings; every rule it shows comes from the session, and a gap it finds is filled there and in the headless scenario.
 - A second toolkit's packages enter the box and a second frontend job enters CI; the shared crates still build with neither.
-- Blueprint is a build dependency on every distro and in the Flatpak; its syntax is held to the oldest distro's blueprint-compiler.
+- Blueprint is a build dependency on every distro and in the Flatpak; its syntax is held to the oldest distro's blueprint-compiler, 0.16 in Debian 13.
 - GTK's widgets are tested under Xvfb on X11; a fault of GTK's Wayland backend is outside those tests.
 - What the GNOME frontend shows is in the same words as KDE's, in GNOME's form.
 
