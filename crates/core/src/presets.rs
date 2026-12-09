@@ -4,7 +4,8 @@
 //! The **active** preset is the one kanata runs, the name the app's state holds ([`Store::resolve_active`]); the
 //! **selected** one is the one the window shows, which the session keeps and which is the active one until the user picks
 //! another. Selecting does not change what kanata runs; switching runs it on trial. Names are unique across kinds (the store's
-//! rule). A new preset is a copy of the default identity preset; the active preset and the last preset cannot be deleted.
+//! rule). A new preset is a copy of the default identity preset, or one of a template (#36); the active preset and the last
+//! preset cannot be deleted.
 //! While a change runs on trial (ADR 0012) the list is `locked`: nothing is selected, renamed or deleted, since Keep
 //! saves the preset the change was made in and a revert puts the active one back by name.
 
@@ -16,7 +17,9 @@ use crate::kbd;
 use crate::layout::LayoutId;
 use crate::preset::Preset;
 use crate::store::{self, Kind, Loaded, MAX_NAME_BYTES, Status, Store};
+use crate::templates::Template;
 use crate::text::Message;
+use crate::text_preset;
 use crate::transfer::{self, Format, ImportError};
 
 /// One preset of the list.
@@ -80,6 +83,10 @@ pub enum Refusal {
     ExportKind(String),
     /// The file to write is in the store's own directory, where it would be taken for a preset.
     ExportInStore,
+    /// The preset is not a text preset, so it has no text to edit.
+    NotText(String),
+    /// The text is larger than a text preset can be.
+    TextTooBig,
 }
 
 impl Refusal {
@@ -108,6 +115,8 @@ impl Refusal {
             },
             Self::ExportKind(name) => Message::ExportKind { name: name.clone() },
             Self::ExportInStore => Message::ExportInStore,
+            Self::NotText(name) => Message::PresetNotText { name: name.clone() },
+            Self::TextTooBig => Message::TextTooBig,
         }
     }
 
@@ -298,6 +307,50 @@ impl List {
         }
     }
 
+    /// The text preset `name` the app can read.
+    fn text_item(&self, name: &str) -> Result<&Item, Refusal> {
+        let item = self.found(name)?;
+        if item.status != Status::Readable {
+            Err(Refusal::Unusable(name.to_owned()))
+        } else if item.kind == Kind::Text {
+            Ok(item)
+        } else {
+            Err(Refusal::NotText(name.to_owned()))
+        }
+    }
+
+    /// Whether the text of `name` can be opened: it is a text preset the app can read.
+    ///
+    /// # Errors
+    /// The rule it breaks.
+    pub fn may_open_text(&self, name: &str) -> Result<(), Refusal> {
+        self.text_item(name).map(drop)
+    }
+
+    /// Whether the text of `name` can be saved: it can be opened and the list is not locked, since a change on trial
+    /// may be running it.
+    ///
+    /// # Errors
+    /// The rule it breaks.
+    pub fn may_save_text(&self, name: &str) -> Result<(), Refusal> {
+        self.unlocked()?;
+        self.may_open_text(name)
+    }
+
+    /// Whether the text of `name` can be run again, edited: it is the active preset, a text preset the app can read, and
+    /// the list is not locked.
+    ///
+    /// # Errors
+    /// The rule it breaks; a preset that is not the active one is `NotFound`, as it has nothing to run again.
+    pub fn may_run_text(&self, name: &str) -> Result<(), Refusal> {
+        self.may_save_text(name)?;
+        if self.text_item(name)?.active {
+            Ok(())
+        } else {
+            Err(Refusal::NotFound(name.to_owned()))
+        }
+    }
+
     /// A name no preset has, from `base`: `base` itself, or `base 2`, `base 3` and so on. The base is trimmed, and
     /// cut where the name would be longer than a name can be.
     #[must_use]
@@ -340,6 +393,63 @@ pub fn create(store: &Store, list: &List, base: &str, layout: LayoutId) -> Resul
         .save(&name, &Preset::new(layout))
         .map_err(Refusal::of)?;
     Ok(name)
+}
+
+/// Creates a preset named after `base` ([`List::unique`]) from `template` (#36), on `layout`: the template's keys and
+/// nothing else. Returns its name.
+///
+/// # Errors
+/// `InvalidName` when `base` gives no name a preset can have, or `Store`.
+pub fn create_from_template(
+    store: &Store,
+    list: &List,
+    base: &str,
+    layout: LayoutId,
+    template: Template,
+) -> Result<String, Refusal> {
+    let name = list.unique(base);
+    store
+        .save(&name, &template.preset(layout))
+        .map_err(Refusal::of)?;
+    Ok(name)
+}
+
+/// Creates a text preset named after `base` ([`List::unique`]), with [`text_preset::STARTER`]. Returns its name.
+///
+/// # Errors
+/// `InvalidName` when `base` gives no name a preset can have, or `Store`.
+pub fn create_text(store: &Store, list: &List, base: &str) -> Result<String, Refusal> {
+    let name = list.unique(base);
+    store
+        .save_text(&name, text_preset::STARTER)
+        .map_err(Refusal::of)?;
+    Ok(name)
+}
+
+/// The text of the text preset `name`, as the editor opens it.
+///
+/// # Errors
+/// `NotFound`, `Unusable` (also for a text larger than [`text_preset::MAX_BYTES`]), `NotText`, or `Store`.
+pub fn open_text(store: &Store, list: &List, name: &str) -> Result<String, Refusal> {
+    list.may_open_text(name)?;
+    // the store reads no more than a text preset can hold: a larger file is one the app cannot read
+    match store.load(name).map_err(Refusal::of)? {
+        Loaded::Text(text) => Ok(text),
+        Loaded::App(_) => Err(Refusal::NotText(name.to_owned())),
+    }
+}
+
+/// Replaces the text of the text preset `name`, as it is: the text is not judged here, since `kanata --check` is, and a
+/// draft that does not pass yet is the user's to keep.
+///
+/// # Errors
+/// `Locked`, `NotFound`, `Unusable`, `NotText`, `TextTooBig`, or `Store`.
+pub fn save_text(store: &Store, list: &List, name: &str, text: &str) -> Result<(), Refusal> {
+    list.may_save_text(name)?;
+    if text.len() > text_preset::MAX_BYTES {
+        return Err(Refusal::TextTooBig);
+    }
+    store.save_text(name, text).map_err(Refusal::of)
 }
 
 /// Copies the preset `source`, as it is stored, to a preset named after `base` ([`List::unique`]). Returns its name.

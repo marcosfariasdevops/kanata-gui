@@ -34,6 +34,8 @@ mod ffi {
         #[qproperty(QString, journal_title)]
         #[qproperty(QString, journal)]
         #[qproperty(QString, layer)]
+        #[qproperty(QString, layer_text_title)]
+        #[qproperty(QString, layer_text)]
         #[qproperty(bool, busy)]
         #[qproperty(bool, can_start)]
         #[qproperty(bool, can_stop)]
@@ -111,6 +113,8 @@ pub struct KanataRust {
     journal_title: QString,
     journal: QString,
     layer: QString,
+    layer_text_title: QString,
+    layer_text: QString,
     busy: bool,
     can_start: bool,
     can_stop: bool,
@@ -193,6 +197,17 @@ impl ffi::Kanata {
         match event {
             Event::Kanata(state) => self.show(&state),
             Event::Installation(notice) => self.show_notice(notice.as_ref()),
+            Event::LayerText(text) => {
+                self.as_mut().set_layer_text_title(
+                    text.as_ref().map_or_else(QString::default, |t| {
+                        QString::from(qt(&t.message()).as_str())
+                    }),
+                );
+                self.set_layer_text(
+                    text.as_ref()
+                        .map_or_else(QString::default, |t| QString::from(t.text.as_str())),
+                );
+            }
             Event::Started(result) => {
                 let error = result.err().map_or_default(|e| qt(&e.message()));
                 self.finished(&QString::from(error.as_str()));
@@ -236,11 +251,17 @@ impl ffi::Kanata {
             | Event::Applied(_)
             | Event::Answered(_)
             | Event::Presets(_)
+            | Event::PresetSettings(_)
             | Event::ConfirmSelect(_)
             | Event::PresetRefused(_)
             | Event::PresetImported(_)
             | Event::ImportClash(_)
-            | Event::PresetExported { .. } => {}
+            | Event::PresetExported { .. }
+            | Event::TextOpened(_)
+            | Event::TextChecked(_)
+            | Event::TextSaved(_)
+            | Event::TextWarned(_)
+            | Event::ConfirmDanger(_) => {}
         }
     }
 }

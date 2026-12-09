@@ -8,6 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::revert::CTL_PATH;
 use crate::service::UNIT_NAME;
 use crate::text::Message;
 
@@ -16,6 +17,9 @@ pub const FLATPAK_INFO: &str = "/.flatpak-info";
 
 /// Where the app's own files are inside a Flatpak.
 const APP_PREFIX: &str = "/app";
+
+/// Where the Flatpak installs `kanata-gui-ctl` (packaging/flatpak), as the app sees it.
+const FLATPAK_CTL: &str = "/app/libexec/kanata-gui/kanata-gui-ctl";
 
 /// What the app runs in.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -85,6 +89,17 @@ impl Sandbox {
                 .strip_prefix(APP_PREFIX)
                 .map_or_else(|_| path.to_path_buf(), |rest| files.join(rest)),
             Self::Flatpak { .. } | Self::None => path.to_path_buf(),
+        }
+    }
+
+    /// `kanata-gui-ctl`, which the revert timer runs on the host ([ADR 0012](../../../docs/adr/0012-revert-outlives-the-app.md)): the
+    /// package's path, or in a Flatpak the host's path to the one in its files ([`Self::host_path`]; with no files path to map
+    /// to, the one in the sandbox).
+    #[must_use]
+    pub fn ctl_path(&self) -> PathBuf {
+        match self {
+            Self::None => PathBuf::from(CTL_PATH),
+            Self::Flatpak { .. } => self.host_path(Path::new(FLATPAK_CTL)),
         }
     }
 
@@ -211,6 +226,28 @@ mod tests {
         assert_eq!(
             Sandbox::None.host_path(Path::new("/app/bin/kanata")),
             Path::new("/app/bin/kanata")
+        );
+    }
+
+    #[test]
+    fn the_revert_program_is_the_packages_or_the_flatpaks_on_the_host() {
+        assert_eq!(
+            Sandbox::None.ctl_path(),
+            Path::new("/usr/libexec/kanata-gui/kanata-gui-ctl")
+        );
+        assert_eq!(
+            Sandbox::detect(Some(INFO)).ctl_path(),
+            Path::new(
+                "/home/u/.local/share/flatpak/app/dev.marcosfarias.KanataGui.Kde/current/active/files/libexec/kanata-gui/kanata-gui-ctl"
+            )
+        );
+        // an info file with no path to the files: the program in the sandbox
+        let empty = Sandbox::Flatpak {
+            files: PathBuf::new(),
+        };
+        assert_eq!(
+            empty.ctl_path(),
+            Path::new("/app/libexec/kanata-gui/kanata-gui-ctl")
         );
     }
 

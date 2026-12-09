@@ -15,6 +15,7 @@ use crate::{
 use kanata_gui_core::about;
 use kanata_gui_core::apply::{self, RunningConfig};
 use kanata_gui_core::conflict::{ProcFs, ProcessLister};
+use kanata_gui_core::devices::{DeviceSource, ProcDevices};
 use kanata_gui_core::kanata::locate::{BundledProblem, Located, Version, candidates, locate};
 use kanata_gui_core::kanata::tcp::{KanataLink, TcpLink, Timing};
 use kanata_gui_core::revert;
@@ -75,16 +76,28 @@ impl Dirs {
         }
     }
 
-    /// The same directories with the unit's in the host's user config: a Flatpak writes the unit through
-    /// `--filesystem=xdg-config/systemd:create`, which is the host's `~/.config/systemd` and not the sandbox's own
-    /// `XDG_CONFIG_HOME` ([ADR 0006](../../../docs/adr/0006-flatpak-sandbox.md)). `host_config_home` is Flatpak's
-    /// `HOST_XDG_CONFIG_HOME`; a missing or relative one falls back to `~/.config`.
+    /// The same directories with the files every frontend shares, and the unit, in the host's: a Flatpak reaches them through
+    /// `--filesystem=xdg-config/systemd:create`, `xdg-config/kanata-gui:create` and `~/.local/state/kanata-gui:create`, which are
+    /// the host's `~/.config` and `~/.local/state`, and not the sandbox's own `XDG_CONFIG_HOME` and `XDG_STATE_HOME`, which point
+    /// into `~/.var/app/<id>` ([ADR 0006](../../../docs/adr/0006-flatpak-sandbox.md),
+    /// [ADR 0009](../../../docs/adr/0009-frontend-identity.md)). `host_config_home` and `host_state_home` are Flatpak's
+    /// `HOST_XDG_CONFIG_HOME` and `HOST_XDG_STATE_HOME`; a missing or relative one falls back to `~/.config` and
+    /// `~/.local/state`. The frontend's own window state stays where it was, in the sandbox.
     #[must_use]
-    pub fn with_host_units(mut self, home: &Path, host_config_home: Option<PathBuf>) -> Self {
-        let host = host_config_home
-            .filter(|p| p.is_absolute())
-            .unwrap_or_else(|| home.join(".config"));
-        self.units = host.join("systemd/user");
+    pub fn with_host_data(
+        mut self,
+        home: &Path,
+        host_config_home: Option<PathBuf>,
+        host_state_home: Option<PathBuf>,
+    ) -> Self {
+        let pick = |set: Option<PathBuf>, fallback: &str| {
+            set.filter(|p| p.is_absolute())
+                .unwrap_or_else(|| home.join(fallback))
+        };
+        let config = pick(host_config_home, ".config");
+        self.units = config.join("systemd/user");
+        self.config = config.join(about::NAME);
+        self.state = pick(host_state_home, ".local/state").join(about::NAME);
         self
     }
 
@@ -114,6 +127,8 @@ pub struct Parts<S> {
     pub setup: Arc<dyn Fn(Verb) -> Outcome + Send + Sync>,
     /// The running processes, where another kanata may be (#54).
     pub processes: Arc<dyn ProcessLister + Send + Sync>,
+    /// The machine's keyboards, which the preset's settings page lists (#31).
+    pub keyboards: Arc<dyn DeviceSource + Send + Sync>,
     /// The config file the kanata process with this pid was started with, when that can be read (not in a Flatpak,
     /// whose pids are not the host's).
     pub running_config: Arc<dyn Fn(u32) -> RunningConfig + Send + Sync>,
@@ -172,9 +187,10 @@ impl Parts<DbusSystemd> {
         .with_window(frontend);
         let sandbox = Sandbox::detect(fs::read_to_string(FLATPAK_INFO).ok().as_deref());
         let dirs = if sandbox.is_flatpak() {
-            dirs.with_host_units(
+            dirs.with_host_data(
                 &home,
                 env::var_os("HOST_XDG_CONFIG_HOME").map(PathBuf::from),
+                env::var_os("HOST_XDG_STATE_HOME").map(PathBuf::from),
             )
         } else {
             dirs
@@ -182,6 +198,7 @@ impl Parts<DbusSystemd> {
         let proc_status = fs::read_to_string("/proc/self/status").unwrap_or_default();
         let home_dir = home.clone();
         let layout = system_layout(&sandbox, &dirs);
+        let ctl = sandbox.ctl_path();
         let in_sandbox = sandbox.is_flatpak();
         let (tray, notifier) = system_seams(&BusAddress::Session);
         Self {
@@ -197,6 +214,7 @@ impl Parts<DbusSystemd> {
             uinput: Arc::new(system_uinput),
             setup: Arc::new(setup::run),
             processes: Arc::new(ProcFs::new(PathBuf::from("/proc"))),
+            keyboards: Arc::new(ProcDevices::system()),
             running_config: Arc::new(move |pid| {
                 // a Flatpak's pids are its own namespace's, not the host's
                 if in_sandbox {
@@ -213,7 +231,7 @@ impl Parts<DbusSystemd> {
             tick: TICK,
             safety: SAFETY,
             wait: WAIT,
-            ctl: PathBuf::from(revert::CTL_PATH),
+            ctl,
             monotonic: Arc::new(revert::monotonic_now),
             journal_lines: JOURNAL_LINES,
             tray,
@@ -234,6 +252,16 @@ pub fn version(frontend: &str) -> String {
         env::var_os("XDG_CONFIG_HOME").map(PathBuf::from),
         env::var_os("XDG_STATE_HOME").map(PathBuf::from),
     );
+    // why: the settings are the shared ones, the host's in a Flatpak, as in `Parts::system`
+    let dirs = if Sandbox::detect(fs::read_to_string(FLATPAK_INFO).ok().as_deref()).is_flatpak() {
+        dirs.with_host_data(
+            &home,
+            env::var_os("HOST_XDG_CONFIG_HOME").map(PathBuf::from),
+            env::var_os("HOST_XDG_STATE_HOME").map(PathBuf::from),
+        )
+    } else {
+        dirs
+    };
     let settings = Slot::<Settings>::open(&dirs.config);
     let located = system_kanata(home)(settings.value().kanata.as_deref());
     version_text(frontend, about::VERSION, &located)
@@ -441,12 +469,30 @@ mod tests {
         let sandbox_config = Some("/home/u/.var/app/x/config".into());
         let d = Dirs::xdg(home, sandbox_config.clone(), None);
         assert_eq!(d.units, Path::new("/home/u/.var/app/x/config/systemd/user"));
-        let d = d.with_host_units(home, Some("/home/u/.cfg".into()));
+        let d = d.with_host_data(
+            home,
+            Some("/home/u/.cfg".into()),
+            Some("/home/u/.st".into()),
+        );
         assert_eq!(d.units, Path::new("/home/u/.cfg/systemd/user"));
-        let d = Dirs::xdg(home, sandbox_config, None).with_host_units(home, None);
+        assert_eq!(d.config, Path::new("/home/u/.cfg/kanata-gui"));
+        assert_eq!(d.state, Path::new("/home/u/.st/kanata-gui"));
+        let d = Dirs::xdg(
+            home,
+            sandbox_config,
+            Some("/home/u/.var/app/x/.local/state".into()),
+        )
+        .with_window("kanata-gui-kde")
+        .with_host_data(home, None, None);
         assert_eq!(d.units, Path::new("/home/u/.config/systemd/user"));
-        // the app's own files stay in the sandbox's config
-        assert_eq!(d.config, Path::new("/home/u/.var/app/x/config/kanata-gui"));
+        // the data every frontend shares is the host's (ADR 0009), whatever the sandbox's variables say
+        assert_eq!(d.config, Path::new("/home/u/.config/kanata-gui"));
+        assert_eq!(d.state, Path::new("/home/u/.local/state/kanata-gui"));
+        // the frontend's own window state stays in the sandbox
+        assert_eq!(
+            d.window,
+            Some(Path::new("/home/u/.var/app/x/.local/state/kanata-gui-kde").to_path_buf())
+        );
     }
 
     #[test]

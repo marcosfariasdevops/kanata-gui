@@ -26,3 +26,5 @@ Each record says what was decided and why. A later record that changes one says 
 | [0020](0020-tray-and-desktop-seams.md) | Tray, notifications, autostart and global shortcuts are our own zbus code behind four session seams | Accepted |
 | [0021](0021-ci-caches-written-by-dev.md) | CI caches are written by dev; the bridge's C++ is cached | Accepted |
 | [0022](0022-kept-presets.md) | The state remembers which presets were kept | Accepted |
+| [0023](0023-text-presets.md) | A text preset is the user's own config, judged by kanata and shown as text | Accepted |
+| [0024](0024-flatpak-toolchain.md) | The Flatpak builds with the SDK's rust-stable extension | Accepted |
