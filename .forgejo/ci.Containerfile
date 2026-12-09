@@ -5,10 +5,17 @@
 # - box: the last stage, built from every frontend's stage, the dev toolbox's; it keeps running everything.
 # scripts/ci/image.sh builds each on the runner's host under the tag .forgejo/workflows/ci.yml names for it
 # (localhost/kanata-gui-ci-<stage>:<n>, the box localhost/kanata-gui-ci:<n>); bump <n> in ci.yml with any change here.
-# standard:begin base
 FROM registry.fedoraproject.org/fedora-toolbox:45 AS base
-RUN dnf install -y --setopt=install_weak_deps=False git gitleaks && dnf clean all
-# standard:end base
+# why: a pipe in a RUN fails when any command in it fails, not only the last (hadolint DL4006)
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+# why: gitleaks, and the lint of scripts/check/lint.sh: ShellCheck, hadolint and codespell from the distro
+RUN dnf install -y --setopt=install_weak_deps=False git gitleaks ShellCheck hadolint codespell python3-pip curl && dnf clean all
+# why: actionlint (a release binary, checked against its sha256) and zizmor (a wheel, pinned with its hash) are not packaged
+RUN curl -fsSL -o /tmp/actionlint.tar.gz https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
+ && echo '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  /tmp/actionlint.tar.gz' | sha256sum -c - \
+ && tar -xzf /tmp/actionlint.tar.gz -C /usr/local/bin actionlint && rm /tmp/actionlint.tar.gz \
+ && echo 'zizmor==1.33.1 --hash=sha256:49eb92a95347e7da58c3123e4d5b297dbb6fe8ecc328e9db68df14c08e25e151' \
+      | pip install --quiet --no-cache-dir --no-deps --break-system-packages --require-hashes -r /dev/stdin
 RUN dnf install -y --setopt=install_weak_deps=False rust cargo clippy rustfmt gcc mold && dnf clean all
 # why: sccache, the compiler cache CI's jobs share on the runner's cache volume (RUSTC_WRAPPER in .forgejo/workflows/ci.yml): it keys
 # on the content of the sources and compiler flags, so two pull requests' runs reuse each other's crates without sharing a target dir.
@@ -33,11 +40,9 @@ RUN dnf install -y --setopt=install_weak_deps=False desktop-file-utils appstream
 RUN dnf install -y --setopt=install_weak_deps=False cargo-cyclonedx && dnf clean all
 
 FROM base AS kde
-# standard:begin rust-kirigami
 RUN dnf install -y --setopt=install_weak_deps=False gcc-c++ \
       qt6-qtbase-devel qt6-qtdeclarative-devel kf6-kirigami-devel kf6-qqc2-desktop-style mesa-dri-drivers \
  && dnf clean all
-# standard:end rust-kirigami
 # Qt Widgets comes with qt6-qtbase-devel; Plasma's platform theme draws the KDE frontend's QApplication in the
 # org.kde.desktop style when the box runs on a Plasma session (ADR 0008).
 RUN dnf install -y --setopt=install_weak_deps=False plasma-integration qt6-qtwayland && dnf clean all

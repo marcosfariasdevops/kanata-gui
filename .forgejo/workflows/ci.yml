@@ -26,9 +26,8 @@ jobs:
       # why: the base stage of .forgejo/ci.Containerfile: no Qt, no KDE, no GTK, so a shared crate that started to need a toolkit
       # fails to build here (ADR 0008). Built on the runner's host by scripts/ci/image.sh with every other stage and the dev
       # toolbox's image. Bump the one number of every localhost/kanata-gui-ci-* tag with any change to that file (here and in the kde job)
-      image: localhost/kanata-gui-ci-base:11
+      image: localhost/kanata-gui-ci-base:16
     env:
-      # standard:begin rust-env
       # why: the runner's cache volume keeps the registry and the compiler cache between jobs, and each job's build of each pull request
       # in a directory of its own, TARGET_DIR, which the target step links to /ci-target (scripts/ci/target.sh).
       # sccache (in the image) caches the compiled crates, and through the cc crate the C++ of CXX-Qt, across pull requests on the
@@ -42,9 +41,7 @@ jobs:
       SCCACHE_CACHE_SIZE: 4G
       SCCACHE_SERVER_UDS: /tmp/sccache.sock
       CARGO_INCREMENTAL: '0'
-      # standard:end rust-env
     steps:
-      # standard:begin common-steps
       - name: checkout
         # why: the job token goes to git as a header in the environment, never in an argument (readable in /proc/<pid>/cmdline) or in
         # .git/config, so the scripts a run executes do not hold it
@@ -68,10 +65,12 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: gitleaks git --no-banner --redact --log-opts="origin/$BASE_REF..HEAD" .
+      # why: the repo's own files no build exercises: ShellCheck, actionlint, zizmor, hadolint, codespell
+      - name: lint
+        run: sh scripts/check/lint.sh
       - name: docs
         run: sh scripts/check/docs.sh
-      # standard:end common-steps
-      # why: a change to the documentation alone builds nothing (scripts/ci/changes.sh); the checks above and the boundary, i18n and
+      # why: a change to the documentation alone builds nothing (scripts/ci/changes.sh); the checks above (commits, secrets, lint, docs) and the boundary, i18n and
       # scripts checks below, which need no build, run on it
       - name: changes
         id: changes
@@ -88,7 +87,6 @@ jobs:
         id: target
         if: ${{ steps.changes.outputs.run == 'true' && !startsWith(github.event.pull_request.title, 'WIP:') }}
         run: sh scripts/ci/target.sh "$TARGET_DIR"
-      # standard:begin rust-steps
       - name: rust
         if: ${{ steps.changes.outputs.run == 'true' && !startsWith(github.event.pull_request.title, 'WIP:') }}
         # why: the runner's runner.envs sets CARGO_TARGET_DIR and wins over a job's env:, so the command sets it. The build dir is this
@@ -97,7 +95,6 @@ jobs:
         # flock -o: the sccache server the first compile starts outlives the step and would otherwise inherit the lock's descriptor and
         # hold it until its idle timeout (10 min), stalling the next cargo step
         run: flock -o "$TARGET_DIR.lock" sh -c 'git ls-files -z | xargs -0 touch -- && CARGO_TARGET_DIR=/ci-target sh scripts/check/rust.sh shared'
-      # standard:end rust-steps
       # why: the frontend boundary of ADR 0008: no toolkit in the shared crates, no thread, process, file, socket, D-Bus call or timer
       # in a frontend (docs/frontends.md); it reads the manifests and the sources, it builds nothing
       - name: boundary
@@ -131,7 +128,7 @@ jobs:
     timeout-minutes: 20
     container:
       # why: the kde stage of .forgejo/ci.Containerfile (see the check job's image)
-      image: localhost/kanata-gui-ci-kde:11
+      image: localhost/kanata-gui-ci-kde:16
     # why: as the check job's (the same compiler, so the same cache)
     env:
       CARGO_HOME: /ci-cache/cargo-home

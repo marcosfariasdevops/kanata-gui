@@ -127,7 +127,7 @@ expect 'boundary: a command no headless step takes' fail 'a frontend calls Sessi
 # every command of the session's, as a headless step that calls it (rustfmt breaks a chain over lines, and the check reads it as one)
 {
   echo 'fn scenario(app: &App) {'
-  find "$ws/crates/session/src" -type f -name '*.rs' | xargs sed -n '/^impl Session {/,/^}/s/.*pub \(const \)\{0,1\}fn \([a-z0-9_]*\).*/\2/p' |
+  find "$ws/crates/session/src" -type f -name '*.rs' -print0 | xargs -0 sed -n '/^impl Session {/,/^}/s/.*pub \(const \)\{0,1\}fn \([a-z0-9_]*\).*/\2/p' |
     sort -u | while read -r name; do printf '    app.ui\n        .session()\n        .%s();\n' "$name"; done
   echo '}'
 } > "$ws/crates/frontend-headless/tests/scenario.rs"
@@ -147,7 +147,7 @@ expect 'boundary: a sleep in the headless frontend' fail 'a timer; the session o
 i18n_fresh() {
   rm -rf "$ws"
   mkdir -p "$ws/docs"
-  git ls-files -co --exclude-standard -z -- .standard.toml scripts po crates | tar --null -T - -cf - | tar -xf - -C "$ws"
+  git ls-files -co --exclude-standard -z -- Cargo.toml scripts po crates | tar --null -T - -cf - | tar -xf - -C "$ws"
   cp docs/glossary.md "$ws/docs/"
 }
 i18n() { sh "$ws/scripts/check/i18n.sh"; }

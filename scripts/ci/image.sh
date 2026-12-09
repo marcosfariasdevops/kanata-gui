@@ -7,7 +7,7 @@
 #   sh scripts/ci/image.sh --tag    print the box's tag only
 set -eu
 cd "$(dirname "$0")/../.."
-name=$(sed -n 's/^name *= *"\(.*\)"$/\1/p' .standard.toml)
+name=$(sed -n '/^\[workspace\.metadata\.repo\]/,/^\[/s/^name *= *"\(.*\)"$/\1/p' Cargo.toml)
 tags=$(sed -n "s/^ *image: *\(localhost\/$name-ci-[a-z0-9-]*:[0-9][0-9]*\).*/\1/p" .forgejo/workflows/ci.yml | sort -u)
 [ -n "$tags" ] || { echo "no localhost/$name-ci-<stage>:<n> image in .forgejo/workflows/ci.yml" >&2; exit 1; }
 n=$(printf '%s\n' "$tags" | sed 's/.*://' | sort -u)

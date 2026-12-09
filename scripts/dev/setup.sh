@@ -5,8 +5,8 @@
 #   sh scripts/dev/setup.sh
 set -eu
 cd "$(dirname "$0")/../.."
-name=$(sed -n 's/^name *= *"\(.*\)"$/\1/p' .standard.toml)
-[ -n "$name" ] || { echo "no name in .standard.toml" >&2; exit 1; }
+name=$(sed -n '/^\[workspace\.metadata\.repo\]/,/^\[/s/^name *= *"\(.*\)"$/\1/p' Cargo.toml)
+[ -n "$name" ] || { echo "no name under [workspace.metadata.repo] in Cargo.toml" >&2; exit 1; }
 
 TEA_VERSION=0.16.0
 TEA_SHA256=9c142c8a0b31485eea2387031c1c404f12b7141075eb4ffbd7ced49441590636
