@@ -1,6 +1,6 @@
 #!/bin/sh
 # Tests of the checks in scripts/check that CI runs without a build: boundary.sh, i18n.sh, install.sh and scripts/ci/image.sh --check pass on the tree, and fails, with the right
-# message, on a copy of the tree with one breach injected, one kind at a time; and scripts/release/foreign-matrix.test.sh, tag.test.sh and release-on.sh. Run it in the dev box:
+# message, on a copy of the tree with one breach injected, one kind at a time; and scripts/release/foreign-matrix.test.sh, tag.test.sh, release-on.sh and scripts/ci/ci-on.sh. Run it in the dev box:
 # sh scripts/dev/box sh scripts/check/scripts.sh
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -313,6 +313,20 @@ expect 'release-on: a tag from before the switch released on Forgejo' ok 'true' 
 printf 'RELEASE_ON=gitlab\n' > "$on/packaging/package.env"
 expect 'release-on: an unknown RELEASE_ON' fail "is 'gitlab', not github or forgejo" sh "$on/scripts/release/release-on.sh" github
 expect 'release-on: the tree names a forge' ok '' sh scripts/release/release-on.sh github
+# the switch of where the gate runs (scripts/ci/ci-on.sh), the same way
+on=$tmp/ci-on
+mkdir -p "$on/scripts/ci" "$on/packaging"
+cp scripts/ci/ci-on.sh "$on/scripts/ci/"
+printf 'CI_ON=github\n' > "$on/packaging/package.env"
+expect 'ci-on: the chosen forge runs the gate' ok 'true' sh "$on/scripts/ci/ci-on.sh" github
+expect 'ci-on: the other forge waits' ok 'false' sh "$on/scripts/ci/ci-on.sh" forgejo
+expect 'ci-on: an unknown forge' fail 'usage' sh "$on/scripts/ci/ci-on.sh" gitlab
+printf 'NAME=x\n' > "$on/packaging/package.env"
+expect 'ci-on: a commit from before the switch ran on Forgejo' ok 'true' sh "$on/scripts/ci/ci-on.sh" forgejo
+printf 'CI_ON=gitlab\n' > "$on/packaging/package.env"
+expect 'ci-on: an unknown CI_ON' fail "is 'gitlab', not github or forgejo" sh "$on/scripts/ci/ci-on.sh" github
+expect 'ci-on: the tree names a forge' ok '' sh scripts/ci/ci-on.sh github
+expect 'status: a commit that is not a hash' fail 'usage' sh scripts/ci/status.sh 'HEAD;x'
 
 [ "$fails" = 0 ] || { echo "$fails script checks failed" >&2; exit 1; }
 echo "script checks passed"
