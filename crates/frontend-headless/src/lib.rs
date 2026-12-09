@@ -9,8 +9,8 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use kanata_gui_session::{
-    Action, DefcfgOptions, Event, Instance, Job, LayerId, LayoutId, Order, Parts, Session, Settings,
-    TapHoldTimings, Template, WindowState,
+    Action, DefcfgOptions, Event, Instance, Job, LayerId, LayoutId, Order, Parts, Session,
+    Settings, TapHoldTimings, Template, WindowState,
 };
 
 /// What the window is, as the orders of the session left it.

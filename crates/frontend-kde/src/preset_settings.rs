@@ -9,6 +9,7 @@ use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{
     QByteArray, QHash, QHashPair_i32_QByteArray, QList, QModelIndex, QString, QVariant,
 };
+use kanata_gui_core::defcfg_options::{self, DefcfgOptions, DetectMode, RepeatRate};
 use kanata_gui_core::text::Message;
 use kanata_gui_session::{Event, KeyboardRow, TapHoldTimings};
 
@@ -55,6 +56,15 @@ mod ffi {
         #[qproperty(i32, hold_timeout)]
         #[qproperty(i32, one_shot_timeout)]
         #[qproperty(bool, unreadable)]
+        #[qproperty(bool, continue_no_devs)]
+        #[qproperty(i32, detect_mode)]
+        #[qproperty(bool, block_unmapped)]
+        #[qproperty(i32, rapid_event_delay)]
+        #[qproperty(bool, hardware_repeat)]
+        #[qproperty(bool, x11_repeat)]
+        #[qproperty(i32, x11_delay)]
+        #[qproperty(i32, x11_rate)]
+        #[qproperty(QString, raw_text)]
         #[qproperty(QString, title, cxx_name = "title", READ, CONSTANT)]
         #[qproperty(QString, go_text, cxx_name = "goText", READ, CONSTANT)]
         #[qproperty(QString, intro, cxx_name = "intro", READ, CONSTANT)]
@@ -91,6 +101,65 @@ mod ffi {
             CONSTANT
         )]
         #[qproperty(QString, no_settings, cxx_name = "noSettings", READ, CONSTANT)]
+        #[qproperty(QString, defcfg_title, cxx_name = "defcfgTitle", READ, CONSTANT)]
+        #[qproperty(QString, defcfg_intro, cxx_name = "defcfgIntro", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            continue_no_devs_label,
+            cxx_name = "continueNoDevsLabel",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            detect_mode_label,
+            cxx_name = "detectModeLabel",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, detect_default, cxx_name = "detectDefault", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            detect_keyboard_only,
+            cxx_name = "detectKeyboardOnly",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            detect_keyboard_mice,
+            cxx_name = "detectKeyboardMice",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, detect_any, cxx_name = "detectAny", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            block_unmapped_label,
+            cxx_name = "blockUnmappedLabel",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            rapid_event_delay_label,
+            cxx_name = "rapidEventDelayLabel",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            hardware_repeat_label,
+            cxx_name = "hardwareRepeatLabel",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, x11_repeat_label, cxx_name = "x11RepeatLabel", READ, CONSTANT)]
+        #[qproperty(QString, x11_delay_label, cxx_name = "x11DelayLabel", READ, CONSTANT)]
+        #[qproperty(QString, x11_rate_label, cxx_name = "x11RateLabel", READ, CONSTANT)]
+        #[qproperty(QString, raw_title, cxx_name = "rawTitle", READ, CONSTANT)]
+        #[qproperty(QString, raw_intro, cxx_name = "rawIntro", READ, CONSTANT)]
+        #[qproperty(QString, raw_set_text, cxx_name = "rawSetText", READ, CONSTANT)]
         type PresetSettingsModel = super::PresetSettingsModelRust;
 
         /// Set `process-unmapped-keys`.
@@ -108,6 +177,35 @@ mod ffi {
         /// Set how long a one-shot waits for the next key, in milliseconds.
         #[qinvokable]
         fn change_one_shot_timeout(self: Pin<&mut PresetSettingsModel>, timeout: i32);
+
+        /// Keep running when kanata finds no keyboard.
+        #[qinvokable]
+        fn change_continue_no_devs(self: Pin<&mut PresetSettingsModel>, on: bool);
+
+        /// Which devices kanata grabs when none is named: 0 is kanata's choice, 1 to 3 the modes in order.
+        #[qinvokable]
+        fn change_detect_mode(self: Pin<&mut PresetSettingsModel>, mode: i32);
+
+        /// Make every key the layout does not have do nothing.
+        #[qinvokable]
+        fn change_block_unmapped(self: Pin<&mut PresetSettingsModel>, on: bool);
+
+        /// Set the pause after rapid events, in milliseconds.
+        #[qinvokable]
+        fn change_rapid_event_delay(self: Pin<&mut PresetSettingsModel>, delay: i32);
+
+        /// Pass on the key repeat the keyboard or the system makes, or drop it.
+        #[qinvokable]
+        fn change_hardware_repeat(self: Pin<&mut PresetSettingsModel>, on: bool);
+
+        /// Have kanata set the X11 key repeat when it starts, or not.
+        #[qinvokable]
+        fn change_x11_repeat(self: Pin<&mut PresetSettingsModel>, on: bool, delay: i32, rate: i32);
+
+        /// Take the other options as written in the box, one option and its value per line. The answer is why they are
+        /// refused, or empty when they were taken.
+        #[qinvokable]
+        fn change_raw(self: Pin<&mut PresetSettingsModel>, text: &QString) -> QString;
 
         /// Read the machine's keyboards again.
         #[qinvokable]
@@ -163,6 +261,15 @@ pub struct PresetSettingsModelRust {
     hold_timeout: i32,
     one_shot_timeout: i32,
     unreadable: bool,
+    continue_no_devs: bool,
+    detect_mode: i32,
+    block_unmapped: bool,
+    rapid_event_delay: i32,
+    hardware_repeat: bool,
+    x11_repeat: bool,
+    x11_delay: i32,
+    x11_rate: i32,
+    raw_text: QString,
     title: QString,
     go_text: QString,
     intro: QString,
@@ -181,6 +288,25 @@ pub struct PresetSettingsModelRust {
     hold_timeout_label: QString,
     one_shot_timeout_label: QString,
     no_settings: QString,
+    defcfg_title: QString,
+    defcfg_intro: QString,
+    continue_no_devs_label: QString,
+    detect_mode_label: QString,
+    detect_default: QString,
+    detect_keyboard_only: QString,
+    detect_keyboard_mice: QString,
+    detect_any: QString,
+    block_unmapped_label: QString,
+    rapid_event_delay_label: QString,
+    hardware_repeat_label: QString,
+    x11_repeat_label: QString,
+    x11_delay_label: QString,
+    x11_rate_label: QString,
+    raw_title: QString,
+    raw_intro: QString,
+    raw_set_text: QString,
+    /// The other `defcfg` options the session sent last, which a change starts from.
+    options: DefcfgOptions,
     /// The rows the session sent last.
     rows: Vec<KeyboardRow>,
     /// What a row with a note says: the keyboard is not connected, or its name cannot be written.
@@ -198,6 +324,15 @@ impl Default for PresetSettingsModelRust {
             hold_timeout: 1,
             one_shot_timeout: 500,
             unreadable: false,
+            continue_no_devs: false,
+            detect_mode: 0,
+            block_unmapped: false,
+            rapid_event_delay: i32::from(defcfg_options::RAPID_EVENT_DELAY),
+            hardware_repeat: true,
+            x11_repeat: false,
+            x11_delay: 400,
+            x11_rate: 50,
+            raw_text: QString::default(),
             title: text(&Message::PagePresetSettings),
             go_text: text(&Message::GoPresetSettings),
             intro: text(&Message::PresetSettingsIntro),
@@ -216,6 +351,24 @@ impl Default for PresetSettingsModelRust {
             hold_timeout_label: text(&Message::LabelHoldTimeout),
             one_shot_timeout_label: text(&Message::LabelOneShotTimeout),
             no_settings: text(&Message::NoPresetSettings),
+            defcfg_title: text(&Message::DefcfgTitle),
+            defcfg_intro: text(&Message::DefcfgIntro),
+            continue_no_devs_label: text(&Message::LabelContinueNoDevs),
+            detect_mode_label: text(&Message::LabelDetectMode),
+            detect_default: text(&Message::DetectModeDefault),
+            detect_keyboard_only: text(&Message::DetectKeyboardOnly),
+            detect_keyboard_mice: text(&Message::DetectKeyboardMice),
+            detect_any: text(&Message::DetectAny),
+            block_unmapped_label: text(&Message::LabelBlockUnmapped),
+            rapid_event_delay_label: text(&Message::LabelRapidEventDelay),
+            hardware_repeat_label: text(&Message::LabelHardwareRepeat),
+            x11_repeat_label: text(&Message::LabelX11Repeat),
+            x11_delay_label: text(&Message::LabelX11Delay),
+            x11_rate_label: text(&Message::LabelX11Rate),
+            raw_title: text(&Message::RawOptionsTitle),
+            raw_intro: text(&Message::RawOptionsIntro),
+            raw_set_text: text(&Message::RawOptionsSet),
+            options: DefcfgOptions::default(),
             rows: Vec::new(),
             not_connected_note: text(&Message::DeviceNotConnected),
             unwritable_note: text(&Message::DeviceNameUnwritable),
@@ -255,6 +408,55 @@ impl ffi::PresetSettingsModel {
     fn change_one_shot_timeout(self: Pin<&mut Self>, timeout: i32) {
         if let Ok(timeout) = u16::try_from(timeout) {
             hub::with(|session| session.set_one_shot_timeout(timeout));
+        }
+    }
+
+    /// Sends the options as they were last told, changed by `change`.
+    fn change_options(&self, change: impl FnOnce(&mut DefcfgOptions)) {
+        let mut options = self.rust().options.clone();
+        change(&mut options);
+        hub::with(|session| session.set_defcfg_options(options));
+    }
+
+    fn change_continue_no_devs(self: Pin<&mut Self>, on: bool) {
+        self.change_options(|o| o.continue_if_no_devs_found = on);
+    }
+
+    fn change_detect_mode(self: Pin<&mut Self>, mode: i32) {
+        let mode = usize::try_from(mode)
+            .ok()
+            .and_then(|at| at.checked_sub(1))
+            .and_then(|at| DetectMode::ALL.get(at).copied());
+        self.change_options(|o| o.device_detect_mode = mode);
+    }
+
+    fn change_block_unmapped(self: Pin<&mut Self>, on: bool) {
+        self.change_options(|o| o.block_unmapped_keys = on);
+    }
+
+    fn change_rapid_event_delay(self: Pin<&mut Self>, delay: i32) {
+        if let Ok(delay) = u16::try_from(delay) {
+            self.change_options(|o| o.rapid_event_delay = delay);
+        }
+    }
+
+    fn change_hardware_repeat(self: Pin<&mut Self>, on: bool) {
+        self.change_options(|o| o.drop_hardware_repeat = !on);
+    }
+
+    fn change_x11_repeat(self: Pin<&mut Self>, on: bool, delay: i32, rate: i32) {
+        if let (Ok(delay), Ok(rate)) = (u16::try_from(delay), u16::try_from(rate)) {
+            self.change_options(|o| o.x11_repeat = on.then_some(RepeatRate { delay, rate }));
+        }
+    }
+
+    fn change_raw(self: Pin<&mut Self>, text: &QString) -> QString {
+        match defcfg_options::parse_raw(&text.to_string()) {
+            Ok(raw) => {
+                self.change_options(|o| o.raw = raw);
+                QString::default()
+            }
+            Err(refused) => text(&refused.message()),
         }
     }
 
@@ -350,6 +552,30 @@ impl ffi::PresetSettingsModel {
             self.as_mut()
                 .set_one_shot_timeout(i32::from(view.one_shot_timeout));
             self.as_mut().set_unreadable(view.keyboards_unreadable);
+            let options = &view.defcfg;
+            self.as_mut()
+                .set_continue_no_devs(options.continue_if_no_devs_found);
+            self.as_mut().set_detect_mode(
+                options
+                    .device_detect_mode
+                    .and_then(|mode| DetectMode::ALL.iter().position(|m| *m == mode))
+                    .map_or(0, |at| i32::try_from(at + 1).unwrap_or(0)),
+            );
+            self.as_mut()
+                .set_block_unmapped(options.block_unmapped_keys);
+            self.as_mut()
+                .set_rapid_event_delay(i32::from(options.rapid_event_delay));
+            self.as_mut()
+                .set_hardware_repeat(!options.drop_hardware_repeat);
+            self.as_mut().set_x11_repeat(options.x11_repeat.is_some());
+            if let Some(rate) = options.x11_repeat {
+                self.as_mut().set_x11_delay(i32::from(rate.delay));
+                self.as_mut().set_x11_rate(i32::from(rate.rate));
+            }
+            self.as_mut().set_raw_text(QString::from(
+                defcfg_options::raw_text(&options.raw).as_str(),
+            ));
+            self.as_mut().rust_mut().options = options.clone();
             self.show_rows(&view.keyboards);
         } else {
             self.as_mut().set_available(false);

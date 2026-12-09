@@ -31,8 +31,8 @@ use kanata_gui_core::text;
 use kanata_gui_kde::App;
 use kanata_gui_session::fake::{World, hold};
 use kanata_gui_session::{
-    Answered, Event, KanataState, Link, Order, QuitNote, Settings, ShortcutAction, ShortcutsState,
-    TapHoldTimings, Unit, Verdict,
+    Answered, DefcfgOptions, Event, KanataState, Link, Order, QuitNote, RawOption, Settings,
+    ShortcutAction, ShortcutsState, TapHoldTimings, Unit, Verdict,
 };
 
 /// Set in the child's environment: run the window.
@@ -618,6 +618,23 @@ fn preset_settings_page(window: &mut Window) {
     window.until("the answer", |e| {
         matches!(e, Event::Answered(Answered::Kept)).then_some(())
     });
+    // the other options (#48) drawn on the page: a control of each and the raw list, which Discard drops with the rest
+    window.app.session(|session| {
+        session.set_defcfg_options(DefcfgOptions {
+            block_unmapped_keys: true,
+            rapid_event_delay: 12,
+            raw: vec![RawOption {
+                name: "log-layer-changes".to_owned(),
+                value: "no".to_owned(),
+            }],
+            ..DefcfgOptions::default()
+        });
+    });
+    window.until("the other options", |e| {
+        matches!(e, Event::PresetSettings(Some(v)) if v.defcfg.rapid_event_delay == 12 && v.defcfg.raw.len() == 1)
+            .then_some(())
+    });
+    window.named("the preset settings page with the other options");
     // a change dropped with Discard
     window
         .app

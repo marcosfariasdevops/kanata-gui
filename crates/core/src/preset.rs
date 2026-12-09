@@ -446,7 +446,10 @@ mod tests {
         assert!(p.set_defcfg_options(options.clone()));
         assert!(!p.set_defcfg_options(options.clone()));
         let json = serde_json::to_string(&p).unwrap();
-        assert!(json.contains(r#""defcfg":{"x11_repeat":{"delay":200,"rate":25}}"#), "{json}");
+        assert!(
+            json.contains(r#""defcfg":{"x11_repeat":{"delay":200,"rate":25}}"#),
+            "{json}"
+        );
         assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
 
         let refused = DefcfgOptions {

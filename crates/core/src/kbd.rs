@@ -22,8 +22,8 @@
 //!   Cells are separated by one space, so a change to one key changes one line.
 //! - Layer names are sanitised, see [`sanitize_layer_name`] and [`layer_names`].
 
-use crate::devices;
 use crate::defcfg_options::DefcfgOptions;
+use crate::devices;
 use crate::keys;
 use crate::layout::Layout;
 use crate::preset::{Action, Hold, LayerId, MacroStep, Preset, SCHEMA, macro_fits};

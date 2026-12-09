@@ -71,7 +71,10 @@ fn the_options_round_trip_through_json() {
         ..DefcfgOptions::default()
     };
     let json = serde_json::to_string(&options).unwrap();
-    assert_eq!(serde_json::from_str::<DefcfgOptions>(&json).unwrap(), options);
+    assert_eq!(
+        serde_json::from_str::<DefcfgOptions>(&json).unwrap(),
+        options
+    );
     // an unknown field is refused, as everywhere in the preset
     assert!(serde_json::from_str::<DefcfgOptions>(r#"{"nope":1}"#).is_err());
 }
@@ -163,7 +166,9 @@ fn a_value_is_one_atom_string_or_list() {
 
 #[test]
 fn the_pages_text_is_a_line_per_option() {
-    let list = parse_raw("linux-use-trackpoint-property yes\n\n  windows-altgr   cancel-lctl-press  \n").unwrap();
+    let list =
+        parse_raw("linux-use-trackpoint-property yes\n\n  windows-altgr   cancel-lctl-press  \n")
+            .unwrap();
     assert_eq!(
         list,
         [
