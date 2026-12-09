@@ -2,6 +2,9 @@
 //! is the process's, so these tests have a binary of their own (ADR 0011). They need the locale `pt_BR.UTF-8` installed (the
 //! CI image has it).
 
+// why: the helpers below fail the test the way a #[test] does (clippy holds unwrap, expect and panic to that)
+#![cfg(test)]
+
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Once;

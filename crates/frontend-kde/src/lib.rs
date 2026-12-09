@@ -17,7 +17,9 @@ mod identity;
 mod kanata;
 mod keyboard;
 mod platform;
+mod settings;
 mod text;
+mod undo;
 mod words;
 
 /// The KDE frontend's app id: its desktop file, metainfo and icon (ADR 0009).
@@ -51,6 +53,7 @@ impl App {
                 .set_application_version(&QString::from(about::VERSION));
         }
         QGuiApplication::set_desktop_file_name(&QString::from(APP_ID));
+        platform::choose_icon_theme();
 
         let mut engine = QQmlApplicationEngine::new();
         if let Some(mut engine) = engine.as_mut() {

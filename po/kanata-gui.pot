@@ -904,6 +904,83 @@ msgid ""
 msgstr ""
 
 #: crates/core/src/text/message.rs
+msgctxt "@title the page that undoes the keyboard access"
+msgid "Setup"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:inmenu go to the page that undoes the keyboard access"
+msgid "_Setup"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button open the question before undoing the setup"
+msgid "_Undo the setup…"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the question before undoing the setup"
+msgid "Undo the setup?"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what undoing the setup does, in the question before it"
+msgid ""
+"This stops kanata and removes its service from your account, then takes your "
+"account out of the input and uinput groups, which asks for an "
+"administrator's password. The groups apply until you log out, so log out and "
+"back in afterwards. The program files, the udev rule and the uinput group "
+"belong to the package kanata-gui-common, and uninstalling it removes them. "
+"Your presets and settings are kept unless you choose to delete them."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button confirm undoing the setup"
+msgid "_Undo the setup"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@option:check also delete the user's presets and settings when undoing the "
+"setup"
+msgid "Also delete my presets and settings"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the setup's undo removed kanata's service"
+msgid "kanata's service is removed from your account"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the setup's undo kept the presets and settings"
+msgid "Your presets and settings are kept"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the setup's undo deleted the presets and settings"
+msgid "Your presets and settings are deleted"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status deleting the presets and settings failed; {detail} is the "
+"system's reason, in English"
+msgid "Your presets and settings could not be deleted: {detail}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a Flatpak cannot take the keyboard access back; {commands} are "
+"shell commands, one per line"
+msgid ""
+"A Flatpak cannot take the keyboard access back. Run these commands on the "
+"host, then log out and back in:\n"
+"{commands}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
 msgctxt "@info:status the setup took the user out of the groups"
 msgid ""
 "Your account is out of the input and uinput groups. This session keeps them "
@@ -1119,6 +1196,111 @@ msgctxt "@info:status a config of kanata's own exists; {path} is the file"
 msgid ""
 "Found at {path}. The app keeps its presets apart and leaves this file as it "
 "is."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title the page of the app's settings"
+msgid "Settings"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:inmenu go to the page of the app's settings"
+msgid "_Settings"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:textbox the TCP port kanata listens on"
+msgid "TCP _port"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button use the TCP port the app picks"
+msgid "Use the _default port"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info under the TCP port; {port} is the port used while none is set"
+msgid ""
+"The app reads kanata's layer through this port, on this computer only. The "
+"default is {port}. kanata restarts when it changes."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the kanata program the app runs"
+msgid "kanata program"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status no kanata program is chosen, so the bundled one runs"
+msgid "The bundled kanata"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button pick another kanata program in a file chooser"
+msgid "_Choose…"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the file chooser of the kanata program"
+msgid "Choose the kanata program"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a settings file cannot be read; {path} is the file, {reason} "
+"the system's message"
+msgid ""
+"{path} cannot be read: {reason}. The app runs on the default settings and "
+"leaves the file as it is."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a settings file is damaged; {path} is the file, {reason} the "
+"parser's message"
+msgid ""
+"{path} is not valid TOML: {reason}. The app runs on the default settings and "
+"leaves the file as it is."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status a settings file has no valid version; {path} is the file"
+msgid ""
+"{path} has no valid version. The app runs on the default settings and leaves "
+"the file as it is."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a settings file comes from a newer app; {path} is the file, "
+"{found} and {known} versions"
+msgid ""
+"{path} is version {found}, from a newer app; this one knows version {known}. "
+"The app runs on the default settings and leaves the file as it is."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a settings file holds a value out of range; {path} is the file, "
+"{reason} what is wrong"
+msgid ""
+"{path} holds an invalid value: {reason}. The app runs on the default "
+"settings and leaves the file as it is."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a settings file could not be saved; {path} is the file, "
+"{reason} the system's message"
+msgid ""
+"{path} cannot be written: {reason}. The change lasts until the app quits."
 msgstr ""
 
 #: crates/core/src/text/message.rs

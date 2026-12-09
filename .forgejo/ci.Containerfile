@@ -37,6 +37,16 @@ RUN dnf install -y --setopt=install_weak_deps=False libxkbcommon-devel xkeyboard
 # systemd-sysusers for the udev rule and the sysusers entry of ADR 0014 (systemd-udev brings systemd, which replaces the image's
 # standalone sysusers)
 RUN dnf install -y --setopt=install_weak_deps=False desktop-file-utils appstream systemd-udev && dnf clean all
+# why: reuse lints the licensing of every tracked file against REUSE.toml (scripts/check/reuse.sh), pinned since a newer release can
+# change what it reports; cargo deny audits the crates for advisories, licences and sources (deny.toml)
+RUN dnf install -y --setopt=install_weak_deps=False reuse-6.3.0 cargo-deny && dnf clean all
+# why: line coverage of crates/core (scripts/check/coverage.sh, docs/testing.md). cargo-llvm-cov is not packaged: a release binary,
+# checked against its sha256; llvm gives it llvm-cov and llvm-profdata (LLVM_COV and LLVM_PROFDATA point it at them)
+RUN dnf install -y --setopt=install_weak_deps=False llvm \
+ && curl -fsSL -o /tmp/llvm-cov.tar.gz https://github.com/taiki-e/cargo-llvm-cov/releases/download/v0.9.2/cargo-llvm-cov-x86_64-unknown-linux-gnu.tar.gz \
+ && echo '1e0ed5c64f11e9217f7b9d7c776b3125eab26f27d49313919c909881a2fc7cff  /tmp/llvm-cov.tar.gz' | sha256sum -c - \
+ && tar -xzf /tmp/llvm-cov.tar.gz -C /usr/local/bin cargo-llvm-cov && rm /tmp/llvm-cov.tar.gz && dnf clean all
+ENV LLVM_COV=/usr/bin/llvm-cov LLVM_PROFDATA=/usr/bin/llvm-profdata
 
 FROM base AS kde
 RUN dnf install -y --setopt=install_weak_deps=False gcc-c++ \

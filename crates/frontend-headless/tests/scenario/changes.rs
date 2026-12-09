@@ -38,10 +38,11 @@ fn applied(world: &World) -> Frontend {
         ..Settings::default()
     });
     app.ui.start_kanata();
-    app.until("the start", |e| match e {
-        Event::Started(r) => Some(r.as_ref().map(drop).expect("kanata starts")),
+    let started = app.until("the start", |e| match e {
+        Event::Started(r) => Some(r.is_ok()),
         _ => None,
     });
+    assert!(started, "kanata starts");
     changes(&mut app, "an editable preset", |c| {
         c.editable && !c.unapplied
     });
@@ -49,10 +50,11 @@ fn applied(world: &World) -> Frontend {
     let c = changes(&mut app, "the unapplied change", |c| c.unapplied);
     assert!(c.offers_apply() && !c.offers_keep());
     app.ui.apply_changes();
-    app.until("the apply", |e| match e {
-        Event::Applied(r) => Some(r.as_ref().map(drop).expect("the apply works")),
+    let applied = app.until("the apply", |e| match e {
+        Event::Applied(r) => Some(r.is_ok()),
         _ => None,
     });
+    assert!(applied, "the apply works");
     let c = changes(&mut app, "the countdown", |c| c.revert_in.is_some());
     assert!(c.offers_keep() && !c.offers_apply());
     app

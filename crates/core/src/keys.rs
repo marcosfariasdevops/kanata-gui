@@ -226,10 +226,10 @@ mod tests {
             if l.starts_with("];") {
                 break;
             }
-            if l.starts_with("(\"")
+            if let Some(rest) = l.strip_prefix("(\"")
                 && let Some(v) = variant(l)
             {
-                let name = l[2..].split("\", ").next().unwrap().replace("\\\\", "\\");
+                let name = rest.split("\", ").next().unwrap().replace("\\\\", "\\");
                 defaults.push((name, v));
             }
         }

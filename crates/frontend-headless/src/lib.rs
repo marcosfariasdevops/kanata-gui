@@ -147,6 +147,11 @@ impl Headless {
         self.session.remove_access();
     }
 
+    /// The user asked to undo the setup, keeping or deleting the presets and settings.
+    pub fn undo_setup(&self, delete_data: bool) {
+        self.session.undo_setup(delete_data);
+    }
+
     /// The user asked to run the checks again.
     pub fn check_again(&self) {
         self.session.check_again();
@@ -170,6 +175,16 @@ impl Headless {
     /// The user changed the settings.
     pub fn change_settings(&self, settings: Settings) {
         self.session.change_settings(settings);
+    }
+
+    /// The user set the port kanata listens on, or went back to the default.
+    pub fn set_port(&self, port: Option<u16>) {
+        self.session.set_port(port);
+    }
+
+    /// The user chose the kanata program at `path`.
+    pub fn choose_kanata(&self, path: &std::path::Path) {
+        self.session.choose_kanata(path.to_owned());
     }
 
     /// The user asked to copy the diagnostic report.

@@ -169,8 +169,8 @@ fn an_unanswered_apply_is_reverted_when_the_timer_fires() {
 
     assert_eq!(w.active(), "old");
     assert_eq!(revert::read(&w.state_dir()).unwrap(), None);
-    // kanata did not run before the apply, so it does not run after the revert
-    assert_eq!(w.service().status().unwrap(), Status::Stopped);
+    // kanata had no unit before the apply, so the revert takes the unit file away and kanata does not run
+    assert_eq!(w.service().status().unwrap(), Status::NotInstalled);
 }
 
 #[test]

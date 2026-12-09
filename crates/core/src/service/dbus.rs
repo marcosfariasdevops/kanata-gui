@@ -207,11 +207,7 @@ impl DbusSystemd {
                         return;
                     }
                 };
-                while next(&mut stream).await.is_some() {
-                    if changes.send(()).is_err() {
-                        break;
-                    }
-                }
+                while next(&mut stream).await.is_some() && changes.send(()).is_ok() {}
             });
         });
         started
@@ -296,17 +292,7 @@ impl DbusSystemd {
             // the stream must exist before the job is queued: a quick job can end before the call returns
             let mut removed = manager.receive_job_removed().await?;
             let job = queue(manager.clone()).await?;
-            let wait = async {
-                while let Some(signal) = next(&mut removed).await {
-                    let args = signal.args()?;
-                    if args.job == job {
-                        return Ok(args.result);
-                    }
-                }
-                Err(zbus::Error::Failure(
-                    "the connection closed before the job ended".to_owned(),
-                ))
-            };
+            let wait = job_result(&mut removed, job);
             match zruntime::SharedRuntime::current()
                 .map_err(zbus::Error::from)?
                 .timeout(timeout, wait)
@@ -323,6 +309,22 @@ impl DbusSystemd {
             Err(SystemdError(format!("Job for {unit} failed: {outcome}")))
         }
     }
+}
+
+/// The result of `job` (`done`, `failed`, ...) once its `JobRemoved` signal arrives.
+async fn job_result<S>(removed: &mut S, job: OwnedObjectPath) -> zbus::Result<String>
+where
+    S: Stream<Item = proxy::JobRemoved> + Unpin,
+{
+    while let Some(signal) = next(removed).await {
+        let args = signal.args()?;
+        if args.job == job {
+            return Ok(args.result);
+        }
+    }
+    Err(zbus::Error::Failure(
+        "the connection closed before the job ended".to_owned(),
+    ))
 }
 
 /// A duration in systemd's microseconds, saturating.

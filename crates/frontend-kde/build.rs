@@ -11,17 +11,21 @@ fn main() {
                 "qml/Main.qml",
                 "qml/KanataHeader.qml",
                 "qml/ChecksPage.qml",
+                "qml/SettingsPage.qml",
                 "qml/CheckState.qml",
                 "qml/KeyboardPage.qml",
                 "qml/KeyboardView.qml",
                 "qml/Keycap.qml",
+                "qml/SetupPage.qml",
             ]),
     )
     .file("src/kanata.rs")
     .file("src/checks.rs")
+    .file("src/settings.rs")
     .file("src/keyboard.rs")
     .file("src/changes.rs")
     .file("src/identity.rs")
+    .file("src/undo.rs")
     .file("src/words.rs")
     .file("src/platform.rs")
     .cpp_file("src/platform.cpp")

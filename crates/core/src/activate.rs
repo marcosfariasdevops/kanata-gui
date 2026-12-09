@@ -240,7 +240,8 @@ pub fn write_active(kanata: &Path, state_dir: &Path, text: &str) -> Result<PathB
 }
 
 /// Whether anything accepts a connection on `127.0.0.1:<port>`.
-pub(crate) fn port_in_use(port: u16) -> bool {
+#[must_use]
+pub fn port_in_use(port: u16) -> bool {
     TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port)), PROBE_TIMEOUT).is_ok()
 }
 

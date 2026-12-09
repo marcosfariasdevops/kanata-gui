@@ -11,7 +11,7 @@ import dev.marcosfarias.kanatagui
 Kirigami.ApplicationWindow {
     id: root
 
-    // The page the drawer shows as current: "checks", "keyboard" or "about".
+    // The page the drawer shows as current: "checks", "keyboard", "settings", "setup" or "about".
     property string current: ""
     // True once the session said to quit, so closing the window then ends the app.
     property bool quitting: false
@@ -122,6 +122,11 @@ Kirigami.ApplicationWindow {
         onKnownChanged: root.showPage(checks.passed ? "keyboard" : "checks", checks.passed ? keyboardPage : checksPage)
     }
 
+    // The settings, which the settings page shows; here from the start, so it hears the session's first events.
+    Settings {
+        id: settings
+    }
+
     header: KanataHeader {
         id: header
 
@@ -161,6 +166,28 @@ Kirigami.ApplicationWindow {
                 onTriggered: {
                     root.showPage("keyboard", keyboardPage);
                     checked = Qt.binding(() => root.current === "keyboard");
+                }
+            },
+            Kirigami.Action {
+                objectName: "settings"
+                text: Words.goSettings
+                icon.name: "settings-configure"
+                checkable: true
+                checked: root.current === "settings"
+                onTriggered: {
+                    root.showPage("settings", settingsPage);
+                    checked = Qt.binding(() => root.current === "settings");
+                }
+            },
+            Kirigami.Action {
+                objectName: "setup"
+                text: Words.goSetup
+                icon.name: "configure"
+                checkable: true
+                checked: root.current === "setup"
+                onTriggered: {
+                    root.showPage("setup", setupPage);
+                    checked = Qt.binding(() => root.current === "setup");
                 }
             },
             Kirigami.Action {
@@ -254,6 +281,21 @@ Kirigami.ApplicationWindow {
         KeyboardPage {
             kanata: kanata
         }
+    }
+
+    Component {
+        id: settingsPage
+
+        SettingsPage {
+            settings: settings
+            checks: checks
+        }
+    }
+
+    Component {
+        id: setupPage
+
+        SetupPage {}
     }
 
     Component {
