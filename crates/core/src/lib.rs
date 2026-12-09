@@ -21,6 +21,10 @@ pub mod about {
     pub const VERSION: &str = env!("CARGO_PKG_VERSION");
     /// An SPDX expression; the text is `LICENSE` at the root of the repo.
     pub const LICENSE: &str = env!("CARGO_PKG_LICENSE");
+    /// The licence's name, which is not translated.
+    pub const LICENSE_NAME: &str = "GNU General Public License v3.0 or later";
+    /// The licence's text, as the About page shows it.
+    pub const LICENSE_TEXT: &str = include_str!("../../../LICENSE");
     /// The prefix of every frontend's app id, and alone the name of what they share on the bus and in polkit.
     pub const ID_PREFIX: &str = "dev.marcosfarias.KanataGui";
     /// Names are not translated; the year is the first release's.

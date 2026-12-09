@@ -1,25 +1,64 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls as Controls
-import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
+import org.kde.kirigami.dialogs as KirigamiDialogs
 import dev.marcosfarias.kanatagui
 
+// The shell: kanata's state over every page (KanataHeader), the pages behind a sidebar that becomes a drawer when the window
+// is narrow, and the questions the session asks. A page is a Component below and an action of the drawer.
 Kirigami.ApplicationWindow {
     id: root
 
+    // The page the drawer shows as current: "keyboard" or "about".
+    property string current: ""
     // True once the session said to quit, so closing the window then ends the app.
     property bool quitting: false
-    // What the last start or stop reported when it failed.
-    property string lastError: ""
+    // Whether the first show maximizes the window, as the session restored it.
+    property bool startMaximized: false
+    // What the Quit question says beside it, in the session's words.
+    property string quitText: ""
 
     title: Words.appTitle
+    // shown when the session says so
     visible: false
     width: Kirigami.Units.gridUnit * 50
     height: Kirigami.Units.gridUnit * 34
+    minimumWidth: Kirigami.Units.gridUnit * 22
+    minimumHeight: Kirigami.Units.gridUnit * 16
 
+    // Puts the page `page`, made by `component`, on the stack in place of the current one.
+    function show(page: string, component: Component) {
+        if (root.current === page && pageStack.depth > 0) {
+            return;
+        }
+        root.current = page;
+        pageStack.clear();
+        pageStack.push(component);
+    }
+
+    // The window's size goes to the session before it closes or quits, which remembers it (state.toml of kanata-gui-kde).
+    function reportWindow() {
+        kanata.windowState(root.width, root.height, root.visibility === Window.Maximized);
+    }
+
+    function raiseWindow() {
+        if (root.startMaximized) {
+            root.startMaximized = false;
+            root.showMaximized();
+        } else if (root.visibility === Window.Hidden || root.visibility === Window.Minimized) {
+            root.showNormal();
+        }
+        root.raise();
+        root.requestActivate();
+    }
+
+    // the session says whether closing quits or asks first (onConfirmQuit)
     onClosing: close => {
         if (!root.quitting) {
             close.accepted = false;
+            root.reportWindow();
             kanata.windowClosed();
         }
     }
@@ -27,10 +66,18 @@ Kirigami.ApplicationWindow {
     Kanata {
         id: kanata
 
-        onShowWindow: root.show()
-        onFinished: error => root.lastError = error
+        onRestoreWindow: (width, height, maximized) => {
+            if (width > 0 && height > 0) {
+                root.width = width;
+                root.height = height;
+            }
+            root.startMaximized = maximized;
+        }
+        onShowWindow: root.raiseWindow()
+        onFinished: error => header.lastError = error
         onConfirmQuit: note => {
-            quitDialog.subtitle = note;
+            root.quitText = note;
+            root.raiseWindow();
             quitDialog.open();
         }
         onQuit: code => {
@@ -39,94 +86,109 @@ Kirigami.ApplicationWindow {
         }
     }
 
-    Kirigami.PromptDialog {
-        id: quitDialog
+    header: KanataHeader {
+        id: header
 
-        title: Words.quitTitle
-        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
-        onAccepted: kanata.quitConfirmed()
+        kanata: kanata
+        onJournalRequested: journalDialog.open()
     }
 
-    pageStack.initialPage: Kirigami.ScrollablePage {
+    globalDrawer: Kirigami.GlobalDrawer {
         title: Words.appTitle
+        titleIcon: AppAbout.appId
+        isMenu: false
+        // a sidebar beside the page while the window has room for both, as in System Settings; a drawer behind the
+        // toolbar's button when it has not
+        modal: !root.wideScreen
+        handleVisible: modal
 
         actions: [
             Kirigami.Action {
-                text: kanata.restarts ? Words.restart : Words.start
-                icon.name: kanata.restarts ? "view-refresh" : "media-playback-start"
-                enabled: kanata.canStart
-                onTriggered: kanata.start()
+                text: Words.goKeyboard
+                icon.name: "input-keyboard"
+                checkable: true
+                checked: root.current === "keyboard"
+                onTriggered: {
+                    root.show("keyboard", keyboardPage);
+                    checked = Qt.binding(() => root.current === "keyboard");
+                }
             },
             Kirigami.Action {
-                text: Words.stop
-                icon.name: "media-playback-stop"
-                enabled: kanata.canStop
-                onTriggered: kanata.stop()
+                separator: true
+            },
+            Kirigami.Action {
+                text: Words.goAbout
+                icon.name: "help-about"
+                checkable: true
+                checked: root.current === "about"
+                onTriggered: {
+                    root.show("about", aboutPage);
+                    checked = Qt.binding(() => root.current === "about");
+                }
+            },
+            Kirigami.Action {
+                text: Words.quit
+                icon.name: "application-exit"
+                shortcut: StandardKey.Quit
+                onTriggered: {
+                    root.reportWindow();
+                    kanata.quitChosen();
+                }
             }
         ]
+    }
 
-        ColumnLayout {
-            spacing: Kirigami.Units.largeSpacing
+    KirigamiDialogs.PromptDialog {
+        id: quitDialog
 
-            Kirigami.InlineMessage {
-                Layout.fillWidth: true
-                type: Kirigami.MessageType.Error
-                visible: root.lastError.length > 0
-                text: root.lastError
-                showCloseButton: true
-                onVisibleChanged: {
-                    if (!visible) {
-                        root.lastError = "";
-                    }
+        title: Words.quitTitle
+        subtitle: root.quitText
+        standardButtons: KirigamiDialogs.PromptDialog.Cancel
+        customFooterActions: [
+            Kirigami.Action {
+                text: Words.quitButton
+                icon.name: "application-exit"
+                onTriggered: {
+                    quitDialog.close();
+                    kanata.quitConfirmed();
                 }
             }
+        ]
+    }
 
-            Kirigami.InlineMessage {
-                Layout.fillWidth: true
-                type: Kirigami.MessageType.Error
-                visible: kanata.failure.length > 0
-                text: kanata.failure
-            }
+    // the journal's last lines of a unit that failed, as systemd wrote them
+    KirigamiDialogs.Dialog {
+        id: journalDialog
 
-            Kirigami.FormLayout {
-                Layout.fillWidth: true
+        title: kanata.journalTitle
+        standardButtons: KirigamiDialogs.Dialog.Close
+        preferredWidth: Kirigami.Units.gridUnit * 36
 
-                Controls.Label {
-                    Kirigami.FormData.label: Words.labelKanata
-                    text: kanata.unitText
-                }
-
-                Controls.Label {
-                    Kirigami.FormData.label: Words.labelConnection
-                    text: kanata.linkText
-                }
-
-                Controls.Label {
-                    Kirigami.FormData.label: Words.labelLayer
-                    text: kanata.layer
-                }
-
-                Controls.BusyIndicator {
-                    Kirigami.FormData.label: Words.labelWorking
-                    visible: kanata.busy
-                    running: kanata.busy
-                }
-            }
-
-            Kirigami.Heading {
-                level: 4
-                text: kanata.journalTitle
-                visible: kanata.journal.length > 0
-            }
-
-            Controls.TextArea {
-                Layout.fillWidth: true
-                visible: kanata.journal.length > 0
-                readOnly: true
-                wrapMode: TextEdit.Wrap
-                font.family: "monospace"
-                text: kanata.journal
-            }
+        Controls.TextArea {
+            readOnly: true
+            wrapMode: TextEdit.Wrap
+            textFormat: TextEdit.PlainText
+            font: Kirigami.Theme.fixedWidthFont
+            text: kanata.journal
         }
     }
+
+    Component {
+        id: keyboardPage
+
+        KeyboardPage {
+            kanata: kanata
+        }
+    }
+
+    Component {
+        id: aboutPage
+
+        Kirigami.AboutPage {
+            title: Words.pageAbout
+            aboutData: AppAbout.data
+        }
+    }
+
+    Component.onCompleted: root.show("keyboard", keyboardPage)
 }

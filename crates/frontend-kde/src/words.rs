@@ -35,6 +35,22 @@ mod ffi {
         #[qproperty(QString, label_layer, cxx_name = "labelLayer", READ, CONSTANT)]
         #[qproperty(QString, label_working, cxx_name = "labelWorking", READ, CONSTANT)]
         #[qproperty(QString, quit_title, cxx_name = "quitTitle", READ, CONSTANT)]
+        #[qproperty(QString, quit_button, cxx_name = "quitButton", READ, CONSTANT)]
+        #[qproperty(QString, show_journal, cxx_name = "showJournal", READ, CONSTANT)]
+        #[qproperty(QString, page_keyboard, cxx_name = "pageKeyboard", READ, CONSTANT)]
+        #[qproperty(QString, page_about, cxx_name = "pageAbout", READ, CONSTANT)]
+        #[qproperty(QString, go_keyboard, cxx_name = "goKeyboard", READ, CONSTANT)]
+        #[qproperty(QString, go_about, cxx_name = "goAbout", READ, CONSTANT)]
+        #[qproperty(QString, quit, cxx_name = "quit", READ, CONSTANT)]
+        #[qproperty(QString, app_description, cxx_name = "appDescription", READ, CONSTANT)]
+        #[qproperty(QString, about_author, cxx_name = "aboutAuthor", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            about_kanata_credit,
+            cxx_name = "aboutKanataCredit",
+            READ,
+            CONSTANT
+        )]
         type Words = super::WordsRust;
     }
 }
@@ -49,6 +65,16 @@ pub struct WordsRust {
     label_layer: QString,
     label_working: QString,
     quit_title: QString,
+    quit_button: QString,
+    show_journal: QString,
+    page_keyboard: QString,
+    page_about: QString,
+    go_keyboard: QString,
+    go_about: QString,
+    quit: QString,
+    app_description: QString,
+    about_author: QString,
+    about_kanata_credit: QString,
 }
 
 impl Default for WordsRust {
@@ -63,6 +89,16 @@ impl Default for WordsRust {
             label_layer: say(&Message::LabelLayer),
             label_working: say(&Message::LabelWorking),
             quit_title: say(&Message::QuitTitle),
+            quit_button: say(&Message::QuitButton),
+            show_journal: say(&Message::ShowJournal),
+            page_keyboard: say(&Message::PageKeyboard),
+            page_about: say(&Message::PageAbout),
+            go_keyboard: say(&Message::GoKeyboard),
+            go_about: say(&Message::GoAbout),
+            quit: say(&Message::Quit),
+            app_description: say(&Message::AppDescription),
+            about_author: say(&Message::AboutAuthor),
+            about_kanata_credit: say(&Message::AboutKanataCredit),
         }
     }
 }

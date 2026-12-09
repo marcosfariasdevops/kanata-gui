@@ -68,6 +68,56 @@ msgid "Quit Kanata?"
 msgstr "Sair do Kanata?"
 
 #: crates/core/src/text/message.rs
+msgctxt "@action:button quit the app, kanata stays as it is"
+msgid "_Quit"
+msgstr "_Sair"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button show the last lines of kanata's journal"
+msgid "Show _journal"
+msgstr "Mostrar _diário"
+
+#: crates/core/src/text/message.rs
+msgctxt "@title the main page: kanata's layer and keyboard"
+msgid "Keyboard"
+msgstr "Teclado"
+
+#: crates/core/src/text/message.rs
+msgctxt "@title the page about the app"
+msgid "About Kanata"
+msgstr "Sobre o Kanata"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:inmenu go to the main page"
+msgid "_Keyboard"
+msgstr "_Teclado"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:inmenu go to the page about the app"
+msgid "_About Kanata"
+msgstr "S_obre o Kanata"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:inmenu quit the app"
+msgid "_Quit"
+msgstr "_Sair"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the app does, under its name"
+msgid "Remap the keyboard with kanata"
+msgstr "Remapeie o teclado com o kanata"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item what a person did for the app"
+msgid "Author"
+msgstr "Autor"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item what kanata's author did for the app"
+msgid "Author of kanata, which the app drives"
+msgstr "Autor do kanata, que o aplicativo controla"
+
+#: crates/core/src/text/message.rs
 msgctxt "@info the app quits and kanata keeps running"
 msgid ""
 "kanata keeps remapping the keyboard after the app quits. Stop it first to "

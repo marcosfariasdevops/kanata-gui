@@ -5,7 +5,9 @@ use cxx_qt_lib_extras::QApplication;
 use kanata_gui_core::about;
 use kanata_gui_core::text::Message;
 
+mod identity;
 mod kanata;
+mod platform;
 mod text;
 mod words;
 #[cfg(test)]
@@ -41,8 +43,9 @@ fn main() {
     QGuiApplication::set_desktop_file_name(&QString::from(APP_ID));
 
     let mut engine = QQmlApplicationEngine::new();
-    if let Some(engine) = engine.as_mut() {
-        engine.load(&QUrl::from(MAIN_QML));
+    if let Some(mut engine) = engine.as_mut() {
+        platform::choose_style(&engine);
+        engine.as_mut().load(&QUrl::from(MAIN_QML));
     }
 
     if let Some(app) = app.as_mut() {
