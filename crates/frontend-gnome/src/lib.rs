@@ -8,6 +8,8 @@ use kanata_gui_core::service::Systemd;
 use kanata_gui_session::{Event, Parts};
 
 mod checks;
+mod choose;
+mod geometry;
 mod hub;
 mod key_edit;
 mod keyboard;

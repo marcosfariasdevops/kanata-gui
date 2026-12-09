@@ -1,4 +1,119 @@
 using Gtk 4.0;
 using Adw 1;
 
-template $KanataGuiChecksPage: Adw.Bin {}
+// The first-run checks: each check a row with its state, the session's words for it and a way forward. The words are set
+// from Rust (src/checks.rs).
+template $KanataGuiChecksPage: Adw.Bin {
+  Adw.PreferencesPage page {
+    Adw.PreferencesGroup checks_group {
+      header-suffix: Box {
+        spacing: 6;
+        valign: center;
+
+        Adw.Spinner busy {
+          visible: false;
+        }
+
+        Button check_again {
+          name: "checkAgain";
+          use-underline: true;
+
+          styles [
+            "flat",
+          ]
+        }
+      };
+
+      Adw.ActionRow kanata_row {
+        subtitle-selectable: true;
+
+        [prefix]
+        Image kanata_icon {
+          accessible-role: presentation;
+        }
+
+        [suffix]
+        Button use_bundled {
+          valign: center;
+          use-underline: true;
+          visible: false;
+        }
+      }
+
+      Adw.ActionRow access_row {
+        subtitle-selectable: true;
+
+        [prefix]
+        Image access_icon {
+          accessible-role: presentation;
+        }
+
+        [suffix]
+        Adw.Spinner access_busy {
+          visible: false;
+        }
+
+        [suffix]
+        Button set_up_access {
+          valign: center;
+          use-underline: true;
+          visible: false;
+        }
+      }
+
+      Adw.ComboRow layout_row {
+        name: "checksLayout";
+        use-underline: true;
+        model: StringList layout_names {};
+
+        [prefix]
+        Image layout_icon {
+          accessible-role: presentation;
+        }
+
+        [suffix]
+        Button use_this_layout {
+          name: "useThisLayout";
+          valign: center;
+          use-underline: true;
+          visible: false;
+        }
+      }
+
+      Adw.ActionRow config_row {
+        subtitle-selectable: true;
+
+        [suffix]
+        Button import_found {
+          name: "importFoundConfig";
+          valign: center;
+          use-underline: true;
+          visible: false;
+        }
+
+        [suffix]
+        Button import_file {
+          name: "importConfigFile";
+          valign: center;
+          use-underline: true;
+        }
+      }
+    }
+
+    Adw.PreferencesGroup others_group {}
+
+    Adw.PreferencesGroup {
+      Button checks_continue {
+        name: "checksContinue";
+        halign: center;
+        use-underline: true;
+        sensitive: false;
+
+        styles [
+          "pill",
+          "suggested-action",
+        ]
+      }
+    }
+  }
+}
