@@ -1,7 +1,8 @@
 //! `kanata-gui-ctl`, the program the revert timer runs ([ADR 0012](../../../docs/adr/0012-revert-outlives-the-app.md)):
 //! `kanata-gui-ctl revert --state-dir <dir>` puts back the config a pending record holds, through
-//! [`kanata_gui_core::revert::revert`]. It takes no other verb and reads no environment: the user manager's is not the
-//! session's, so the directory comes as an absolute argument. With no record it does nothing and exits 0; a failed
+//! [`kanata_gui_core::revert::revert`]. It takes no other verb and reads nothing from the environment but the session bus's
+//! address, which the user manager gives its services: the manager's environment is not the session's, so the
+//! directory comes as an absolute argument. With no record it does nothing and exits 0; a failed
 //! step exits 1 with the reason on stderr, which reaches the journal, and leaves the record for the next session.
 
 use std::env;

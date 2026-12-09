@@ -267,14 +267,37 @@ pub fn remaining<S: Systemd>(systemd: &S, now: Duration) -> Result<Option<Durati
         .map(|at| at.saturating_sub(now)))
 }
 
+/// The lock Keep and a revert take, held until the value is dropped. An apply holds it from writing the record until
+/// the timer is made, so that no session takes the record for one whose timer was lost meanwhile ([`orphaned`]).
+pub struct Lock {
+    _file: File,
+}
+
+/// Takes the lock, waiting for a revert that holds it.
+///
+/// # Errors
+/// [`Error::Io`] when the lock file cannot be made or locked.
+pub fn lock(state_dir: &Path) -> Result<Lock, Error> {
+    fsutil::ensure_private_dir(state_dir).map_err(io_at(state_dir))?;
+    let file = lock_file(state_dir)?;
+    file.lock().map_err(io_at(&state_dir.join(LOCK_FILE)))?;
+    Ok(Lock { _file: file })
+}
+
 /// Whether a record waits with neither the timer waiting nor its service running: the timer was lost (a logout, a
 /// reboot, a revert that failed), and the record is to be reverted at once (ADR 0012, "A record without a timer").
+/// While someone holds the lock (an apply making its timer, a revert, Keep) the record is not orphaned.
 ///
 /// # Errors
 /// A file or systemd error.
 pub fn orphaned<S: Systemd>(state_dir: &Path, systemd: &S) -> Result<bool, Error> {
     if read(state_dir)?.is_none() {
         return Ok(false);
+    }
+    match lock_file(state_dir)?.try_lock() {
+        Ok(()) => {}
+        Err(TryLockError::WouldBlock) => return Ok(false),
+        Err(TryLockError::Error(e)) => return Err(io_at(&state_dir.join(LOCK_FILE))(e)),
     }
     let timer = systemd.properties(Scope::User, REVERT_TIMER)?;
     let service = systemd.properties(Scope::User, REVERT_SERVICE)?;
@@ -288,10 +311,18 @@ fn running(active_state: &str) -> bool {
     )
 }
 
-/// Stops the timer when it still waits.
+fn waiting<S: Systemd>(systemd: &S) -> Result<bool, Error> {
+    Ok(systemd.properties(Scope::User, REVERT_TIMER)?.sub_state == "waiting")
+}
+
+/// Stops the timer when it still waits. A timer that fired between the look and the stop is no failure: its revert
+/// waits for the lock, and then finds no record.
 fn stop_timer<S: Systemd>(systemd: &S) -> Result<(), Error> {
-    if systemd.properties(Scope::User, REVERT_TIMER)?.sub_state == "waiting" {
-        systemd.action(Scope::User, Action::Stop, REVERT_TIMER)?;
+    if waiting(systemd)?
+        && let Err(e) = systemd.action(Scope::User, Action::Stop, REVERT_TIMER)
+        && waiting(systemd)?
+    {
+        return Err(e.into());
     }
     Ok(())
 }
@@ -382,11 +413,18 @@ fn bring_back<S: Systemd, L: KanataLink>(
     connect: impl FnOnce(u16) -> L,
     waits: &Waits,
 ) -> Result<(), Error> {
-    let up = running(&systemd.properties(Scope::User, UNIT_NAME)?.active_state);
+    let state = systemd.properties(Scope::User, UNIT_NAME)?.active_state;
+    let up = running(&state);
     if !record.was_active {
         if up {
             systemd.action(Scope::User, Action::Stop, UNIT_NAME)?;
         }
+        return Ok(());
+    }
+    if state == "failed" {
+        // the new config did not start (ADR 0012, apply step 4): the old one runs again, after the start limit too
+        systemd.action(Scope::User, Action::ResetFailed, UNIT_NAME)?;
+        systemd.action(Scope::User, Action::Restart, UNIT_NAME)?;
         return Ok(());
     }
     if !up {

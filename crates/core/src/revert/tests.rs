@@ -399,8 +399,7 @@ fn keep_stops_the_timer_and_removes_the_record() {
 fn keep_during_a_revert_says_so_and_keeps_nothing() {
     let rig = Rig::new("reload_result_ok");
     rig.apply(&rig.record(Class::Reload));
-    let held = lock_file(&rig.state()).unwrap();
-    held.lock().unwrap();
+    let _held = lock(&rig.state()).unwrap();
     assert_eq!(keep(&rig.state(), &rig.fake).unwrap(), Kept::Reverting);
     assert!(rig.pending());
     assert!(rig.fake.timer(REVERT_TIMER).is_some());
@@ -435,6 +434,40 @@ fn a_record_without_a_timer_is_orphaned_and_reverted() {
     assert_eq!(rig.revert().unwrap(), Reverted::Reverted);
     assert_eq!(rig.active().as_deref(), Some(OLD));
     assert!(!orphaned(&rig.state(), &rig.fake).unwrap());
+}
+
+#[test]
+fn a_record_whose_apply_holds_the_lock_is_not_orphaned() {
+    let rig = Rig::new("reload_result_ok");
+    let held = lock(&rig.state()).unwrap();
+    // the apply wrote the record and has not made the timer yet
+    write(&rig.state(), &rig.record(Class::Reload)).unwrap();
+    assert!(!orphaned(&rig.state(), &rig.fake).unwrap());
+    drop(held);
+    assert!(orphaned(&rig.state(), &rig.fake).unwrap());
+}
+
+#[test]
+fn a_unit_that_failed_with_the_new_config_is_restarted_on_the_old_one() {
+    let rig = Rig::new("reload_result_ok");
+    let mut record = rig.record(Class::Restart);
+    record.unit = None;
+    rig.apply(&record);
+    rig.fake.add(
+        Scope::User,
+        UNIT_NAME,
+        props("failed", "failed", "start-limit-hit", 0, "enabled", ""),
+    );
+    rig.fake.clear_calls();
+    rig.fire().unwrap();
+    assert_eq!(
+        rig.fake.calls(),
+        ["user reset-failed kanata-gui-kanata.service", RESTART]
+    );
+    assert_eq!(
+        Status::from_properties(&rig.fake.properties(Scope::User, UNIT_NAME).unwrap()),
+        Status::Running
+    );
 }
 
 #[test]
