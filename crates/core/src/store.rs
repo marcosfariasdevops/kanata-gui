@@ -193,7 +193,7 @@ pub type Step = fn(Value) -> Result<Value, String>;
 
 /// The steps from schema N to N+1, at index N-1. Changing the model in a way an old reader cannot read bumps `SCHEMA`
 /// and appends a step here, in the same change.
-const STEPS: &[Step] = &[v1_to_v2];
+const STEPS: &[Step] = &[v1_to_v2, v2_to_v3];
 
 /// Schema 2 added the tap-hold action and the tap-hold timings (#33), which a document of schema 1 does not have and
 /// needs nothing for: the bump only makes an older app call a file with a tap-hold too new.
@@ -202,6 +202,16 @@ const STEPS: &[Step] = &[v1_to_v2];
     reason = "a migration step returns a result"
 )]
 fn v1_to_v2(v: Value) -> Result<Value, String> {
+    Ok(v)
+}
+
+/// Schema 3 added the one-shot action and the one-shot timeout (#34), which a document of schema 2 does not have and
+/// needs nothing for: the bump only makes an older app call a file with a one-shot too new.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "a migration step returns a result"
+)]
+fn v2_to_v3(v: Value) -> Result<Value, String> {
     Ok(v)
 }
 
@@ -945,7 +955,8 @@ mod tests {
         let s = open(&d);
         let name = "é".repeat(100);
         s.save(&name, &sample()).unwrap();
-        s.guard_existing(&name, 3, false).unwrap(); // a file of an older schema: writes the longest, the .json.bak
+        s.guard_existing(&name, u64::from(SCHEMA) + 1, false)
+            .unwrap(); // a file of an older schema: writes the longest, the .json.bak
         let bak = s.presets().join(format!("{name}.json.bak"));
         assert!(bak.exists());
         assert_eq!(s.load(&name).unwrap(), Loaded::App(sample()));
@@ -1111,11 +1122,30 @@ mod tests {
             v2
         );
 
-        let newer = include_str!("../tests/fixtures/presets/app-v2-tap-hold.json")
-            .replace("\"schema\": 2", "\"schema\": 3");
+        let v3 = parse_app(
+            "v3",
+            include_bytes!("../tests/fixtures/presets/app-v3-one-shot.json"),
+        )
+        .unwrap();
+        assert_eq!(v3.schema, SCHEMA);
         assert!(matches!(
-            parse_app("v3", newer.as_bytes()),
-            Err(Error::TooNew { found: 3, .. })
+            v3.layers[0].keys[&36],
+            Action::OneShot {
+                timeout: Some(300),
+                ..
+            }
+        ));
+        assert_eq!(v3.one_shot_timeout, 800);
+        assert_eq!(
+            parse_app("again", serde_json::to_string(&v3).unwrap().as_bytes()).unwrap(),
+            v3
+        );
+
+        let newer = include_str!("../tests/fixtures/presets/app-v3-one-shot.json")
+            .replace("\"schema\": 3", "\"schema\": 99");
+        assert!(matches!(
+            parse_app("newer", newer.as_bytes()),
+            Err(Error::TooNew { found: 99, .. })
         ));
     }
 
