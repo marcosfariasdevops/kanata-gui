@@ -181,6 +181,7 @@ fn every_action_of_the_key_edit_panel_passes_kanata_check() {
     let kinds = [
         Kind::Key,
         Kind::KeyWithMods,
+        Kind::OneShot,
         Kind::Disable,
         Kind::LayerWhileHeld,
         Kind::LayerSwitch,
@@ -221,7 +222,7 @@ fn every_action_of_the_key_edit_panel_passes_kanata_check() {
             );
         }
     }
-    assert_eq!(edits.edited().layers[1].keys.len(), 5);
+    assert_eq!(edits.edited().layers[1].keys.len(), 6);
 }
 
 #[test]
@@ -424,6 +425,139 @@ fn a_tap_gives_the_tap_action_and_a_hold_the_hold_action_in_kanatas_simulator() 
         held.iter().any(|e| e == "↓‹⎈") && !held.iter().any(|e| e == "↓A"),
         "{held:?}\n{text}"
     );
+}
+
+/// A preset with the layers base and nav on ISO. J (36) is a one-shot of `effect`; nav makes K (37) an X (45).
+fn one_shot_on_j(effect: Hold, timeout: Option<u16>) -> Preset {
+    let mut p = Preset::new(LayoutId::Iso);
+    let nav = p.add_layer("nav").unwrap();
+    p.layers[0].keys.insert(
+        36,
+        Action::OneShot {
+            effect: match effect {
+                Hold::Layer { .. } => Hold::Layer { layer: nav },
+                modifier @ Hold::Modifier { .. } => modifier,
+            },
+            timeout,
+        },
+    );
+    p.layers[1].keys.insert(37, Action::Key { code: 45 });
+    p
+}
+
+/// A one-shot of every modifier and of a layer, with the preset's timeout and with the key's own (the least and the
+/// greatest included), passes kanata --check on every layout, and survives JSON.
+#[test]
+fn every_one_shot_passes_kanata_check() {
+    let mut effects = vec![Hold::Layer { layer: LayerId(1) }];
+    effects.extend(
+        [
+            Modifier::LeftCtrl,
+            Modifier::RightCtrl,
+            Modifier::LeftShift,
+            Modifier::RightShift,
+            Modifier::LeftAlt,
+            Modifier::RightAlt,
+            Modifier::LeftMeta,
+            Modifier::RightMeta,
+        ]
+        .map(|modifier| Hold::Modifier { modifier }),
+    );
+    for id in LayoutId::ALL {
+        for effect in &effects {
+            for own in [None, Some(1), Some(65535)] {
+                let mut p = one_shot_on_j(*effect, own);
+                p.layout = id;
+                p.one_shot_timeout = 800;
+                let json = serde_json::to_string(&p).unwrap();
+                assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
+                let text = generate(&p).unwrap();
+                assert!(
+                    matches!(
+                        check_text(kanata(), &text).unwrap(),
+                        CheckOutcome::Valid { .. }
+                    ),
+                    "{id:?} {effect:?} {own:?}:\n{text}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_one_shot_modifier_applies_to_the_next_key_only_in_kanatas_simulator() {
+    let shift = Hold::Modifier {
+        modifier: Modifier::LeftShift,
+    };
+    let text = generate(&one_shot_on_j(shift, None)).unwrap();
+    // J, then K twice: the first K has the Shift, the second does not
+    let events = simulate(
+        "one-shot-mod",
+        &text,
+        "d:j t:20 u:j t:50 d:k t:20 u:k t:50 d:k t:20 u:k t:300",
+    );
+    let at = |what: &str, from: usize| {
+        events[from..]
+            .iter()
+            .position(|e| e == what)
+            .map(|n| n + from)
+            .unwrap_or_else(|| panic!("no {what} from {from} in {events:?}\n{text}"))
+    };
+    let shift_down = at("↓‹⇧", 0);
+    let first_k = at("↓K", 0);
+    let shift_up = at("↑‹⇧", 0);
+    let second_k = at("↓K", first_k + 1);
+    assert!(
+        shift_down < first_k,
+        "Shift is down before the K: {events:?}"
+    );
+    assert!(
+        shift_up < second_k,
+        "Shift is up before the second K: {events:?}"
+    );
+    assert_eq!(
+        events.iter().filter(|e| *e == "↓‹⇧").count(),
+        1,
+        "{events:?}"
+    );
+    // J alone sends nothing of its own
+    assert!(!events.iter().any(|e| e == "↓J"), "{events:?}");
+}
+
+#[test]
+fn a_one_shot_layer_applies_to_the_next_key_only_in_kanatas_simulator() {
+    let text = generate(&one_shot_on_j(Hold::Layer { layer: LayerId(1) }, None)).unwrap();
+    // the first K is on nav (an X), the second is back on base
+    let events = simulate(
+        "one-shot-layer",
+        &text,
+        "d:j t:20 u:j t:50 d:k t:20 u:k t:50 d:k t:20 u:k t:300",
+    );
+    let downs: Vec<&str> = events
+        .iter()
+        .filter(|e| e.starts_with('↓'))
+        .map(String::as_str)
+        .collect();
+    assert_eq!(downs, ["↓X", "↓K"], "{events:?}\n{text}");
+}
+
+/// A one-shot waits as long as its timeout says: pressed after it, the next key is a plain one.
+#[test]
+fn a_one_shot_ends_after_its_timeout_in_kanatas_simulator() {
+    let shift = Hold::Modifier {
+        modifier: Modifier::LeftShift,
+    };
+    for (own, wait, shifted) in [(Some(200), 1000, false), (Some(2000), 1000, true)] {
+        let text = generate(&one_shot_on_j(shift, own)).unwrap();
+        let script = format!("d:j t:20 u:j t:{wait} d:k t:20 u:k t:300");
+        let events = simulate("one-shot-timeout", &text, &script);
+        assert_eq!(
+            events.iter().any(|e| e == "↓‹⇧"),
+            shifted,
+            "{own:?} after {wait} ms: {events:?}\n{text}"
+        );
+        assert!(events.iter().any(|e| e == "↓K"), "{events:?}");
+    }
 }
 
 #[test]
