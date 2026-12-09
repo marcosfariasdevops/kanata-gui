@@ -1,5 +1,8 @@
 //! Runs the real kanata (the pinned one the dev box and CI install) on generated files.
 
+// why: the helpers below fail the test the way a #[test] does (clippy holds unwrap, expect and panic to that)
+#![cfg(test)]
+
 use kanata_gui_core::check::{CheckOutcome, check_file, check_text};
 use kanata_gui_core::kanata::PINNED_VERSION;
 use kanata_gui_core::kanata::locate::Version;
