@@ -258,6 +258,11 @@ impl Headless {
         self.session.select_preset(name.to_owned());
     }
 
+    /// The user asked to run the preset `name` in place of the active one, on trial.
+    pub fn switch_preset(&self, name: &str) {
+        self.session.switch_preset(name.to_owned());
+    }
+
     /// The user confirmed the question before another preset is shown.
     pub fn confirm_select(&self, name: &str) {
         self.session.select_confirmed(name.to_owned());

@@ -465,6 +465,11 @@ msgid "_Show"
 msgstr "_Exibir"
 
 #: crates/core/src/text/message.rs
+msgctxt "@action:button make this preset the one kanata runs"
+msgid "_Apply"
+msgstr "_Aplicar"
+
+#: crates/core/src/text/message.rs
 msgctxt "@action:button make a copy of the preset"
 msgid "D_uplicate"
 msgstr "D_uplicar"

@@ -19,7 +19,7 @@ use cxx_qt_lib::{
 use kanata_gui_core::store::Kind;
 use kanata_gui_core::text::Message;
 use kanata_gui_core::transfer;
-use kanata_gui_session::{Event, PresetList, Session};
+use kanata_gui_session::{Event, PresetList, PresetRefusal, Session};
 
 use crate::hub;
 use crate::text::qt;
@@ -28,7 +28,7 @@ use crate::text::qt;
 const USER_ROLE: i32 = 0x0100;
 
 /// The role names the QML delegate reads, in role order.
-const ROLES: [&str; 10] = [
+const ROLES: [&str; 12] = [
     "name",
     "active",
     "selected",
@@ -39,6 +39,8 @@ const ROLES: [&str; 10] = [
     "canDelete",
     "canExport",
     "canExportJson",
+    "canApply",
+    "applyWhy",
 ];
 
 #[cxx_qt::bridge]
@@ -97,6 +99,10 @@ mod ffi {
         /// The user confirmed that the changes go and `name` is shown.
         #[qinvokable]
         fn select_confirmed(self: Pin<&mut PresetsModel>, name: &QString);
+
+        /// Run the preset `name` in place of the active one, on trial behind the revert countdown.
+        #[qinvokable]
+        fn apply_to(self: Pin<&mut PresetsModel>, name: &QString);
 
         /// Make a new preset.
         #[qinvokable]
@@ -177,6 +183,11 @@ impl ffi::PresetsModel {
         hub::with(|session| session.select_confirmed(name));
     }
 
+    fn apply_to(self: Pin<&mut Self>, name: &QString) {
+        let name = name.to_string();
+        hub::with(|session| session.switch_preset(name));
+    }
+
     fn create(self: Pin<&mut Self>) {
         hub::with(Session::create_preset);
     }
@@ -245,6 +256,14 @@ impl ffi::PresetsModel {
             6 => QVariant::from(&list.may_rename(name).is_ok()),
             7 => QVariant::from(&list.may_delete(name).is_ok()),
             9 => QVariant::from(&(item.kind == Kind::App && list.may_export(name).is_ok())),
+            10 => QVariant::from(&(!item.active && list.may_switch(name).is_ok())),
+            // why the preset cannot be applied now; none for the active one and for one the app cannot read, whose note
+            // says why
+            11 => QVariant::from(&match list.may_switch(name) {
+                Err(PresetRefusal::Unusable(_)) | Ok(()) => QString::default(),
+                Err(_) if item.active => QString::default(),
+                Err(refusal) => words(&refusal.message()),
+            }),
             _ => QVariant::default(),
         }
     }
