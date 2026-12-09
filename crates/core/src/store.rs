@@ -193,7 +193,7 @@ pub type Step = fn(Value) -> Result<Value, String>;
 
 /// The steps from schema N to N+1, at index N-1. Changing the model in a way an old reader cannot read bumps `SCHEMA`
 /// and appends a step here, in the same change.
-const STEPS: &[Step] = &[v1_to_v2, v2_to_v3];
+const STEPS: &[Step] = &[v1_to_v2, v2_to_v3, v3_to_v4];
 
 /// Schema 2 added the tap-hold action and the tap-hold timings (#33), which a document of schema 1 does not have and
 /// needs nothing for: the bump only makes an older app call a file with a tap-hold too new.
@@ -205,9 +205,19 @@ fn v1_to_v2(v: Value) -> Result<Value, String> {
     Ok(v)
 }
 
-/// Schema 3 added the preset's `process-unmapped-keys` setting and its keyboards to leave alone (#31), which a document of
-/// schema 2 does not have and needs nothing for (both default to off and empty): the bump only makes an older app call a
-/// file that has them too new.
+/// Schema 3 added the one-shot action and the one-shot timeout (#34), which a document of schema 2 does not have and
+/// needs nothing for: the bump only makes an older app call a file with a one-shot too new.
+
+/// Schema 4 added the preset's `process-unmapped-keys` setting and its keyboards to leave alone (#31), which a document
+/// of schema 3 does not have and needs nothing for (both default to off and empty): the bump only makes an older app
+/// call a file that has them too new.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "a migration step returns a result"
+)]
+fn v3_to_v4(v: Value) -> Result<Value, String> {
+    Ok(v)
+}
 #[expect(
     clippy::unnecessary_wraps,
     reason = "a migration step returns a result"
@@ -956,7 +966,8 @@ mod tests {
         let s = open(&d);
         let name = "é".repeat(100);
         s.save(&name, &sample()).unwrap();
-        s.guard_existing(&name, 3, false).unwrap(); // a file of an older schema: writes the longest, the .json.bak
+        s.guard_existing(&name, u64::from(SCHEMA) + 1, false)
+            .unwrap(); // a file of an older schema: writes the longest, the .json.bak
         let bak = s.presets().join(format!("{name}.json.bak"));
         assert!(bak.exists());
         assert_eq!(s.load(&name).unwrap(), Loaded::App(sample()));
@@ -1128,29 +1139,55 @@ mod tests {
 
         let v3 = parse_app(
             "v3",
-            include_bytes!("../tests/fixtures/presets/app-v3-settings.json"),
+            include_bytes!("../tests/fixtures/presets/app-v3-one-shot.json"),
         )
         .unwrap();
         assert_eq!(v3.schema, SCHEMA);
-        assert!(v3.process_unmapped_keys);
-        assert_eq!(
-            v3.excluded_devices
-                .iter()
-                .map(String::as_str)
-                .collect::<Vec<_>>(),
-            ["Das \"Keyboard\" 4", "Keychron K2"]
-        );
-        assert_eq!(v3.tap_hold.hold_timeout, 180);
+        assert!(matches!(
+            v3.layers[0].keys[&36],
+            Action::OneShot {
+                timeout: Some(300),
+                ..
+            }
+        ));
+        assert_eq!(v3.one_shot_timeout, 800);
         assert_eq!(
             parse_app("again", serde_json::to_string(&v3).unwrap().as_bytes()).unwrap(),
             v3
         );
 
-        let newer = include_str!("../tests/fixtures/presets/app-v3-settings.json")
-            .replace("\"schema\": 3", "\"schema\": 4");
+        let newer = include_str!("../tests/fixtures/presets/app-v3-one-shot.json")
+            .replace("\"schema\": 3", "\"schema\": 99");
         assert!(matches!(
-            parse_app("v4", newer.as_bytes()),
-            Err(Error::TooNew { found: 4, .. })
+            parse_app("newer", newer.as_bytes()),
+            Err(Error::TooNew { found: 99, .. })
+        ));
+
+        let v4 = parse_app(
+            "v4",
+            include_bytes!("../tests/fixtures/presets/app-v4-settings.json"),
+        )
+        .unwrap();
+        assert_eq!(v4.schema, SCHEMA);
+        assert!(v4.process_unmapped_keys);
+        assert_eq!(
+            v4.excluded_devices
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+            ["Das \"Keyboard\" 4", "Keychron K2"]
+        );
+        assert_eq!(v4.tap_hold.hold_timeout, 180);
+        assert_eq!(
+            parse_app("again", serde_json::to_string(&v4).unwrap().as_bytes()).unwrap(),
+            v4
+        );
+
+        let newer = include_str!("../tests/fixtures/presets/app-v4-settings.json")
+            .replace("\"schema\": 4", "\"schema\": 5");
+        assert!(matches!(
+            parse_app("v5", newer.as_bytes()),
+            Err(Error::TooNew { found: 5, .. })
         ));
     }
 

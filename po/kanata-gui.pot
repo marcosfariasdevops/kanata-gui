@@ -1640,6 +1640,12 @@ msgstr ""
 
 #: crates/core/src/text/message.rs
 #, rust-format
+msgctxt "@item the action of a key: {effect} for the next key"
+msgid "{effect} on the next key"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
 msgctxt ""
 "@info what a screen reader says of a remapped key; {key} is the key, "
 "{action} its action"
@@ -2002,6 +2008,26 @@ msgstr ""
 #: crates/core/src/text/message.rs
 msgctxt "@info:status why the page of a preset's settings is empty"
 msgid "A config written as text has no settings here."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox an action: for the next key press only"
+msgid "Next key only"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox what a one-shot gives the next key"
+msgid "Next key gets"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the time a one-shot waits for the next key, in ms"
+msgid "Waits for next key (ms)"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why a start failed: a one-shot timeout is 0"
+msgid "A one-shot needs a timeout of at least 1 ms."
 msgstr ""
 
 #: crates/core/src/text/message.rs

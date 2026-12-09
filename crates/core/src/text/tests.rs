@@ -509,6 +509,16 @@ fn the_check_script_and_the_role_agree_on_which_tags_take_a_mnemonic() {
 }
 
 #[test]
+fn a_one_shot_says_what_it_gives_the_next_key() {
+    assert_eq!(
+        english(&Message::ActionOneShot {
+            effect: "Shift".to_owned(),
+        }),
+        "Shift on the next key"
+    );
+}
+
+#[test]
 fn a_tap_hold_says_its_tap_and_its_hold() {
     assert_eq!(
         english(&Message::ActionTapHold {
