@@ -1,0 +1,96 @@
+//! The KDE frontend (ADR 0008): the window's QML, the bridges that convert the session's events for it and forward the
+//! user's commands, and [`App`], which runs them. `main` runs it on the system's parts; the smoke test
+//! (`tests/smoke.rs`) on the session's fakes.
+
+use cxx::UniquePtr;
+use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};
+use cxx_qt_lib_extras::QApplication;
+use kanata_gui_core::about;
+use kanata_gui_core::service::Systemd;
+use kanata_gui_core::text::Message;
+use kanata_gui_session::{Event, Parts};
+
+mod hub;
+mod identity;
+mod kanata;
+mod keyboard;
+mod platform;
+mod text;
+mod words;
+
+/// The KDE frontend's app id: its desktop file, metainfo and icon (ADR 0009).
+pub const APP_ID: &str = "dev.marcosfarias.KanataGui.Kde";
+const MAIN_QML: &str = "qrc:/qt/qml/dev/marcosfarias/kanatagui/qml/Main.qml";
+
+/// The Qt application with the window's QML loaded. The first bridge the QML creates starts the session on the parts
+/// [`App::new`] was given; the session says when the window shows.
+pub struct App {
+    // why: declared first, so it is dropped first: the engine goes before the application it runs in
+    engine: UniquePtr<QQmlApplicationEngine>,
+    app: UniquePtr<QApplication>,
+}
+
+impl App {
+    /// Creates the application and loads the window's QML; the session starts on `parts`. One per process.
+    pub fn new<S>(parts: Parts<S>) -> Self
+    where
+        S: Systemd + Send + Sync + 'static,
+    {
+        hub::prepare(parts);
+        // why: a QApplication, not a QGuiApplication, so Plasma's platform theme picks the org.kde.desktop style (ADR 0008)
+        let mut app = QApplication::new();
+        if let Some(mut app) = app.as_mut() {
+            app.as_mut()
+                .set_application_name(&QString::from(about::NAME));
+            app.as_mut().set_application_display_name(&QString::from(
+                text::qt(&Message::AppTitle).as_str(),
+            ));
+            app.as_mut()
+                .set_application_version(&QString::from(about::VERSION));
+        }
+        QGuiApplication::set_desktop_file_name(&QString::from(APP_ID));
+
+        let mut engine = QQmlApplicationEngine::new();
+        if let Some(mut engine) = engine.as_mut() {
+            platform::choose_style(&engine);
+            engine.as_mut().load(&QUrl::from(MAIN_QML));
+        }
+        Self { engine, app }
+    }
+
+    /// Whether the window's QML loaded: false after an error in it, which Qt has logged.
+    pub fn loaded(&self) -> bool {
+        self.engine.as_ref().is_some_and(platform::loaded)
+    }
+
+    /// Runs the event loop until the app quits; its exit code.
+    pub fn exec(&mut self) -> i32 {
+        self.app.as_mut().map_or(1, QApplication::exec)
+    }
+
+    /// Runs the events that are waiting, and returns.
+    pub fn process_events(&self) {
+        if let Some(app) = self.app.as_ref() {
+            app.process_events();
+        }
+    }
+
+    /// Triggers the action whose `objectName` is `name`, as a click on it would; false when the window has none. A
+    /// disabled action does nothing.
+    pub fn trigger(&self, name: &str) -> bool {
+        self.engine
+            .as_ref()
+            .is_some_and(|engine| platform::trigger(engine, &QString::from(name)))
+    }
+
+    /// Runs `command` on the session, once it is started, as a bridge does.
+    pub fn session(&self, command: impl FnOnce(&kanata_gui_session::Session)) {
+        hub::with(command);
+    }
+
+    /// Hands every event of the session's from now on to `listener`, on the UI thread, as the bridges get them, until it
+    /// returns false.
+    pub fn listen(&self, listener: impl Fn(&Event) -> bool + 'static) {
+        hub::listen(listener);
+    }
+}

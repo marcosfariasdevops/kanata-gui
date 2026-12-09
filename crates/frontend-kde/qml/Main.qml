@@ -127,6 +127,7 @@ Kirigami.ApplicationWindow {
 
         actions: [
             Kirigami.Action {
+                objectName: "keyboard"
                 text: Words.goKeyboard
                 icon.name: "input-keyboard"
                 checkable: true
@@ -140,6 +141,7 @@ Kirigami.ApplicationWindow {
                 separator: true
             },
             Kirigami.Action {
+                objectName: "about"
                 text: Words.goAbout
                 icon.name: "help-about"
                 checkable: true
@@ -150,6 +152,7 @@ Kirigami.ApplicationWindow {
                 }
             },
             Kirigami.Action {
+                objectName: "quit"
                 text: Words.quit
                 icon.name: "application-exit"
                 shortcut: StandardKey.Quit
@@ -169,6 +172,7 @@ Kirigami.ApplicationWindow {
         standardButtons: KirigamiDialogs.PromptDialog.Cancel
         customFooterActions: [
             Kirigami.Action {
+                objectName: "quitConfirmed"
                 text: Words.quitButton
                 icon.name: "application-exit"
                 onTriggered: {

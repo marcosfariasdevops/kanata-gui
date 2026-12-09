@@ -5,3 +5,10 @@
 // Picks the org.kde.desktop QtQuick Controls style where no style is chosen and it is installed, as Plasma's platform theme
 // does, so the app looks the same outside Plasma; falls back to Qt's Basic style when it is asked for and missing.
 void choose_style(const QQmlApplicationEngine& engine);
+
+// Triggers the first object named `name` (its objectName) under the engine's root objects, an action, as a click on it would;
+// false when there is none.
+bool trigger(const QQmlApplicationEngine& engine, const QString& name);
+
+// Whether the engine made a root object, the window: false when its QML failed to load.
+bool loaded(const QQmlApplicationEngine& engine);

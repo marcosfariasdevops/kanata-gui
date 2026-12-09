@@ -58,6 +58,7 @@ ColumnLayout {
             Controls.ToolButton {
                 display: Controls.AbstractButton.TextBesideIcon
                 action: Kirigami.Action {
+                    objectName: "start"
                     text: header.kanata.restarts ? Words.restart : Words.start
                     icon.name: header.kanata.restarts ? "view-refresh" : "media-playback-start"
                     enabled: header.kanata.canStart
@@ -68,6 +69,7 @@ ColumnLayout {
             Controls.ToolButton {
                 display: Controls.AbstractButton.TextBesideIcon
                 action: Kirigami.Action {
+                    objectName: "stop"
                     text: Words.stop
                     icon.name: "media-playback-stop"
                     enabled: header.kanata.canStop
@@ -85,6 +87,7 @@ ColumnLayout {
         text: header.kanata.failure
         actions: [
             Kirigami.Action {
+                objectName: "showJournal"
                 text: Words.showJournal
                 icon.name: "view-list-text"
                 visible: header.kanata.journal.length > 0
