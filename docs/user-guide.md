@@ -17,7 +17,7 @@ Kanata GUI runs [kanata](https://github.com/jtroo/kanata), which reads your keyb
 
 ## Editing
 
-- The "Keyboard" page shows the shown preset as a keyboard, with the labels of your own layout, and a tab per layer. The base layer is first and cannot be deleted. "Add layer…", "Rename layer…", "Move left", "Move right" and "Delete layer" work on the shown layer.
+- The "Keyboard" page shows the shown preset as a keyboard, with the labels of your own layout, and a tab per layer. The base layer is first and cannot be deleted. "Add layer…", "Rename layer…" (written "Re_name layer…" in the catalog, where the underscore marks the keyboard accelerator), "Move left", "Move right" and "Delete layer" work on the shown layer.
 - Pick a key to open "Change the key". The "Action" is one of "Remap to a key", "Key with modifiers", "Disable", "Layer while held", "Switch to layer" or "Reset to default". To choose the output key, click it on the keyboard below or use "Press it". While kanata runs it holds the keyboard, so a key pressed there is what kanata sends for it.
 - The "Presets" page lists your presets. "New preset" makes one that passes every key through; "Show" puts one on the Keyboard page without changing what kanata runs; "Duplicate", "Rename…" and "Delete…" do what they say. The active preset cannot be deleted, nor can the last one.
 - A preset written as a kanata config (text) is shown without actions, and the app leaves its text as it is.
@@ -27,7 +27,7 @@ Kanata GUI runs [kanata](https://github.com/jtroo/kanata), which reads your keyb
 
 "Apply" writes the config, has `kanata --check` validate it and starts or restarts kanata on it. If kanata refuses it, the app reverts to the previous config by itself and says why.
 
-A change that runs is on trial: "Keep these changes? Reverting in N seconds." "Keep" makes it the active preset; "Revert" goes back at once. If you do nothing, the timer reverts it, even if you closed the app ([ADR 0012](adr/0012-revert-outlives-the-app.md)). This is the safety net for a mapping that makes the keyboard unusable. You cannot apply again before you keep or revert.
+A change that runs is on trial: "Keep these changes? Reverting in N seconds." The countdown starts at 20 seconds. "Keep" makes it the active preset; "Revert" goes back at once. If you do nothing, the timer reverts it, even if you closed the app ([ADR 0012](adr/0012-revert-outlives-the-app.md)). This is the safety net for a mapping that makes the keyboard unusable. You cannot apply again before you keep or revert.
 
 ## Emergency exit
 
@@ -36,16 +36,12 @@ If the keyboard does not work, press **Left Ctrl, Space and Esc together**: kana
 ## Settings and problems
 
 - "Settings": "Follow the active layer" makes the view switch to the layer kanata is on; "TCP port" is the port the app reads the layer through, on this computer only; "kanata program" picks another kanata than the bundled one.
-- When kanata does not start, "Show journal" shows its last lines, and "Copy diagnostics" puts a report on the clipboard for an issue.
+- When kanata does not start, "Show journal" shows its last lines, and the "Copy diagnostics" menu entry puts a report on the clipboard for an issue.
 - Quitting the app does not stop kanata. Stop it first to get the keyboard back as it was.
-- Presets and settings are in `~/.config/kanata-gui` ([ADR 0010](adr/0010-settings-and-state.md)).
+- Presets and settings are in `$XDG_CONFIG_HOME/kanata-gui` (default `~/.config/kanata-gui`); the generated config and the revert record are in `$XDG_STATE_HOME/kanata-gui` (default `~/.local/state/kanata-gui`) ([ADR 0010](adr/0010-settings-and-state.md)).
 
 ## Undoing the setup
 
 Open the "Setup" page and press "Undo the setup…". It stops kanata, removes its service from your account and takes your account out of the `input` and `uinput` groups, which asks for an administrator's password. Your presets and settings are kept unless you tick "Also delete my presets and settings". The groups apply until you log out, so log out and back in afterwards.
 
 The program files, the udev rule and the `uinput` group belong to the package `kanata-gui-common`; uninstalling it removes them. In a Flatpak the app shows the commands to run on the host instead.
-
-## Screenshots
-
-Not yet: they come from the released build.
