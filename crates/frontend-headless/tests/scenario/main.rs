@@ -1,6 +1,7 @@
 //! The scenarios: the headless frontend driving the session from start-up to quit on the fakes. Every feature adds its
 //! scenario here before a frontend shows it ([docs/testing.md](../../../../docs/testing.md)).
 
+mod access;
 mod common;
 mod installation;
 mod kanata;

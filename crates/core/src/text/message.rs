@@ -148,6 +148,21 @@ pub enum Message {
     SetupOnHost {
         commands: String,
     },
+    // The keyboard access (ADR 0014): what the setup asks for, and how a run of the helper ended.
+    /// The account is not in the groups: what the setup does, said plainly.
+    AccessNeeded,
+    /// The account is in the groups, but this session started before that.
+    AccessNeedsRelogin,
+    SetupAdded,
+    SetupRemoved,
+    SetupDismissed,
+    SetupNotAuthorized,
+    SetupNotInstalled,
+    SetupNoGroup,
+    /// The helper or pkexec failed; `detail` is what it printed.
+    SetupFailed {
+        detail: String,
+    },
     StartInterrupted,
     StopInterrupted,
     // Another kanata that would fight ours for the keyboard.
@@ -532,6 +547,43 @@ impl Message {
                 "A Flatpak cannot set up keyboard access. Run these commands on the host, then log out and back in:\n{commands}",
             )
             .with("commands", commands),
+            Self::AccessNeeded => tr(
+                "@info what the keyboard access is, before the user asks for it",
+                "kanata needs your account in the input and uinput groups. A member of input can read every keystroke, and a member of uinput can type as a keyboard. Setting this up asks for an administrator's password",
+            ),
+            Self::AccessNeedsRelogin => tr(
+                "@info:status the user is in the groups, but the session predates it",
+                "Your account is in the input and uinput groups. Log out and back in for this session to use them",
+            ),
+            Self::SetupAdded => tr(
+                "@info:status the setup added the user to the groups",
+                "Your account is in the input and uinput groups now. Log out and back in, then start kanata",
+            ),
+            Self::SetupRemoved => tr(
+                "@info:status the setup took the user out of the groups",
+                "Your account is out of the input and uinput groups. This session keeps them until you log out",
+            ),
+            Self::SetupDismissed => tr(
+                "@info:status the user closed the password prompt of the setup",
+                "The authentication was dismissed; nothing was changed",
+            ),
+            Self::SetupNotAuthorized => tr(
+                "@info:status the system did not allow the setup",
+                "The setup was not authorized; nothing was changed",
+            ),
+            Self::SetupNotInstalled => tr(
+                "@info:status the setup's helper or pkexec is not installed",
+                "The setup needs pkexec and the package kanata-gui-common, which are not installed",
+            ),
+            Self::SetupNoGroup => tr(
+                "@info:status a group the setup needs does not exist",
+                "The uinput or input group does not exist; reinstall the package kanata-gui-common. Nothing was changed",
+            ),
+            Self::SetupFailed { detail } => tr(
+                "@info:status the setup failed; {detail} is what the helper printed, in English",
+                "The setup failed: {detail}",
+            )
+            .with("detail", detail),
             Self::StartInterrupted => tr(
                 "@info:status why a start failed",
                 "The start ended without an answer; look at kanata's state",

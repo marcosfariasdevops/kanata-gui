@@ -254,6 +254,31 @@ install_with packaging/common/sysusers.conf 's/^g uinput - -$/g uinput name/'
 expect 'install: a sysusers entry systemd-sysusers refuses' fail 'systemd-sysusers' layout
 install_with packaging/common/modules-load.conf 's/^uinput$/uinput evdev/'
 expect 'install: a modules-load line that is not a module name' fail 'not a module name' layout
+layout_policy=packaging/common/dev.marcosfarias.KanataGui.policy
+install_with "$layout_policy" 's|</policyconfig>|<policyconfig>|'
+expect 'install: a polkit policy that is not well formed' fail 'xmllint' layout
+install_with "$layout_policy" 's|<vendor>|<vendr>|; s|</vendor>|</vendr>|'
+expect "install: a polkit policy with an element polkit's DTD does not have" fail 'elements polkit' layout
+install_with "$layout_policy" 's|<allow_active>auth_admin<|<allow_active>yes<|'
+expect 'install: a polkit action the active session runs without a password' fail "allow_active 'yes'" layout
+install_with "$layout_policy" 's|<allow_inactive>auth_admin<|<allow_inactive>auth_admin_keep<|'
+expect 'install: a polkit action that keeps the authentication' fail "allow_inactive 'auth_admin_keep'" layout
+install_with "$layout_policy" 's|</defaults>|</defaults><defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>yes</allow_active></defaults>|'
+expect 'install: a polkit action with a second defaults that overrides the first' fail 'not exactly one defaults' layout
+install_with "$layout_policy" 's|</action>|<annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/kanata-gui/kanata</annotate></action>|'
+expect 'install: a polkit action with a second program to run' fail 'not exactly one org.freedesktop.policykit.exec.path' layout
+install_with "$layout_policy" 's|kanata-gui-setup</annotate>|kanata</annotate>|'
+expect 'install: the setup action bound to another program the package installs' fail 'not /usr/libexec/kanata-gui/kanata-gui-setup' layout
+sed 's|^common   755 \(/usr/libexec/{NAME}/{NAME}-setup\)|common   775 \1|' packaging/install.manifest > "$PACKAGE_MANIFEST"
+expect 'install: a setup helper its group may write' fail 'not 755' layout
+install_with "$layout_policy" 's|<message>.*</message>|<message> </message>|'
+expect 'install: a polkit action without a message' fail 'has no message' layout
+install_with "$layout_policy" 's|kanata-gui-setup</annotate>|kanata-gui-helper</annotate>|'
+expect 'install: a polkit action that runs a program the package does not install' fail 'does not install' layout
+install_with "$layout_policy" 's|KanataGui.setup"|KanataGui.other"|'
+expect 'install: a policy without the setup action' fail 'holds no action dev.marcosfarias.KanataGui.setup' layout
+grep -v 'polkit-1/actions/' packaging/install.manifest > "$PACKAGE_MANIFEST"
+expect 'install: a manifest without the polkit policy' fail 'installs no /usr/share/polkit-1/actions/dev.marcosfarias.KanataGui.policy' layout
 unset PACKAGE_MANIFEST
 
 # the CI images' tags, in a copy of the files image.sh reads

@@ -13,6 +13,7 @@ pub mod preset;
 pub mod sandbox;
 pub mod service;
 pub mod settings;
+pub mod setup;
 pub mod store;
 pub mod text;
 pub mod xkb;

@@ -131,11 +131,29 @@ fn about_the_kanata_program() -> Vec<Message> {
     ]
 }
 
-/// What the app says of where the key labels come from, and where it runs in a Flatpak.
+/// What the app says of where the key labels come from, of the keyboard access, and where it runs in a Flatpak.
 fn outside_the_window() -> Vec<Message> {
     let mut all = in_a_flatpak().to_vec();
     all.extend([Message::LayoutSystemDefault, Message::LayoutFallback]);
+    all.extend(the_setup());
     all
+}
+
+/// What the app says of the keyboard access and of a run of the setup helper.
+fn the_setup() -> [Message; 9] {
+    [
+        Message::AccessNeeded,
+        Message::AccessNeedsRelogin,
+        Message::SetupAdded,
+        Message::SetupRemoved,
+        Message::SetupDismissed,
+        Message::SetupNotAuthorized,
+        Message::SetupNotInstalled,
+        Message::SetupNoGroup,
+        Message::SetupFailed {
+            detail: "gpasswd failed".to_owned(),
+        },
+    ]
 }
 
 /// What the app says where it runs in a Flatpak.
