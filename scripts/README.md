@@ -10,3 +10,5 @@ Shell for what the build tool does not do: the dev box, checks, CI and git hooks
 | `scripts/ci` | The CI runner's host | `image.sh` (builds the image the CI job and the toolbox share) |
 | `scripts/hooks` | Git hooks (`core.hooksPath`) | `commit-msg`, `pre-commit` |
 <!-- standard:end table -->
+
+Beside the standard's: `scripts/check/boundary.sh` (the frontend boundary, [frontends](../docs/frontends.md)), `scripts/check/scripts.sh` (tests of it and of `i18n.sh`), `scripts/check/i18n.sh` (the text catalog, [ADR 0011](../docs/adr/0011-user-facing-text-in-core.md)) and `scripts/i18n` (`extract.sh` refreshes `po/kanata-gui.pot`, `words.sh` the KDE frontend's `Words`, `pseudo.sh` builds the pseudo-language of [testing](../docs/testing.md)).
