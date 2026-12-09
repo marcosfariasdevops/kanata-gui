@@ -145,6 +145,8 @@ fn every() -> Vec<Message> {
             diagnostics: s("bad config"),
         },
         Message::PortTaken { port: 5829 },
+        Message::AutostartFailed { detail: s("no") },
+        Message::LoginUnitFailed { detail: s("no") },
         Message::TooOld {
             version: s("1.9.0"),
         },

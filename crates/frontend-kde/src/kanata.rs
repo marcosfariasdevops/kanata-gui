@@ -56,6 +56,10 @@ mod ffi {
         #[qsignal]
         fn show_window(self: Pin<&mut Kanata>);
 
+        /// Hide the window: closing it keeps the app in the tray.
+        #[qsignal]
+        fn hide_window(self: Pin<&mut Kanata>);
+
         /// Before the window first shows: the size it had (0 for the window's own) and whether it was maximized.
         #[qsignal]
         fn restore_window(self: Pin<&mut Kanata>, width: i32, height: i32, maximized: bool);
@@ -218,6 +222,7 @@ impl ffi::Kanata {
             }
             Event::Diagnostics(report) => self.diagnostics_ready(&QString::from(report.as_str())),
             Event::Window(Order::Show) => self.show_window(),
+            Event::Window(Order::Hide) => self.hide_window(),
             Event::Window(Order::Raise(token)) => {
                 if let Some(token) = token {
                     crate::platform::set_activation_token(&token);
@@ -237,6 +242,8 @@ impl ffi::Kanata {
             // the access is the SetupUndo object's (#63). The changes and their countdown are the Changes object's, a refused
             // change to the layers the LayersModel's.
             Event::Settings(_)
+            | Event::Autostart(_)
+            | Event::UnitAtLogin(_)
             | Event::SettingsProblem(_)
             | Event::DefaultPort(_)
             | Event::SettingsRefused(_)
