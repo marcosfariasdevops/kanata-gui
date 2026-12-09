@@ -88,19 +88,18 @@ fn the_tray_follows_kanata_from_stopped_to_running_and_back() {
     world.tray.click(TrayEvent::Toggle);
     let on = shown(&world, "the on icon", |s| s.icon == Icon::On);
     assert!(!on.attention);
-    assert_eq!(
-        on.entries.first(),
-        Some(&Entry::Toggle {
-            checked: true,
-            enabled: true
-        })
-    );
+    // once the start ended, the tooltip names the preset and the layer and the toggle is offered again
     let on = shown(&world, "the preset and the layer", |s| {
         s.description
             == Message::TrayTooltip {
                 preset: "default".to_owned(),
                 layer: "base".to_owned(),
             }
+            && s.entries.first()
+                == Some(&Entry::Toggle {
+                    checked: true,
+                    enabled: true,
+                })
     });
     assert_eq!(presets(&on), vec![("default", true)]);
 
@@ -196,13 +195,14 @@ fn only_the_presets_that_were_kept_are_run_from_the_tray_and_with_no_question() 
         Event::Answered(Answered::Kept) => Some(()),
         _ => None,
     });
-    let state = shown(&world, "default active", |s| {
+    // once it ended, both are offered again
+    shown(&world, "default active and offered", |s| {
         presets(s) == vec![("default", true), ("work", false)]
+            && s.entries.iter().all(|entry| match entry {
+                Entry::Preset { enabled, .. } => *enabled,
+                _ => true,
+            })
     });
-    assert!(state.entries.iter().all(|entry| match entry {
-        Entry::Preset { enabled, .. } => *enabled,
-        _ => true,
-    }));
     app.until("the countdown gone", |e| match e {
         Event::Changes(c) if !c.busy && !c.offers_keep() => Some(()),
         _ => None,
