@@ -35,7 +35,9 @@ mod ffi {
         /// `canAccept`: the choice is complete. For a tap-hold (`tapHold`): `variantNames` and the row `variant` of the chosen
         /// one, `holdNames` what it can hold and the row `hold` of the chosen one, `wantsHoldModifier` and the row
         /// `holdModifier` of `modifierNames`, the `tapTimeout` and `holdTimeout` it gets in ms, whether the key has
-        /// timings of its own (`ownTimings`), and the words of its fields (`label*`, `resetTimings`).
+        /// timings of its own (`ownTimings`), and the words of its fields (`label*`, `resetTimings`). A one-shot (`oneShot`, #34) uses
+        /// `holdNames`, `hold`, `wantsHoldModifier` and `holdModifier` for what it gives the next key, and has its
+        /// `oneShotTimeout` in ms.
         #[qobject]
         #[qml_element]
         #[qproperty(bool, opened)]
@@ -73,6 +75,10 @@ mod ffi {
         #[qproperty(QString, label_tap_timeout)]
         #[qproperty(QString, label_hold_timeout)]
         #[qproperty(QString, reset_timings)]
+        #[qproperty(bool, one_shot)]
+        #[qproperty(i32, one_shot_timeout)]
+        #[qproperty(QString, label_one_shot_effect)]
+        #[qproperty(QString, label_one_shot_timeout)]
         type KeyEditor = super::KeyEditorRust;
 
         /// Open the panel on the key with evdev `code`; false when the keyboard view cannot change it.
@@ -119,7 +125,11 @@ mod ffi {
         #[qinvokable]
         fn set_hold_timeout_ms(self: Pin<&mut KeyEditor>, ms: i32);
 
-        /// Give the tap-hold the preset's timings again.
+        /// Give the one-shot its own timeout, in ms.
+        #[qinvokable]
+        fn set_one_shot_timeout_ms(self: Pin<&mut KeyEditor>, ms: i32);
+
+        /// Give the tap-hold or the one-shot the preset's timings again.
         #[qinvokable]
         fn use_preset_timings(self: Pin<&mut KeyEditor>);
 
@@ -177,6 +187,10 @@ pub struct KeyEditorRust {
     label_tap_timeout: QString,
     label_hold_timeout: QString,
     reset_timings: QString,
+    one_shot: bool,
+    one_shot_timeout: i32,
+    label_one_shot_effect: QString,
+    label_one_shot_timeout: QString,
     /// The view the session sent last; none before the first.
     view: Option<KeyboardView>,
     /// The panel while it is open.
@@ -224,6 +238,10 @@ impl Default for KeyEditorRust {
             label_tap_timeout: words(&Message::LabelTapTimeout),
             label_hold_timeout: words(&Message::LabelHoldTimeout),
             reset_timings: words(&Message::ResetTimings),
+            one_shot: false,
+            one_shot_timeout: 1,
+            label_one_shot_effect: words(&Message::LabelOneShotEffect),
+            label_one_shot_timeout: words(&Message::LabelOneShotTimeout),
             view: None,
             panel: None,
         }
@@ -240,6 +258,7 @@ const fn key(kind: Kind) -> &'static str {
         Kind::Key => "Key",
         Kind::KeyWithMods => "KeyWithMods",
         Kind::TapHold => "TapHold",
+        Kind::OneShot => "OneShot",
         Kind::Disable => "Disable",
         Kind::LayerWhileHeld => "LayerWhileHeld",
         Kind::LayerSwitch => "LayerSwitch",
@@ -335,10 +354,15 @@ impl ffi::KeyEditor {
         self.change(|panel| panel.set_hold_timeout(u16::try_from(ms).ok()));
     }
 
+    fn set_one_shot_timeout_ms(self: Pin<&mut Self>, ms: i32) {
+        self.change(|panel| panel.set_one_shot_timeout(u16::try_from(ms).ok()));
+    }
+
     fn use_preset_timings(self: Pin<&mut Self>) {
         self.change(|panel| {
             panel.set_tap_timeout(None);
             panel.set_hold_timeout(None);
+            panel.set_one_shot_timeout(None);
         });
     }
 
@@ -441,10 +465,14 @@ impl ffi::KeyEditor {
         self.set_opened(true);
     }
 
-    /// Sets the properties of a tap-hold's fields from `panel`.
+    /// Sets the properties of a tap-hold's and a one-shot's fields from `panel`.
     fn show_tap_hold(mut self: Pin<&mut Self>, panel: &Panel) {
         self.as_mut()
             .set_tap_hold(panel.choice.kind == Kind::TapHold);
+        self.as_mut()
+            .set_one_shot(panel.choice.kind == Kind::OneShot);
+        self.as_mut()
+            .set_one_shot_timeout(i32::from(panel.one_shot_timeout()));
         self.as_mut().set_variant(row(TapHoldVariant::ALL
             .iter()
             .position(|v| *v == panel.choice.variant)));
@@ -471,7 +499,9 @@ impl ffi::KeyEditor {
         self.as_mut()
             .set_hold_timeout(i32::from(panel.hold_timeout()));
         self.as_mut().set_own_timings(
-            panel.choice.tap_timeout.is_some() || panel.choice.hold_timeout.is_some(),
+            panel.choice.tap_timeout.is_some()
+                || panel.choice.hold_timeout.is_some()
+                || panel.choice.one_shot_timeout.is_some(),
         );
     }
 

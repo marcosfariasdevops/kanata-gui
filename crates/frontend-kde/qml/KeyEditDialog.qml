@@ -124,9 +124,9 @@ KirigamiDialogs.Dialog {
 
             Controls.ComboBox {
                 objectName: "tapHoldHold"
-                visible: dialog.editor.tapHold
-                Kirigami.FormData.label: dialog.editor.labelHold
-                Accessible.name: dialog.editor.labelHold
+                visible: dialog.editor.tapHold || dialog.editor.oneShot
+                Kirigami.FormData.label: dialog.editor.oneShot ? dialog.editor.labelOneShotEffect : dialog.editor.labelHold
+                Accessible.name: dialog.editor.oneShot ? dialog.editor.labelOneShotEffect : dialog.editor.labelHold
                 model: dialog.editor.holdNames
                 currentIndex: dialog.editor.hold
                 onActivated: row => dialog.editor.chooseHold(row)
@@ -134,7 +134,7 @@ KirigamiDialogs.Dialog {
 
             Controls.ComboBox {
                 objectName: "tapHoldModifier"
-                visible: dialog.editor.tapHold && dialog.editor.wantsHoldModifier
+                visible: (dialog.editor.tapHold || dialog.editor.oneShot) && dialog.editor.wantsHoldModifier
                 Kirigami.FormData.label: dialog.editor.labelHoldModifier
                 Accessible.name: dialog.editor.labelHoldModifier
                 model: dialog.editor.modifierNames
@@ -192,9 +192,29 @@ KirigamiDialogs.Dialog {
                 }
             }
 
+            Controls.SpinBox {
+                id: oneShotTimeout
+
+                objectName: "oneShotTimeout"
+                visible: dialog.editor.oneShot
+                Kirigami.FormData.label: dialog.editor.labelOneShotTimeout
+                Accessible.name: dialog.editor.labelOneShotTimeout
+                editable: true
+                from: 1
+                to: 65535
+                stepSize: 100
+                onValueModified: dialog.editor.setOneShotTimeoutMs(oneShotTimeout.value)
+
+                Binding {
+                    target: oneShotTimeout
+                    property: "value"
+                    value: dialog.editor.oneShotTimeout
+                }
+            }
+
             Controls.Button {
                 objectName: "tapHoldPresetTimings"
-                visible: dialog.editor.tapHold
+                visible: dialog.editor.tapHold || dialog.editor.oneShot
                 text: dialog.editor.resetTimings
                 enabled: dialog.editor.ownTimings
                 onClicked: dialog.editor.usePresetTimings()
