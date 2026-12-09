@@ -77,6 +77,7 @@ impl App {
 
     /// Triggers the action whose `objectName` is `name`, as a click on it would; false when the window has none. A
     /// disabled action does nothing.
+    #[must_use]
     pub fn trigger(&self, name: &str) -> bool {
         self.engine
             .as_ref()
