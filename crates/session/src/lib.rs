@@ -26,7 +26,7 @@ use std::sync::mpsc::{Sender, channel};
 
 /// What a start that worked reports: the preset, kanata's version and its layer.
 pub use kanata_gui_core::activate::Activated;
-pub use kanata_gui_core::settings::{Problem, Settings};
+pub use kanata_gui_core::settings::{Problem, Settings, WindowState};
 pub use layout::{Chain, Found, Layout, LayoutSource, Source};
 pub use parts::{Connect, Dirs, Parts};
 pub use state::{
@@ -79,6 +79,13 @@ impl Session {
     /// next start.
     pub fn change_settings(&self, settings: Settings) {
         self.send(Input::ChangeSettings(settings));
+    }
+
+    /// The window's size and whether it is maximized, as it is when the window closes or Quit is chosen: report it
+    /// before [`Session::window_closed`] or [`Session::quit_chosen`]. Remembered in the frontend's own state file; a
+    /// maximized window keeps the size remembered before, since its own is the screen's.
+    pub fn window_state(&self, state: WindowState) {
+        self.send(Input::WindowState(state));
     }
 
     /// The user closed the window.

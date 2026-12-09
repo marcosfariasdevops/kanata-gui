@@ -7,7 +7,7 @@
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
-use kanata_gui_session::{Event, Job, Order, Parts, Session, Settings};
+use kanata_gui_session::{Event, Job, Order, Parts, Session, Settings, WindowState};
 
 /// What the window is, as the orders of the session left it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -16,11 +16,14 @@ pub struct Window {
     pub shown: bool,
     /// The exit code of the order to quit, once it came.
     pub exit: Option<i32>,
+    /// The size the session restored, once it did.
+    pub restored: Option<WindowState>,
 }
 
 impl Window {
     fn obey(&mut self, order: &Order) {
         match order {
+            Order::Restore(state) => self.restored = Some(*state),
             Order::Show | Order::ConfirmQuit(_) => self.shown = true,
             Order::Quit { code } => self.exit = Some(*code),
         }
@@ -130,6 +133,11 @@ impl Headless {
     /// The user changed the settings.
     pub fn change_settings(&self, settings: Settings) {
         self.session.change_settings(settings);
+    }
+
+    /// The window's size, reported before it closes or Quit is chosen.
+    pub fn report_window(&self, state: WindowState) {
+        self.session.window_state(state);
     }
 
     /// The user closed the window.

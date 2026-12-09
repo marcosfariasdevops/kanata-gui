@@ -20,8 +20,22 @@ pub enum Message {
         count: u32,
     },
     QuitTitle,
+    /// The button that confirms the Quit question.
+    QuitButton,
     QuitKeepsRunning,
     QuitMayKeepRunning,
+    /// The button that shows the journal's last lines of a failed unit.
+    ShowJournal,
+    // The pages and the navigation between them.
+    PageKeyboard,
+    PageAbout,
+    GoKeyboard,
+    GoAbout,
+    Quit,
+    // The About page.
+    AppDescription,
+    AboutAuthor,
+    AboutKanataCredit,
     /// What shows for the active layer while there is none.
     NoLayer,
     /// The active layer, by the name the user's config gives it.
@@ -148,6 +162,16 @@ impl Message {
             Self::LabelLayer,
             Self::LabelWorking,
             Self::QuitTitle,
+            Self::QuitButton,
+            Self::ShowJournal,
+            Self::PageKeyboard,
+            Self::PageAbout,
+            Self::GoKeyboard,
+            Self::GoAbout,
+            Self::Quit,
+            Self::AppDescription,
+            Self::AboutAuthor,
+            Self::AboutKanataCredit,
         ]
     }
 
@@ -175,6 +199,16 @@ impl Message {
                 *count,
             ),
             Self::QuitTitle => tr("@title:window the question before quitting", "Quit Kanata?"),
+            Self::QuitButton => tr("@action:button quit the app, kanata stays as it is", "_Quit"),
+            Self::ShowJournal => tr("@action:button show the last lines of kanata's journal", "Show _journal"),
+            Self::PageKeyboard => tr("@title the main page: kanata's layer and keyboard", "Keyboard"),
+            Self::PageAbout => tr("@title the page about the app", "About Kanata"),
+            Self::GoKeyboard => tr("@action:inmenu go to the main page", "_Keyboard"),
+            Self::GoAbout => tr("@action:inmenu go to the page about the app", "_About Kanata"),
+            Self::Quit => tr("@action:inmenu quit the app", "_Quit"),
+            Self::AppDescription => tr("@info what the app does, under its name", "Remap the keyboard with kanata"),
+            Self::AboutAuthor => tr("@item what a person did for the app", "Author"),
+            Self::AboutKanataCredit => tr("@item what kanata's author did for the app", "Author of kanata, which the app drives"),
             Self::QuitKeepsRunning => tr(
                 "@info the app quits and kanata keeps running",
                 "kanata keeps remapping the keyboard after the app quits. Stop it first to get the keyboard back as it was.",

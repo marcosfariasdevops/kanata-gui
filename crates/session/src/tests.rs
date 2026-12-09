@@ -14,7 +14,7 @@ use kanata_gui_core::store::Store;
 use crate::fake::{FakeLayout, World, hold};
 use crate::{
     Chain, Event, Found, Job, KanataState, LayoutSource, Link, Offer, Order, Parts, QuitNote,
-    Session, Settings, Source, StartError, Unit,
+    Session, Settings, Source, StartError, Unit, WindowState,
 };
 use kanata_gui_core::xkb::Names;
 
@@ -352,6 +352,56 @@ fn quit_asks_first_while_kanata_runs_and_leaves_it_running() {
         "{:?}",
         world.systemd.calls()
     );
+}
+
+#[test]
+fn the_window_size_is_restored_and_a_maximized_window_keeps_the_size_before() {
+    let world = World::new(hold);
+    let parts = || {
+        let mut parts = world.parts();
+        parts.dirs = parts.dirs.with_window("kanata-gui-test");
+        parts
+    };
+    let mut ui = Ui::start(parts());
+    assert_eq!(ui.order(), Order::Restore(WindowState::default()));
+    assert_eq!(ui.order(), Order::Show);
+    let sized = WindowState {
+        width: Some(800),
+        height: Some(500),
+        maximized: false,
+    };
+    ui.session.window_state(sized);
+    ui.session.window_closed();
+    assert_eq!(ui.order(), Order::Quit { code: 0 });
+    drop(ui);
+
+    let mut ui = Ui::start(parts());
+    assert_eq!(ui.order(), Order::Restore(sized));
+    ui.session.window_state(WindowState {
+        width: Some(1920),
+        height: Some(1080),
+        maximized: true,
+    });
+    ui.session.quit_chosen();
+    assert_eq!(ui.order(), Order::Show);
+    assert_eq!(ui.order(), Order::Quit { code: 0 });
+    drop(ui);
+
+    let mut ui = Ui::start(parts());
+    assert_eq!(
+        ui.order(),
+        Order::Restore(WindowState {
+            maximized: true,
+            ..sized
+        })
+    );
+}
+
+#[test]
+fn a_frontend_without_a_window_gets_no_restore() {
+    let world = World::new(hold);
+    let mut ui = Ui::start(world.parts());
+    assert_eq!(ui.order(), Order::Show);
 }
 
 #[test]

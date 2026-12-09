@@ -146,6 +146,8 @@ impl ffi::Kanata {
                 self.finished(&QString::from(error.as_str()));
             }
             Event::Window(Order::Show) => self.show_window(),
+            // why: the window state is the shell's (#16), which this bridge does not hold yet
+            Event::Window(Order::Restore(_)) => {}
             Event::Window(Order::ConfirmQuit(note)) => {
                 self.confirm_quit(&QString::from(qt(&note.message()).as_str()));
             }
@@ -160,7 +162,7 @@ impl cxx_qt::Initialize for ffi::Kanata {
     fn initialize(mut self: Pin<&mut Self>) {
         let (jobs, events) = (self.qt_thread(), self.qt_thread());
         let session = Session::start(
-            Parts::system(),
+            Parts::system(env!("CARGO_PKG_NAME")),
             move |job| {
                 // why: a failed queue means the object is gone, and with it the window
                 jobs.queue(move |_| job()).ok();
