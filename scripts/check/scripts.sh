@@ -32,16 +32,17 @@ fresh() {
 # the copy with <text> appended to <file>
 append() { printf '%s\n' "$2" >> "$ws/$1"; }
 # a crate named <name> in the copy, no code and no dependencies, and a dependency on it in <manifest>: a toolkit crate without the
-# toolkit, so the tree names it with no network; boundary.sh then lets cargo update the copy's lock file (offline: it adds the path crate alone)
+# toolkit, so the tree names it with no network, and the copy's lock file updated
 stub() {
   mkdir -p "$ws/stubs/$1/src"
   printf '[package]\nname = "%s"\nversion = "0.0.0"\nedition = "2024"\n' "$1" > "$ws/stubs/$1/Cargo.toml"
   : > "$ws/stubs/$1/src/lib.rs"
   printf '%s = { path = "%s" }\n' "$1" "$ws/stubs/$1" > "$tmp/dep.toml"
   sed -i "/^\[dependencies\]\$/r $tmp/dep.toml" "$ws/$2"
+  # why: boundary.sh reads the tree with --locked, so the copy's lock file takes the crate first; offline, the path crate needs no registry
+  (cd "$ws" && cargo update --offline --workspace > /dev/null 2>&1)
 }
-# why: a copy with a crate added has a lock file that needs the crate; cargo adds it offline (the path crate needs no registry)
-boundary() { BOUNDARY_UNLOCKED=1 sh "$root/scripts/check/boundary.sh" "$ws"; }
+boundary() { sh "$root/scripts/check/boundary.sh" "$ws"; }
 
 fresh
 expect 'boundary: the tree holds it' ok '' boundary
@@ -55,7 +56,8 @@ for row in \
   'an XDG directory|pub fn f() { let _ = std::env::var("XDG_CONFIG_HOME"); }|file I/O' \
   'a socket|pub fn f() { let _ = std::net::TcpStream::connect("x"); }|a socket' \
   'a D-Bus call|pub fn f() { let _ = zbus::blocking::Connection::session(); }|a D-Bus call' \
-  'a timer|pub fn f() { let _ = std::time::Instant::now(); }|a timer'; do
+  'a timer|pub fn f() { let _ = std::time::Instant::now(); }|a timer' \
+  'a sleep|pub fn f() { sleep(d); }|a timer'; do
   what=${row%%|*}
   rest=${row#*|}
   line=${rest%|*}
@@ -74,13 +76,17 @@ expect 'boundary: a QTimer in a frontend' fail 'a timer; the session owns the cl
 fresh
 printf 'import QtQuick\nItem {\n    Timer {\n        interval: 1\n    }\n}\n' > "$ws/crates/frontend-kde/qml/Zz.qml"
 expect 'boundary: a Timer in a frontend QML' fail 'a QML Timer' boundary
+printf 'void f() { QProcess p; }\n' > "$ws/crates/frontend-kde/src/x.cpp"
+expect 'boundary: a QProcess in a frontend' fail 'a spawned process' boundary
+printf 'void f() { QDBusConnection::sessionBus(); }\n' > "$ws/crates/frontend-kde/src/x.cpp"
+expect 'boundary: a QDBus call in a frontend' fail 'a D-Bus call' boundary
 # a comment may name what a frontend does not do
 fresh
 append "$fe" '// it never calls std::thread::spawn, std::fs or zbus'
 expect 'boundary: a comment is not read' ok '' boundary
 
 # a D-Bus or executor crate among a frontend's dependencies
-for crate in zbus tokio; do
+for crate in zbus tokio futures; do
   fresh
   stub "$crate" crates/frontend-kde/Cargo.toml
   expect "boundary: $crate in a frontend's dependencies" fail "kanata-gui-kde depends on $crate" boundary
@@ -93,6 +99,12 @@ expect 'boundary: a toolkit crate in core' fail 'kanata-gui-core has the toolkit
 fresh
 stub gtk4 crates/session/Cargo.toml
 expect 'boundary: a toolkit crate in the session' fail 'kanata-gui-session has the toolkit crate gtk4' boundary
+fresh
+stub gdk4 crates/session/Cargo.toml
+expect 'boundary: a GDK crate in the session' fail 'kanata-gui-session has the toolkit crate gdk4' boundary
+fresh
+stub libadwaita crates/core/Cargo.toml
+expect 'boundary: libadwaita in core' fail 'kanata-gui-core has the toolkit crate libadwaita' boundary
 # a crate in core's tree is in the session's too
 fresh
 stub glib crates/core/Cargo.toml
@@ -123,6 +135,13 @@ expect 'boundary: the headless scenario takes the step' ok '' boundary
 # the headless frontend's sources are held to the same rules
 printf 'pub fn f() { std::thread::spawn(|| {}); }\n' >> "$ws/crates/frontend-headless/src/lib.rs"
 expect 'boundary: a thread in the headless frontend' fail 'a thread; the session owns the threads' boundary
+
+# only the deadline of its UI thread (Instant::now) is allowed there, not a sleep
+sed -i '$d' "$ws/crates/frontend-headless/src/lib.rs"
+printf 'pub fn f() { let _ = std::time::Instant::now(); }\n' >> "$ws/crates/frontend-headless/src/lib.rs"
+expect 'boundary: Instant::now in the headless frontend' ok '' boundary
+printf 'pub fn f() { std::thread::sleep(d); }\n' >> "$ws/crates/frontend-headless/src/lib.rs"
+expect 'boundary: a sleep in the headless frontend' fail 'a timer; the session owns the clocks' boundary
 
 [ "$fails" = 0 ] || { echo "$fails script checks failed" >&2; exit 1; }
 echo "script checks passed"

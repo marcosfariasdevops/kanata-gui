@@ -18,12 +18,8 @@ miss() { echo "boundary: $*" >> "$misses"; }
 # a crate's package name, from its manifest
 pkg_name() { sed -n 's/^name *= *"\(.*\)"$/\1/p' "$1/Cargo.toml" | head -n 1; }
 # the crate names in a dependency tree, one per line
-# why: --locked, so the tree read is the lock file's; scripts.sh sets BOUNDARY_UNLOCKED for its copies, whose lock file lacks the crate it adds
 tree() {
-  lock=--locked
-  [ -z "${BOUNDARY_UNLOCKED:-}" ] || lock=
-  # shellcheck disable=SC2086 # why: $lock is one flag or nothing
-  cargo tree $lock --prefix none --format '{p}' "$@" | sed 's/ .*//' | sort -u
+  cargo tree --locked --prefix none --format '{p}' "$@" | sed 's/ .*//' | sort -u
 }
 toolkit='^(cxx-qt.*|qt.*|gtk.*|gdk.*|glib.*|gio.*|libadwaita.*|relm4.*)$'
 
@@ -55,10 +51,10 @@ for dir in crates/frontend-*; do
   for crate in $(deps "$dir/Cargo.toml" | grep -E '^(zbus.*|zvariant.*|tokio.*|futures.*|async-.*)$' || true); do
     miss "$pkg depends on $crate: D-Bus and the executor are the session's"
   done
-  # why: a comment may name what it does not do; a line that starts with // or * is not read
+  # why: a comment may name what it does not do; only a line that starts with //, * or /* (after blanks) is skipped
   find "$dir/src" -type f \( -name '*.rs' -o -name '*.cpp' -o -name '*.h' \) | LC_ALL=C sort | while IFS= read -r file; do
     # why: the headless frontend's UI thread waits for the session's events with a deadline (Instant::now), which is no clock that
-    # carries a rule; its sleeps and any other timer are still read
+    # carries a rule; every other timer there, a sleep included, is still read
     awk -v file="$file" -v headless="$([ "$dir" = crates/frontend-headless ] && echo 1 || echo 0)" '
       /^[ \t]*(\/\/|\*|\/\*)/ { next }
       /zbus|QDBus|sd_bus/ { print "boundary: " file ":" NR ": a D-Bus call; the session and its desktop seam make them" }
@@ -66,7 +62,7 @@ for dir in crates/frontend-*; do
       /process::Command|(^|[^A-Za-z_])Command::|QProcess/ { print "boundary: " file ":" NR ": a spawned process; core and the session run programs" }
       /std::fs|(^|[^A-Za-z_])fs::|(^|[^A-Za-z_])File::|read_to_string|XDG_[A-Z]+_HOME|QFile|QStandardPaths|QSettings/ { print "boundary: " file ":" NR ": file I/O; the session reads and writes the app'"'"'s files" }
       /TcpStream|TcpListener|UdpSocket|UnixStream|std::net|QTcpSocket|QLocalSocket|QUdpSocket/ { print "boundary: " file ":" NR ": a socket; the session owns kanata'"'"'s TCP link" }
-      /QTimer|(^|[^A-Za-z_:])sleep[(]|::sleep/ || (!headless && /(^|[^A-Za-z_])Instant::/) { print "boundary: " file ":" NR ": a timer; the session owns the clocks" }
+      /QTimer|(^|[^A-Za-z_:])sleep[(]|::sleep/ || (/(^|[^A-Za-z_])Instant::/ && !(headless && /Instant::now/)) { print "boundary: " file ":" NR ": a timer; the session owns the clocks" }
     ' "$file"
   done >> "$misses"
   find "$dir" -type f -name '*.qml' -not -path '*/target/*' | LC_ALL=C sort | while IFS= read -r file; do

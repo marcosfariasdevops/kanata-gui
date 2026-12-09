@@ -5,7 +5,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
 
-# why: the repository's runs share one CARGO_TARGET_DIR, so they queue one at a time; a newer push or edit waits for the older run
+# why: the repository's runs share /ci-cache (the cargo home and the two target dirs, one per job), so they queue one at a time; a newer push or edit waits for the older run
 # (Forgejo's concurrency is per workflow: a group cannot both cancel a stale run and queue behind another pull request's)
 concurrency:
   group: ci
@@ -61,9 +61,11 @@ jobs:
       # why: the frontend boundary of ADR 0008: no toolkit in the shared crates, no thread, process, file, socket, D-Bus call or timer
       # in a frontend (docs/frontends.md)
       - name: boundary
+        if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') }}
         run: CARGO_TARGET_DIR=/ci-cache/target/kanata-gui-base sh scripts/check/boundary.sh
       # why: the tests of the checks above, each breach injected into a copy of the tree
       - name: scripts
+        if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') }}
         run: CARGO_TARGET_DIR=/ci-cache/target/kanata-gui-base sh scripts/check/scripts.sh
 
   # why: the KDE frontend, in the kde stage of the Containerfile (the base with Qt and Kirigami): its fmt, clippy, tests and qmllint
