@@ -278,46 +278,55 @@ fn tap_hold_on_j(variant: TapHoldVariant, hold: Hold) -> Preset {
     p
 }
 
+/// Checks the tap-hold on J of `tap_hold_on_j` on `layout`, with the key's own timings, and that it survives JSON.
+fn check_tap_hold(
+    layout: LayoutId,
+    variant: TapHoldVariant,
+    hold: Hold,
+    own: (Option<u16>, Option<u16>),
+) {
+    let mut p = tap_hold_on_j(variant, hold);
+    p.layout = layout;
+    if let Some(Action::TapHold {
+        tap_timeout,
+        hold_timeout,
+        ..
+    }) = p.layers[0].keys.get_mut(&36)
+    {
+        (*tap_timeout, *hold_timeout) = own;
+    }
+    p.tap_hold = TapHoldTimings {
+        tap_timeout: 150,
+        hold_timeout: 250,
+    };
+    let json = serde_json::to_string(&p).unwrap();
+    assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
+    let text = generate(&p).unwrap();
+    assert!(
+        matches!(
+            check_text(kanata(), &text).unwrap(),
+            CheckOutcome::Valid { .. }
+        ),
+        "{layout:?} {variant:?} {hold:?} {own:?}:\n{text}"
+    );
+}
+
 /// Every variant, holding a modifier or a layer, with the preset's timings and with the key's own (the least ones
 /// included), passes kanata --check on every layout, and survives JSON.
 #[test]
 fn every_tap_hold_passes_kanata_check() {
+    let holds = [
+        Hold::Modifier {
+            modifier: Modifier::RightAlt,
+        },
+        Hold::Layer { layer: LayerId(1) },
+    ];
+    let timings = [(None, None), (Some(0), Some(1)), (Some(65535), Some(65535))];
     for id in LayoutId::ALL {
         for variant in TapHoldVariant::ALL {
-            for hold in [
-                Hold::Modifier {
-                    modifier: Modifier::RightAlt,
-                },
-                Hold::Layer { layer: LayerId(1) },
-            ] {
-                for (tap_timeout, hold_timeout) in
-                    [(None, None), (Some(0), Some(1)), (Some(65535), Some(65535))]
-                {
-                    let mut p = tap_hold_on_j(variant, hold);
-                    p.layout = id;
-                    if let Some(Action::TapHold {
-                        tap_timeout: tap,
-                        hold_timeout: held,
-                        ..
-                    }) = p.layers[0].keys.get_mut(&36)
-                    {
-                        *tap = tap_timeout;
-                        *held = hold_timeout;
-                    }
-                    p.tap_hold = TapHoldTimings {
-                        tap_timeout: 150,
-                        hold_timeout: 250,
-                    };
-                    let json = serde_json::to_string(&p).unwrap();
-                    assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
-                    let text = generate(&p).unwrap();
-                    assert!(
-                        matches!(
-                            check_text(kanata(), &text).unwrap(),
-                            CheckOutcome::Valid { .. }
-                        ),
-                        "{id:?} {variant:?} {hold:?} {tap_timeout:?} {hold_timeout:?}:\n{text}"
-                    );
+            for hold in holds {
+                for own in timings {
+                    check_tap_hold(id, variant, hold, own);
                 }
             }
         }
@@ -352,7 +361,7 @@ fn simulate(name: &str, text: &str, script: &str) -> Vec<String> {
         .map(str::trim_start)
         .find_map(|line| line.strip_prefix("Σout"))
         .unwrap_or_else(|| panic!("no output row in the simulator's table:\n{all}"));
-    row.trim_start_matches(|c: char| c == ' ' || c == '│')
+    row.trim_start_matches([' ', '│'])
         .split_whitespace()
         .map(str::to_owned)
         .collect()
