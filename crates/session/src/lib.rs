@@ -46,6 +46,7 @@ pub use instance::{Claim, Instance, claim, claim_session};
 /// What a start that worked reports: the preset, kanata's version and its layer.
 pub use kanata_gui_core::activate::Activated;
 pub use kanata_gui_core::autostart::{Launch, Start};
+pub use kanata_gui_core::defcfg_options::{DefcfgOptions, DetectMode, RawOption, RepeatRate};
 pub use kanata_gui_core::devices::Row as KeyboardRow;
 pub use kanata_gui_core::first_run::{KanataCheck, LayoutCheck, OtherKanata, Others};
 pub use kanata_gui_core::keyboard::{KeyView, KeyboardView, LayerTab, Neighbours};
@@ -284,6 +285,15 @@ impl Session {
     /// the most kanata takes.
     pub fn set_mouse_timings(&self, timings: MouseTimings) {
         self.send(Input::SetMouseTimings(timings));
+    }
+
+    /// Set the other `defcfg` options of the active preset (#48), as [`Session::set_unmapped_keys`] does: the named
+    /// ones and the raw list, all at once. Options whose raw list [`DefcfgOptions::check`] refuses are not taken and are
+    /// told with [`Event::DefcfgRefused`] (a frontend can check a text first with [`kanata_gui_core::defcfg_options::parse_raw`]). kanata reads some only when it
+    /// starts, so applying the change restarts it for those and reloads for the others; `kanata --check` judges a raw
+    /// option when the change is applied, and a refusal there keeps the old config.
+    pub fn set_defcfg_options(&self, options: DefcfgOptions) {
+        self.send(Input::SetDefcfgOptions(Box::new(options)));
     }
 
     /// Read the machine's keyboards again, for the list of [`Event::PresetSettings`]; the session reads them once at

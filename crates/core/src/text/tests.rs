@@ -227,6 +227,18 @@ fn the_settings() -> Vec<Message> {
     let s = |text: &str| text.to_owned();
     vec![
         Message::PortHint { port: 5829 },
+        Message::RawOptionOwned {
+            name: s("linux-dev"),
+        },
+        Message::RawOptionDanger {
+            name: s("danger-enable-cmd"),
+        },
+        Message::RawOptionNamed {
+            name: s("rapid-event-delay"),
+        },
+        Message::RawOptionName { name: s("a b") },
+        Message::RawOptionValue { name: s("x") },
+        Message::RawOptionTwice { name: s("x") },
         Message::SettingsUnreadable {
             path: s("/home/u/.config/kanata-gui/settings.toml"),
             reason: s("denied"),

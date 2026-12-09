@@ -10,17 +10,18 @@
 //! migration in the store. Schema 2 (#33) added the tap-hold action and the preset's tap-hold timings, schema 3 (#34) the
 //! one-shot action and the preset's one-shot timeout, schema 4 (#35) the macro action, schema 5 (#31) the preset's
 //! `process-unmapped-keys` setting and its keyboards to leave alone, schema 6 (#41, #42) the Unicode and the mouse
-//! actions and the preset's mouse timings, and schema 7 (#68, #71) the opposite-hand tap-holds, a tap-hold's prior-idle
-//! time, the tap-dance action and the caps-word action: an older app sees a file of a newer schema as too new and
-//! offers it read-only, where it would otherwise call it invalid.
+//! actions and the preset's mouse timings, schema 7 (#48) the preset's other `defcfg` options, schema 8 (#46) the custom geometry, and schema 9 (#68, #71)
+//! the opposite-hand tap-holds, a tap-hold's prior-idle time, the tap-dance action and the caps-word action: an older
+//! app sees a file of a newer schema as too new and offers it read-only, where it would otherwise call it invalid.
 
+use crate::defcfg_options::DefcfgOptions;
 use crate::devices;
 use crate::layout::LayoutId;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The schema version `Preset::new` writes.
-pub const SCHEMA: u32 = 7;
+pub const SCHEMA: u32 = 9;
 
 /// The preset's one-shot timeout when it sets none, in milliseconds (kanata's own example value, #34).
 pub const ONE_SHOT_TIMEOUT: u16 = 500;
@@ -574,6 +575,10 @@ pub struct Preset {
     /// defaults.
     #[serde(default, skip_serializing_if = "MouseTimings::is_default")]
     pub mouse: MouseTimings,
+    /// The other `defcfg` options (#48): six with a control of their own and a raw list; left out of the file while
+    /// they are all kanata's own behaviour.
+    #[serde(default, skip_serializing_if = "DefcfgOptions::is_default")]
+    pub defcfg: DefcfgOptions,
 }
 
 // why: serde's skip_serializing_if passes a reference
@@ -602,6 +607,7 @@ impl Preset {
             excluded_devices: BTreeSet::new(),
             one_shot_timeout: ONE_SHOT_TIMEOUT,
             mouse: MouseTimings::default(),
+            defcfg: DefcfgOptions::default(),
         }
     }
 
@@ -631,7 +637,24 @@ impl Preset {
     /// Whether the generated config has `process-unmapped-keys yes`: the setting, or a key that needs it.
     #[must_use]
     pub fn processes_unmapped_keys(&self) -> bool {
-        self.process_unmapped_keys || self.needs_unmapped_keys()
+        self.process_unmapped_keys || self.needs_unmapped_keys() || self.defcfg.block_unmapped_keys
+    }
+
+    /// Whether `process-unmapped-keys` cannot be turned off: a key decides on other keys, or `block-unmapped-keys` is on,
+    /// which works only with it.
+    #[must_use]
+    pub fn forces_unmapped_keys(&self) -> bool {
+        self.needs_unmapped_keys() || self.defcfg.block_unmapped_keys
+    }
+
+    /// Sets the other `defcfg` options (#48); whether that changed the preset. Options whose raw list kanata-gui refuses
+    /// ([`DefcfgOptions::check`]) are not taken.
+    pub fn set_defcfg_options(&mut self, options: DefcfgOptions) -> bool {
+        if options.check().is_err() || self.defcfg == options {
+            return false;
+        }
+        self.defcfg = options;
+        true
     }
 
     /// Sets `process-unmapped-keys`; whether that changed the preset.
@@ -674,6 +697,42 @@ impl Preset {
 mod tests {
     use super::*;
 
+    /// The other `defcfg` options (#48) are left out of the file while they are kanata's own, and a refused raw list is
+    /// never taken.
+    #[test]
+    fn the_defcfg_options_are_a_setting_that_a_refused_list_does_not_change() {
+        use crate::defcfg_options::{RawOption, RepeatRate};
+        let mut p = Preset::new(LayoutId::Iso);
+        assert!(!serde_json::to_string(&p).unwrap().contains("defcfg"));
+        let options = DefcfgOptions {
+            x11_repeat: Some(RepeatRate {
+                delay: 200,
+                rate: 25,
+            }),
+            ..DefcfgOptions::default()
+        };
+        assert!(p.set_defcfg_options(options.clone()));
+        assert!(!p.set_defcfg_options(options.clone()));
+        let json = serde_json::to_string(&p).unwrap();
+        assert!(
+            json.contains(r#""defcfg":{"x11_repeat":{"delay":200,"rate":25}}"#),
+            "{json}"
+        );
+        assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
+
+        let refused = DefcfgOptions {
+            raw: vec![RawOption {
+                name: "danger-enable-cmd".to_owned(),
+                value: "yes".to_owned(),
+            }],
+            ..options.clone()
+        };
+        assert!(!p.set_defcfg_options(refused));
+        assert_eq!(p.defcfg, options);
+        assert!(p.set_defcfg_options(DefcfgOptions::default()));
+        assert!(!serde_json::to_string(&p).unwrap().contains("defcfg"));
+    }
+
     #[test]
     fn json_has_the_schema_and_round_trips() {
         let mut p = Preset::new(LayoutId::Iso);
@@ -688,7 +747,7 @@ mod tests {
             .keys
             .insert(31, Action::LayerSwitch { layer: LayerId(0) });
         let json = serde_json::to_string(&p).unwrap();
-        assert!(json.starts_with(r#"{"schema":7,"layout":"iso","#), "{json}");
+        assert!(json.starts_with(r#"{"schema":9,"layout":"iso","#), "{json}");
         assert!(json.contains(r#""type":"key_with_mods""#), "{json}");
         assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
     }

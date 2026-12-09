@@ -13,6 +13,7 @@ use kanata_gui_core::activate::{self, ACTIVE_FILE, Activated, Setup, activate};
 use kanata_gui_core::apply::RunningConfig;
 use kanata_gui_core::autostart::{Close, StartWindow, on_close, start_window};
 use kanata_gui_core::conflict::{self, ProcessLister};
+use kanata_gui_core::defcfg_options::DefcfgOptions;
 use kanata_gui_core::diagnostics::{self, Facts};
 use kanata_gui_core::edits::Edits;
 use kanata_gui_core::first_run::{self, KanataCheck, LayoutCheck, Others};
@@ -280,6 +281,8 @@ pub(crate) enum Input {
     SetOneShotTimeout(u16),
     /// Set the wheel and pointer interval and distance a key takes that has none of its own.
     SetMouseTimings(MouseTimings),
+    /// Set the other `defcfg` options of the preset (#48).
+    SetDefcfgOptions(Box<DefcfgOptions>),
     /// Read the machine's keyboards again.
     RefreshKeyboards,
     /// Show this preset; true once the user confirmed that the changes go.
@@ -1650,6 +1653,7 @@ where
             | Input::SetTapHoldTimings(_)
             | Input::SetOneShotTimeout(_)
             | Input::SetMouseTimings(_)
+            | Input::SetDefcfgOptions(_)
             | Input::Apply
             | Input::Discard
             | Input::Keep

@@ -1344,3 +1344,125 @@ fn a_name_in_a_plain_string_would_break_the_config() {
         "{name}: {naive}"
     );
 }
+
+/// The other `defcfg` options (#48): each named option reaches the generated config on its own and passes `--check`, and
+/// all of them together do, with a raw option beside them.
+#[test]
+fn the_named_defcfg_options_reach_the_config_and_pass_kanata_check() {
+    use kanata_gui_core::defcfg_options::{DefcfgOptions, DetectMode, RawOption, RepeatRate};
+    let with = |options: DefcfgOptions| {
+        let mut p = busy(LayoutId::Iso);
+        p.defcfg = options;
+        generate(&p).unwrap()
+    };
+    let one = |options: DefcfgOptions, line: &str| {
+        let text = with(options);
+        assert!(text.contains(&format!("\n  {line}\n")), "{line}: {text}");
+        passes(&text, line);
+    };
+    one(
+        DefcfgOptions {
+            continue_if_no_devs_found: true,
+            ..DefcfgOptions::default()
+        },
+        "linux-continue-if-no-devs-found yes",
+    );
+    for mode in DetectMode::ALL {
+        one(
+            DefcfgOptions {
+                device_detect_mode: Some(mode),
+                ..DefcfgOptions::default()
+            },
+            &format!("linux-device-detect-mode {}", mode.kanata_name()),
+        );
+    }
+    one(
+        DefcfgOptions {
+            block_unmapped_keys: true,
+            ..DefcfgOptions::default()
+        },
+        "block-unmapped-keys yes",
+    );
+    one(
+        DefcfgOptions {
+            rapid_event_delay: 20,
+            ..DefcfgOptions::default()
+        },
+        "rapid-event-delay 20",
+    );
+    one(
+        DefcfgOptions {
+            drop_hardware_repeat: true,
+            ..DefcfgOptions::default()
+        },
+        "allow-hardware-repeat no",
+    );
+    one(
+        DefcfgOptions {
+            x11_repeat: Some(RepeatRate {
+                delay: 400,
+                rate: 50,
+            }),
+            ..DefcfgOptions::default()
+        },
+        "linux-x11-repeat-delay-rate 400,50",
+    );
+    one(
+        DefcfgOptions {
+            raw: vec![RawOption {
+                name: "linux-use-trackpoint-property".to_owned(),
+                value: "yes".to_owned(),
+            }],
+            ..DefcfgOptions::default()
+        },
+        "linux-use-trackpoint-property yes",
+    );
+
+    let all = with(DefcfgOptions {
+        continue_if_no_devs_found: true,
+        device_detect_mode: Some(DetectMode::KeyboardMice),
+        block_unmapped_keys: true,
+        rapid_event_delay: 12,
+        drop_hardware_repeat: true,
+        x11_repeat: Some(RepeatRate {
+            delay: 250,
+            rate: 30,
+        }),
+        raw: vec![RawOption {
+            name: "linux-use-trackpoint-property".to_owned(),
+            value: "yes".to_owned(),
+        }],
+    });
+    passes(&all, "all of them");
+}
+
+/// A raw option kanata does not know, or a value it cannot read, makes the config invalid and `--check` says why (which
+/// the apply shows and does not apply); one it knows passes. A value that tries to end the `defcfg` is refused before
+/// the config is written (`defcfg_options`), so it never reaches kanata.
+#[test]
+fn a_raw_defcfg_option_is_for_kanata_check_to_judge() {
+    use kanata_gui_core::defcfg_options::{DefcfgOptions, RawOption};
+    let with = |name: &str, value: &str| {
+        let mut p = busy(LayoutId::Iso);
+        p.defcfg = DefcfgOptions {
+            raw: vec![RawOption {
+                name: name.to_owned(),
+                value: value.to_owned(),
+            }],
+            ..DefcfgOptions::default()
+        };
+        generate(&p).unwrap()
+    };
+    passes(&with("log-layer-changes", "no"), "a known option");
+    for (name, value) in [
+        ("no-such-option", "yes"),
+        ("log-layer-changes", "perhaps"),
+        ("linux-use-trackpoint-property", "maybe"),
+    ] {
+        let text = with(name, value);
+        let CheckOutcome::Invalid { diagnostics } = check_text(kanata(), &text).unwrap() else {
+            panic!("{name} {value} passed:\n{text}");
+        };
+        assert!(!diagnostics.trim().is_empty(), "{name} {value}");
+    }
+}

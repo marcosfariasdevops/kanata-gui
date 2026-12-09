@@ -194,7 +194,9 @@ pub type Step = fn(Value) -> Result<Value, String>;
 
 /// The steps from schema N to N+1, at index N-1. Changing the model in a way an old reader cannot read bumps `SCHEMA`
 /// and appends a step here, in the same change.
-const STEPS: &[Step] = &[v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7];
+const STEPS: &[Step] = &[
+    v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8, v8_to_v9,
+];
 
 /// Schema 2 added the tap-hold action and the tap-hold timings (#33), which a document of schema 1 does not have and
 /// needs nothing for: the bump only makes an older app call a file with a tap-hold too new.
@@ -247,14 +249,35 @@ fn v5_to_v6(v: Value) -> Result<Value, String> {
     Ok(v)
 }
 
-/// Schema 7 added the opposite-hand tap-holds and a tap-hold's prior-idle time (#68), the tap-dance action and the
-/// caps-word action (#71), which a document of schema 6 does not have and needs nothing for: the bump only makes an
-/// older app call a file that has them too new.
+/// Schema 7 added the preset's other `defcfg` options and its raw list of them (#48), which a document of schema 6 does
+/// not have and needs nothing for (all of them default to kanata's own behaviour): the bump only makes an older app
+/// call a file that has them too new.
 #[expect(
     clippy::unnecessary_wraps,
     reason = "a migration step returns a result"
 )]
 fn v6_to_v7(v: Value) -> Result<Value, String> {
+    Ok(v)
+}
+
+/// Schema 8 (#46, custom geometry) is taken by its own pull request, which brings its fields; this no-op holds its
+/// place in the chain until that merges.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "a migration step returns a result"
+)]
+fn v7_to_v8(v: Value) -> Result<Value, String> {
+    Ok(v)
+}
+
+/// Schema 9 added the opposite-hand tap-holds and a tap-hold's prior-idle time (#68), the tap-dance action and the
+/// caps-word action (#71), which a document of schema 8 does not have and needs nothing for: the bump only makes an
+/// older app call a file that has them too new.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "a migration step returns a result"
+)]
+fn v8_to_v9(v: Value) -> Result<Value, String> {
     Ok(v)
 }
 
@@ -1311,16 +1334,53 @@ mod tests {
         ));
     }
 
+    /// A preset of schema 7 holds its other `defcfg` options and its raw list, and reads back as it was written.
     #[test]
-    fn a_preset_with_the_tap_variants_reads_and_a_newer_one_is_too_new() {
+    fn a_preset_with_defcfg_options_reads_and_a_newer_one_is_too_new() {
         let v7 = parse_app(
             "v7",
-            include_bytes!("../tests/fixtures/presets/app-v7-tap-variants.json"),
+            include_bytes!("../tests/fixtures/presets/app-v7-defcfg.json"),
         )
         .unwrap();
         assert_eq!(v7.schema, SCHEMA);
+        assert!(v7.defcfg.continue_if_no_devs_found && v7.defcfg.block_unmapped_keys);
+        assert_eq!(
+            v7.defcfg.device_detect_mode,
+            Some(crate::defcfg_options::DetectMode::KeyboardOnly)
+        );
+        assert_eq!(v7.defcfg.rapid_event_delay, 12);
+        assert!(v7.defcfg.drop_hardware_repeat);
+        assert_eq!(
+            v7.defcfg.x11_repeat,
+            Some(crate::defcfg_options::RepeatRate {
+                delay: 400,
+                rate: 50
+            })
+        );
+        assert_eq!(v7.defcfg.raw.len(), 1);
+        assert_eq!(
+            parse_app("again", serde_json::to_string(&v7).unwrap().as_bytes()).unwrap(),
+            v7
+        );
+
+        let newer = include_str!("../tests/fixtures/presets/app-v7-defcfg.json")
+            .replace("\"schema\": 7", "\"schema\": 99");
         assert!(matches!(
-            v7.layers[0].keys[&33],
+            parse_app("newer", newer.as_bytes()),
+            Err(Error::TooNew { found: 99, .. })
+        ));
+    }
+
+    #[test]
+    fn a_preset_with_the_tap_variants_reads_and_a_newer_one_is_too_new() {
+        let v9 = parse_app(
+            "v9",
+            include_bytes!("../tests/fixtures/presets/app-v9-tap-variants.json"),
+        )
+        .unwrap();
+        assert_eq!(v9.schema, SCHEMA);
+        assert!(matches!(
+            v9.layers[0].keys[&33],
             Action::TapHold {
                 variant: crate::preset::TapHoldVariant::TapHoldOppositeHand,
                 prior_idle: Some(150),
@@ -1328,24 +1388,24 @@ mod tests {
             }
         ));
         assert!(matches!(
-            &v7.layers[0].keys[&30],
+            &v9.layers[0].keys[&30],
             Action::TapDance { steps, timeout: Some(250) } if steps.len() == 3
         ));
         assert_eq!(
-            v7.layers[0].keys[&58],
+            v9.layers[0].keys[&58],
             Action::CapsWord {
                 toggle: true,
                 timeout: None
             }
         );
-        assert!(v7.needs_hands());
+        assert!(v9.needs_hands());
         assert_eq!(
-            parse_app("again", serde_json::to_string(&v7).unwrap().as_bytes()).unwrap(),
-            v7
+            parse_app("again", serde_json::to_string(&v9).unwrap().as_bytes()).unwrap(),
+            v9
         );
 
-        let newer = include_str!("../tests/fixtures/presets/app-v7-tap-variants.json")
-            .replace("\"schema\": 7", "\"schema\": 99");
+        let newer = include_str!("../tests/fixtures/presets/app-v9-tap-variants.json")
+            .replace("\"schema\": 9", "\"schema\": 99");
         assert!(matches!(
             parse_app("newer", newer.as_bytes()),
             Err(Error::TooNew { found: 99, .. })

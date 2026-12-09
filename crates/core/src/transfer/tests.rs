@@ -205,11 +205,11 @@ fn a_file_of_schema_3_with_one_shots_imports() {
     assert_eq!(parse(&to_json(&v3).unwrap()).unwrap(), v3);
 }
 
-/// A file of schema 7 with the tap variants imports as it is, and what the app exports reads back.
+/// A file of schema 9 with the tap variants imports as it is, and what the app exports reads back.
 #[test]
 fn a_file_of_schema_6_with_tap_dances_and_caps_words_imports() {
     let v6 = parse(include_bytes!(
-        "../../tests/fixtures/presets/app-v7-tap-variants.json"
+        "../../tests/fixtures/presets/app-v9-tap-variants.json"
     ))
     .unwrap();
     assert!(
