@@ -10,5 +10,6 @@
     <file preprocess="xml-stripblanks">preset_settings_page.ui</file>
     <file preprocess="xml-stripblanks">settings_page.ui</file>
     <file preprocess="xml-stripblanks">setup_page.ui</file>
+    <file preprocess="xml-stripblanks">geometry_import_dialog.ui</file>
   </gresource>
 </gresources>
