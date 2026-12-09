@@ -11,8 +11,9 @@
 //! one-shot action and the preset's one-shot timeout, schema 4 (#35) the macro action, schema 5 (#31) the preset's
 //! `process-unmapped-keys` setting and its keyboards to leave alone, schema 6 (#41, #42) the Unicode and the mouse
 //! actions and the preset's mouse timings, schema 7 (#48) the preset's other `defcfg` options, schema 8 (#46) the preset's own imported keyboard geometry, `custom_layout`, and schema 9 (#68, #71) the
-//! opposite-hand tap-holds, a tap-hold's prior-idle time, the tap-dance action and the caps-word action: an older
-//! app sees a file of a newer schema as too new and offers it read-only, where it would otherwise call it invalid.
+//! opposite-hand tap-holds, a tap-hold's prior-idle time, the tap-dance action and the caps-word action, and schema 10 (#43, #70) the chords, the virtual keys and the leader
+//! sequences with their settings and the leader action: an older app sees a file of a newer schema as too new and offers
+//! it read-only, where it would otherwise call it invalid.
 
 use crate::defcfg_options::DefcfgOptions;
 use crate::devices;
@@ -21,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The schema version `Preset::new` writes.
-pub const SCHEMA: u32 = 9;
+pub const SCHEMA: u32 = 10;
 
 /// The preset's one-shot timeout when it sets none, in milliseconds (kanata's own example value, #34).
 pub const ONE_SHOT_TIMEOUT: u16 = 500;
@@ -37,6 +38,18 @@ pub const TAP_DANCE_MIN_STEPS: usize = 2;
 
 /// The most steps a tap-dance has: more taps than that are not something to remember.
 pub const TAP_DANCE_MAX_STEPS: usize = 8;
+
+/// How long, in milliseconds, all the keys of a chord have to be pressed within when the chord sets no other (#43).
+pub const CHORD_TIMEOUT: u16 = 50;
+
+/// kanata's `chords-v2-min-idle` when the config sets none, and the least it takes, in milliseconds (#43).
+pub const CHORDS_MIN_IDLE: u16 = 5;
+
+/// The fewest keys of a chord: kanata's own least.
+pub const CHORD_MIN_KEYS: usize = 2;
+
+/// The most keys of a chord: more than that are not pressed together.
+pub const CHORD_MAX_KEYS: usize = 6;
 
 /// A layer's identity: stable across renames, so actions that point at a layer survive one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -539,6 +552,86 @@ pub struct Layer {
     pub keys: BTreeMap<u16, Action>,
 }
 
+/// When a chord's action is released (#43): kanata's release behaviour of `defchordsv2`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChordRelease {
+    /// `first-release`: when the first of its keys is released.
+    #[default]
+    FirstRelease,
+    /// `all-released`: when every one of its keys is released.
+    AllReleased,
+}
+
+impl ChordRelease {
+    /// The behaviours, in the order the list offers them.
+    pub const ALL: [ChordRelease; 2] = [ChordRelease::FirstRelease, ChordRelease::AllReleased];
+
+    /// The behaviour's name in a config.
+    #[must_use]
+    pub const fn kanata_name(self) -> &'static str {
+        match self {
+            ChordRelease::FirstRelease => "first-release",
+            ChordRelease::AllReleased => "all-released",
+        }
+    }
+}
+
+/// Keys pressed together that give an action of their own (#43, kanata's `defchordsv2`): pressed apart, or not all within
+/// the timeout, each key does what its layer says. A chord is the preset's, not a layer's; it is off on the layers
+/// `disabled_layers` names. The limits ([`Chord::fits`]) are checked when the config is generated and when the session
+/// takes a chord.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Chord {
+    /// The keys, by evdev code: [`CHORD_MIN_KEYS`] to [`CHORD_MAX_KEYS`], each a key of the layout.
+    pub keys: BTreeSet<u16>,
+    /// What the chord does; never [`Action::Passthrough`], which kanata refuses in a chord.
+    pub action: Action,
+    /// The milliseconds, from the first key's press, within which every key is pressed; at least 1.
+    pub timeout: u16,
+    pub release: ChordRelease,
+    /// The layers on which the chord is off.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub disabled_layers: BTreeSet<LayerId>,
+}
+
+impl Chord {
+    /// A chord of `keys` that does `action`, with the default timeout and release, on every layer.
+    #[must_use]
+    pub fn new(keys: BTreeSet<u16>, action: Action) -> Self {
+        Self {
+            keys,
+            action,
+            timeout: CHORD_TIMEOUT,
+            release: ChordRelease::FirstRelease,
+            disabled_layers: BTreeSet::new(),
+        }
+    }
+
+    /// Whether kanata takes the chord and the model allows it: the count of its keys within its limits, a timeout of at
+    /// least 1 and an action other than passthrough. Whether its keys and layers are the preset's is the preset's to say.
+    #[must_use]
+    pub fn fits(&self) -> bool {
+        (CHORD_MIN_KEYS..=CHORD_MAX_KEYS).contains(&self.keys.len())
+            && self.timeout > 0
+            && self.action != Action::Passthrough
+    }
+}
+
+fn default_chords_min_idle() -> u16 {
+    CHORDS_MIN_IDLE
+}
+
+// why: serde's skip_serializing_if passes a reference
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if passes a reference"
+)]
+fn is_default_chords_min_idle(ms: &u16) -> bool {
+    *ms == CHORDS_MIN_IDLE
+}
+
 /// An app preset.
 ///
 /// The model has the `defcfg` options of the preset's settings page (#31): `process-unmapped-keys` and the keyboards
@@ -584,6 +677,17 @@ pub struct Preset {
     /// they are all kanata's own behaviour.
     #[serde(default, skip_serializing_if = "DefcfgOptions::is_default")]
     pub defcfg: DefcfgOptions,
+    /// The chords (#43), in the order the list shows them; left out of the file while there are none. A config with one
+    /// has `concurrent-tap-hold yes`, which kanata requires of `defchordsv2`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chords: Vec<Chord>,
+    /// kanata's `chords-v2-min-idle` (#43): after a key that is no chord, chords are skipped for this long, in
+    /// milliseconds; at least [`CHORDS_MIN_IDLE`]. Left out of the file while it is that.
+    #[serde(
+        default = "default_chords_min_idle",
+        skip_serializing_if = "is_default_chords_min_idle"
+    )]
+    pub chords_min_idle: u16,
 }
 
 // why: serde's skip_serializing_if passes a reference
@@ -614,7 +718,17 @@ impl Preset {
             one_shot_timeout: ONE_SHOT_TIMEOUT,
             mouse: MouseTimings::default(),
             defcfg: DefcfgOptions::default(),
+            chords: Vec::new(),
+            chords_min_idle: CHORDS_MIN_IDLE,
         }
+    }
+
+    /// Every action of the preset: each key's on each layer, then each chord's.
+    pub fn actions(&self) -> impl Iterator<Item = &Action> {
+        self.layers
+            .iter()
+            .flat_map(|layer| layer.keys.values())
+            .chain(self.chords.iter().map(|chord| &chord.action))
     }
 
     /// The physical layout the preset is on: its own imported geometry, or the built-in one `layout` names.
@@ -629,23 +743,17 @@ impl Preset {
     /// sees only for the keys it processes: the config has `process-unmapped-keys yes`.
     #[must_use]
     pub fn needs_unmapped_keys(&self) -> bool {
-        self.layers
-            .iter()
-            .flat_map(|layer| layer.keys.values())
-            .any(|action| {
-                matches!(action, Action::TapHold { variant, .. } if variant.needs_unmapped_keys())
-            })
+        self.actions().any(|action| {
+            matches!(action, Action::TapHold { variant, .. } if variant.needs_unmapped_keys())
+        })
     }
 
     /// Whether a key is a tap-hold that decides by the hand of the other key: the config needs `defhands` (#68).
     #[must_use]
     pub fn needs_hands(&self) -> bool {
-        self.layers
-            .iter()
-            .flat_map(|layer| layer.keys.values())
-            .any(
-                |action| matches!(action, Action::TapHold { variant, .. } if variant.needs_hands()),
-            )
+        self.actions().any(
+            |action| matches!(action, Action::TapHold { variant, .. } if variant.needs_hands()),
+        )
     }
 
     /// Whether the generated config has `process-unmapped-keys yes`: the setting, or a key that needs it.
@@ -761,7 +869,10 @@ mod tests {
             .keys
             .insert(31, Action::LayerSwitch { layer: LayerId(0) });
         let json = serde_json::to_string(&p).unwrap();
-        assert!(json.starts_with(r#"{"schema":9,"layout":"iso","#), "{json}");
+        assert!(
+            json.starts_with(r#"{"schema":10,"layout":"iso","#),
+            "{json}"
+        );
         assert!(json.contains(r#""type":"key_with_mods""#), "{json}");
         assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
     }
