@@ -642,10 +642,7 @@ fn the_key_edit_panel_makes_a_unicode_character_and_the_mouse_actions() {
         p.set_mouse_distance(Some(8));
     });
     // the panel opens on what was made
-    assert_eq!(
-        Panel::open(&v, KEY_J).unwrap().choice.kind,
-        Kind::MouseMove
-    );
+    assert_eq!(Panel::open(&v, KEY_J).unwrap().choice.kind, Kind::MouseMove);
     app.ui.apply_changes();
     let applied = app.until("the apply", |e| match e {
         Event::Applied(r) => Some(r.is_ok()),

@@ -220,7 +220,9 @@ fn the_mouse_values_are_kept_with_the_preset_and_brought_into_range() {
         move_interval: 5,
         move_distance: u16::MAX,
     });
-    let view = settings(&mut app, "the mouse values", |v| v.mouse.wheel_distance == 240);
+    let view = settings(&mut app, "the mouse values", |v| {
+        v.mouse.wheel_distance == 240
+    });
     assert_eq!(
         (view.mouse.wheel_interval, view.mouse.move_distance),
         (1, 30000)

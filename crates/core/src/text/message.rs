@@ -1926,17 +1926,17 @@ impl Message {
             .with("character", character),
             Self::ActionMouseButton { button } => tr(
                 "@item the action of a key: it presses the mouse button {button}, a button's name",
-                "Mouse {button}",
+                "Mouse: {button}",
             )
             .with("button", button),
             Self::ActionMouseWheel { direction } => tr(
                 "@item the action of a key: it scrolls the mouse wheel; {direction} is up, down, left or right",
-                "Scroll {direction}",
+                "Scroll: {direction}",
             )
             .with("direction", direction),
             Self::ActionMouseMove { direction } => tr(
                 "@item the action of a key: it moves the pointer; {direction} is up, down, left or right",
-                "Move pointer {direction}",
+                "Move pointer: {direction}",
             )
             .with("direction", direction),
             Self::KeyRemapped { key, action } => tr(
