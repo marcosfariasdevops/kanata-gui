@@ -1744,6 +1744,8 @@ where
         if undone.data == Data::Deleted {
             // why: reading the store would make its directory again
             self.preset = None;
+            // the deleted state's active and kept presets are gone with it; a later write must not bring them back
+            self.remembered = Slot::open(&self.parts.dirs.state);
             self.selected = None;
             self.active = None;
             self.listed = None;

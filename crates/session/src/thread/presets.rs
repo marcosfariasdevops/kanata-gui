@@ -91,7 +91,8 @@ where
         let locked = self.locked();
         if self.listed.is_none() {
             // why: a store whose directory an undo deleted is not made again by reading it
-            let read = if self.parts.dirs.config.exists() {
+            let stored = self.parts.dirs.config.exists();
+            let read = if stored {
                 let wanted = self.remembered.value().active_preset.clone();
                 Store::open(&self.parts.dirs.config).and_then(|store| {
                     List::read(&store, wanted.as_deref(), self.selected.as_deref(), locked)
@@ -99,8 +100,10 @@ where
             } else {
                 Ok(List::default())
             };
-            // a preset removed outside the app is no longer one the user kept (ADR 0022)
-            if let Ok(read) = &read
+            // a preset removed outside the app is no longer one the user kept (ADR 0022); with no store there is nothing
+            // to compare, and writing the state would make the directory an undo deleted again
+            if stored
+                && let Ok(read) = &read
                 && self
                     .remembered
                     .value()

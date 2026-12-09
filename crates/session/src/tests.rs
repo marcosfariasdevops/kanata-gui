@@ -982,6 +982,13 @@ fn undoing_the_setup_deletes_the_data_when_asked() {
     assert_eq!(undone.data, Data::Deleted);
     assert!(!dirs.config.exists());
     assert!(!dirs.state.exists());
+
+    // the list is read again, and finds none of the presets the deleted state kept
+    ui.session.select_preset("work".to_owned());
+    ui.until("the refusal", |e| {
+        matches!(e, Event::PresetRefused(_)).then_some(())
+    });
+    assert!(!dirs.state.exists());
 }
 
 #[test]
