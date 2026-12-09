@@ -336,6 +336,70 @@ mod ffi {
             READ,
             CONSTANT
         )]
+        #[qproperty(QString, start_at_login, cxx_name = "startAtLogin", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            start_at_login_hint,
+            cxx_name = "startAtLoginHint",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            autostart_pending,
+            cxx_name = "autostartPending",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            autostart_refused,
+            cxx_name = "autostartRefused",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            autostart_no_portal,
+            cxx_name = "autostartNoPortal",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            autostart_timed_out,
+            cxx_name = "autostartTimedOut",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            autostart_reason,
+            cxx_name = "autostartReason",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            start_kanata_at_login,
+            cxx_name = "startKanataAtLogin",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            start_kanata_at_login_hint,
+            cxx_name = "startKanataAtLoginHint",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            login_unit_no_kanata,
+            cxx_name = "loginUnitNoKanata",
+            READ,
+            CONSTANT
+        )]
         type Words = super::WordsRust;
     }
 }
@@ -471,6 +535,16 @@ pub struct WordsRust {
     bundled_kanata_chosen: QString,
     choose_kanata: QString,
     choose_kanata_title: QString,
+    start_at_login: QString,
+    start_at_login_hint: QString,
+    autostart_pending: QString,
+    autostart_refused: QString,
+    autostart_no_portal: QString,
+    autostart_timed_out: QString,
+    autostart_reason: QString,
+    start_kanata_at_login: QString,
+    start_kanata_at_login_hint: QString,
+    login_unit_no_kanata: QString,
 }
 
 impl Default for WordsRust {
@@ -611,6 +685,16 @@ impl Default for WordsRust {
             bundled_kanata_chosen: say(&Message::BundledKanataChosen),
             choose_kanata: say(&Message::ChooseKanata),
             choose_kanata_title: say(&Message::ChooseKanataTitle),
+            start_at_login: say(&Message::StartAtLogin),
+            start_at_login_hint: say(&Message::StartAtLoginHint),
+            autostart_pending: say(&Message::AutostartPending),
+            autostart_refused: say(&Message::AutostartRefused),
+            autostart_no_portal: say(&Message::AutostartNoPortal),
+            autostart_timed_out: say(&Message::AutostartTimedOut),
+            autostart_reason: say(&Message::AutostartReason),
+            start_kanata_at_login: say(&Message::StartKanataAtLogin),
+            start_kanata_at_login_hint: say(&Message::StartKanataAtLoginHint),
+            login_unit_no_kanata: say(&Message::LoginUnitNoKanata),
         }
     }
 }

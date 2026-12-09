@@ -145,7 +145,7 @@ pub fn claim(address: &BusAddress, app_id: &str, token: Option<&str>) -> Claim {
     })
 }
 
-fn builder(address: &BusAddress) -> connection::Builder<'static> {
+pub(crate) fn builder(address: &BusAddress) -> connection::Builder<'static> {
     match address {
         BusAddress::Session => connection::Builder::session(),
         BusAddress::System => connection::Builder::system(),

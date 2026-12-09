@@ -1709,6 +1709,71 @@ msgid "Choose the kanata program"
 msgstr ""
 
 #: crates/core/src/text/message.rs
+msgctxt "@option:check start the app when the user logs in"
+msgid "Start at login"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info under the option that starts the app at login"
+msgid ""
+"The app opens hidden in the tray, or with its window when the desktop has no "
+"tray."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the desktop is asked if the app may start at login"
+msgid "Waiting for the desktop's answer…"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the desktop did not let the app start at login"
+msgid "The desktop did not allow the app to start at login."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the desktop cannot start the app at login"
+msgid "This desktop cannot start the app at login."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the desktop did not answer in time"
+msgid "The desktop did not answer."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status the start at login could not change; {detail} says why"
+msgid "The start at login could not be changed: {detail}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info the desktop's own dialog asks if the app may start at login"
+msgid "Start the app when you log in, so its tray icon is there."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@option:check start kanata when the user logs in"
+msgid "Start kanata at login"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info under the option that starts kanata at login"
+msgid "kanata runs from its user unit, whether this app is open or not."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status kanata cannot start at login while none is found"
+msgid "The app found no kanata, so there is nothing to start at login."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status kanata's start at login could not change; {detail} says why"
+msgid "kanata's start at login could not be changed: {detail}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
 #, rust-format
 msgctxt ""
 "@info:status a settings file cannot be read; {path} is the file, {reason} "

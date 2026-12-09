@@ -19,6 +19,9 @@ bool trigger(const QQmlApplicationEngine& engine, const QString& name);
 // It makes accessibility active first, as a screen reader does.
 QString unnamed_controls(const QQmlApplicationEngine& engine);
 
+// Keeps the application running when its last window hides or closes: the tray is the app while the window is away (#26).
+void keep_running_without_window();
+
 // Hands the activation token of a second launch to Qt, which a Wayland compositor asks for before it lets a window take the
 // focus; call it just before the window is raised.
 void set_activation_token(const QString& token);

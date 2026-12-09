@@ -100,6 +100,10 @@ pub struct State {
     /// ([ADR 0022](../../../docs/adr/0022-kept-presets.md)).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub kept: Vec<String>,
+    /// In a Flatpak, whether the Background portal's last answer said the app starts at login: the portal cannot be asked
+    /// again, so this seeds the setting on the next run (ADR 0020).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub autostart: bool,
 }
 
 impl Document for State {
@@ -400,8 +404,10 @@ mod tests {
         slot.set(State {
             active_preset: Some("work".into()),
             kept: vec!["home".into()],
+            autostart: true,
         })
         .unwrap();
+        assert!(Slot::<State>::open(dir.path()).value().autostart);
         assert_eq!(
             Slot::<State>::open(dir.path()).value().kept,
             vec!["home".to_owned()]

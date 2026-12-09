@@ -24,7 +24,11 @@ use kanata_gui_core::service::fake::{FakeSystemd, props};
 use kanata_gui_core::service::{REVERT_TIMER, Scope, UNIT_NAME, UinputAccess};
 use kanata_gui_core::setup::{Outcome, Verb};
 
-use crate::{Dirs, Found, LayoutSource, Parts, Tray, TrayEvent, TraySeam};
+use crate::{
+    Autostart, AutostartSeam, AutostartState, Dirs, Found, LayoutSource, Parts, Tray, TrayEvent,
+    TraySeam,
+};
+use kanata_gui_core::autostart::{Launch, Start};
 
 fn fast() -> Timing {
     Timing {
@@ -39,10 +43,10 @@ fn fast() -> Timing {
 }
 
 /// A directory removed when dropped.
-struct TempDir(PathBuf);
+pub(crate) struct TempDir(pub(crate) PathBuf);
 
 impl TempDir {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let path = std::env::temp_dir().join(format!(
             "kanata-gui-fake-{}-{}",
@@ -79,8 +83,97 @@ pub struct World {
     pub running_config: Arc<Mutex<RunningConfig>>,
     /// What the search for kanata finds; a usable kanata until a test says otherwise.
     pub kanata: Arc<FakeKanata>,
-    /// The tray: visible, with no one clicking, until a test says otherwise.
+    /// The tray: no host on this desktop (closing the window quits) until a test says otherwise.
     pub tray: Arc<FakeTray>,
+    /// Starting the app at login: off, and answering at once, until a test says otherwise.
+    pub autostart: Arc<FakeAutostart>,
+}
+
+/// The desktop's start at login, as a test sets it: it records each call with the command it was given, and can hold the
+/// answer back as the portal's dialog does.
+pub struct FakeAutostart {
+    state: Mutex<AutostartState>,
+    calls: Mutex<Vec<(bool, Launch)>>,
+    /// When set, a call leaves the state pending until [`FakeAutostart::answer`].
+    hold: AtomicBool,
+    events: Mutex<Option<Sender<AutostartState>>>,
+}
+
+impl Default for FakeAutostart {
+    fn default() -> Self {
+        Self {
+            state: Mutex::new(AutostartState::Disabled),
+            calls: Mutex::new(Vec::new()),
+            hold: AtomicBool::new(false),
+            events: Mutex::new(None),
+        }
+    }
+}
+
+impl FakeAutostart {
+    /// Every call of `set`: what it asked for and the command it gave.
+    ///
+    /// # Panics
+    /// When another thread panicked holding the lock.
+    #[must_use]
+    pub fn calls(&self) -> Vec<(bool, Launch)> {
+        self.calls.lock().unwrap().clone()
+    }
+
+    /// The desktop already has the start at login in `state`.
+    ///
+    /// # Panics
+    /// When another thread panicked holding the lock.
+    pub fn preset(&self, state: AutostartState) {
+        *self.state.lock().unwrap() = state;
+    }
+
+    /// From now on a call waits for the user's answer ([`FakeAutostart::answer`]) instead of finishing at once.
+    pub fn hold_answers(&self) {
+        self.hold.store(true, Ordering::Relaxed);
+    }
+
+    /// The user answers the dialog: the state is `state`, and the session is told.
+    ///
+    /// # Panics
+    /// When no session was started on these parts yet.
+    pub fn answer(&self, state: AutostartState) {
+        *self.state.lock().unwrap() = state.clone();
+        self.events
+            .lock()
+            .unwrap()
+            .as_ref()
+            .expect("a session was started on these parts")
+            .send(state)
+            .expect("the session is running");
+    }
+
+    /// The seam of a session: its answers come on a new channel.
+    fn seam(self: &Arc<Self>) -> AutostartSeam {
+        let (sender, events) = channel();
+        *self.events.lock().unwrap() = Some(sender);
+        AutostartSeam {
+            autostart: self.clone(),
+            events,
+        }
+    }
+}
+
+impl Autostart for FakeAutostart {
+    fn state(&self) -> AutostartState {
+        self.state.lock().unwrap().clone()
+    }
+
+    fn set(&self, enabled: bool, launch: &Launch) {
+        self.calls.lock().unwrap().push((enabled, launch.clone()));
+        *self.state.lock().unwrap() = if self.hold.load(Ordering::Relaxed) {
+            AutostartState::Pending
+        } else if enabled {
+            AutostartState::Enabled
+        } else {
+            AutostartState::Disabled
+        };
+    }
 }
 
 /// A tray a test looks at and clicks: it records what the session showed and raises the events a user would.
@@ -96,7 +189,7 @@ impl Default for FakeTray {
         Self {
             shown: Mutex::new(Vec::new()),
             hidden: AtomicU32::new(0),
-            available: AtomicBool::new(true),
+            available: AtomicBool::new(false),
             events: Mutex::new(None),
         }
     }
@@ -373,6 +466,7 @@ impl World {
                 chosen: Mutex::new(None),
             }),
             tray: Arc::new(FakeTray::default()),
+            autostart: Arc::new(FakeAutostart::default()),
         }
     }
 
@@ -464,6 +558,11 @@ impl World {
             },
             journal_lines: 10,
             tray: Some(self.tray.seam()),
+            autostart: Some(self.autostart.seam()),
+            launch: Launch {
+                program: "kanata-gui-fake".to_owned(),
+            },
+            start: Start::default(),
         }
     }
 }

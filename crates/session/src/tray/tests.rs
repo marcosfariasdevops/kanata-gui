@@ -8,6 +8,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use kanata_gui_core::service::dbus::BusAddress;
 use kanata_gui_core::text::Message;
 use kanata_gui_core::tray::{Entry, Icon, State};
 use zbus::{Connection, OwnedVariant, Variant, block_on, connection, interface};
@@ -173,6 +174,20 @@ impl Client {
 
 /// What `GetLayout` answers: the revision, then the root's id, properties and children.
 type Layout = (u32, (i32, HashMap<String, OwnedVariant>, Vec<OwnedVariant>));
+
+#[test]
+fn the_background_name_is_owned_once_a_tray_owns_it() {
+    let bus = PrivateBus::start();
+    assert!(!super::background_owned(&bus.bus()));
+    let _desktop = Desktop::start(&bus, true);
+    let (tray, _events) = tray(&bus);
+    until("an available tray", || tray.available());
+    assert!(super::background_owned(&bus.bus()));
+    // a bus that is not there owns nothing
+    assert!(!super::background_owned(&BusAddress::Address(
+        "unix:path=/nonexistent".to_owned()
+    )));
+}
 
 const ITEM: &str = "/StatusNotifierItem";
 const MENU: &str = "/MenuBar";

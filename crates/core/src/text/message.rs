@@ -497,6 +497,35 @@ pub enum Message {
     BundledKanataChosen,
     ChooseKanata,
     ChooseKanataTitle,
+    // Starting at login, and what closing the window does (#26, ADR 0020).
+    /// The setting that starts the app when the user logs in.
+    StartAtLogin,
+    /// Under it: what an autostarted run looks like.
+    StartAtLoginHint,
+    /// While the desktop is asked whether the app may start at login.
+    AutostartPending,
+    /// The desktop answered no.
+    AutostartRefused,
+    /// The desktop has nothing that starts apps at login for the app.
+    AutostartNoPortal,
+    /// The desktop did not answer in time.
+    AutostartTimedOut,
+    /// The autostart file could not be written or removed.
+    AutostartFailed {
+        detail: String,
+    },
+    /// What the desktop's dialog says when it asks whether the app may start at login.
+    AutostartReason,
+    /// The setting that has kanata's unit start at login.
+    StartKanataAtLogin,
+    /// Under it: kanata does not depend on the window.
+    StartKanataAtLoginHint,
+    /// The unit cannot be enabled while the app has found no kanata for it to run.
+    LoginUnitNoKanata,
+    /// The unit could not be enabled or disabled.
+    LoginUnitFailed {
+        detail: String,
+    },
     // Why a settings or state file is not trusted, or was not written (ADR 0010); `reason` is the system's or the parser's.
     SettingsUnreadable {
         path: String,
@@ -983,6 +1012,16 @@ impl Message {
             Self::BundledKanataChosen,
             Self::ChooseKanata,
             Self::ChooseKanataTitle,
+            Self::StartAtLogin,
+            Self::StartAtLoginHint,
+            Self::AutostartPending,
+            Self::AutostartRefused,
+            Self::AutostartNoPortal,
+            Self::AutostartTimedOut,
+            Self::AutostartReason,
+            Self::StartKanataAtLogin,
+            Self::StartKanataAtLoginHint,
+            Self::LoginUnitNoKanata,
         ]
     }
 
@@ -1673,6 +1712,26 @@ impl Message {
             Self::BundledKanataChosen => tr("@info:status no kanata program is chosen, so the bundled one runs", "The bundled kanata"),
             Self::ChooseKanata => tr("@action:button pick another kanata program in a file chooser", "_Choose…"),
             Self::ChooseKanataTitle => tr("@title:window the file chooser of the kanata program", "Choose the kanata program"),
+            Self::StartAtLogin => tr("@option:check start the app when the user logs in", "Start at login"),
+            Self::StartAtLoginHint => tr("@info under the option that starts the app at login", "The app opens hidden in the tray, or with its window when the desktop has no tray."),
+            Self::AutostartPending => tr("@info:status the desktop is asked if the app may start at login", "Waiting for the desktop's answer…"),
+            Self::AutostartRefused => tr("@info:status the desktop did not let the app start at login", "The desktop did not allow the app to start at login."),
+            Self::AutostartNoPortal => tr("@info:status the desktop cannot start the app at login", "This desktop cannot start the app at login."),
+            Self::AutostartTimedOut => tr("@info:status the desktop did not answer in time", "The desktop did not answer."),
+            Self::AutostartFailed { detail } => tr(
+                "@info:status the start at login could not change; {detail} says why",
+                "The start at login could not be changed: {detail}",
+            )
+            .with("detail", detail),
+            Self::AutostartReason => tr("@info the desktop's own dialog asks if the app may start at login", "Start the app when you log in, so its tray icon is there."),
+            Self::StartKanataAtLogin => tr("@option:check start kanata when the user logs in", "Start kanata at login"),
+            Self::StartKanataAtLoginHint => tr("@info under the option that starts kanata at login", "kanata runs from its user unit, whether this app is open or not."),
+            Self::LoginUnitNoKanata => tr("@info:status kanata cannot start at login while none is found", "The app found no kanata, so there is nothing to start at login."),
+            Self::LoginUnitFailed { detail } => tr(
+                "@info:status kanata's start at login could not change; {detail} says why",
+                "kanata's start at login could not be changed: {detail}",
+            )
+            .with("detail", detail),
             Self::SettingsUnreadable { path, reason } => tr(
                 "@info:status a settings file cannot be read; {path} is the file, {reason} the system's message",
                 "{path} cannot be read: {reason}. The app runs on the default settings and leaves the file as it is.",
