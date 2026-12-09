@@ -633,7 +633,7 @@ fn a_tap_dance_is_built_from_two_or_more_keys_and_no_delay() {
     assert!(panel.has_own_timings());
     // moved and cut like a macro's, and apart from the macro's own steps
     assert!(panel.move_step(0, true));
-    assert!(panel.choice.steps.is_empty());
+    assert_eq!(panel.choice.steps, []);
     assert!(panel.remove_step(0));
     assert_eq!(panel.action(), None);
     // it stops at its most

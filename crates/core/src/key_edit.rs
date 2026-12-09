@@ -517,7 +517,9 @@ impl Panel {
 
     /// Give the tap-dance its own timeout, `None` for the default; at least 1 (#71).
     pub fn set_dance_timeout(&mut self, timeout: Option<u16>) {
-        self.choice.dance_timeout = timeout.map(|t| t.max(1));
+        self.choice.dance_timeout = timeout
+            .map(|t| t.max(1))
+            .filter(|t| *t != TAP_DANCE_TIMEOUT);
     }
 
     /// The timeout the tap-dance gets: its own, else [`TAP_DANCE_TIMEOUT`].
@@ -533,7 +535,9 @@ impl Panel {
 
     /// Give the caps-word its own timeout, `None` for the default; at least 1 (#71).
     pub fn set_caps_timeout(&mut self, timeout: Option<u16>) {
-        self.choice.caps_timeout = timeout.map(|t| t.max(1));
+        self.choice.caps_timeout = timeout
+            .map(|t| t.max(1))
+            .filter(|t| *t != CAPS_WORD_TIMEOUT);
     }
 
     /// The timeout the caps-word gets: its own, else [`CAPS_WORD_TIMEOUT`].

@@ -397,92 +397,20 @@ fn action_text(
             tap_timeout,
             hold_timeout,
             prior_idle,
-        } => {
-            let hold = match hold {
-                Hold::Modifier { modifier } => modifier.key_name().to_owned(),
-                Hold::Layer { layer: id } => format!("(layer-while-held {})", layer(id)?),
-            };
-            let tap_timeout = tap_timeout.unwrap_or(timings.tap_timeout);
-            let hold_timeout = hold_timeout.unwrap_or(timings.hold_timeout);
-            if hold_timeout == 0 {
-                // the caller says where
-                return Err(GenerateError::InvalidTimeout {
-                    layer: LayerId(0),
-                    code: *tap,
-                });
-            }
-            let idle =
-                prior_idle.map_or_else(String::new, |ms| format!(" (require-prior-idle {ms})"));
-            if variant.needs_hands() {
-                // the opposite-hand variants take the hold timeout as their one number and the tap repeat as an option
-                // (kanata's default for it is 0, as when it is left out)
-                let repress = if tap_timeout == 0 {
-                    String::new()
-                } else {
-                    format!(" (tap-repress-timeout {tap_timeout})")
-                };
-                format!(
-                    "({} {hold_timeout} {} {hold}{repress}{idle})",
-                    variant.kanata_name(),
-                    key(*tap)?,
-                )
-            } else {
-                format!(
-                    "({} {tap_timeout} {hold_timeout} {} {hold}{idle})",
-                    variant.kanata_name(),
-                    key(*tap)?,
-                )
-            }
-        }
-        Action::TapDance { steps, timeout } => {
-            let timeout = timeout.unwrap_or(TAP_DANCE_TIMEOUT);
-            if timeout == 0 || !dance_fits(steps) {
-                // the caller says where
-                return Err(GenerateError::InvalidTapDance {
-                    layer: LayerId(0),
-                    code: 0,
-                });
-            }
-            let mut words = Vec::with_capacity(steps.len());
-            for step in steps {
-                words.push(match step {
-                    MacroStep::Key { code } => key(*code)?.to_owned(),
-                    MacroStep::KeyWithMods { mods, code } => {
-                        let prefix: String = mods.iter().map(|m| m.prefix()).collect();
-                        format!("{prefix}{}", key(*code)?)
-                    }
-                    // `dance_fits` has refused a delay
-                    MacroStep::Delay { .. } => {
-                        return Err(GenerateError::InvalidTapDance {
-                            layer: LayerId(0),
-                            code: 0,
-                        });
-                    }
-                });
-            }
-            format!("(tap-dance {timeout} ({}))", words.join(" "))
-        }
-        Action::CapsWord { toggle, timeout } => {
-            let timeout = timeout.unwrap_or(CAPS_WORD_TIMEOUT);
-            if timeout == 0 {
-                // the caller says where
-                return Err(GenerateError::InvalidCapsWordTimeout {
-                    layer: LayerId(0),
-                    code: 0,
-                });
-            }
-            let name = if *toggle {
-                "caps-word-toggle"
-            } else {
-                "caps-word"
-            };
-            format!("({name} {timeout})")
-        }
+        } => tap_hold_text(
+            *variant,
+            *tap,
+            &hold_text(hold, layers)?,
+            (
+                tap_timeout.unwrap_or(timings.tap_timeout),
+                hold_timeout.unwrap_or(timings.hold_timeout),
+            ),
+            *prior_idle,
+        )?,
+        Action::TapDance { steps, timeout } => tap_dance_text(steps, *timeout)?,
+        Action::CapsWord { toggle, timeout } => caps_word_text(*toggle, *timeout)?,
         Action::OneShot { effect, timeout } => {
-            let effect = match effect {
-                Hold::Modifier { modifier } => modifier.key_name().to_owned(),
-                Hold::Layer { layer: id } => format!("(layer-while-held {})", layer(id)?),
-            };
+            let effect = hold_text(effect, layers)?;
             let timeout = timeout.unwrap_or(preset.one_shot_timeout);
             if timeout == 0 {
                 // the caller says where
@@ -496,6 +424,95 @@ fn action_text(
     })
 }
 
+/// What a tap-hold holds, or a one-shot applies, as an action: a modifier's key or a layer held.
+fn hold_text(hold: &Hold, layers: &HashMap<LayerId, &str>) -> Result<String, GenerateError> {
+    Ok(match hold {
+        Hold::Modifier { modifier } => modifier.key_name().to_owned(),
+        Hold::Layer { layer: id } => format!(
+            "(layer-while-held {})",
+            layers.get(id).ok_or(GenerateError::UnknownLayer(*id))?
+        ),
+    })
+}
+
+/// A tap-hold of `variant`: `hold` is its hold action and `timeouts` its tap repeat and hold timeouts.
+fn tap_hold_text(
+    variant: TapHoldVariant,
+    tap: u16,
+    hold: &str,
+    (tap_timeout, hold_timeout): (u16, u16),
+    prior_idle: Option<u16>,
+) -> Result<String, GenerateError> {
+    if hold_timeout == 0 {
+        // the caller says where
+        return Err(GenerateError::InvalidTimeout {
+            layer: LayerId(0),
+            code: tap,
+        });
+    }
+    let tap_key = keys::kanata_name(tap).ok_or(GenerateError::UnnamedKey(tap))?;
+    let idle = prior_idle.map_or_else(String::new, |ms| format!(" (require-prior-idle {ms})"));
+    let name = variant.kanata_name();
+    Ok(if variant.needs_hands() {
+        // the opposite-hand variants take the hold timeout as their one number and the tap repeat as an option
+        // (kanata's default for it is 0, as when it is left out)
+        let repress = if tap_timeout == 0 {
+            String::new()
+        } else {
+            format!(" (tap-repress-timeout {tap_timeout})")
+        };
+        format!("({name} {hold_timeout} {tap_key} {hold}{repress}{idle})")
+    } else {
+        format!("({name} {tap_timeout} {hold_timeout} {tap_key} {hold}{idle})")
+    })
+}
+
+/// A tap-dance of `steps`, one key or key with modifiers for each count of taps.
+fn tap_dance_text(steps: &[MacroStep], timeout: Option<u16>) -> Result<String, GenerateError> {
+    let refused = GenerateError::InvalidTapDance {
+        layer: LayerId(0),
+        code: 0,
+    };
+    let timeout = timeout.unwrap_or(TAP_DANCE_TIMEOUT);
+    if timeout == 0 || !dance_fits(steps) {
+        // the caller says where
+        return Err(refused);
+    }
+    let mut words = Vec::with_capacity(steps.len());
+    for step in steps {
+        let (mods, code) = match step {
+            MacroStep::Key { code } => (None, *code),
+            MacroStep::KeyWithMods { mods, code } => (Some(mods), *code),
+            // `dance_fits` has refused a delay
+            MacroStep::Delay { .. } => return Err(refused),
+        };
+        let name = keys::kanata_name(code).ok_or(GenerateError::UnnamedKey(code))?;
+        let prefix: String = mods.map_or_else(String::new, |mods| {
+            mods.iter().map(|m| m.prefix()).collect()
+        });
+        words.push(format!("{prefix}{name}"));
+    }
+    Ok(format!("(tap-dance {timeout} ({}))", words.join(" ")))
+}
+
+/// A caps-word, or with `toggle` one that a second press ends.
+fn caps_word_text(toggle: bool, timeout: Option<u16>) -> Result<String, GenerateError> {
+    let timeout = timeout.unwrap_or(CAPS_WORD_TIMEOUT);
+    if timeout == 0 {
+        // the caller says where
+        return Err(GenerateError::InvalidCapsWordTimeout {
+            layer: LayerId(0),
+            code: 0,
+        });
+    }
+    let name = if toggle {
+        "caps-word-toggle"
+    } else {
+        "caps-word"
+    };
+    Ok(format!("({name} {timeout})"))
+}
+
 /// The `defhands` of a layout (#68): the keys left of the line between G and H, as touch typing splits them, are the left
 /// hand's, the keys right of it the right hand's. A key across the line (the space bar) belongs to neither, so
 /// kanata ignores it while a tap-hold waits. Without a G and an H on the layout, the line is its middle. Only the layout
@@ -503,6 +520,8 @@ fn action_text(
 fn defhands(layout: &Layout) -> String {
     const KEY_G: u16 = 34;
     const KEY_H: u16 = 35;
+    // keys that touch the line are the side they sit on, not across it
+    const EPS: f32 = 1e-3;
     let centre = |code: u16| {
         layout
             .keys
@@ -510,20 +529,17 @@ fn defhands(layout: &Layout) -> String {
             .find(|key| key.code == code)
             .map(|key| key.x + key.w / 2.0)
     };
-    let line = match (centre(KEY_G), centre(KEY_H)) {
-        (Some(g), Some(h)) => f32::midpoint(g, h),
-        _ => {
-            let (low, high) = layout
-                .keys
-                .iter()
-                .fold((f32::MAX, f32::MIN), |(low, high), key| {
-                    (low.min(key.x), high.max(key.x + key.w))
-                });
-            f32::midpoint(low, high)
-        }
+    let line = if let (Some(g), Some(h)) = (centre(KEY_G), centre(KEY_H)) {
+        f32::midpoint(g, h)
+    } else {
+        let (low, high) = layout
+            .keys
+            .iter()
+            .fold((f32::MAX, f32::MIN), |(low, high), key| {
+                (low.min(key.x), high.max(key.x + key.w))
+            });
+        f32::midpoint(low, high)
     };
-    // keys that touch the line are the side they sit on, not across it
-    const EPS: f32 = 1e-3;
     let mut left = Vec::new();
     let mut right = Vec::new();
     for key in &layout.keys {
@@ -579,9 +595,7 @@ fn macro_text(steps: &[MacroStep]) -> Result<String, GenerateError> {
 mod tests {
     use super::*;
     use crate::layout::{Key, LayoutId};
-    use crate::preset::{
-        Layer, MACRO_MAX_DELAY_MS, MACRO_MAX_STEPS, Modifier, TapHoldTimings, TapHoldVariant,
-    };
+    use crate::preset::{Layer, MACRO_MAX_DELAY_MS, MACRO_MAX_STEPS, Modifier, TapHoldTimings};
     use std::collections::BTreeMap;
     use std::path::Path;
 

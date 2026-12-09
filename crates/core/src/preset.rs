@@ -8,9 +8,10 @@
 //! Every type here refuses unknown fields, so a file written by a newer app fails to load instead
 //! of silently losing data. Adding a field to the file format therefore bumps [`SCHEMA`], with a
 //! migration in the store. Schema 2 (#33) added the tap-hold action and the preset's tap-hold timings, schema 3 (#34) the
-//! one-shot action and the preset's one-shot timeout, schema 4 (#35) the macro action, and schema 5 (#31) the preset's
-//! `process-unmapped-keys` setting and its keyboards to leave alone, and schema 6 (#68, #71) the opposite-hand tap-holds and a tap-hold's prior-idle time, the tap-dance action and the caps-word action: an older app sees a file of a newer schema as too
-//! new and offers it read-only, where it would otherwise call it invalid.
+//! one-shot action and the preset's one-shot timeout, schema 4 (#35) the macro action, schema 5 (#31) the preset's
+//! `process-unmapped-keys` setting and its keyboards to leave alone, and schema 6 (#68, #71) the opposite-hand
+//! tap-holds, a tap-hold's prior-idle time, the tap-dance action and the caps-word action: an older app sees a file of a
+//! newer schema as too new and offers it read-only, where it would otherwise call it invalid.
 
 use crate::devices;
 use crate::layout::LayoutId;
