@@ -96,6 +96,12 @@ impl Edits {
         self.edited.clone_from(&self.applied);
     }
 
+    /// Changes the edited preset's settings with `change` ([`Preset::set_process_unmapped_keys`] and the others), which
+    /// says whether it changed anything.
+    pub fn change_settings(&mut self, change: impl FnOnce(&mut Preset) -> bool) -> bool {
+        change(&mut self.edited)
+    }
+
     /// The changes were applied and kept: they are the applied preset now.
     pub fn keep(&mut self) {
         self.applied.clone_from(&self.edited);
@@ -171,6 +177,18 @@ mod tests {
         assert_eq!(e.edited(), &before);
         e.discard();
         assert_eq!(e.edited().layers.len(), 1);
+    }
+
+    #[test]
+    fn a_setting_is_a_change_until_it_is_put_back() {
+        let mut e = edits();
+        assert!(e.change_settings(|p| p.set_process_unmapped_keys(true)));
+        assert!(e.is_dirty());
+        assert!(!e.change_settings(|p| p.set_process_unmapped_keys(true)));
+        assert!(e.change_settings(|p| p.set_device_excluded("Keychron K2", true)));
+        assert!(e.change_settings(|p| p.set_device_excluded("Keychron K2", false)));
+        assert!(e.change_settings(|p| p.set_process_unmapped_keys(false)));
+        assert!(!e.is_dirty());
     }
 
     #[test]

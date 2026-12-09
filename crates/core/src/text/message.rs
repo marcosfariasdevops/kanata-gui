@@ -581,6 +581,23 @@ pub enum Message {
     ResetTimings,
     /// A tap-hold's hold timeout is 0, which kanata does not take (#33).
     HoldTimeoutZero,
+    /// The preset's settings page (#31): its title and its entry in the menu, what it is for, the `process-unmapped-keys`
+    /// option and why a tap-hold keeps it on, the keyboards to leave alone with the words of their rows, and the tap-hold
+    /// timings.
+    PagePresetSettings,
+    GoPresetSettings,
+    PresetSettingsIntro,
+    ProcessUnmappedKeys,
+    UnmappedKeysNeeded,
+    DevicesTitle,
+    DevicesIntro,
+    DeviceNotConnected,
+    DeviceNameUnwritable,
+    NoKeyboards,
+    DevicesUnreadable,
+    RefreshDevices,
+    TimingsTitle,
+    TimingsIntro,
 }
 
 /// A key that types no text, by what its cap says: the left and right keys of a pair share a cap, and a modifier held
@@ -1631,6 +1648,20 @@ impl Message {
             Self::LabelHoldTimeout => tr("@label the time after which a tap-hold is a hold, in ms", "Hold timeout (ms)"),
             Self::ResetTimings => tr("@action:button give the tap-hold the preset's timings", "Use the preset's timings"),
             Self::HoldTimeoutZero => tr("@info:status why a start failed: a hold timeout is 0", "A tap-hold needs a hold timeout of at least 1 ms."),
+            Self::PagePresetSettings => tr("@title the page of the settings of the active preset", "Preset settings"),
+            Self::GoPresetSettings => tr("@action:inmenu go to the page of the active preset's settings", "Preset settings"),
+            Self::PresetSettingsIntro => tr("@info what the page of the preset's settings is for", "These settings belong to the preset and apply with it."),
+            Self::ProcessUnmappedKeys => tr("@option:check also process the keys the layout does not have", "Also process keys the layout does not have"),
+            Self::UnmappedKeysNeeded => tr("@info:status why process-unmapped-keys cannot be turned off", "A tap-hold that decides on another key needs it."),
+            Self::DevicesTitle => tr("@title:group the keyboards kanata leaves alone", "Keyboards to leave alone"),
+            Self::DevicesIntro => tr("@info what leaving a keyboard alone does", "kanata ignores the keyboards checked here. A change restarts kanata."),
+            Self::DeviceNotConnected => tr("@info:status a keyboard on the list that is not plugged in", "Not connected"),
+            Self::DeviceNameUnwritable => tr("@info:status a keyboard whose name a config cannot hold", "Its name cannot be written in a config."),
+            Self::NoKeyboards => tr("@info:status the list of keyboards is empty", "No keyboards found."),
+            Self::DevicesUnreadable => tr("@info:status the list of keyboards could not be read", "The list of keyboards could not be read."),
+            Self::RefreshDevices => tr("@action:button read the list of keyboards again", "Read the list again"),
+            Self::TimingsTitle => tr("@title:group the tap-hold timings of the preset", "Tap-hold timings"),
+            Self::TimingsIntro => tr("@info what the tap-hold timings of the preset are for", "Each tap-hold uses these unless it has timings of its own."),
             Self::KeyboardTextPreset => tr(
                 "@info the active preset is a config written as text",
                 "The active preset is a config written as text, so the keyboard shows no actions.",

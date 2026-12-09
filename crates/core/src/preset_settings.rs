@@ -1,0 +1,84 @@
+//! The settings of an app preset as its page shows them (#31): `process-unmapped-keys`, the keyboards to leave alone and
+//! the tap-hold timings. The page only draws this; what each setting does to the config is [`crate::kbd`]'s, and
+//! whether a change needs a restart is [`crate::apply`]'s (ADR 0003).
+
+use crate::devices::{self, Row};
+use crate::preset::{Preset, TapHoldTimings};
+
+/// What the settings page shows of the preset being edited.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct View {
+    /// The generated config has `process-unmapped-keys yes`: the setting, or a key that needs it.
+    pub process_unmapped_keys: bool,
+    /// A key needs `process-unmapped-keys yes`, so the setting cannot be turned off while it does.
+    pub unmapped_keys_forced: bool,
+    /// The timings a tap-hold takes that has none of its own.
+    pub tap_hold: TapHoldTimings,
+    /// The keyboards connected now and the ones to leave alone, by name.
+    pub keyboards: Vec<Row>,
+    /// The list of connected keyboards could not be read; the rows then hold only the ones to leave alone.
+    pub keyboards_unreadable: bool,
+}
+
+impl View {
+    /// The view of `preset` with the keyboards `connected` now, `None` when the list could not be read.
+    #[must_use]
+    pub fn new(preset: &Preset, connected: Option<&[String]>) -> Self {
+        Self {
+            process_unmapped_keys: preset.processes_unmapped_keys(),
+            unmapped_keys_forced: preset.needs_unmapped_keys(),
+            tap_hold: preset.tap_hold,
+            keyboards: devices::rows(connected.unwrap_or_default(), &preset.excluded_devices),
+            keyboards_unreadable: connected.is_none(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::layout::LayoutId;
+    use crate::preset::{Action, Hold, Modifier, TapHoldVariant};
+
+    #[test]
+    fn the_view_has_the_settings_and_the_keyboards() {
+        let mut p = Preset::new(LayoutId::Iso);
+        p.set_device_excluded("Gone kbd", true);
+        let connected = ["Here kbd".to_owned()];
+        let view = View::new(&p, Some(&connected));
+        assert!(!view.process_unmapped_keys && !view.unmapped_keys_forced);
+        assert_eq!(view.tap_hold, TapHoldTimings::default());
+        assert!(!view.keyboards_unreadable);
+        let names: Vec<_> = view.keyboards.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(names, ["Gone kbd", "Here kbd"]);
+        assert!(view.keyboards[0].excluded && !view.keyboards[0].connected);
+    }
+
+    #[test]
+    fn an_unreadable_list_keeps_the_excluded_keyboards() {
+        let mut p = Preset::new(LayoutId::Iso);
+        p.set_device_excluded("Gone kbd", true);
+        let view = View::new(&p, None);
+        assert!(view.keyboards_unreadable);
+        assert_eq!(view.keyboards.len(), 1);
+    }
+
+    #[test]
+    fn a_tap_hold_that_needs_unmapped_keys_forces_the_setting_on() {
+        let mut p = Preset::new(LayoutId::Iso);
+        p.layers[0].keys.insert(
+            30,
+            Action::TapHold {
+                variant: TapHoldVariant::TapHoldPress,
+                tap: 31,
+                hold: Hold::Modifier {
+                    modifier: Modifier::LeftCtrl,
+                },
+                tap_timeout: None,
+                hold_timeout: None,
+            },
+        );
+        let view = View::new(&p, Some(&[]));
+        assert!(view.process_unmapped_keys && view.unmapped_keys_forced);
+    }
+}

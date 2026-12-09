@@ -523,6 +523,75 @@ fn a_changed_device_option_is_a_restart() {
     ));
 }
 
+/// The settings of the preset's page (#31): the keyboards to leave alone are a device option, which a running kanata
+/// reads only at start, so a change restarts it; `process-unmapped-keys` is read by a reload.
+#[test]
+fn excluding_a_keyboard_restarts_and_the_unmapped_keys_setting_reloads() {
+    let generated = kbd::generate(&edited()).unwrap();
+    let active = Path::new("/state/active.kbd");
+    let reload = |new: &Preset| {
+        reload_is_enough(
+            Some(&generated),
+            true,
+            &kbd::generate(new).unwrap(),
+            None,
+            active,
+        )
+    };
+    assert!(reload(&edited()));
+
+    let mut unmapped = edited();
+    unmapped.process_unmapped_keys = true;
+    assert!(reload(&unmapped));
+
+    let mut excluded = edited();
+    excluded.excluded_devices = ["Keychron K2".to_owned()].into();
+    assert!(!reload(&excluded));
+    // another keyboard, or one name split in two, is a change as well
+    let before = kbd::generate(&excluded).unwrap();
+    let again = |names: &[&str]| {
+        let mut p = edited();
+        p.excluded_devices = names.iter().map(|n| (*n).to_owned()).collect();
+        reload_is_enough(
+            Some(&before),
+            true,
+            &kbd::generate(&p).unwrap(),
+            None,
+            active,
+        )
+    };
+    assert!(again(&["Keychron K2"]));
+    assert!(!again(&["Keychron K3"]));
+    assert!(!again(&["Keychron", "K2"]));
+    assert!(!again(&["Keychron K2", "Other"]));
+    assert!(!again(&[]));
+}
+
+#[test]
+fn a_changed_exclusion_restarts_the_unit_and_a_changed_setting_reloads_it() {
+    let w = running("reload_result_ok", false);
+    let mut unmapped = edited();
+    unmapped.process_unmapped_keys = true;
+    w.apply(&unmapped, WAIT).unwrap();
+    let record = revert::read(&w.state_dir()).unwrap().unwrap();
+    assert_eq!(record.class, Class::Reload);
+    assert_eq!(reloads(&w), 1);
+    revert::keep(&w.state_dir(), &w.systemd).unwrap();
+    w.systemd.clear_calls();
+
+    let mut excluded = unmapped.clone();
+    excluded.excluded_devices = ["Keychron K2".to_owned()].into();
+    w.apply(&excluded, WAIT).unwrap();
+    let record = revert::read(&w.state_dir()).unwrap().unwrap();
+    assert_eq!(record.class, Class::Restart);
+    assert!(w.systemd.calls().iter().any(|c| c.contains("restart")));
+    assert_eq!(reloads(&w), 1);
+    assert!(
+        w.active()
+            .contains("linux-dev-names-exclude (\"Keychron K2\")")
+    );
+}
+
 #[test]
 fn a_unit_that_does_not_start_is_reverted_at_once() {
     let w = World::new();

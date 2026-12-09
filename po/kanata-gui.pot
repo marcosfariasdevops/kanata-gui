@@ -1930,6 +1930,76 @@ msgid "A tap-hold needs a hold timeout of at least 1 ms."
 msgstr ""
 
 #: crates/core/src/text/message.rs
+msgctxt "@title the page of the settings of the active preset"
+msgid "Preset settings"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:inmenu go to the page of the active preset's settings"
+msgid "Preset settings"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the page of the preset's settings is for"
+msgid "These settings belong to the preset and apply with it."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@option:check also process the keys the layout does not have"
+msgid "Also process keys the layout does not have"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why process-unmapped-keys cannot be turned off"
+msgid "A tap-hold that decides on another key needs it."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:group the keyboards kanata leaves alone"
+msgid "Keyboards to leave alone"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what leaving a keyboard alone does"
+msgid "kanata ignores the keyboards checked here. A change restarts kanata."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status a keyboard on the list that is not plugged in"
+msgid "Not connected"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status a keyboard whose name a config cannot hold"
+msgid "Its name cannot be written in a config."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the list of keyboards is empty"
+msgid "No keyboards found."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the list of keyboards could not be read"
+msgid "The list of keyboards could not be read."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button read the list of keyboards again"
+msgid "Read the list again"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:group the tap-hold timings of the preset"
+msgid "Tap-hold timings"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the tap-hold timings of the preset are for"
+msgid "Each tap-hold uses these unless it has timings of its own."
+msgstr ""
+
+#: crates/core/src/text/message.rs
 msgctxt "@info the active preset is a config written as text"
 msgid ""
 "The active preset is a config written as text, so the keyboard shows no "

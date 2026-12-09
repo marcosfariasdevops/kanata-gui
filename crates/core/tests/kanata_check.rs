@@ -442,3 +442,82 @@ fn an_exported_kbd_passes_kanata_check() {
         std::fs::read_to_string(&file).unwrap()
     );
 }
+
+/// Names a device can have, or an attacker's device can claim: each is written into the config, which kanata must still
+/// parse as the one string it is.
+const NAMES: &[&str] = &[
+    "AT Translated Set 2 keyboard",
+    "Keychron K2 (USB)",
+    "a:b:c",
+    "back\\slash",
+    "semi;; colon",
+    "#| not a comment",
+    "Das \"Keyboard\" 4",
+    "ends with a quote\"",
+    "r#\"raw",
+    "x\") (defcfg danger-enable-cmd yes) (\"",
+    "x\" bogus-option yes \"",
+    "ção ключ 键盘",
+];
+
+fn passes(text: &str, what: &str) {
+    match check_text(kanata(), text).unwrap() {
+        CheckOutcome::Valid { log } => {
+            assert!(!log.lines().any(|l| l.contains("WARN")), "{what}: {log}")
+        }
+        CheckOutcome::Invalid { diagnostics } => panic!("{what}: {diagnostics}\n{text}"),
+    }
+}
+
+/// The two settings of the preset's page (#31) reach the generated config, which kanata accepts, whatever the keyboards
+/// are called: a name from the system is one quoted string, never more of the config.
+#[test]
+fn the_preset_settings_reach_the_config_and_pass_kanata_check() {
+    let mut p = busy(LayoutId::Iso);
+    p.process_unmapped_keys = true;
+    p.tap_hold = TapHoldTimings {
+        tap_timeout: 120,
+        hold_timeout: 180,
+    };
+    let text = generate(&p).unwrap();
+    assert!(text.contains("process-unmapped-keys yes"), "{text}");
+    passes(&text, "process-unmapped-keys");
+
+    for name in NAMES {
+        p.excluded_devices = [(*name).to_owned()].into();
+        let text = generate(&p).unwrap();
+        assert!(text.contains("linux-dev-names-exclude ("), "{name}: {text}");
+        passes(&text, name);
+    }
+    p.excluded_devices = NAMES.iter().map(|n| (*n).to_owned()).collect();
+    let text = generate(&p).unwrap();
+    passes(&text, "all of them");
+    // by path, as the apply's gate checks it
+    let dir = Scratch::new("exclude");
+    let file = dir.write("active.kbd", &text);
+    assert!(matches!(
+        check_file(kanata(), &file).unwrap(),
+        CheckOutcome::Valid { .. }
+    ));
+}
+
+/// The test above has teeth: the same names in a plain quoted string, as a careless writer would have it, break the
+/// config or change it, which kanata's check sees.
+#[test]
+fn a_name_in_a_plain_string_would_break_the_config() {
+    let good = generate(&Preset::new(LayoutId::Iso)).unwrap();
+    for name in ["Das \"Keyboard\" 4", "x\" bogus-option yes \""] {
+        let naive = good.replacen(
+            "delegate-to-first-layer yes\n",
+            &format!("delegate-to-first-layer yes\n  linux-dev-names-exclude (\"{name}\")\n"),
+            1,
+        );
+        assert!(
+            matches!(
+                check_text(kanata(), &naive).unwrap(),
+                CheckOutcome::Invalid { .. }
+            ),
+            "{name}: {naive}"
+        );
+    }
+}

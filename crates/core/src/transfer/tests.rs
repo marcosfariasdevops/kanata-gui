@@ -20,9 +20,9 @@ fn an_exported_json_parses_to_an_equal_preset() {
 #[test]
 fn an_unknown_schema_is_refused() {
     let json = String::from_utf8(to_json(&busy()).unwrap()).unwrap();
-    let newer = json.replacen("\"schema\": 2", "\"schema\": 99", 1);
+    let newer = json.replacen("\"schema\": 3", "\"schema\": 99", 1);
     assert_eq!(parse(newer.as_bytes()), Err(ImportError::TooNew(99)));
-    let none = json.replacen("\"schema\": 2,", "", 1);
+    let none = json.replacen("\"schema\": 3,", "", 1);
     assert!(matches!(
         parse(none.as_bytes()),
         Err(ImportError::Invalid(_))
