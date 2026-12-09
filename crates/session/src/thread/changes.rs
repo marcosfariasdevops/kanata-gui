@@ -272,13 +272,15 @@ where
         if !self.changes.offers_keep() {
             return;
         }
-        let Some(edits) = &self.edits else {
+        // a switch has no changes to save (the preset on trial is the stored one), and a text preset has no edits
+        let saved = if self.switching_from.is_some() {
+            None
+        } else if let Some(edits) = &self.edits {
+            Some((edits.name().to_owned(), edits.edited().clone()))
+        } else {
             return;
         };
         self.changes.busy = true;
-        let (name, preset) = (edits.name().to_owned(), edits.edited().clone());
-        // a switch has no changes to save: the preset on trial is the stored one
-        let save = self.switching_from.is_none();
         let (systemd, state_dir, config) = (
             self.parts.systemd.clone(),
             self.parts.dirs.state.clone(),
@@ -287,12 +289,16 @@ where
         let answer = self.answer(false);
         thread::spawn(move || {
             let answered = match revert::keep(&state_dir, &*systemd) {
-                Ok(Kept::Kept) if !save => Answered::Kept,
-                Ok(Kept::Kept) => match Store::open(&config).and_then(|s| s.save(&name, &preset)) {
-                    Ok(()) => Answered::Kept,
-                    Err(e) => Answered::KeptUnsaved(Message::KeepFailed {
-                        detail: e.to_string(),
-                    }),
+                Ok(Kept::Kept) => match &saved {
+                    None => Answered::Kept,
+                    Some((name, preset)) => {
+                        match Store::open(&config).and_then(|s| s.save(name, preset)) {
+                            Ok(()) => Answered::Kept,
+                            Err(e) => Answered::KeptUnsaved(Message::KeepFailed {
+                                detail: e.to_string(),
+                            }),
+                        }
+                    }
                 },
                 // the record went meanwhile: the timer's revert ran
                 Ok(Kept::NothingPending) => Answered::Reverted,
