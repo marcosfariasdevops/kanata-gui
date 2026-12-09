@@ -1,0 +1,35 @@
+{
+  "schema": 9,
+  "layout": "iso",
+  "layers": [
+    {
+      "id": 0,
+      "name": "base",
+      "keys": {
+        "30": {
+          "type": "tap_dance",
+          "steps": [
+            { "type": "key", "code": 30 },
+            { "type": "key_with_mods", "mods": ["left_ctrl"], "code": 46 },
+            { "type": "key", "code": 1 }
+          ],
+          "timeout": 250
+        },
+        "33": {
+          "type": "tap_hold",
+          "variant": "tap_hold_opposite_hand",
+          "tap": 33,
+          "hold": { "type": "modifier", "modifier": "left_shift" },
+          "prior_idle": 150
+        },
+        "36": {
+          "type": "tap_hold",
+          "variant": "tap_hold_opposite_hand_release",
+          "tap": 36,
+          "hold": { "type": "modifier", "modifier": "right_shift" }
+        },
+        "58": { "type": "caps_word", "toggle": true }
+      }
+    }
+  ]
+}

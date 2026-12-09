@@ -192,6 +192,77 @@ KirigamiDialogs.Dialog {
                 }
             }
 
+            // a tap-hold can wait for typing to pause: a key pressed this recently before it makes it a tap (0 is off)
+            Controls.SpinBox {
+                id: priorIdle
+
+                objectName: "tapHoldPriorIdle"
+                visible: dialog.editor.tapHold
+                Kirigami.FormData.label: dialog.editor.labelPriorIdle
+                Accessible.name: dialog.editor.labelPriorIdle
+                editable: true
+                from: 0
+                to: 65535
+                stepSize: 10
+                onValueModified: dialog.editor.setPriorIdleMs(priorIdle.value)
+
+                Binding {
+                    target: priorIdle
+                    property: "value"
+                    value: dialog.editor.priorIdle
+                }
+            }
+
+            Controls.SpinBox {
+                id: danceTimeout
+
+                objectName: "tapDanceTimeout"
+                visible: dialog.editor.tapDance
+                Kirigami.FormData.label: dialog.editor.labelDanceTimeout
+                Accessible.name: dialog.editor.labelDanceTimeout
+                editable: true
+                from: 1
+                to: 65535
+                stepSize: 10
+                onValueModified: dialog.editor.setDanceTimeoutMs(danceTimeout.value)
+
+                Binding {
+                    target: danceTimeout
+                    property: "value"
+                    value: dialog.editor.danceTimeout
+                }
+            }
+
+            Controls.CheckBox {
+                id: capsToggle
+
+                objectName: "capsWordToggle"
+                visible: dialog.editor.capsWord
+                text: dialog.editor.capsToggleText
+                checked: dialog.editor.capsToggle
+                onToggled: dialog.editor.setCapsToggleOn(capsToggle.checked)
+            }
+
+            Controls.SpinBox {
+                id: capsTimeout
+
+                objectName: "capsWordTimeout"
+                visible: dialog.editor.capsWord
+                Kirigami.FormData.label: dialog.editor.labelCapsTimeout
+                Accessible.name: dialog.editor.labelCapsTimeout
+                editable: true
+                from: 1
+                to: 65535
+                stepSize: 100
+                onValueModified: dialog.editor.setCapsTimeoutMs(capsTimeout.value)
+
+                Binding {
+                    target: capsTimeout
+                    property: "value"
+                    value: dialog.editor.capsTimeout
+                }
+            }
+
             Controls.SpinBox {
                 id: oneShotTimeout
 
@@ -214,7 +285,7 @@ KirigamiDialogs.Dialog {
 
             Controls.Button {
                 objectName: "tapHoldPresetTimings"
-                visible: dialog.editor.tapHold || dialog.editor.oneShot || dialog.editor.pointerKind
+                visible: dialog.editor.tapHold || dialog.editor.oneShot || dialog.editor.pointerKind || dialog.editor.tapDance || dialog.editor.capsWord
                 text: dialog.editor.resetTimings
                 enabled: dialog.editor.ownTimings
                 onClicked: dialog.editor.usePresetTimings()
@@ -407,7 +478,7 @@ KirigamiDialogs.Dialog {
                 id: macroDelay
 
                 objectName: "macroDelay"
-                visible: dialog.editor.macroKind
+                visible: dialog.editor.macroKind && dialog.editor.hasDelays
                 Kirigami.FormData.label: dialog.editor.labelDelay
                 Accessible.name: dialog.editor.labelDelay
                 editable: true
@@ -438,6 +509,7 @@ KirigamiDialogs.Dialog {
 
                 Controls.Button {
                     objectName: "macroAddDelay"
+                    visible: dialog.editor.hasDelays
                     text: dialog.editor.addDelay
                     icon.name: "chronometer"
                     enabled: dialog.editor.opened && !dialog.editor.macroFull

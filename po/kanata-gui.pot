@@ -2137,6 +2137,18 @@ msgstr ""
 
 #: crates/core/src/text/message.rs
 #, rust-format
+msgctxt ""
+"@item the action of a key: a tap dance; {count} is the taps it tells apart"
+msgid "Tap dance of {count} taps"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item the action of a key: it capitalises the word typed next"
+msgid "Caps word"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
 msgctxt "@item the action of a key: it types the character {character}"
 msgid "Types {character}"
 msgstr ""
@@ -2409,6 +2421,27 @@ msgstr ""
 #: crates/core/src/text/message.rs
 msgctxt "@item:inlistbox a tap-hold variant: decides on another key's release"
 msgid "When another key is released"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item:inlistbox a tap-hold variant: decides on a press of a key typed with "
+"the other hand"
+msgid "When a key of the other hand is pressed"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item:inlistbox a tap-hold variant: decides on a release of a key typed with "
+"the other hand"
+msgid "When a key of the other hand is released"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@label a time in ms; a key pressed within it before this one makes it a tap; "
+"0 is off"
+msgid "Tap if another key came within (ms, 0 is off)"
 msgstr ""
 
 #: crates/core/src/text/message.rs
@@ -2751,6 +2784,44 @@ msgstr ""
 #: crates/core/src/text/message.rs
 msgctxt "@info:status why a start failed: a one-shot timeout is 0"
 msgid "A one-shot needs a timeout of at least 1 ms."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item:inlistbox an action: a different key for each count of taps in a row"
+msgid "Tap dance"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the time a tap dance waits for the next tap, in ms"
+msgid "Waits for next tap (ms)"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info tap dance limits; {min} and {max} are numbers"
+msgid ""
+"A tap dance has {min} to {max} taps, each a key, and waits at least 1 ms."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox an action: capitals for the word typed next"
+msgid "Caps word"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the idle time after which caps word ends, in ms"
+msgid "Ends after no key for (ms)"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@option:check pressing the key again ends caps word"
+msgid "Pressing it again ends it"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why a start failed: a caps word timeout is 0"
+msgid "A caps word needs a timeout of at least 1 ms."
 msgstr ""
 
 #: crates/core/src/text/message.rs

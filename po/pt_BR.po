@@ -2262,6 +2262,18 @@ msgstr "{effect} na próxima tecla"
 
 #: crates/core/src/text/message.rs
 #, rust-format
+msgctxt ""
+"@item the action of a key: a tap dance; {count} is the taps it tells apart"
+msgid "Tap dance of {count} taps"
+msgstr "Dança de {count} toques"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item the action of a key: it capitalises the word typed next"
+msgid "Caps word"
+msgstr "Maiúsculas na palavra"
+
+#: crates/core/src/text/message.rs
+#, rust-format
 msgctxt "@item the action of a key: it types the character {character}"
 msgid "Types {character}"
 msgstr "Digita {character}"
@@ -2537,6 +2549,27 @@ msgstr "Quando outra tecla é pressionada"
 msgctxt "@item:inlistbox a tap-hold variant: decides on another key's release"
 msgid "When another key is released"
 msgstr "Quando outra tecla é solta"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item:inlistbox a tap-hold variant: decides on a press of a key typed with "
+"the other hand"
+msgid "When a key of the other hand is pressed"
+msgstr "Quando uma tecla da outra mão é pressionada"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item:inlistbox a tap-hold variant: decides on a release of a key typed with "
+"the other hand"
+msgid "When a key of the other hand is released"
+msgstr "Quando uma tecla da outra mão é solta"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@label a time in ms; a key pressed within it before this one makes it a tap; "
+"0 is off"
+msgid "Tap if another key came within (ms, 0 is off)"
+msgstr "Toque se outra tecla veio em até (ms, 0 desliga)"
 
 #: crates/core/src/text/message.rs
 msgctxt "@label the key a tap-hold sends when tapped"
@@ -2890,6 +2923,47 @@ msgstr "Espera a próxima tecla (ms)"
 msgctxt "@info:status why a start failed: a one-shot timeout is 0"
 msgid "A one-shot needs a timeout of at least 1 ms."
 msgstr "O tempo de espera deve ser de pelo menos 1 ms."
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item:inlistbox an action: a different key for each count of taps in a row"
+msgid "Tap dance"
+msgstr "Dança de toques"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the time a tap dance waits for the next tap, in ms"
+msgid "Waits for next tap (ms)"
+msgstr "Espera o próximo toque (ms)"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info tap dance limits; {min} and {max} are numbers"
+msgid ""
+"A tap dance has {min} to {max} taps, each a key, and waits at least 1 ms."
+msgstr ""
+"Uma dança de toques tem de {min} a {max} toques, cada um uma tecla, e espera "
+"pelo menos 1 ms."
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox an action: capitals for the word typed next"
+msgid "Caps word"
+msgstr "Maiúsculas na palavra"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the idle time after which caps word ends, in ms"
+msgid "Ends after no key for (ms)"
+msgstr "Termina sem teclas por (ms)"
+
+#: crates/core/src/text/message.rs
+msgctxt "@option:check pressing the key again ends caps word"
+msgid "Pressing it again ends it"
+msgstr "Pressioná-la de novo a encerra"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why a start failed: a caps word timeout is 0"
+msgid "A caps word needs a timeout of at least 1 ms."
+msgstr ""
+"Maiúsculas na palavra precisa de um tempo de espera de pelo menos 1 ms."
 
 #: crates/core/src/text/message.rs
 msgctxt "@item:inlistbox an action: types one Unicode character"

@@ -703,6 +703,12 @@ pub enum Message {
     ActionOneShot {
         effect: String,
     },
+    /// The action of a key that is a different key for each count of taps in a row (#71): the number of taps it has.
+    ActionTapDance {
+        count: u32,
+    },
+    /// The action of a key that capitalises the word being typed (#71).
+    ActionCapsWord,
     /// What a screen reader says of a remapped key: the key and its action, both already in words.
     KeyRemapped {
         key: String,
@@ -784,6 +790,11 @@ pub enum Message {
     VariantTapHold,
     VariantTapHoldPress,
     VariantTapHoldRelease,
+    /// The tap-hold variants that look at which hand the other key is typed with (#68), and the field of a tap-hold's
+    /// prior-idle time.
+    VariantTapHoldOppositeHand,
+    VariantTapHoldOppositeHandRelease,
+    LabelPriorIdle,
     LabelTapKey,
     LabelHold,
     HoldModifier,
@@ -878,6 +889,21 @@ pub enum Message {
     LabelOneShotTimeout,
     /// A one-shot's timeout is 0, which this app does not write (#34).
     OneShotTimeoutZero,
+    /// The kind of action that is a key for each count of taps (#71), and the words of its fields.
+    KindTapDance,
+    LabelTapDanceTimeout,
+    /// What a tap-dance is limited to: `min` to `max` taps, a timeout of at least 1 ms; also why a start failed with one
+    /// outside them.
+    TapDanceLimits {
+        min: u32,
+        max: u32,
+    },
+    /// The kind of action that capitalises a word (#71), and the words of its fields.
+    KindCapsWord,
+    LabelCapsWordTimeout,
+    CapsWordToggle,
+    /// A caps-word's timeout is 0, which this app does not write (#71).
+    CapsWordTimeoutZero,
     // The Unicode and the mouse actions (#41, #42).
     /// The action of a key that types one Unicode character: the character, already in words.
     ActionUnicode {
@@ -2158,6 +2184,12 @@ impl Message {
                 "{effect} on the next key",
             )
             .with("effect", effect),
+            Self::ActionTapDance { count } => tr(
+                "@item the action of a key: a tap dance; {count} is the taps it tells apart",
+                "Tap dance of {count} taps",
+            )
+            .with("count", count),
+            Self::ActionCapsWord => tr("@item the action of a key: it capitalises the word typed next", "Caps word"),
             Self::ActionUnicode { character } => tr(
                 "@item the action of a key: it types the character {character}",
                 "Types {character}",
@@ -2264,6 +2296,9 @@ impl Message {
             Self::VariantTapHold => tr("@item:inlistbox a tap-hold variant: it decides by time alone", "Time alone"),
             Self::VariantTapHoldPress => tr("@item:inlistbox a tap-hold variant: decides on another key's press", "When another key is pressed"),
             Self::VariantTapHoldRelease => tr("@item:inlistbox a tap-hold variant: decides on another key's release", "When another key is released"),
+            Self::VariantTapHoldOppositeHand => tr("@item:inlistbox a tap-hold variant: decides on a press of a key typed with the other hand", "When a key of the other hand is pressed"),
+            Self::VariantTapHoldOppositeHandRelease => tr("@item:inlistbox a tap-hold variant: decides on a release of a key typed with the other hand", "When a key of the other hand is released"),
+            Self::LabelPriorIdle => tr("@label a time in ms; a key pressed within it before this one makes it a tap; 0 is off", "Tap if another key came within (ms, 0 is off)"),
             Self::LabelTapKey => tr("@label the key a tap-hold sends when tapped", "Tap key"),
             Self::LabelHold => tr("@label:listbox what a tap-hold does when held", "Hold"),
             Self::HoldModifier => tr("@item:inlistbox what a tap-hold does when held: a modifier", "A modifier"),
@@ -2334,6 +2369,18 @@ impl Message {
             Self::LabelOneShotEffect => tr("@label:listbox what a one-shot gives the next key", "Next key gets"),
             Self::LabelOneShotTimeout => tr("@label the time a one-shot waits for the next key, in ms", "Waits for next key (ms)"),
             Self::OneShotTimeoutZero => tr("@info:status why a start failed: a one-shot timeout is 0", "A one-shot needs a timeout of at least 1 ms."),
+            Self::KindTapDance => tr("@item:inlistbox an action: a different key for each count of taps in a row", "Tap dance"),
+            Self::LabelTapDanceTimeout => tr("@label the time a tap dance waits for the next tap, in ms", "Waits for next tap (ms)"),
+            Self::TapDanceLimits { min, max } => tr(
+                "@info tap dance limits; {min} and {max} are numbers",
+                "A tap dance has {min} to {max} taps, each a key, and waits at least 1 ms.",
+            )
+            .with("min", min)
+            .with("max", max),
+            Self::KindCapsWord => tr("@item:inlistbox an action: capitals for the word typed next", "Caps word"),
+            Self::LabelCapsWordTimeout => tr("@label the idle time after which caps word ends, in ms", "Ends after no key for (ms)"),
+            Self::CapsWordToggle => tr("@option:check pressing the key again ends caps word", "Pressing it again ends it"),
+            Self::CapsWordTimeoutZero => tr("@info:status why a start failed: a caps word timeout is 0", "A caps word needs a timeout of at least 1 ms."),
             Self::KindUnicode => tr("@item:inlistbox an action: types one Unicode character", "Unicode character"),
             Self::KindMouseButton => tr("@item:inlistbox an action: presses a mouse button", "Mouse button"),
             Self::KindMouseWheel => tr("@item:inlistbox an action: scrolls the mouse wheel", "Mouse wheel"),
