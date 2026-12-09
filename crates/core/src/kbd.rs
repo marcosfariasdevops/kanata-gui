@@ -228,12 +228,12 @@ pub fn layer_by_name(preset: &Preset, name: &str) -> Option<LayerId> {
         .map(|at| preset.layers[at].id)
 }
 
-/// Generates the .kbd text for a preset on its built-in physical layout.
+/// Generates the .kbd text for a preset on its physical layout ([`Preset::geometry`]).
 ///
 /// # Errors
 /// See [`GenerateError`].
 pub fn generate(preset: &Preset) -> Result<String, GenerateError> {
-    generate_on(preset, &Layout::builtin(preset.layout))
+    generate_on(preset, &preset.geometry())
 }
 
 /// Like [`generate`], on a given layout; `preset.layout` is ignored.

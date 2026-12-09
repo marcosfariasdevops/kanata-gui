@@ -1,6 +1,6 @@
 //! A custom keyboard geometry (#46): a keyboard-layout-editor (KLE) file or a QMK `info.json` becomes a [`Draft`], the
 //! user gives each key its evdev code, and [`Draft::build`] checks the result with [`Layout::parse`] and the checks
-//! below. [`Library`] keeps the layouts in the app's own layout JSON under the user's config directory (ADR 0027).
+//! below. [`Library`] keeps the layouts in the app's own layout JSON under the user's config directory (ADR 0033).
 //!
 //! Both sources carry positions and legends, not key codes, so the codes come from the user (by pressing the key or by
 //! picking it) with [`Draft::suggest`] as a starting point read from the legends.

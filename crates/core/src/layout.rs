@@ -73,6 +73,9 @@ pub struct Rect {
     pub h: f32,
 }
 
+// why: the sizes of a layout are finite numbers (`Layout::validate` refuses a size that is not positive, which NaN is not), so equality is reflexive and a preset that carries a layout can be `Eq`
+impl Eq for Rect {}
+
 impl Rect {
     /// Whether the two rectangles share area; touching edges do not count.
     #[must_use]
@@ -99,6 +102,9 @@ pub struct Key {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extra: Option<Rect>,
 }
+
+// why: as for `Rect`
+impl Eq for Key {}
 
 impl Key {
     /// The main rectangle.
@@ -132,6 +138,9 @@ pub struct Layout {
     /// In row-major order.
     pub keys: Vec<Key>,
 }
+
+// why: as for `Rect`
+impl Eq for Layout {}
 
 /// Why a layout was refused.
 #[derive(Debug)]

@@ -385,3 +385,30 @@ fn every_refusal_reads_as_a_sentence() {
         assert!(!r.to_string().contains('{'), "{r:?}");
     }
 }
+
+#[test]
+fn a_preset_carries_its_imported_geometry_and_a_built_in_one_is_unchanged() {
+    use crate::layout::LayoutId;
+    use crate::preset::Preset;
+
+    let plain = Preset::new(LayoutId::Ansi);
+    assert!(!serde_json::to_string(&plain).unwrap().contains("custom_layout"));
+    assert_eq!(plain.geometry(), Layout::builtin(LayoutId::Ansi));
+
+    let draft = import(CORNE_QMK, None).unwrap();
+    let layout = draft.build("Corne", &assigned(&draft)).unwrap();
+    let mut preset = Preset::new(LayoutId::Ansi);
+    preset.custom_layout = Some(layout.clone());
+    assert_eq!(preset.geometry(), layout);
+    let json = serde_json::to_string(&preset).unwrap();
+    assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), preset);
+
+    // the config has a column for each of the board's 42 keys
+    let config = crate::kbd::generate(&preset).unwrap();
+    let defsrc = config
+        .split("(defsrc")
+        .nth(1)
+        .and_then(|rest| rest.split(')').next())
+        .unwrap();
+    assert_eq!(defsrc.split_whitespace().count(), 42, "{config}");
+}

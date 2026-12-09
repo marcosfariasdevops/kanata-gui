@@ -13,7 +13,7 @@
 //! new and offers it read-only, where it would otherwise call it invalid.
 
 use crate::devices;
-use crate::layout::LayoutId;
+use crate::layout::{Layout, LayoutId};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -302,6 +302,11 @@ pub struct Preset {
     /// The schema version of this file, ADR 0004.
     pub schema: u32,
     pub layout: LayoutId,
+    /// An imported keyboard geometry (#46) the preset is on, in place of `layout`: the preset carries it, so it needs
+    /// no library to be drawn or generated. Left out of the file while there is none, which keeps the file of every
+    /// built-in layout as it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_layout: Option<Layout>,
     /// The first layer is the base layer.
     pub layers: Vec<Layer>,
     /// The timings of the tap-holds (#33); left out of the file while they are the defaults.
@@ -342,6 +347,7 @@ impl Preset {
         Preset {
             schema: SCHEMA,
             layout,
+            custom_layout: None,
             layers: vec![Layer {
                 id: LayerId(0),
                 name: "base".to_owned(),
@@ -352,6 +358,14 @@ impl Preset {
             excluded_devices: BTreeSet::new(),
             one_shot_timeout: ONE_SHOT_TIMEOUT,
         }
+    }
+
+    /// The physical layout the preset is on: its own imported geometry, or the built-in one `layout` names.
+    #[must_use]
+    pub fn geometry(&self) -> Layout {
+        self.custom_layout
+            .clone()
+            .unwrap_or_else(|| Layout::builtin(self.layout))
     }
 
     /// Whether a key decides on other keys' presses and releases (`tap-hold-press`, `tap-hold-release`), which kanata
