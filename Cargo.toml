@@ -18,6 +18,11 @@ cxx-qt = "0.10"
 cxx-qt-lib = { version = "0.10", features = ["qt_gui", "qt_qml"] }
 cxx-qt-build = "0.10"
 cxx-qt-lib-extras = "0.10"
+# why: the GNOME frontend's toolkit (ADR 0031), one gtk-rs release: glib and gio are gtk4's re-exports. The version features stop at the
+# oldest distro's (ADR 0015): Debian 13's GTK 4.18 and libadwaita 1.7, so the code calls nothing newer
+gtk = { package = "gtk4", version = "0.11", features = ["v4_18"] }
+adw = { package = "libadwaita", version = "0.9", features = ["v1_7"] }
+glib-build-tools = "0.22"
 # why: the open(2) flags of the import's reader (O_NONBLOCK, O_NOFOLLOW), which std has no names for; already in the lockfile
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }

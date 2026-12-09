@@ -1,0 +1,27 @@
+[package]
+name = "kanata-gui-gnome"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+kanata-gui-core = { path = "../core" }
+kanata-gui-session = { path = "../session" }
+gtk.workspace = true
+adw.workspace = true
+
+[dev-dependencies]
+# why: the smoke test runs the window on the session's fakes; no release build enables the feature
+kanata-gui-session = { path = "../session", features = ["fake"] }
+
+[build-dependencies]
+glib-build-tools.workspace = true
+
+# why: the smoke test runs GTK on the process's main thread and starts itself again as a child under Xvfb, so it has its own main
+[[test]]
+name = "smoke"
+harness = false
+
+[lints]
+workspace = true
