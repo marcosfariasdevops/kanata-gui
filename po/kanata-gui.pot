@@ -1214,6 +1214,11 @@ msgid "TCP _port"
 msgstr ""
 
 #: crates/core/src/text/message.rs
+msgctxt "@label the TCP port's field, as a screen reader names it"
+msgid "TCP port"
+msgstr ""
+
+#: crates/core/src/text/message.rs
 msgctxt "@action:button use the TCP port the app picks"
 msgid "Use the _default port"
 msgstr ""

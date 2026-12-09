@@ -71,6 +71,8 @@ Kirigami.ScrollablePage {
 
                         objectName: "portField"
                         text: String(page.settings.port)
+                        // why: Qt does not pass Kirigami.FormLayout's label on to a screen reader as the field's name
+                        Accessible.name: Words.portName
                         inputMethodHints: Qt.ImhDigitsOnly
                         validator: IntValidator {
                             bottom: 1

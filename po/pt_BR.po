@@ -408,7 +408,8 @@ msgstr "Mantenha ou reverta as últimas alterações antes de aplicar de novo."
 #, rust-format
 msgctxt "@info:status kanata did not run the changes; {detail} says why"
 msgid "kanata did not run the changes, so they were reverted: {detail}"
-msgstr "O kanata não executou as alterações, então elas foram revertidas: {detail}"
+msgstr ""
+"O kanata não executou as alterações, então elas foram revertidas: {detail}"
 
 #: crates/core/src/text/message.rs
 #, rust-format
@@ -1281,6 +1282,11 @@ msgstr "_Configurações"
 msgctxt "@label:textbox the TCP port kanata listens on"
 msgid "TCP _port"
 msgstr "_Porta TCP"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the TCP port's field, as a screen reader names it"
+msgid "TCP port"
+msgstr "Porta TCP"
 
 #: crates/core/src/text/message.rs
 msgctxt "@action:button use the TCP port the app picks"

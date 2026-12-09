@@ -94,6 +94,18 @@ impl App {
             .is_some_and(|engine| platform::trigger(engine, &QString::from(name)))
     }
 
+    /// The visible controls a screen reader would find without a name (their class, objectName and role), after making
+    /// accessibility active as a screen reader does; empty when every control has one.
+    #[must_use]
+    pub fn unnamed_controls(&self) -> Vec<String> {
+        self.engine.as_ref().map_or_else(Vec::new, |engine| {
+            platform::unnamed_controls(engine)
+                .lines()
+                .map(str::to_owned)
+                .collect()
+        })
+    }
+
     /// Runs `command` on the session, once it is started, as a bridge does.
     pub fn session(&self, command: impl FnOnce(&kanata_gui_session::Session)) {
         hub::with(command);
