@@ -51,10 +51,6 @@ mod presets;
 /// How long the thread that hands the tray's clicks over waits for one before it looks at whether it is to end.
 const TRAY_LOOK: Duration = Duration::from_millis(100);
 
-/// How long kanata runs on, after a failure, before the next failure is a new burst and the notification of the last one
-/// goes.
-const CALM: Duration = Duration::from_secs(30);
-
 /// What the notification for a failure told, while the failures that follow it are the same burst.
 struct Burst {
     reason: Message,
@@ -522,6 +518,7 @@ where
         ctl: parts.ctl,
         monotonic: parts.monotonic,
         journal_lines: parts.journal_lines,
+        calm: parts.calm,
         tray: None,
         notifier: None,
     };
@@ -719,7 +716,7 @@ where
     /// systemd's restarts make, with the same reason or after the user dismissed the notification. A different reason
     /// replaces the notification. A failure that the first poll finds is not told (the window shows it), and a clean stop,
     /// the emergency exit included, is `Stopped`, which tells nothing and ends the burst. The burst ends too when kanata
-    /// has run on for [`CALM`].
+    /// has run on for [`Parts::calm`].
     fn notify_failure(&mut self) {
         let Some(notifier) = self.notifier.clone() else {
             return;
@@ -733,7 +730,7 @@ where
             Unit::Stopped | Unit::NotInstalled => self.end_burst(&*notifier),
             Unit::Running => {
                 let since = *self.failures.calm_since.get_or_insert_with(Instant::now);
-                if since.elapsed() >= CALM {
+                if since.elapsed() >= self.parts.calm {
                     self.end_burst(&*notifier);
                 }
             }

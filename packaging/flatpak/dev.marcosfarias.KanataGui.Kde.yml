@@ -30,6 +30,8 @@ finish-args:
   - --filesystem=~/.local/state/kanata-gui:create
   # the background name (ADR 0009), shared by every frontend and so outside this app id
   - --own-name=dev.marcosfarias.KanataGui.Background
+  # the tray registers its item with the watcher (ADR 0020, #25)
+  - --talk-name=org.kde.StatusNotifierWatcher
   # the notification when kanata fails (ADR 0020, #28)
   - --talk-name=org.freedesktop.Notifications
   # where the catalog is (frontend-kde's main.rs reads it from the package's data directory otherwise)

@@ -153,6 +153,9 @@ pub struct Parts<S> {
     pub monotonic: Arc<dyn Fn() -> Duration + Send + Sync>,
     /// How many journal lines a failed unit carries.
     pub journal_lines: usize,
+    /// How long kanata runs on, after a failure, before the next failure is a new burst and the notification of the last
+    /// one goes.
+    pub calm: Duration,
     /// The tray ([ADR 0020](../../../docs/adr/0020-tray-and-desktop-seams.md)) and the channel its clicks come on; `None`
     /// where the desktop serves none (no session bus). The seam shows nothing unless this app owns the background name
     /// ([ADR 0009](../../../docs/adr/0009-frontend-identity.md)).
@@ -171,6 +174,8 @@ pub const SAFETY: Duration = Duration::from_secs(30);
 pub const WAIT: Duration = Duration::from_secs(15);
 /// The journal lines a real failed unit carries.
 pub const JOURNAL_LINES: usize = 10;
+/// How long a real kanata runs on after a failure before the burst of failures is over.
+pub const CALM: Duration = Duration::from_secs(30);
 
 impl Parts<DbusSystemd> {
     /// The user manager over D-Bus, a real TCP link, the chosen kanata, the bundled one (`BUNDLED_KANATA`) or the one on `PATH` or in `~/.cargo/bin`, the user's XDG directories
@@ -234,6 +239,7 @@ impl Parts<DbusSystemd> {
             ctl,
             monotonic: Arc::new(revert::monotonic_now),
             journal_lines: JOURNAL_LINES,
+            calm: CALM,
             tray,
             notifier,
         }

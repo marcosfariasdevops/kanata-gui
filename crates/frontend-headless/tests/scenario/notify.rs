@@ -172,6 +172,29 @@ fn a_stop_after_a_failure_takes_the_notification_off_and_the_next_failure_tells_
 }
 
 #[test]
+fn kanata_running_on_ends_the_burst_and_takes_the_notification_off() {
+    // the fake's calm is short (Parts::calm), so no real half minute passes
+    let world = World::new(hold);
+    running(&world);
+    let _app = Frontend::start(&world);
+    shows(&world, Icon::On);
+
+    failed(&world, "exit-code");
+    until(&world, "the notification", |w| w.notifier.sent().len() == 1);
+    running(&world);
+    until(&world, "the notification closed", |w| {
+        w.notifier.closed() == vec![NotificationId(1)]
+    });
+
+    // a failure after the calm is a new burst: a new notification, replacing nothing
+    failed(&world, "exit-code");
+    until(&world, "the new notification", |w| {
+        w.notifier.sent().len() == 2
+    });
+    assert_eq!(world.notifier.sent()[1].replaces, None);
+}
+
+#[test]
 fn the_button_shows_the_window() {
     let world = World::new(hold);
     running(&world);

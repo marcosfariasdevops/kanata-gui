@@ -559,6 +559,8 @@ impl World {
                 Arc::new(move || systemd.monotonic())
             },
             journal_lines: 10,
+            // short, so a test sees the burst end without waiting for a real session's half minute
+            calm: Duration::from_millis(200),
             tray: Some(self.tray.seam()),
             notifier: Some(self.notifier.seam()),
         }
