@@ -48,7 +48,11 @@ pub enum BusAddress {
 }
 
 impl BusAddress {
-    async fn connect(&self) -> zbus::Result<Connection> {
+    /// A connection to the bus.
+    ///
+    /// # Errors
+    /// When the bus cannot be reached.
+    pub async fn connect(&self) -> zbus::Result<Connection> {
         match self {
             Self::Session => Connection::session().await,
             Self::System => Connection::system().await,
