@@ -351,6 +351,7 @@ impl Window {
             !self.app.trigger("keyEditApply"),
             "a macro with no step can be applied"
         );
+        // the panel's own button, not the closed copy of an older page's, which is not enabled while its panel is shut
         self.press("macroAddDelay");
         self.press("macroAddDelay");
         self.named("the macro panel with steps");

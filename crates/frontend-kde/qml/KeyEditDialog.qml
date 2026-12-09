@@ -315,7 +315,7 @@ KirigamiDialogs.Dialog {
                     objectName: "macroAddKey"
                     text: dialog.editor.addKey
                     icon.name: "list-add"
-                    enabled: dialog.editor.canAddKey
+                    enabled: dialog.editor.opened && dialog.editor.canAddKey
                     onClicked: dialog.editor.addKeyStep()
                 }
 
@@ -323,7 +323,7 @@ KirigamiDialogs.Dialog {
                     objectName: "macroAddDelay"
                     text: dialog.editor.addDelay
                     icon.name: "chronometer"
-                    enabled: !dialog.editor.macroFull
+                    enabled: dialog.editor.opened && !dialog.editor.macroFull
                     onClicked: dialog.editor.addDelayStep()
                 }
             }
