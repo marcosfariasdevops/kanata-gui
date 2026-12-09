@@ -12,7 +12,7 @@ use core::pin::Pin;
 
 use cxx_qt::Threading;
 use cxx_qt_lib::QString;
-use kanata_gui_session::{Action, Event, Session};
+use kanata_gui_session::{Event, Session};
 
 use crate::hub;
 use crate::text::qt;
@@ -54,14 +54,6 @@ mod ffi {
 
         #[qinvokable]
         fn revert(self: Pin<&mut Changes>);
-
-        /// The key with evdev `code` does nothing.
-        #[qinvokable]
-        fn disable_key(self: Pin<&mut Changes>, code: i32);
-
-        /// The key with evdev `code` does what its cap says again.
-        #[qinvokable]
-        fn reset_key(self: Pin<&mut Changes>, code: i32);
     }
 
     impl cxx_qt::Threading for Changes {}
@@ -80,12 +72,6 @@ pub struct ChangesRust {
     can_apply: bool,
     can_keep: bool,
     on_trial: bool,
-}
-
-fn set_key(code: i32, action: Action) {
-    if let Ok(code) = u16::try_from(code) {
-        hub::with(|session| session.set_key(code, action));
-    }
 }
 
 // why: the commands forward to the frontend's one session, the hub's, and a method Qt invokes has to take self
@@ -108,14 +94,6 @@ impl ffi::Changes {
 
     fn revert(self: Pin<&mut Self>) {
         hub::with(Session::revert_changes);
-    }
-
-    fn disable_key(self: Pin<&mut Self>, code: i32) {
-        set_key(code, Action::NoOp);
-    }
-
-    fn reset_key(self: Pin<&mut Self>, code: i32) {
-        set_key(code, Action::Passthrough);
     }
 
     /// Runs on the UI thread: one event of the session's.

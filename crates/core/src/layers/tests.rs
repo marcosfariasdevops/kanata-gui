@@ -52,6 +52,9 @@ fn a_name_must_not_be_empty_or_taken() {
     // a layer keeps its own name, in another case
     p.rename_layer(nav, "Nav").unwrap();
     assert_eq!(names(&p), ["base", "Nav", "sym"]);
+    // the name it has, trimmed, is refused, so the rename is told
+    assert_eq!(p.rename_layer(nav, " Nav "), Err(LayerError::Unchanged));
+    assert_eq!(LayerError::Unchanged.message(), Message::LayerNameUnchanged);
 }
 
 #[test]

@@ -587,6 +587,43 @@ fn the_keyboard_follows_the_layout_and_shows_the_active_preset_on_the_shown_laye
     assert_eq!(de.layer.as_deref(), Some("nav"));
 }
 
+#[test]
+fn another_active_preset_shows_its_base_layer_though_it_has_the_shown_layers_id() {
+    let world = World::new(hold);
+    let dirs = world.dirs();
+    let store = Store::open(&dirs.config).unwrap();
+    for (name, layer) in [("default", "nav"), ("work", "fn")] {
+        let mut preset = Preset::new(LayoutId::Ansi);
+        preset.layers.push(Layer {
+            id: LayerId(1),
+            name: layer.to_owned(),
+            keys: BTreeMap::new(),
+        });
+        store.save(name, &preset).unwrap();
+    }
+    fs::create_dir_all(&dirs.state).unwrap();
+    fs::write(
+        dirs.state.join("state.toml"),
+        "version = 1\nactive_preset = \"work\"\n",
+    )
+    .unwrap();
+    let mut ui = Ui::start(world.parts());
+    ui.keyboard("work's base layer", |v| {
+        v.layers.get(1).is_some_and(|t| t.name == "fn")
+    });
+    ui.session.show_layer(LayerId(1));
+    ui.keyboard("the layer fn", |v| v.layer.as_deref() == Some("fn"));
+
+    // work is gone: the start runs default, which shows its base layer and not its own layer 1
+    fs::remove_file(dirs.config.join("presets/work.json")).unwrap();
+    ui.session.start_kanata();
+    let view = ui.keyboard("default's keyboard", |v| {
+        v.layers.get(1).is_some_and(|t| t.name == "nav")
+    });
+    assert_eq!(view.layer.as_deref(), Some("base"));
+    assert!(view.layers[0].shown);
+}
+
 impl Ui {
     fn refused(&mut self) -> Message {
         self.until("a refused change to the layers", |e| match e {

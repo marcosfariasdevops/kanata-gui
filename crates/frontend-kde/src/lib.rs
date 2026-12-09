@@ -15,6 +15,7 @@ mod checks;
 mod hub;
 mod identity;
 mod kanata;
+mod key_edit;
 mod keyboard;
 mod layers;
 mod platform;
@@ -94,6 +95,30 @@ impl App {
         self.engine
             .as_ref()
             .is_some_and(|engine| platform::trigger(engine, &QString::from(name)))
+    }
+
+    /// Presses and releases the key `key` (a `Qt::Key`) in the window, as the keyboard does; false without a window.
+    #[must_use]
+    pub fn press_key(&self, key: i32) -> bool {
+        self.engine
+            .as_ref()
+            .is_some_and(|engine| platform::press_key(engine, key))
+    }
+
+    /// The `objectName` of the item with the keyboard focus, or of its nearest ancestor that has one; empty for none.
+    #[must_use]
+    pub fn focused(&self) -> String {
+        self.engine
+            .as_ref()
+            .map_or_else(String::new, platform::focused)
+    }
+
+    /// Whether an object whose `objectName` is `name` is visible: an item, or a dialog that is open.
+    #[must_use]
+    pub fn shown(&self, name: &str) -> bool {
+        self.engine
+            .as_ref()
+            .is_some_and(|engine| platform::shown(engine, &QString::from(name)))
     }
 
     /// The visible controls a screen reader would find without a name (their class, objectName and role), after making

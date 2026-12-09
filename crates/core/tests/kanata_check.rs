@@ -4,11 +4,16 @@
 #![cfg(test)]
 
 use kanata_gui_core::check::{CheckOutcome, check_file, check_text};
+use kanata_gui_core::edits::Edits;
 use kanata_gui_core::kanata::PINNED_VERSION;
 use kanata_gui_core::kanata::locate::Version;
 use kanata_gui_core::kbd::generate;
+use kanata_gui_core::key_edit::{Kind, Panel};
+use kanata_gui_core::keyboard::{KeyboardView, Mappings};
+use kanata_gui_core::layout::Layout;
 use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::{Action, Layer, LayerId, Modifier, Preset};
+use kanata_gui_core::xkb::{Labels, Names};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -158,6 +163,59 @@ fn every_change_to_the_layers_passes_kanata_check() {
     check(&p, "a delete that resets keys");
     assert_eq!(p.delete_layer(added).unwrap(), 1);
     check(&p, "a delete");
+}
+
+/// Every action the key edit panel (#19) offers, set through the panel on the base layer and on another layer, passes
+/// kanata --check, and the preset keeps it through JSON.
+#[test]
+fn every_action_of_the_key_edit_panel_passes_kanata_check() {
+    let labels = Labels::compute(&Names::fallback()).unwrap();
+    let mut edits = Edits::new("panel".to_owned(), Preset::new(LayoutId::Iso));
+    let nav = edits.change_layers(|p| p.add_layer("nav")).unwrap();
+    let kinds = [
+        Kind::Key,
+        Kind::KeyWithMods,
+        Kind::Disable,
+        Kind::LayerWhileHeld,
+        Kind::LayerSwitch,
+        Kind::Reset,
+    ];
+    for (layer, first) in [(LayerId(0), 2_u16), (nav, 16)] {
+        for (code, kind) in (first..).zip(kinds) {
+            let view = KeyboardView::new(
+                &Layout::builtin(LayoutId::Iso),
+                &labels,
+                Mappings::Preset {
+                    preset: edits.edited(),
+                    layer: Some(layer),
+                },
+            );
+            let mut panel = Panel::open(&view, code).unwrap();
+            panel.set_kind(kind);
+            assert!(panel.pick(30));
+            panel.toggle(Modifier::LeftShift);
+            let action = panel.action().unwrap();
+            // a reset of a key that has no action yet changes nothing
+            assert!(
+                edits.set(layer, code, &action) || kind == Kind::Reset,
+                "{kind:?}"
+            );
+            let json = serde_json::to_string(edits.edited()).unwrap();
+            assert_eq!(
+                &serde_json::from_str::<Preset>(&json).unwrap(),
+                edits.edited()
+            );
+            let text = generate(edits.edited()).unwrap();
+            assert!(
+                matches!(
+                    check_text(kanata(), &text).unwrap(),
+                    CheckOutcome::Valid { .. }
+                ),
+                "{kind:?} on {layer:?}:\n{text}"
+            );
+        }
+    }
+    assert_eq!(edits.edited().layers[1].keys.len(), 5);
 }
 
 #[test]
