@@ -6,7 +6,7 @@
 # options), .forgejo/actionlint.yaml (the runners' labels), .forgejo/zizmor.yml (zizmor's), .hadolint.yaml.
 # Run it in the dev box: sh scripts/dev/box sh scripts/check/lint.sh
 set -eu
-cd "$(git rev-parse --show-toplevel)"
+cd "$(dirname "$0")/../.."
 
 failed=0
 # why: a tool that is not installed must fail the gate, not skip its part of it
@@ -58,8 +58,8 @@ containers=$(printf '%s\n' "$files" | grep -E '^\.forgejo/([^/]*\.)?Containerfil
 if [ -n "$containers" ]; then
   step "hadolint"
   if need hadolint; then
-    # why: DL3041 asks for a version on every dnf package, but the base image is pinned by digest and the box takes the
-    # distro's current packages; a version pinned here would only break the build when the distro drops it
+    # why: DL3041 asks for a version on every dnf package, but the box takes the distro release's current packages (the base is
+    # its release tag); a version pinned here would only break the build when the distro drops it
     # shellcheck disable=SC2086
     hadolint --ignore DL3041 $containers || failed=1
   fi
