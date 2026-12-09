@@ -576,6 +576,11 @@ impl DbusTray {
         })
     }
 
+    /// The unique name of the connection that serves the item and, once it has the background name, owns it.
+    pub(super) fn unique_name(&self) -> Option<String> {
+        self.connection.unique_name().map(ToString::to_string)
+    }
+
     /// Sends `signal` of `interface` at `path`; a signal that cannot be sent is logged, since the next change sends
     /// another.
     fn signal<B>(&self, path: &str, interface: &str, signal: &str, body: &B)

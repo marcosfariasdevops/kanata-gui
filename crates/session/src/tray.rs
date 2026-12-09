@@ -56,11 +56,22 @@ impl TraySeam {
     /// The tray of the desktop on the bus at `address`; `None` when the bus cannot be reached.
     #[must_use]
     pub fn system(address: &BusAddress) -> Option<Self> {
+        Self::named(address).map(|(seam, _)| seam)
+    }
+
+    /// The tray as [`TraySeam::system`] makes it, with the unique name of its connection on the bus: the connection that
+    /// owns the background name once the tray has it, which the shortcuts wait for ([`crate::ShortcutsSeam::system`]).
+    #[must_use]
+    pub fn named(address: &BusAddress) -> Option<(Self, String)> {
         let (sender, events) = channel();
         let tray = DbusTray::start(address, sender)?;
-        Some(Self {
-            tray: Arc::new(tray),
-            events,
-        })
+        let name = tray.unique_name()?;
+        Some((
+            Self {
+                tray: Arc::new(tray),
+                events,
+            },
+            name,
+        ))
     }
 }

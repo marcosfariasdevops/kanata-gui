@@ -30,6 +30,7 @@ use kanata_gui_core::service::{
 };
 use kanata_gui_core::settings::{Problem, Settings, Slot, State, WindowState};
 use kanata_gui_core::setup::{Outcome, Verb};
+use kanata_gui_core::shortcuts;
 use kanata_gui_core::store::{Kind, Loaded, Store};
 use kanata_gui_core::templates::Template;
 use kanata_gui_core::text::{self, Message};
@@ -39,6 +40,7 @@ use kanata_gui_core::xkb::Names;
 use crate::autostart::{Autostart, AutostartState};
 use crate::layout::{Found, Layout, Source};
 use crate::parts::{Find, Parts};
+use crate::shortcuts::{ShortcutAction, ShortcutEvent, Shortcuts};
 use crate::state::{
     Access, Answered, ApplyError, Changes, Checks, Data, Event, KanataState, LayerText, Link,
     LoginUnit, Notice, Order, QuitNote, Refused, StartError, StopError, Undone, Unit,
@@ -219,6 +221,8 @@ pub(crate) enum Input {
     SwitchPreset(String),
     /// The tray reported what the user did with the item.
     Tray(TrayEvent),
+    /// The desktop reported a global shortcut pressed, or the state of the shortcuts changed.
+    Shortcut(ShortcutEvent),
     /// Run this preset from the tray: no countdown is left to the user, and only a preset kept before runs.
     SwitchPresetFromTray(String),
     /// Make a preset of this JSON file, under this name or, with none, the file's own.
@@ -448,6 +452,8 @@ struct Runner<S, E> {
     tray_sent: Option<kanata_gui_core::tray::State>,
     /// Starting the app at login, when the frontend offers it.
     autostart: Option<Arc<dyn Autostart>>,
+    /// The global shortcuts, when the desktop serves them.
+    shortcuts: Option<Arc<dyn Shortcuts>>,
     /// Whether the window is on screen, for a run that keeps it hidden while a tray host shows the app.
     presence: Presence,
 }
@@ -475,7 +481,7 @@ where
     S: Systemd + Send + Sync + 'static,
     E: Fn(Event) + Send + 'static,
 {
-    let (seam, auto) = (parts.tray, parts.autostart);
+    let (seam, auto, keys) = (parts.tray, parts.autostart, parts.shortcuts);
     let parts = Parts {
         systemd: Arc::new(parts.systemd),
         sandbox: parts.sandbox,
@@ -499,6 +505,7 @@ where
         journal_lines: parts.journal_lines,
         tray: None,
         autostart: None,
+        shortcuts: None,
         launch: parts.launch,
         start: parts.start,
     };
@@ -510,6 +517,10 @@ where
     let autostart = auto.map(|seam| {
         forwarders.push(forward(seam.events, &input, Input::Autostart));
         seam.autostart
+    });
+    let shortcuts = keys.map(|seam| {
+        forwarders.push(forward(seam.events, &input, Input::Shortcut));
+        seam.shortcuts
     });
     thread::spawn(move || {
         let settings = Slot::<Settings>::open(&parts.dirs.config);
@@ -580,6 +591,7 @@ where
             tray,
             tray_sent: None,
             autostart,
+            shortcuts,
             presence: Presence::Shown,
             notice: None,
             found: None,
@@ -591,6 +603,7 @@ where
         // the seam's own helper ends with its tray, and the forwarders with their stop
         runner.tray = None;
         runner.autostart = None;
+        runner.shortcuts = None;
         for forwarder in forwarders {
             forwarder.finish();
         }
@@ -620,6 +633,7 @@ where
         (self.emit)(Event::DefaultPort(self.parts.default_port));
         (self.emit)(Event::Settings(self.settings.value().clone()));
         self.publish_autostart();
+        self.start_shortcuts();
         self.publish_unit_login(None);
         self.read_preset();
         self.read_keyboards();
@@ -869,12 +883,46 @@ where
         }
     }
 
+    /// Starts kanata, or stops it when it runs: the tray's run item and the toggle shortcut.
+    fn toggle_run(&mut self) {
+        if self.state.unit.is_up() {
+            self.stop();
+        } else {
+            self.start();
+        }
+    }
+
+    /// Registers the global shortcuts with the desktop, which answers on its own time, and tells the frontend what it has
+    /// so far.
+    fn start_shortcuts(&mut self) {
+        if let Some(shortcuts) = &self.shortcuts {
+            shortcuts.bind(&ShortcutAction::ALL);
+            (self.emit)(Event::Shortcuts(shortcuts.state()));
+        }
+    }
+
+    /// Does what the desktop reported of the global shortcuts.
+    fn shortcut_event(&mut self, event: ShortcutEvent) {
+        match event {
+            ShortcutEvent::Changed(state) => (self.emit)(Event::Shortcuts(state)),
+            ShortcutEvent::Activated(ShortcutAction::Toggle) => self.toggle_run(),
+            ShortcutEvent::Activated(action) => {
+                let list = self.list();
+                let kept = self.remembered.value().kept.clone();
+                let forward = action == ShortcutAction::NextPreset;
+                // why: the tray's way, with no countdown: only the presets the tray offers, so none the user never kept
+                if let Some(name) = shortcuts::step(&list, &kept, forward) {
+                    self.handle_presets(Input::SwitchPresetFromTray(name));
+                }
+            }
+        }
+    }
+
     /// Does what the user chose on the tray.
     fn tray_event(&mut self, event: TrayEvent) {
         match event {
             TrayEvent::Activate | TrayEvent::Open => self.raise_window(None),
-            TrayEvent::Toggle if self.state.unit.is_up() => self.stop(),
-            TrayEvent::Toggle => self.start(),
+            TrayEvent::Toggle => self.toggle_run(),
             TrayEvent::Preset(name) => self.handle_presets(Input::SwitchPresetFromTray(name)),
             TrayEvent::Quit => self.quit(),
         }
@@ -1330,6 +1378,7 @@ where
             Input::SetUnitAtLogin(on) => self.set_unit_at_login(on),
             Input::Raise(token) => self.raise_window(token),
             Input::Tray(event) => self.tray_event(event),
+            Input::Shortcut(event) => self.shortcut_event(event),
             Input::QuitConfirmed => (self.emit)(Event::Window(Order::Quit { code: 0 })),
             Input::Setup(verb) => self.set_up(verb),
             Input::Undo { delete_data } => self.undo(delete_data),

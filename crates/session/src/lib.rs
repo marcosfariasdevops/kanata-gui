@@ -26,6 +26,8 @@ pub mod fake;
 mod instance;
 mod layout;
 mod parts;
+mod portal;
+mod shortcuts;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -63,6 +65,9 @@ pub use layout::{
     TIMEOUT,
 };
 pub use parts::{Connect, Dirs, Parts, version};
+pub use shortcuts::{
+    PortalShortcuts, ShortcutAction, ShortcutEvent, Shortcuts, ShortcutsSeam, ShortcutsState,
+};
 pub use state::{
     Access, Answered, ApplyError, Changes, Checks, DangerAsk, Data, Event, ImportClash,
     KanataState, KanataWords, LayerText, Link, LoginUnit, Notice, Offer, Order, QuitNote, Refused,
