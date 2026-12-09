@@ -71,11 +71,17 @@ fn the_layers_change_by_their_tabs_and_are_kept_with_the_preset() {
         .save("tabs", &Preset::new(LayoutId::Ansi))
         .unwrap();
     let mut app = Frontend::start(&world);
-    app.ui.start_kanata();
     let names = |v: &KeyboardView| v.layers.iter().map(|t| t.name.clone()).collect::<Vec<_>>();
     let first = keyboard(&mut app, "the preset's one tab", |v| names(v) == ["base"]);
     let base = first.layers[0].id;
     assert!(!first.layers[0].deletable && first.layers[0].move_right.is_none());
+    // kanata runs the preset, so the changes can be applied
+    app.ui.start_kanata();
+    let started = app.until("the start", |e| match e {
+        Event::Started(r) => Some(r.is_ok()),
+        _ => None,
+    });
+    assert!(started, "kanata starts");
 
     // a layer added is shown, and a key changed goes to it
     app.ui.add_layer("nav");
@@ -107,6 +113,15 @@ fn the_layers_change_by_their_tabs_and_are_kept_with_the_preset() {
 
     // applied and kept: the preset is saved with its layers
     app.ui.apply_changes();
+    let applied = app.until("the apply", |e| match e {
+        Event::Applied(r) => Some(
+            r.as_ref()
+                .map(|_| ())
+                .map_err(|e| format!("{:?}", e.message())),
+        ),
+        _ => None,
+    });
+    assert_eq!(applied, Ok(()), "the apply works");
     app.until("the countdown", |e| match e {
         Event::Changes(c) if c.offers_keep() => Some(()),
         _ => None,

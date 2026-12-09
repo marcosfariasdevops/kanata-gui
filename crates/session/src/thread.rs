@@ -594,6 +594,7 @@ where
             self.shown_layer = None;
             None
         };
+        self.forget_missing_layer();
         self.preset = read.map(|(_, loaded)| loaded);
         self.keyboard_stale = true;
     }

@@ -655,7 +655,9 @@ fn the_layers_are_added_renamed_moved_and_deleted_as_unapplied_changes() {
     );
     // the base layer stays first
     ui.session.move_layer(added.layers[0].id, 1);
+    assert_eq!(ui.refused(), Message::LayerNotChanged);
     ui.session.delete_layer(added.layers[0].id);
+    assert_eq!(ui.refused(), Message::LayerNotChanged);
 
     // a delete resets the keys that point at the layer, and the base layer shows in place of a deleted one
     ui.session.show_layer(nav);

@@ -24,7 +24,7 @@ use crate::text::qt;
 const USER_ROLE: i32 = 0x0100;
 
 /// The role names the QML delegate reads, in role order.
-const ROLES: [&str; 2] = ["name", "layerId"];
+const ROLES: [&str; 1] = ["name"];
 
 #[cxx_qt::bridge]
 mod ffi {
@@ -45,8 +45,7 @@ mod ffi {
 
     #[auto_cxx_name]
     unsafe extern "RustQt" {
-        /// The layers of the active preset, a row each in the preset's order: its `name`, the user's own, and its
-        /// `layerId`. Empty without an app preset. `count` is the number of rows; `current` the row of the shown layer
+        /// The layers of the active preset, a row each in the preset's order: its `name`, the user's own. Empty without an app preset. `count` is the number of rows; `current` the row of the shown layer
         /// (-1 for none), with its `currentId` and `currentName`. What the shown layer offers: the places a move to the
         /// left or right takes it to (`moveLeftTo`, `moveRightTo`; -1 where it cannot move that way), whether it can be
         /// deleted (`deletable`) and the question a delete asks first (`deleteQuestion`, empty to ask nothing).
@@ -67,9 +66,9 @@ mod ffi {
         #[qsignal]
         fn refused(self: Pin<&mut LayersModel>, text: &QString);
 
-        /// Show the layer `layer`: the keys show its actions, and a key change changes it.
+        /// Show the layer of the row `row`: the keys show its actions, and a key change changes it.
         #[qinvokable]
-        fn show(self: Pin<&mut LayersModel>, layer: i32);
+        fn show_at(self: Pin<&mut LayersModel>, row: i32);
 
         /// Add a layer named `name`.
         #[qinvokable]
@@ -164,8 +163,11 @@ fn layer(id: i32) -> Option<LayerId> {
     reason = "the commands forward to the frontend's one session, the hub's, and a method Qt invokes has to take self"
 )]
 impl ffi::LayersModel {
-    fn show(self: Pin<&mut Self>, id: i32) {
-        if let Some(id) = layer(id) {
+    fn show_at(self: Pin<&mut Self>, row: i32) {
+        let tab = usize::try_from(row)
+            .ok()
+            .and_then(|row| self.rust().tabs.get(row));
+        if let Some(id) = tab.map(|tab| tab.id) {
             hub::with(|session| session.show_layer(id));
         }
     }
@@ -203,7 +205,6 @@ impl ffi::LayersModel {
         };
         match role - USER_ROLE {
             0 => QVariant::from(&QString::from(tab.name.as_str())),
-            1 => QVariant::from(&i32::try_from(tab.id.0).unwrap_or(-1)),
             _ => QVariant::default(),
         }
     }

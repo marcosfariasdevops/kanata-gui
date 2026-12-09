@@ -63,15 +63,12 @@ mod ffi {
         /// (1 is a standard key), which every rectangle fits in. A row has its key's rectangle (`keyX`,
         /// `keyY`, `keyW`, `keyH`) and, for an L-shaped key (`hasExtra`), its second one (`extraX`...), in key units;
         /// its `label`, its `action` (empty unless `remapped`) and its `accessibleName`, in finished words; and the row
-        /// the arrow keys move to (`toLeft`, `toRight`, `toUp`, `toDown`; -1 at the edge); its evdev `code`; and whether the
-        /// shown layer leaves it `transparent`. `shownLayer` is the name of the
-        /// layer whose actions the keys show, empty without an app preset; `note` is what the page says of the view,
-        /// empty for nothing.
+        /// the arrow keys move to (`toLeft`, `toRight`, `toUp`, `toDown`; -1 at the edge); its evdev `code`; and whether
+        /// the shown layer leaves it `transparent`. `note` is what the page says of the view, empty for nothing.
         #[qobject]
         #[qml_element]
         #[base = QAbstractListModel]
         #[qproperty(QSizeF, size)]
-        #[qproperty(QString, shown_layer)]
         #[qproperty(QString, note)]
         type KeyboardModel = super::KeyboardModelRust;
 
@@ -110,7 +107,6 @@ mod ffi {
 #[derive(Default)]
 pub struct KeyboardModelRust {
     size: QSizeF,
-    shown_layer: QString,
     note: QString,
     /// The view the session sent last; none before the first.
     view: Option<KeyboardView>,
@@ -187,12 +183,10 @@ impl ffi::KeyboardModel {
     /// Runs on the UI thread: the view the session sent. The same keys as before (a new layer, new labels) are told as
     /// changed rows, so the delegates and the key that has focus stay; other keys are a reset.
     fn show(mut self: Pin<&mut Self>, view: KeyboardView) {
-        let layer = QString::from(view.layer.as_deref().unwrap_or_default());
         let note = view.note.as_ref().map_or_else(String::new, qt);
         // the size first, so the rows are laid out at the keyboard's new scale
         self.as_mut()
             .set_size(QSizeF::new(f64::from(view.width), f64::from(view.height)));
-        self.as_mut().set_shown_layer(layer);
         self.as_mut().set_note(QString::from(note.as_str()));
         let same = self.rust().keys().len() == view.keys.len()
             && self

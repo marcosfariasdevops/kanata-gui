@@ -107,7 +107,8 @@ Kirigami.ScrollablePage {
             visible: page.keyboard.note !== ""
         }
 
-        // the layers: a tab each, the base layer first
+        // the layers: a tab each, the base layer first. A tab picked by a click or the arrow keys asks the session to show
+        // its layer; the session's shown layer is the tab the bar shows.
         Controls.TabBar {
             id: tabs
 
@@ -115,6 +116,11 @@ Kirigami.ScrollablePage {
             visible: page.layers.count > 0
             currentIndex: page.layers.current
             Accessible.name: Words.layers
+            onCurrentIndexChanged: {
+                if (tabs.currentIndex >= 0 && tabs.currentIndex !== page.layers.current) {
+                    page.layers.showAt(tabs.currentIndex);
+                }
+            }
 
             Repeater {
                 model: page.layers
@@ -123,20 +129,22 @@ Kirigami.ScrollablePage {
                     id: tab
 
                     required property string name
-                    required property int layerId
 
                     text: tab.name
                     width: tab.implicitWidth
-                    onClicked: page.layers.show(tab.layerId)
                 }
             }
         }
 
-        // a tab's click breaks the binding of currentIndex: the session's shown layer sets it again
+        // picking a tab breaks the binding of currentIndex, and new tabs reset it: the session's shown layer sets it again
         Connections {
             target: page.layers
 
             function onCurrentChanged() {
+                tabs.currentIndex = page.layers.current;
+            }
+
+            function onModelReset() {
                 tabs.currentIndex = page.layers.current;
             }
         }

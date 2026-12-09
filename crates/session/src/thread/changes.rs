@@ -1,5 +1,5 @@
-//! The active preset's changes (its keys and its layers, #20), the apply with its revert countdown, and Keep and Revert (#65,
-//! [ADR 0012](../../../../docs/adr/0012-revert-outlives-the-app.md)).
+//! The active preset's changes (its keys and its layers, #20), the apply with its revert countdown, and Keep and Revert
+//! (#65, [ADR 0012](../../../../docs/adr/0012-revert-outlives-the-app.md)).
 //!
 //! The changes stay in memory until they are kept: an apply runs them on trial behind the revert timer, Keep saves the
 //! preset with them, and a revert (Revert, the timer, or a session that finds the timer lost) leaves them unapplied
@@ -94,8 +94,18 @@ where
         }
     }
 
+    /// Shows the base layer in place of a shown layer the edited preset no longer has, so a later layer that takes its id
+    /// is not shown in its place.
+    pub(super) fn forget_missing_layer(&mut self) {
+        if let (Some(edits), Some(layer)) = (&self.edits, self.shown_layer)
+            && edits.edited().layer_at(layer).is_none()
+        {
+            self.shown_layer = None;
+        }
+    }
+
     /// Changes the active preset's layers, while no change is on trial; what the change answered, `None` when there was
-    /// nothing to change. A refused name is told with [`Event::LayerRefused`].
+    /// nothing to change. A refused change is told with [`Event::LayerRefused`].
     fn change_layers<T>(
         &mut self,
         change: impl FnOnce(&mut Preset) -> Result<T, LayerError>,
@@ -106,10 +116,10 @@ where
         let result = self.edits.as_mut()?.change_layers(change);
         match &result {
             Ok(_) => self.keyboard_stale = true,
-            Err(e @ (LayerError::EmptyName | LayerError::NameTaken(_))) => {
+            Err(e) => {
+                log::info(&format!("a change to the layers was refused: {e:?}"));
                 (self.emit)(Event::LayerRefused(e.message()));
             }
-            Err(e) => log::error(&format!("a change to the layers was refused: {e:?}")),
         }
         Some(result)
     }
@@ -123,12 +133,7 @@ where
             edits.discard();
             self.keyboard_stale = true;
         }
-        // a layer the discard took away is no longer shown
-        if let (Some(edits), Some(layer)) = (&self.edits, self.shown_layer)
-            && edits.edited().layer_at(layer).is_none()
-        {
-            self.shown_layer = None;
-        }
+        self.forget_missing_layer();
     }
 
     /// Runs the changes on trial, on their own thread: the apply waits on systemd and on kanata.
