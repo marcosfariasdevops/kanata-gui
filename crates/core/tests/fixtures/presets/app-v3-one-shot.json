@@ -1,0 +1,23 @@
+{
+  "schema": 3,
+  "layout": "iso",
+  "layers": [
+    {
+      "id": 0,
+      "name": "base",
+      "keys": {
+        "36": {
+          "type": "one_shot",
+          "effect": { "type": "layer", "layer": 1 },
+          "timeout": 300
+        },
+        "37": {
+          "type": "one_shot",
+          "effect": { "type": "modifier", "modifier": "left_shift" }
+        }
+      }
+    },
+    { "id": 1, "name": "nav", "keys": {} }
+  ],
+  "one_shot_timeout": 800
+}

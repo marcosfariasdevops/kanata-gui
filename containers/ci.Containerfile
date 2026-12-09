@@ -18,10 +18,6 @@ RUN curl -fsSL -o /tmp/actionlint.tar.gz https://github.com/rhysd/actionlint/rel
       | pip install --quiet --no-cache-dir --no-deps --break-system-packages --require-hashes -r /dev/stdin
 # why: dbus-daemon is the private bus the D-Bus seam's tests run against (crates/core/src/service/dbus/tests.rs)
 RUN dnf install -y --setopt=install_weak_deps=False rust cargo clippy rustfmt gcc mold dbus-daemon && dnf clean all
-# why: sccache, the compiler cache CI's jobs share on the runner's cache volume (RUSTC_WRAPPER in .forgejo/workflows/ci.yml): it keys
-# on the content of the sources and compiler flags, so two pull requests' runs reuse each other's crates without sharing a target dir.
-# The dev box does not use it
-RUN dnf install -y --setopt=install_weak_deps=False sccache && dnf clean all
 # kanata at the tag third_party/kanata pins (docs/kanata.md), for the tests that run the real binary. Default features,
 # so the TCP server is in and cmd is not. Beside it kanata_simulated_input, upstream's input simulator, which runs a config
 # against a script of key events and prints what kanata would send (the tap-hold tests of #33).
@@ -60,7 +56,8 @@ RUN dnf install -y --setopt=install_weak_deps=False python3-aiohttp python3-toml
  && chmod +x /usr/local/bin/flatpak-cargo-generator && dnf clean all
 
 FROM base AS kde
-RUN dnf install -y --setopt=install_weak_deps=False gcc-c++ \
+# why: ccache keeps the C++ objects of cxx-qt's build script between CI runs (the kde job's CC/CXX, ADR 0021)
+RUN dnf install -y --setopt=install_weak_deps=False gcc-c++ ccache \
       qt6-qtbase-devel qt6-qtdeclarative-devel kf6-kirigami-devel kf6-qqc2-desktop-style mesa-dri-drivers \
  && dnf clean all
 # Qt Widgets comes with qt6-qtbase-devel; Plasma's platform theme draws the KDE frontend's QApplication in the

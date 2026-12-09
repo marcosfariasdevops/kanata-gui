@@ -13,7 +13,8 @@ use kanata_gui_core::keyboard::{KeyboardView, Mappings};
 use kanata_gui_core::layout::Layout;
 use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::{
-    Action, Hold, Layer, LayerId, Modifier, Preset, TapHoldTimings, TapHoldVariant,
+    Action, Hold, Layer, LayerId, MACRO_MAX_DELAY_MS, MACRO_MAX_STEPS, MacroStep, Modifier, Preset,
+    TapHoldTimings, TapHoldVariant,
 };
 use kanata_gui_core::presets;
 use kanata_gui_core::store::Store;
@@ -181,6 +182,8 @@ fn every_action_of_the_key_edit_panel_passes_kanata_check() {
     let kinds = [
         Kind::Key,
         Kind::KeyWithMods,
+        Kind::Macro,
+        Kind::OneShot,
         Kind::Disable,
         Kind::LayerWhileHeld,
         Kind::LayerSwitch,
@@ -200,6 +203,9 @@ fn every_action_of_the_key_edit_panel_passes_kanata_check() {
             panel.set_kind(kind);
             assert!(panel.pick(30));
             panel.toggle(Modifier::LeftShift);
+            if kind == Kind::Macro {
+                assert!(panel.add_key_step() && panel.add_delay_step());
+            }
             let action = panel.action().unwrap();
             // a reset of a key that has no action yet changes nothing
             assert!(
@@ -221,7 +227,7 @@ fn every_action_of_the_key_edit_panel_passes_kanata_check() {
             );
         }
     }
-    assert_eq!(edits.edited().layers[1].keys.len(), 5);
+    assert_eq!(edits.edited().layers[1].keys.len(), 7);
 }
 
 #[test]
@@ -424,6 +430,310 @@ fn a_tap_gives_the_tap_action_and_a_hold_the_hold_action_in_kanatas_simulator() 
         held.iter().any(|e| e == "↓‹⎈") && !held.iter().any(|e| e == "↓A"),
         "{held:?}\n{text}"
     );
+}
+
+/// A preset with the layers base and nav on ISO. J (36) is a one-shot of `effect`; nav makes K (37) an X (45).
+fn one_shot_on_j(effect: Hold, timeout: Option<u16>) -> Preset {
+    let mut p = Preset::new(LayoutId::Iso);
+    let nav = p.add_layer("nav").unwrap();
+    p.layers[0].keys.insert(
+        36,
+        Action::OneShot {
+            effect: match effect {
+                Hold::Layer { .. } => Hold::Layer { layer: nav },
+                modifier @ Hold::Modifier { .. } => modifier,
+            },
+            timeout,
+        },
+    );
+    p.layers[1].keys.insert(37, Action::Key { code: 45 });
+    p
+}
+
+/// A one-shot of every modifier and of a layer, with the preset's timeout and with the key's own (the least and the
+/// greatest included), passes kanata --check on every layout, and survives JSON.
+#[test]
+fn every_one_shot_passes_kanata_check() {
+    let mut effects = vec![Hold::Layer { layer: LayerId(1) }];
+    effects.extend(
+        [
+            Modifier::LeftCtrl,
+            Modifier::RightCtrl,
+            Modifier::LeftShift,
+            Modifier::RightShift,
+            Modifier::LeftAlt,
+            Modifier::RightAlt,
+            Modifier::LeftMeta,
+            Modifier::RightMeta,
+        ]
+        .map(|modifier| Hold::Modifier { modifier }),
+    );
+    for id in LayoutId::ALL {
+        for effect in &effects {
+            for own in [None, Some(1), Some(65535)] {
+                let mut p = one_shot_on_j(*effect, own);
+                p.layout = id;
+                p.one_shot_timeout = 800;
+                let json = serde_json::to_string(&p).unwrap();
+                assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
+                let text = generate(&p).unwrap();
+                assert!(
+                    matches!(
+                        check_text(kanata(), &text).unwrap(),
+                        CheckOutcome::Valid { .. }
+                    ),
+                    "{id:?} {effect:?} {own:?}:\n{text}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_one_shot_modifier_applies_to_the_next_key_only_in_kanatas_simulator() {
+    let shift = Hold::Modifier {
+        modifier: Modifier::LeftShift,
+    };
+    let text = generate(&one_shot_on_j(shift, None)).unwrap();
+    // J, then K twice: the first K has the Shift, the second does not
+    let events = simulate(
+        "one-shot-mod",
+        &text,
+        "d:j t:20 u:j t:50 d:k t:20 u:k t:50 d:k t:20 u:k t:300",
+    );
+    let at = |what: &str, from: usize| {
+        let Some(n) = events[from..].iter().position(|e| e == what) else {
+            panic!("no {what} from {from} in {events:?}\n{text}");
+        };
+        n + from
+    };
+    let shift_down = at("↓‹⇧", 0);
+    let first_k = at("↓K", 0);
+    let shift_up = at("↑‹⇧", 0);
+    let second_k = at("↓K", first_k + 1);
+    assert!(
+        shift_down < first_k,
+        "Shift is down before the K: {events:?}"
+    );
+    assert!(
+        shift_up < second_k,
+        "Shift is up before the second K: {events:?}"
+    );
+    assert_eq!(
+        events.iter().filter(|e| *e == "↓‹⇧").count(),
+        1,
+        "{events:?}"
+    );
+    // J alone sends nothing of its own
+    assert!(!events.iter().any(|e| e == "↓J"), "{events:?}");
+}
+
+#[test]
+fn a_one_shot_layer_applies_to_the_next_key_only_in_kanatas_simulator() {
+    let text = generate(&one_shot_on_j(Hold::Layer { layer: LayerId(1) }, None)).unwrap();
+    // the first K is on nav (an X), the second is back on base
+    let events = simulate(
+        "one-shot-layer",
+        &text,
+        "d:j t:20 u:j t:50 d:k t:20 u:k t:50 d:k t:20 u:k t:300",
+    );
+    let downs: Vec<&str> = events
+        .iter()
+        .filter(|e| e.starts_with('↓'))
+        .map(String::as_str)
+        .collect();
+    assert_eq!(downs, ["↓X", "↓K"], "{events:?}\n{text}");
+}
+
+/// A one-shot waits as long as its timeout says: kanata holds the modifier meanwhile and lets it go at the timeout, so a
+/// key pressed after it is a plain one.
+#[test]
+fn a_one_shot_ends_after_its_timeout_in_kanatas_simulator() {
+    let shift = Hold::Modifier {
+        modifier: Modifier::LeftShift,
+    };
+    for (own, wait, shifted) in [(Some(200), 1000, false), (Some(2000), 1000, true)] {
+        let text = generate(&one_shot_on_j(shift, own)).unwrap();
+        let script = format!("d:j t:20 u:j t:{wait} d:k t:20 u:k t:300");
+        let events = simulate("one-shot-timeout", &text, &script);
+        let position = |what: &str| events.iter().position(|e| e == what);
+        let (key, shift_up) = (position("↓K"), position("↑‹⇧"));
+        assert!(key.is_some() && shift_up.is_some(), "{events:?}\n{text}");
+        assert_eq!(
+            key < shift_up,
+            shifted,
+            "{own:?} after {wait} ms: {events:?}\n{text}"
+        );
+    }
+}
+
+/// A macro on J of a preset on `layout`.
+fn macro_on_j(layout: LayoutId, steps: Vec<MacroStep>) -> Preset {
+    let mut p = Preset::new(layout);
+    p.layers[0].keys.insert(36, Action::Macro { steps });
+    p
+}
+
+/// A macro with every kind of step, with the digit keys, with a delay of the least and the longest, and with as many
+/// steps as it can have, passes kanata --check on every layout and survives JSON.
+#[test]
+fn every_macro_passes_kanata_check() {
+    let digits = (2..=11).map(|code| MacroStep::Key { code });
+    let mut mixed = vec![
+        MacroStep::Key { code: 35 },
+        MacroStep::KeyWithMods {
+            mods: [Modifier::LeftCtrl, Modifier::LeftShift].into(),
+            code: 20,
+        },
+        MacroStep::Delay { ms: 1 },
+        MacroStep::KeyWithMods {
+            mods: [Modifier::RightAlt].into(),
+            code: 2,
+        },
+        MacroStep::Delay {
+            ms: MACRO_MAX_DELAY_MS,
+        },
+    ];
+    mixed.extend(digits.clone());
+    let all_modifiers = MacroStep::KeyWithMods {
+        mods: [
+            Modifier::LeftCtrl,
+            Modifier::RightCtrl,
+            Modifier::LeftShift,
+            Modifier::RightShift,
+            Modifier::LeftAlt,
+            Modifier::RightAlt,
+            Modifier::LeftMeta,
+            Modifier::RightMeta,
+        ]
+        .into(),
+        code: 11,
+    };
+    let cases = [
+        ("one key", vec![MacroStep::Key { code: 30 }]),
+        ("one delay", vec![MacroStep::Delay { ms: 1 }]),
+        ("digits", digits.collect()),
+        ("mixed", mixed),
+        ("every modifier", vec![all_modifiers]),
+        (
+            "the most steps",
+            vec![MacroStep::Key { code: 30 }; MACRO_MAX_STEPS],
+        ),
+    ];
+    for id in LayoutId::ALL {
+        for (label, steps) in &cases {
+            let p = macro_on_j(id, steps.clone());
+            let json = serde_json::to_string(&p).unwrap();
+            assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
+            let text = generate(&p).unwrap();
+            match check_text(kanata(), &text).unwrap() {
+                CheckOutcome::Valid { log } => assert!(
+                    !log.lines().any(|l| l.contains("WARN")),
+                    "{id:?} {label}: {log}\n{text}"
+                ),
+                other @ CheckOutcome::Invalid { .. } => panic!("{id:?} {label}: {other:?}\n{text}"),
+            }
+        }
+    }
+}
+
+/// Every key kanata has a name for in the table, plain and with Shift, inside a macro: kanata accepts each name there. A
+/// macro takes only so many steps, so the keys go into as many macros as it takes, one preset each.
+#[test]
+fn every_key_name_passes_kanata_check_inside_a_macro() {
+    let steps: Vec<MacroStep> = kanata_gui_core::keys::codes()
+        .flat_map(|code| {
+            [
+                MacroStep::Key { code },
+                MacroStep::KeyWithMods {
+                    mods: [Modifier::LeftShift].into(),
+                    code,
+                },
+            ]
+        })
+        .collect();
+    assert!(steps.len() > MACRO_MAX_STEPS, "{} steps", steps.len());
+    for chunk in steps.chunks(MACRO_MAX_STEPS) {
+        let text = generate(&macro_on_j(LayoutId::Iso, chunk.to_vec())).unwrap();
+        assert!(
+            matches!(
+                check_text(kanata(), &text).unwrap(),
+                CheckOutcome::Valid { .. }
+            ),
+            "{text}"
+        );
+    }
+}
+
+/// The keys of the output row of `events` that press a letter or a digit, in order (`↓A` is the press of A): the
+/// modifiers and the releases are what the simulator also prints.
+fn pressed(events: &[String]) -> Vec<String> {
+    events
+        .iter()
+        .filter_map(|e| e.strip_prefix('↓'))
+        .filter(|key| key.chars().count() == 1 && key.chars().all(|c| c.is_ascii_alphanumeric()))
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn a_macro_types_its_keys_in_order_in_kanatas_simulator() {
+    // J types H, I, then the digits 1 and 0 (which a bare 1 or 0 in a macro would have made delays), then a delay
+    // between two keys, then Shift and A, then B
+    let text = generate(&macro_on_j(
+        LayoutId::Iso,
+        vec![
+            MacroStep::Key { code: 35 },
+            MacroStep::Key { code: 23 },
+            MacroStep::Key { code: 2 },
+            MacroStep::Key { code: 11 },
+            MacroStep::Delay { ms: 100 },
+            MacroStep::KeyWithMods {
+                mods: [Modifier::LeftShift].into(),
+                code: 30,
+            },
+            MacroStep::Key { code: 48 },
+        ],
+    ))
+    .unwrap();
+    let events = simulate("macro", &text, "d:j t:20 u:j t:500");
+    assert_eq!(
+        pressed(&events),
+        ["H", "I", "1", "0", "A", "B"],
+        "{events:?}\n{text}"
+    );
+    // Shift goes down before the A it capitalises and up after it
+    let shift_down = events
+        .iter()
+        .position(|e| e.starts_with('↓') && e.contains('⇧'));
+    let a_down = events.iter().position(|e| e == "↓A");
+    let shift_up = events
+        .iter()
+        .position(|e| e.starts_with('↑') && e.contains('⇧'));
+    assert!(
+        shift_down < a_down && a_down < shift_up && shift_down.is_some(),
+        "{events:?}\n{text}"
+    );
+    // only the macro's keys come out: not J, which started it
+    assert!(!events.iter().any(|e| e == "↓J"), "{events:?}");
+}
+
+#[test]
+fn a_macros_delay_holds_back_the_keys_after_it_in_kanatas_simulator() {
+    let text = generate(&macro_on_j(
+        LayoutId::Iso,
+        vec![
+            MacroStep::Key { code: 30 },
+            MacroStep::Delay { ms: 400 },
+            MacroStep::Key { code: 48 },
+        ],
+    ))
+    .unwrap();
+    // 100 ms after the press only the first key is out, and 600 ms after both are
+    let early = simulate("delay-early", &text, "d:j t:20 u:j t:100");
+    assert_eq!(pressed(&early), ["A"], "{early:?}\n{text}");
+    let late = simulate("delay-late", &text, "d:j t:20 u:j t:600");
+    assert_eq!(pressed(&late), ["A", "B"], "{late:?}\n{text}");
 }
 
 #[test]

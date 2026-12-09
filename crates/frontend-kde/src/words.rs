@@ -54,6 +54,7 @@ mod ffi {
         #[qproperty(QString, presets_intro, cxx_name = "presetsIntro", READ, CONSTANT)]
         #[qproperty(QString, new_preset, cxx_name = "newPreset", READ, CONSTANT)]
         #[qproperty(QString, show_preset, cxx_name = "showPreset", READ, CONSTANT)]
+        #[qproperty(QString, apply_preset, cxx_name = "applyPreset", READ, CONSTANT)]
         #[qproperty(
             QString,
             duplicate_preset,
@@ -320,6 +321,7 @@ pub struct WordsRust {
     presets_intro: QString,
     new_preset: QString,
     show_preset: QString,
+    apply_preset: QString,
     duplicate_preset: QString,
     rename_preset: QString,
     delete_preset: QString,
@@ -447,6 +449,7 @@ impl Default for WordsRust {
             presets_intro: say(&Message::PresetsIntro),
             new_preset: say(&Message::NewPreset),
             show_preset: say(&Message::ShowPreset),
+            apply_preset: say(&Message::ApplyPreset),
             duplicate_preset: say(&Message::DuplicatePreset),
             rename_preset: say(&Message::RenamePreset),
             delete_preset: say(&Message::DeletePreset),

@@ -1,11 +1,18 @@
 //! The preset list (#23): the active and the selected preset marked apart, a new preset, a copy, a rename and a delete
 //! with their rules, and the question before another preset is shown while the shown one has unapplied changes.
 
+use std::fs;
+
+use kanata_gui_core::activate::ACTIVE_FILE;
+use kanata_gui_core::kbd;
 use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::{Action, Preset};
+use kanata_gui_core::revert::{self, Class};
 use kanata_gui_core::store::{Loaded, Store};
 use kanata_gui_session::fake::{World, hold};
-use kanata_gui_session::{Changes, Event, Order, PresetList, PresetRefusal, QuitNote, Settings};
+use kanata_gui_session::{
+    Answered, Changes, Event, Order, PresetList, PresetRefusal, QuitNote, Settings,
+};
 
 use crate::common::Frontend;
 
@@ -361,4 +368,187 @@ fn a_file_that_is_not_a_preset_is_refused() {
     assert_eq!(refused(&mut app), PresetRefusal::ExportInStore);
     assert!(!inside.exists());
     std::fs::remove_dir_all(&dir).unwrap();
+}
+fn active_kbd(world: &World) -> String {
+    fs::read_to_string(world.dirs().state.join(ACTIVE_FILE)).unwrap()
+}
+
+fn remembered(world: &World) -> String {
+    fs::read_to_string(world.dirs().state.join("state.toml")).unwrap()
+}
+
+fn applied(app: &mut Frontend) -> bool {
+    app.until("the switch", |e| match e {
+        Event::Applied(r) => Some(r.is_ok()),
+        _ => None,
+    })
+}
+
+fn answered(app: &mut Frontend) -> Answered {
+    app.until("an answer", |e| match e {
+        Event::Answered(a) => Some(a.clone()),
+        _ => None,
+    })
+}
+
+#[test]
+fn switching_runs_the_preset_on_trial_and_keep_makes_it_the_active_one() {
+    let world = World::new(hold);
+    two(&world);
+    let mut app = running(&world);
+    let mut work = Preset::new(LayoutId::Ansi);
+    work.layers[0].keys.insert(KEY_CAPSLOCK, Action::NoOp);
+
+    app.ui.switch_preset("work");
+    assert!(applied(&mut app), "the switch works");
+    changes(&mut app, "the countdown", Changes::offers_keep);
+    let l = list(&mut app, "work active", |l| l.active() == Some("work"));
+    assert_eq!(l.selected(), Some("work"));
+    assert_eq!(active_kbd(&world), kbd::generate(&work).unwrap());
+    assert!(remembered(&world).contains("work"));
+
+    app.ui.keep_changes();
+    assert_eq!(answered(&mut app), Answered::Kept);
+    list(&mut app, "the list unlocked", |l| {
+        !l.locked && l.active() == Some("work")
+    });
+    // Keep saved nothing: the preset on trial is the stored one
+    assert_eq!(store(&world).load("work").unwrap(), Loaded::App(work));
+    assert!(remembered(&world).contains("work"));
+}
+
+#[test]
+fn reverting_a_switch_makes_the_previous_preset_the_active_one_again() {
+    let world = World::new(hold);
+    two(&world);
+    let mut app = running(&world);
+    let before = active_kbd(&world);
+
+    app.ui.switch_preset("work");
+    assert!(applied(&mut app), "the switch works");
+    changes(&mut app, "the countdown", Changes::offers_keep);
+    list(&mut app, "work active", |l| l.active() == Some("work"));
+    app.ui.revert_changes();
+    assert_eq!(answered(&mut app), Answered::Reverted);
+
+    let l = list(&mut app, "default active again", |l| {
+        l.active() == Some("default") && !l.locked
+    });
+    assert_eq!(l.selected(), Some("default"));
+    assert_eq!(active_kbd(&world), before);
+    assert!(remembered(&world).contains("default"));
+}
+
+#[test]
+fn a_text_preset_is_switched_to_as_it_is() {
+    let world = World::new(hold);
+    two(&world);
+    let text = "(defsrc a)\n(deflayer base a)\n";
+    store(&world).save_text("text", text).unwrap();
+    let mut app = running(&world);
+
+    app.ui.switch_preset("text");
+    assert!(applied(&mut app), "the switch works");
+    changes(&mut app, "the countdown", Changes::offers_keep);
+    list(&mut app, "text active", |l| l.active() == Some("text"));
+    assert_eq!(active_kbd(&world), text);
+
+    app.ui.keep_changes();
+    assert_eq!(answered(&mut app), Answered::Kept);
+}
+
+#[test]
+fn a_switch_is_refused_while_the_shown_preset_has_unapplied_changes() {
+    let world = World::new(hold);
+    two(&world);
+    let mut app = running(&world);
+    let before = active_kbd(&world);
+    app.ui.set_key(KEY_CAPSLOCK, Action::NoOp);
+    changes(&mut app, "the unapplied change", |c| c.unapplied);
+
+    app.ui.switch_preset("work");
+    assert_eq!(refused(&mut app), PresetRefusal::Unapplied);
+    app.ui.switch_preset("nope");
+    assert_eq!(refused(&mut app), PresetRefusal::NotFound("nope".into()));
+    assert_eq!(active_kbd(&world), before);
+}
+
+#[test]
+fn switching_to_the_active_preset_does_nothing() {
+    let world = World::new(hold);
+    two(&world);
+    let mut app = running(&world);
+    let before = active_kbd(&world);
+
+    app.ui.switch_preset("default");
+    // a later command's answer proves the switch ended without one
+    app.ui.select_preset("work");
+    list(&mut app, "work selected", |l| l.selected() == Some("work"));
+    assert_eq!(active_kbd(&world), before);
+    assert!(!app.ui.seen().iter().any(|e| matches!(e, Event::Applied(_))));
+}
+
+#[test]
+fn a_reverted_switch_leaves_what_kanata_ran_so_the_next_one_restarts() {
+    let world = World::new(hold);
+    let s = store(&world);
+    // a text preset that holds the app's own defcfg block: only its kind says that the app did not write it
+    let text = format!("{}\n(defsrc a)\n(deflayer base a)\n", kbd::DEFCFG);
+    s.save_text("text", &text).unwrap();
+    s.save("work", &Preset::new(LayoutId::Ansi)).unwrap();
+    fs::create_dir_all(world.dirs().state).unwrap();
+    fs::write(
+        world.dirs().state.join("state.toml"),
+        "version = 1\nactive_preset = \"text\"\n",
+    )
+    .unwrap();
+    let mut app = Frontend::start(&world);
+    app.ui.change_settings(Settings {
+        layout: Some(LayoutId::Ansi),
+        ..Settings::default()
+    });
+    app.ui.start_kanata();
+    let started = app.until("the start", |e| match e {
+        Event::Started(r) => Some(r.is_ok()),
+        _ => None,
+    });
+    assert!(started, "kanata starts");
+
+    app.ui.switch_preset("work");
+    assert!(applied(&mut app), "the switch works");
+    changes(&mut app, "the countdown", Changes::offers_keep);
+    app.ui.revert_changes();
+    assert_eq!(answered(&mut app), Answered::Reverted);
+    list(&mut app, "text active again", |l| {
+        l.active() == Some("text") && !l.locked
+    });
+
+    app.ui.switch_preset("work");
+    assert!(applied(&mut app), "the second switch works");
+    // kanata still runs the text preset's kind of config: a restart, never a reload
+    let record = revert::read(&world.dirs().state).unwrap().unwrap();
+    assert_eq!(record.class, Class::Restart);
+}
+
+#[test]
+fn a_switch_whose_countdown_expires_is_taken_back() {
+    let world = World::new(hold);
+    two(&world);
+    let mut app = running(&world);
+    let before = active_kbd(&world);
+
+    app.ui.switch_preset("work");
+    assert!(applied(&mut app), "the switch works");
+    changes(&mut app, "the countdown", Changes::offers_keep);
+    list(&mut app, "work active", |l| l.active() == Some("work"));
+
+    // the user manager fires the timer, and the session finds the record gone
+    assert!(world.fire_revert());
+    assert_eq!(answered(&mut app), Answered::Reverted);
+    list(&mut app, "default active again", |l| {
+        l.active() == Some("default") && !l.locked
+    });
+    assert_eq!(active_kbd(&world), before);
+    assert!(remembered(&world).contains("default"));
+    assert_eq!(revert::read(&world.dirs().state).unwrap(), None);
 }

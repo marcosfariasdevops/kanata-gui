@@ -124,9 +124,9 @@ KirigamiDialogs.Dialog {
 
             Controls.ComboBox {
                 objectName: "tapHoldHold"
-                visible: dialog.editor.tapHold
-                Kirigami.FormData.label: dialog.editor.labelHold
-                Accessible.name: dialog.editor.labelHold
+                visible: dialog.editor.tapHold || dialog.editor.oneShot
+                Kirigami.FormData.label: dialog.editor.oneShot ? dialog.editor.labelOneShotEffect : dialog.editor.labelHold
+                Accessible.name: dialog.editor.oneShot ? dialog.editor.labelOneShotEffect : dialog.editor.labelHold
                 model: dialog.editor.holdNames
                 currentIndex: dialog.editor.hold
                 onActivated: row => dialog.editor.chooseHold(row)
@@ -134,7 +134,7 @@ KirigamiDialogs.Dialog {
 
             Controls.ComboBox {
                 objectName: "tapHoldModifier"
-                visible: dialog.editor.tapHold && dialog.editor.wantsHoldModifier
+                visible: (dialog.editor.tapHold || dialog.editor.oneShot) && dialog.editor.wantsHoldModifier
                 Kirigami.FormData.label: dialog.editor.labelHoldModifier
                 Accessible.name: dialog.editor.labelHoldModifier
                 model: dialog.editor.modifierNames
@@ -192,12 +192,164 @@ KirigamiDialogs.Dialog {
                 }
             }
 
+            Controls.SpinBox {
+                id: oneShotTimeout
+
+                objectName: "oneShotTimeout"
+                visible: dialog.editor.oneShot
+                Kirigami.FormData.label: dialog.editor.labelOneShotTimeout
+                Accessible.name: dialog.editor.labelOneShotTimeout
+                editable: true
+                from: 1
+                to: 65535
+                stepSize: 100
+                onValueModified: dialog.editor.setOneShotTimeoutMs(oneShotTimeout.value)
+
+                Binding {
+                    target: oneShotTimeout
+                    property: "value"
+                    value: dialog.editor.oneShotTimeout
+                }
+            }
+
             Controls.Button {
                 objectName: "tapHoldPresetTimings"
-                visible: dialog.editor.tapHold
+                visible: dialog.editor.tapHold || dialog.editor.oneShot
                 text: dialog.editor.resetTimings
                 enabled: dialog.editor.ownTimings
                 onClicked: dialog.editor.usePresetTimings()
+            }
+
+            // a macro: its steps, each moved, changed or removed; the output key below, with the modifiers, or a delay is added as
+            // a step
+            ColumnLayout {
+                Layout.fillWidth: true
+                visible: dialog.editor.macroKind
+                Kirigami.FormData.label: dialog.editor.labelSteps
+                Kirigami.FormData.labelAlignment: Qt.AlignTop
+
+                Controls.Label {
+                    visible: dialog.editor.stepCount === 0
+                    text: dialog.editor.noSteps
+                }
+
+                Repeater {
+                    model: dialog.editor.stepNames
+
+                    delegate: RowLayout {
+                        id: step
+
+                        required property int index
+                        required property string modelData
+
+                        Layout.fillWidth: true
+
+                        // selecting a step loads it into the fields above
+                        Controls.ItemDelegate {
+                            objectName: "macroStepSelect" + step.index
+                            Layout.fillWidth: true
+                            text: step.modelData
+                            onClicked: dialog.editor.selectStep(step.index)
+                        }
+
+                        Controls.ToolButton {
+                            objectName: "macroStepUp" + step.index
+                            icon.name: "go-up"
+                            text: dialog.editor.moveUp
+                            display: Controls.AbstractButton.IconOnly
+                            enabled: dialog.editor.opened && step.index > 0
+                            Accessible.name: dialog.editor.moveUp
+                            Controls.ToolTip.text: dialog.editor.moveUp
+                            Controls.ToolTip.visible: hovered
+                            onClicked: dialog.editor.moveStep(step.index, false)
+                        }
+
+                        Controls.ToolButton {
+                            objectName: "macroStepDown" + step.index
+                            icon.name: "go-down"
+                            text: dialog.editor.moveDown
+                            display: Controls.AbstractButton.IconOnly
+                            enabled: dialog.editor.opened && step.index < dialog.editor.stepCount - 1
+                            Accessible.name: dialog.editor.moveDown
+                            Controls.ToolTip.text: dialog.editor.moveDown
+                            Controls.ToolTip.visible: hovered
+                            onClicked: dialog.editor.moveStep(step.index, true)
+                        }
+
+                        Controls.ToolButton {
+                            objectName: "macroStepChange" + step.index
+                            icon.name: "document-edit"
+                            enabled: dialog.editor.opened
+                            text: dialog.editor.changeStepText
+                            display: Controls.AbstractButton.IconOnly
+                            Accessible.name: dialog.editor.changeStepText
+                            Controls.ToolTip.text: dialog.editor.changeStepText
+                            Controls.ToolTip.visible: hovered
+                            onClicked: dialog.editor.changeStep(step.index)
+                        }
+
+                        Controls.ToolButton {
+                            objectName: "macroStepRemove" + step.index
+                            icon.name: "edit-delete"
+                            enabled: dialog.editor.opened
+                            text: dialog.editor.removeStepText
+                            display: Controls.AbstractButton.IconOnly
+                            Accessible.name: dialog.editor.removeStepText
+                            Controls.ToolTip.text: dialog.editor.removeStepText
+                            Controls.ToolTip.visible: hovered
+                            onClicked: dialog.editor.removeStep(step.index)
+                        }
+                    }
+                }
+
+                Controls.Label {
+                    Layout.fillWidth: true
+                    text: dialog.editor.macroLimits
+                    wrapMode: Text.Wrap
+                    font: Kirigami.Theme.smallFont
+                }
+            }
+
+            Controls.SpinBox {
+                id: macroDelay
+
+                objectName: "macroDelay"
+                visible: dialog.editor.macroKind
+                Kirigami.FormData.label: dialog.editor.labelDelay
+                Accessible.name: dialog.editor.labelDelay
+                editable: true
+                from: 1
+                to: dialog.editor.maxDelay
+                stepSize: 10
+                onValueModified: dialog.editor.setDelayMs(macroDelay.value)
+
+                Binding {
+                    target: macroDelay
+                    property: "value"
+                    value: dialog.editor.delay
+                }
+            }
+
+            Flow {
+                Layout.fillWidth: true
+                visible: dialog.editor.macroKind
+                spacing: Kirigami.Units.smallSpacing
+
+                Controls.Button {
+                    objectName: "macroAddKey"
+                    text: dialog.editor.addKey
+                    icon.name: "list-add"
+                    enabled: dialog.editor.opened && dialog.editor.canAddKey
+                    onClicked: dialog.editor.addKeyStep()
+                }
+
+                Controls.Button {
+                    objectName: "macroAddDelay"
+                    text: dialog.editor.addDelay
+                    icon.name: "chronometer"
+                    enabled: dialog.editor.opened && !dialog.editor.macroFull
+                    onClicked: dialog.editor.addDelayStep()
+                }
             }
 
             RowLayout {

@@ -340,6 +340,43 @@ impl Window {
         self.wait_closed();
     }
 
+    /// Opens the panel on a macro (#35), whose steps and fields are all named for a screen reader, and leaves it with Esc:
+    /// with no step there is nothing to apply, and with a delay added there is a step to move, change and remove.
+    fn look_at_macro(&mut self) {
+        const KEY_ESCAPE: i32 = 0x0100_0000;
+        self.open_panel();
+        self.press("keyKindMacro");
+        self.named("the macro panel");
+        assert!(
+            !self.app.trigger("keyEditApply"),
+            "a macro with no step can be applied"
+        );
+        // the panel's own button, not the closed copy of an older page's, which is not enabled while its panel is shut
+        self.press("macroAddDelay");
+        self.press("macroAddDelay");
+        self.named("the macro panel with steps");
+        for name in [
+            "macroStepChange0",
+            "macroStepUp1",
+            "macroStepDown0",
+            "macroStepRemove1",
+        ] {
+            self.press(name);
+        }
+        assert!(self.app.press_key(KEY_ESCAPE));
+        self.wait_closed();
+    }
+
+    /// Opens the panel on a one-shot (#34), whose fields are all named for a screen reader, and leaves it with Esc.
+    fn look_at_one_shot(&mut self) {
+        const KEY_ESCAPE: i32 = 0x0100_0000;
+        self.open_panel();
+        self.press("keyKindOneShot");
+        self.named("the one-shot panel");
+        assert!(self.app.press_key(KEY_ESCAPE));
+        self.wait_closed();
+    }
+
     /// Runs the window until the panel is closed.
     fn wait_closed(&self) {
         // the panel closes after its exit transition
@@ -365,6 +402,8 @@ impl Window {
 fn changes(window: &mut Window) {
     // the caps preset that ran is an app preset, so its keys can be changed
     window.look_at_tap_hold();
+    window.look_at_macro();
+    window.look_at_one_shot();
     window.edit_key("Disable");
     window.until("the unapplied change", |e| {
         matches!(e, Event::Changes(c) if c.offers_apply()).then_some(())
@@ -436,6 +475,28 @@ fn presets_page(window: &mut Window) {
         .session(|session| session.select_preset(active.clone()));
     window.until("the active preset shown again", |e| {
         matches!(e, Event::Presets(l) if l.selected() == Some(active.as_str())).then_some(())
+    });
+    // the new preset run on trial and kept, then the first one again
+    for name in ["New preset", active.as_str()] {
+        window
+            .app
+            .session(|session| session.switch_preset(name.to_owned()));
+        window.until("the switch", |e| {
+            matches!(e, Event::Applied(Ok(_))).then_some(())
+        });
+        window.until("the countdown", |e| {
+            matches!(e, Event::Changes(c) if c.offers_keep()).then_some(())
+        });
+        window
+            .app
+            .session(kanata_gui_session::Session::keep_changes);
+        window.until("the switch kept", |e| {
+            matches!(e, Event::Answered(Answered::Kept)).then_some(())
+        });
+    }
+    window.until("the first preset active again", |e| {
+        matches!(e, Event::Presets(l) if l.active() == Some(active.as_str()) && !l.locked)
+            .then_some(())
     });
     // a preset imported from a file, then the same file again, whose name is taken: the page asks for another
     let stem = format!("kanata-gui-smoke-import-{}", std::process::id());

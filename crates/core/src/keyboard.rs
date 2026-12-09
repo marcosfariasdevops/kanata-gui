@@ -12,6 +12,7 @@ use crate::layout::{Layout, Rect};
 use crate::preset::{Action, Hold, LayerId, Modifier, Preset};
 use crate::text::{self, Cap, Message};
 use crate::xkb::Labels;
+use std::collections::BTreeSet;
 
 /// How far two centres may differ and still count as level, in key units.
 const EPS: f32 = 1e-3;
@@ -223,7 +224,12 @@ fn editor(preset: &Preset, shown: usize) -> Editor {
             name: layer.name.clone(),
         })
         .collect();
-    Editor::new(shown == 0, targets, preset.tap_hold)
+    Editor::new(
+        shown == 0,
+        targets,
+        preset.tap_hold,
+        preset.one_shot_timeout,
+    )
 }
 
 /// The layer's own action for the key, if it has one other than passthrough.
@@ -314,6 +320,14 @@ pub(crate) const fn modifier_cap(modifier: Modifier) -> Cap {
     }
 }
 
+/// A key with modifiers held, in words: each modifier before what follows it, in the order kanata's prefix writes them.
+pub(crate) fn chord(mods: &BTreeSet<Modifier>, key: Message) -> Message {
+    mods.iter().rev().fold(key, |key, held| Message::Chord {
+        modifier: words(&Message::Key(modifier_cap(*held))),
+        key: words(&key),
+    })
+}
+
 /// An action in words; `None` for a key that does what its cap says.
 fn describe(action: &Action, labels: &Labels, preset: &Preset) -> Option<Message> {
     let layer = |id: LayerId| {
@@ -323,29 +337,26 @@ fn describe(action: &Action, labels: &Labels, preset: &Preset) -> Option<Message
             .find(|layer| layer.id == id)
             .map_or_else(|| id.0.to_string(), |layer| layer.name.clone())
     };
+    let held = |hold: &Hold| match hold {
+        Hold::Modifier { modifier } => words(&Message::Key(modifier_cap(*modifier))),
+        Hold::Layer { layer: id } => words(&Message::ActionLayerWhileHeld { layer: layer(*id) }),
+    };
     Some(match action {
         Action::Passthrough => return None,
         Action::Key { code } => cap(labels, *code),
-        // each modifier before what follows it, in the order kanata's prefix writes them
-        Action::KeyWithMods { mods, code } => {
-            mods.iter()
-                .rev()
-                .fold(cap(labels, *code), |key, held| Message::Chord {
-                    modifier: words(&Message::Key(modifier_cap(*held))),
-                    key: words(&key),
-                })
-        }
+        Action::KeyWithMods { mods, code } => chord(mods, cap(labels, *code)),
         Action::NoOp => Message::ActionNothing,
         Action::LayerWhileHeld { layer: id } => Message::ActionLayerWhileHeld { layer: layer(*id) },
         Action::LayerSwitch { layer: id } => Message::ActionLayerSwitch { layer: layer(*id) },
+        Action::Macro { steps } => Message::ActionMacro {
+            count: u32::try_from(steps.len()).unwrap_or(u32::MAX),
+        },
+        Action::OneShot { effect, .. } => Message::ActionOneShot {
+            effect: held(effect),
+        },
         Action::TapHold { tap, hold, .. } => Message::ActionTapHold {
             tap: words(&cap(labels, *tap)),
-            hold: match hold {
-                Hold::Modifier { modifier } => words(&Message::Key(modifier_cap(*modifier))),
-                Hold::Layer { layer: id } => {
-                    words(&Message::ActionLayerWhileHeld { layer: layer(*id) })
-                }
-            },
+            hold: held(hold),
         },
     })
 }
