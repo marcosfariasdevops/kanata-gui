@@ -219,7 +219,7 @@ jobs:
       - name: try
         run: |
           export XDG_RUNTIME_DIR="$RUNNER_TEMP/xdg"
-          mkdir -m 700 -p "$XDG_RUNTIME_DIR"
+          mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
           dbus-run-session -- sh scripts/package/flatpak-try.sh dist/*.flatpak "$FRONTEND"
       # why: the artifact holds dist/, as the build job's do (packages/flatpak-<arch>-<frontend>/dist in the publish job)
       - name: collect
