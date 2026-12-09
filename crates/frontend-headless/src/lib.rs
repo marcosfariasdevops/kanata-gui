@@ -9,8 +9,8 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use kanata_gui_session::{
-    Action, Event, Instance, Job, LayerId, LayoutId, MouseTimings, Order, Parts, Session, Settings,
-    TapHoldTimings, Template, WindowState,
+    Action, DefcfgOptions, Event, Instance, Job, LayerId, LayoutId, MouseTimings, Order, Parts,
+    Session, Settings, TapHoldTimings, Template, WindowState,
 };
 
 /// What the window is, as the orders of the session left it.
@@ -175,6 +175,22 @@ impl Headless {
         self.session.pick_layout(layout);
     }
 
+    /// The user picked an imported keyboard geometry as the physical layout.
+    pub fn pick_custom_layout(&self, id: &str) {
+        self.session.pick_custom_layout(id.to_owned());
+    }
+
+    /// The user chose a KLE or QMK file to import as a keyboard geometry, and the layout of a QMK file that has several.
+    pub fn import_geometry(&self, path: std::path::PathBuf, layout: Option<&str>) {
+        self.session
+            .import_geometry(path, layout.map(str::to_owned));
+    }
+
+    /// The user gave each key of the imported file its code and a name for the keyboard.
+    pub fn save_geometry(&self, name: &str, codes: Vec<Option<u16>>) {
+        self.session.save_geometry(name.to_owned(), codes);
+    }
+
     /// The user changed the settings.
     pub fn change_settings(&self, settings: Settings) {
         self.session.change_settings(settings);
@@ -228,6 +244,11 @@ impl Headless {
     /// The user set how long the preset's one-shots wait for the next key.
     pub fn set_one_shot_timeout(&self, timeout: u16) {
         self.session.set_one_shot_timeout(timeout);
+    }
+
+    /// The user set the preset's other `defcfg` options and its raw list.
+    pub fn set_defcfg_options(&self, options: DefcfgOptions) {
+        self.session.set_defcfg_options(options);
     }
 
     /// The user set the interval and the distance of the preset's wheel and pointer keys.

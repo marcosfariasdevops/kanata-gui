@@ -46,6 +46,7 @@ pub use instance::{Claim, Instance, claim, claim_session};
 /// What a start that worked reports: the preset, kanata's version and its layer.
 pub use kanata_gui_core::activate::Activated;
 pub use kanata_gui_core::autostart::{Launch, Start};
+pub use kanata_gui_core::defcfg_options::{DefcfgOptions, DetectMode, RawOption, RepeatRate};
 pub use kanata_gui_core::devices::Row as KeyboardRow;
 pub use kanata_gui_core::first_run::{KanataCheck, LayoutCheck, OtherKanata, Others};
 pub use kanata_gui_core::keyboard::{KeyView, KeyboardView, LayerTab, Neighbours};
@@ -71,10 +72,10 @@ pub use shortcuts::{
     PortalShortcuts, ShortcutAction, ShortcutEvent, Shortcuts, ShortcutsSeam, ShortcutsState,
 };
 pub use state::{
-    Access, Answered, ApplyError, Changes, Checks, ConvertRefused, DangerAsk, Data, Event,
-    ImportClash, KanataState, KanataWords, LayerText, Link, LoginUnit, Notice, Offer, Order,
-    QuitNote, Refused, SelectNote, Severity, StartError, StopError, TextChecked, TextOpened,
-    TextWarned, Undone, Unit, Verdict, danger_message,
+    Access, Answered, ApplyError, Changes, Checks, ConvertRefused, CustomLayout, DangerAsk, Data,
+    Event, GeometryDraft, GeometryRow, ImportClash, KanataState, KanataWords, LayerText, Link,
+    LoginUnit, Notice, Offer, Order, QuitNote, Refused, SelectNote, Severity, StartError,
+    StopError, TextChecked, TextOpened, TextWarned, Undone, Unit, Verdict, danger_message,
 };
 use thread::Input;
 pub use tray::{BACKGROUND, DbusTray, Tray, TrayEvent, TraySeam, background_owned, system_seams};
@@ -212,6 +213,25 @@ impl Session {
         self.send(Input::PickLayout(layout));
     }
 
+    /// The user picked the imported keyboard geometry `id` (one of [`Checks::custom_layouts`]) as the physical layout.
+    pub fn pick_custom_layout(&self, id: String) {
+        self.send(Input::PickCustomLayout(id));
+    }
+
+    /// Read the KLE or QMK file at `path` as a keyboard geometry (#46). A QMK file with several layouts needs `layout`,
+    /// one of them: without it [`Event::GeometryChoose`] lists them. Ends with [`Event::GeometryDraft`], or
+    /// [`Event::GeometryRefused`] when the file is not one. The session keeps the draft for [`Session::save_geometry`].
+    pub fn import_geometry(&self, path: PathBuf, layout: Option<String>) {
+        self.send(Input::ImportGeometry(path, layout));
+    }
+
+    /// Save the draft [`Session::import_geometry`] made as `name`, with `codes` the evdev code of each key in the order
+    /// of [`GeometryDraft::keys`] (`None` for a key left unassigned). Ends with [`Event::GeometrySaved`], and the checks
+    /// then list it; or with [`Event::GeometryRefused`] naming the unassigned or doubly assigned keys, the draft kept.
+    pub fn save_geometry(&self, name: String, codes: Vec<Option<u16>>) {
+        self.send(Input::SaveGeometry(name, codes));
+    }
+
     /// Make `settings` the settings. They are written when they differ from the current ones, and not at all to a
     /// file reported untrusted; then they are sent as [`Event::Settings`]. A layout shows at once and applies at the next
     /// start. A new port or kanata program restarts kanata when it runs, with the unit rewritten for it; a port another
@@ -284,6 +304,15 @@ impl Session {
     /// the most kanata takes.
     pub fn set_mouse_timings(&self, timings: MouseTimings) {
         self.send(Input::SetMouseTimings(timings));
+    }
+
+    /// Set the other `defcfg` options of the active preset (#48), as [`Session::set_unmapped_keys`] does: the named
+    /// ones and the raw list, all at once. Options whose raw list [`DefcfgOptions::check`] refuses are not taken and are
+    /// told with [`Event::DefcfgRefused`] (a frontend can check a text first with [`kanata_gui_core::defcfg_options::parse_raw`]). kanata reads some only when it
+    /// starts, so applying the change restarts it for those and reloads for the others; `kanata --check` judges a raw
+    /// option when the change is applied, and a refusal there keeps the old config.
+    pub fn set_defcfg_options(&self, options: DefcfgOptions) {
+        self.send(Input::SetDefcfgOptions(Box::new(options)));
     }
 
     /// Read the machine's keyboards again, for the list of [`Event::PresetSettings`]; the session reads them once at

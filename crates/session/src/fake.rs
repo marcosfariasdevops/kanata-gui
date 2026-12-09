@@ -66,7 +66,8 @@ impl Drop for TempDir {
     }
 }
 
-/// One user's directories, a fake systemd over them, a fake kanata binary whose `--check` passes, and a fake
+/// One user's directories, a fake systemd over them, a fake kanata binary whose `--check` passes (but for an option
+/// named `no-such-option`, #48), and a fake
 /// kanata TCP server running `script` on each connection.
 pub struct World {
     dir: TempDir,
@@ -648,7 +649,12 @@ impl World {
         let units = dir.0.join(".config/systemd/user");
         fs::create_dir_all(&units).unwrap();
         let kanata = dir.0.join("kanata");
-        fs::write(&kanata, "#!/bin/sh\nexit 0\n").unwrap();
+        // `--check` passes, except for a config that sets `defcfg` option `no-such-option`, which kanata refuses
+        fs::write(
+            &kanata,
+            "#!/bin/sh\nfor a in \"$@\"; do\n  if [ -f \"$a\" ] && grep -q '^  no-such-option ' \"$a\"; then\n    echo 'Error: unknown defcfg option: no-such-option'\n    exit 1\n  fi\ndone\nexit 0\n",
+        )
+        .unwrap();
         fs::set_permissions(&kanata, fs::Permissions::from_mode(0o755)).unwrap();
         Self {
             systemd: Arc::new(FakeSystemd::with_unit_dir(&units)),

@@ -145,6 +145,66 @@ mod ffi {
             READ,
             CONSTANT
         )]
+        #[qproperty(QString, import_keyboard, cxx_name = "importKeyboard", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            import_keyboard_title,
+            cxx_name = "importKeyboardTitle",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            choose_keyboard_file,
+            cxx_name = "chooseKeyboardFile",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            keyboard_file_title,
+            cxx_name = "keyboardFileTitle",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            filter_keyboard_file,
+            cxx_name = "filterKeyboardFile",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            label_keyboard_name,
+            cxx_name = "labelKeyboardName",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            label_keyboard_layout,
+            cxx_name = "labelKeyboardLayout",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            keyboard_choose_intro,
+            cxx_name = "keyboardChooseIntro",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            keyboard_assign_intro,
+            cxx_name = "keyboardAssignIntro",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, no_key_code, cxx_name = "noKeyCode", READ, CONSTANT)]
+        #[qproperty(QString, save_keyboard, cxx_name = "saveKeyboard", READ, CONSTANT)]
+        #[qproperty(QString, keyboard_saved, cxx_name = "keyboardSaved", READ, CONSTANT)]
         #[qproperty(QString, start, cxx_name = "start", READ, CONSTANT)]
         #[qproperty(QString, restart, cxx_name = "restart", READ, CONSTANT)]
         #[qproperty(QString, stop, cxx_name = "stop", READ, CONSTANT)]
@@ -468,6 +528,18 @@ pub struct WordsRust {
     convert_title: QString,
     convert_button: QString,
     convert_refused_title: QString,
+    import_keyboard: QString,
+    import_keyboard_title: QString,
+    choose_keyboard_file: QString,
+    keyboard_file_title: QString,
+    filter_keyboard_file: QString,
+    label_keyboard_name: QString,
+    label_keyboard_layout: QString,
+    keyboard_choose_intro: QString,
+    keyboard_assign_intro: QString,
+    no_key_code: QString,
+    save_keyboard: QString,
+    keyboard_saved: QString,
     start: QString,
     restart: QString,
     stop: QString,
@@ -622,6 +694,18 @@ impl Default for WordsRust {
             convert_title: say(&Message::ConvertTitle),
             convert_button: say(&Message::ConvertButton),
             convert_refused_title: say(&Message::ConvertRefusedTitle),
+            import_keyboard: say(&Message::ImportKeyboard),
+            import_keyboard_title: say(&Message::ImportKeyboardTitle),
+            choose_keyboard_file: say(&Message::ChooseKeyboardFile),
+            keyboard_file_title: say(&Message::KeyboardFileTitle),
+            filter_keyboard_file: say(&Message::FilterKeyboardFile),
+            label_keyboard_name: say(&Message::LabelKeyboardName),
+            label_keyboard_layout: say(&Message::LabelKeyboardLayout),
+            keyboard_choose_intro: say(&Message::KeyboardChooseIntro),
+            keyboard_assign_intro: say(&Message::KeyboardAssignIntro),
+            no_key_code: say(&Message::NoKeyCode),
+            save_keyboard: say(&Message::SaveKeyboard),
+            keyboard_saved: say(&Message::KeyboardSaved),
             start: say(&Message::Start),
             restart: say(&Message::Restart),
             stop: say(&Message::Stop),

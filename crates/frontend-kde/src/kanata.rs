@@ -251,6 +251,7 @@ impl ffi::Kanata {
             | Event::Layout(_)
             | Event::Keyboard(_)
             | Event::LayerRefused(_)
+            | Event::DefcfgRefused(_)
             | Event::Access(_)
             | Event::Checks(_)
             | Event::SetupEnded { .. }
@@ -262,6 +263,10 @@ impl ffi::Kanata {
             | Event::PresetSettings(_)
             | Event::ConfirmSelect(_)
             | Event::PresetRefused(_)
+            | Event::GeometryDraft(_)
+            | Event::GeometryChoose(_)
+            | Event::GeometryRefused(_)
+            | Event::GeometrySaved(_)
             | Event::PresetImported(_)
             | Event::ImportClash(_)
             | Event::PresetExported { .. }

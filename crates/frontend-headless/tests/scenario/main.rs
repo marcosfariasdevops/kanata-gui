@@ -11,6 +11,7 @@ mod checks;
 mod common;
 mod convert;
 mod diagnostics;
+mod geometry;
 mod installation;
 mod instance;
 mod kanata;

@@ -35,3 +35,5 @@ Each record says what was decided and why. A later record that changes one says 
 | [0029](0029-a-preset-per-keyboard.md) | A preset per keyboard: one templated unit, an instance per keyboard and a default one | Accepted |
 | [0030](0030-convert-text-presets-with-kanata-parser.md) | A text preset converts to an app preset through upstream's kanata-parser, linked from the submodule | Accepted |
 | [0031](0031-gnome-frontend-stack.md) | The GNOME frontend is gtk4-rs and libadwaita-rs, with its UI in Blueprint, on the same session | Accepted |
+| [0032](0032-foreign-packages-on-demand.md) | riscv64 and Arch's aarch64 packages are built on demand | Accepted |
+| [0033](0033-custom-keyboard-geometry.md) | A custom keyboard geometry is imported from KLE or QMK and kept as the app's own layout JSON | Accepted |

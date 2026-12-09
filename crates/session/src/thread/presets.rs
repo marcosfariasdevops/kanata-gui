@@ -219,7 +219,11 @@ where
     fn create(&mut self) -> Result<(), Refusal> {
         let base = text::show(&Message::PresetNewName).text;
         let layout = self.layout_check().current();
-        let name = self.on_store(|store, list| presets::create(store, list, &base, layout))?;
+        let custom = self.custom_geometry();
+        let name = self.on_store(|store, list| match &custom {
+            Some(geometry) => presets::create_on_geometry(store, list, &base, geometry, None),
+            None => presets::create(store, list, &base, layout),
+        })?;
         log::info(&format!("made the preset {name}"));
         Ok(())
     }
@@ -377,8 +381,12 @@ where
     fn create_from_template(&mut self, template: Template) -> Result<(), Refusal> {
         let base = text::show(&template.name()).text;
         let layout = self.layout_check().current();
-        let name = self.on_store(|store, list| {
-            presets::create_from_template(store, list, &base, layout, template)
+        let custom = self.custom_geometry();
+        let name = self.on_store(|store, list| match &custom {
+            Some(geometry) => {
+                presets::create_on_geometry(store, list, &base, geometry, Some(template))
+            }
+            None => presets::create_from_template(store, list, &base, layout, template),
         })?;
         log::info(&format!("made the preset {name} from a template"));
         Ok(())
