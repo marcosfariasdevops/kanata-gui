@@ -480,6 +480,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "kanata-gui-ctl"
+version = "0.0.0"
+dependencies = [
+ "kanata-gui-core",
+]
+
+[[package]]
 name = "kanata-gui-headless"
 version = "0.0.0"
 dependencies = [
