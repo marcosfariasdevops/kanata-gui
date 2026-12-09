@@ -186,6 +186,7 @@ fn only_the_presets_that_were_kept_are_run_from_the_tray_and_with_no_question() 
     );
 
     // from the tray the switch is kept at once: nobody answers a countdown
+    let before = app.ui.seen().len();
     world.tray.click(TrayEvent::Preset("default".to_owned()));
     app.until("the switch from the tray", |e| match e {
         Event::Applied(r) => Some(r.is_ok()),
@@ -203,10 +204,14 @@ fn only_the_presets_that_were_kept_are_run_from_the_tray_and_with_no_question() 
                 _ => true,
             })
     });
-    app.until("the countdown gone", |e| match e {
-        Event::Changes(c) if !c.busy && !c.offers_keep() => Some(()),
-        _ => None,
-    });
+    // the window was never offered a countdown for it
+    let offered = app.ui.seen()[before..]
+        .iter()
+        .any(|e| matches!(e, Event::Changes(c) if c.offers_keep()));
+    assert!(
+        !offered,
+        "the countdown of a switch from the tray was published"
+    );
 }
 
 #[test]
