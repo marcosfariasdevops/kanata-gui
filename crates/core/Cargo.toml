@@ -14,9 +14,14 @@ fake = []
 gettext-rs = { version = "0.9", features = ["gettext-system"] }
 # why: the key labels (ADR 0013, #56): libxkbcommon compiles the user's XKB layout; it links the system library through pkg-config
 xkbcommon = { version = "0.9", default-features = false }
+# why: the setup helper's path, verbs and exit codes (ADR 0014), defined once where the helper is; the crate has no dependencies
+kanata-gui-setup = { path = "../setup" }
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
+zbus.workspace = true
+# why: the timer of the job wait; zbus 6 drives its connections on this runtime already, so it adds no crate
+zruntime = { version = "0.2", features = ["helper"] }
 
 [lints]
 workspace = true

@@ -1,0 +1,53 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import org.kde.kirigami as Kirigami
+import dev.marcosfarias.kanatagui
+
+// The keyboard: each key where the model puts it, scaled to the width up to a comfortable key size. The arrow keys move
+// between keys as the model says; Tab enters and leaves the keyboard at the key focused last.
+Item {
+    id: board
+
+    required property KeyboardModel keyboard
+    // the key focused last: the keyboard's one stop in the Tab chain
+    property int current: 0
+    // the size of one key unit, in pixels
+    readonly property real unit: keyboard.size.width > 0 ? Math.min(width / keyboard.size.width, Kirigami.Units.gridUnit * 3) : 0
+
+    implicitHeight: unit * keyboard.size.height
+    Accessible.role: Accessible.List
+    Accessible.name: Words.pageKeyboard
+
+    function focusKey(at: int) {
+        const key = at >= 0 ? keys.itemAt(at) : null;
+        if (key) {
+            key.forceActiveFocus(Qt.TabFocusReason);
+        }
+    }
+
+    Item {
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: board.unit * board.keyboard.size.width
+        height: board.implicitHeight
+
+        Repeater {
+            id: keys
+
+            model: board.keyboard
+
+            delegate: Keycap {
+                id: cap
+
+                unit: board.unit
+                tabStop: cap.index === Math.min(board.current, keys.count - 1)
+                onActiveFocusChanged: {
+                    if (cap.activeFocus) {
+                        board.current = cap.index;
+                    }
+                }
+                onMoveTo: at => board.focusKey(at)
+            }
+        }
+    }
+}

@@ -1,7 +1,7 @@
 //! The kanata systemd user unit: writing it, starting and stopping it, and reading its state.
 //!
-//! systemd is driven through the `systemctl` and `journalctl` CLIs behind the [`Systemd`] trait ([ADR 0003](../../../docs/adr/0003-drive-kanata.md));
-//! tests use a fake. Paths, the port and the uinput facts come in as values; nothing here reads the environment.
+//! systemd is driven over D-Bus behind the [`Systemd`] trait ([ADR 0013](../../../docs/adr/0013-desktop-integrations.md)),
+//! the same in a Flatpak ([ADR 0006](../../../docs/adr/0006-flatpak-sandbox.md)); only the journal is `journalctl`. Tests use a fake. Paths, the port and the uinput facts come in as values; nothing here reads the environment.
 //! Decisions beyond ADR 0003 are in [ADR 0007](../../../docs/adr/0007-user-unit-and-foreign-kanata.md).
 
 use std::fmt;
@@ -9,9 +9,11 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::sandbox::Sandbox;
 use crate::text::{self, Message};
 
-pub mod systemctl;
+pub mod dbus;
+pub mod journalctl;
 pub mod uinput;
 pub mod unit;
 
@@ -24,13 +26,13 @@ pub use unit::{UNIT_NAME, UnitSpec, default_port, unit_text};
 /// Whose systemd instance a call goes to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Scope {
-    /// `systemctl --user`.
+    /// The user manager, on the session bus.
     User,
     /// The system instance; the app only reads it.
     System,
 }
 
-/// A `systemctl` verb on one unit.
+/// A verb on one unit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
     Start,
@@ -41,7 +43,7 @@ pub enum Action {
     ResetFailed,
 }
 
-/// A failed `systemctl` or `journalctl` call: the program's own message.
+/// A failed systemd or `journalctl` call: systemd's or the program's own message.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SystemdError(pub String);
 
@@ -53,7 +55,7 @@ impl fmt::Display for SystemdError {
 
 impl std::error::Error for SystemdError {}
 
-/// What `systemctl show` says about a unit, as the raw strings.
+/// What systemd says about a unit, as the raw strings.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct UnitProperties {
     /// `Id`: the unit's name.
@@ -72,40 +74,6 @@ pub struct UnitProperties {
 }
 
 impl UnitProperties {
-    /// Parses the `Key=Value` lines of one record of `systemctl show`; a missing key stays empty.
-    #[must_use]
-    pub fn parse(text: &str) -> Self {
-        let mut p = Self::default();
-        for line in text.lines() {
-            let Some((key, value)) = line.split_once('=') else {
-                continue;
-            };
-            let value = value.to_owned();
-            match key {
-                "Id" => p.id = value,
-                "LoadState" => p.load_state = value,
-                "ActiveState" => p.active_state = value,
-                "SubState" => p.sub_state = value,
-                "Result" => p.result = value,
-                "MainPID" => p.main_pid = value.parse().unwrap_or(0),
-                "UnitFileState" => p.unit_file_state = value,
-                "NeedDaemonReload" => p.need_daemon_reload = value == "yes",
-                "ExecStart" => p.exec_start = value,
-                _ => {}
-            }
-        }
-        p
-    }
-
-    /// Parses the output of `systemctl show` for several units: records separated by blank lines.
-    #[must_use]
-    pub fn parse_many(text: &str) -> Vec<Self> {
-        text.split("\n\n")
-            .filter(|r| !r.trim().is_empty())
-            .map(Self::parse)
-            .collect()
-    }
-
     /// Whether the unit starts at login. `enabled` and `enabled-runtime` (enabled until reboot) do. `linked` does
     /// not: a link makes the file visible, it does not add the unit to any target.
     #[must_use]
@@ -130,8 +98,39 @@ pub struct ListedUnit {
     pub enabled: bool,
 }
 
-/// systemd as the app uses it. [`systemctl::Systemctl`] is the real one.
+/// What a watch on a unit says after a wait.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Change {
+    /// The unit's properties changed since the last wait; what changed is read again with [`Systemd::properties`].
+    Changed,
+    /// Nothing happened within the time.
+    Quiet,
+    /// The watch is over (the bus went away): make a new one.
+    Ended,
+}
+
+/// The changes of one unit, as systemd announces them.
+pub trait UnitChanges: Send {
+    /// Waits up to `timeout` for a change. Changes that arrived meanwhile count as one.
+    fn wait(&self, timeout: std::time::Duration) -> Change;
+}
+
+/// systemd as the app uses it. [`dbus::DbusSystemd`] is the real one.
 pub trait Systemd {
+    /// Starts following a unit's properties, or `None` when this systemd cannot announce them (the caller reads on a
+    /// clock). A change between the unit being loaded and the watch starting is missed, so the caller reads
+    /// [`Systemd::properties`] once after this returns.
+    ///
+    /// # Errors
+    /// When systemd cannot be reached.
+    fn watch_unit(
+        &self,
+        _scope: Scope,
+        _unit: &str,
+    ) -> Result<Option<Box<dyn UnitChanges>>, SystemdError> {
+        Ok(None)
+    }
+
     /// `daemon-reload`.
     ///
     /// # Errors
@@ -169,6 +168,13 @@ pub trait Systemd {
 }
 
 impl<T: Systemd + ?Sized> Systemd for std::sync::Arc<T> {
+    fn watch_unit(
+        &self,
+        scope: Scope,
+        unit: &str,
+    ) -> Result<Option<Box<dyn UnitChanges>>, SystemdError> {
+        (**self).watch_unit(scope, unit)
+    }
     fn daemon_reload(&self, scope: Scope) -> Result<(), SystemdError> {
         (**self).daemon_reload(scope)
     }
@@ -194,6 +200,13 @@ impl<T: Systemd + ?Sized> Systemd for std::sync::Arc<T> {
 }
 
 impl<T: Systemd + ?Sized> Systemd for &T {
+    fn watch_unit(
+        &self,
+        scope: Scope,
+        unit: &str,
+    ) -> Result<Option<Box<dyn UnitChanges>>, SystemdError> {
+        (**self).watch_unit(scope, unit)
+    }
     fn daemon_reload(&self, scope: Scope) -> Result<(), SystemdError> {
         (**self).daemon_reload(scope)
     }
@@ -381,12 +394,25 @@ const FAILURE_JOURNAL_LINES: usize = 10;
 pub struct Service<S> {
     systemd: S,
     unit_dir: PathBuf,
+    sandbox: Sandbox,
 }
 
 impl<S: Systemd> Service<S> {
     /// `unit_dir` is `<config dir>/systemd/user`, resolved by the caller.
     pub fn new(systemd: S, unit_dir: PathBuf) -> Self {
-        Self { systemd, unit_dir }
+        Self {
+            systemd,
+            unit_dir,
+            sandbox: Sandbox::None,
+        }
+    }
+
+    /// The same service in a sandbox: the unit's `ExecStart` names the host's path to a file the app sees under
+    /// `/app` ([`Sandbox::host_path`]).
+    #[must_use]
+    pub fn in_sandbox(mut self, sandbox: Sandbox) -> Self {
+        self.sandbox = sandbox;
+        self
     }
 
     /// Where the unit file lives.
@@ -403,7 +429,10 @@ impl<S: Systemd> Service<S> {
     /// # Errors
     /// An invalid path, a write error or a failed reload.
     pub fn install(&self, spec: &UnitSpec) -> Result<bool, ServiceError> {
-        let text = unit_text(spec)?;
+        let text = unit_text(&UnitSpec {
+            binary: self.sandbox.host_path(&spec.binary),
+            ..spec.clone()
+        })?;
         if !fs::read_to_string(self.unit_path()).is_ok_and(|old| old == text) {
             unit::write_atomic(&self.unit_dir, UNIT_NAME, &text)?;
         }
@@ -449,6 +478,13 @@ impl<S: Systemd> Service<S> {
         Ok(self.systemd.journal(UNIT_NAME, lines)?)
     }
 
+    /// The last `lines` journal lines, or, where they cannot be read, the reason as the one line (in a Flatpak it names the
+    /// host command): what a failure carries, so that it never shows an empty journal without saying why.
+    #[must_use]
+    pub fn journal_or_reason(&self, lines: usize) -> Vec<String> {
+        self.journal(lines).unwrap_or_else(|e| vec![e.to_string()])
+    }
+
     fn start_job(&self, action: Action) -> Result<(), ServiceError> {
         if matches!(self.status()?, Status::Failed { .. }) {
             // after the start limit systemd refuses to start the unit until the failed state is cleared
@@ -460,7 +496,7 @@ impl<S: Systemd> Service<S> {
             .map_err(|e| ServiceError::StartFailed {
                 message: e.0,
                 status: self.status().unwrap_or(Status::NotInstalled),
-                journal: self.journal(FAILURE_JOURNAL_LINES).unwrap_or_default(),
+                journal: self.journal_or_reason(FAILURE_JOURNAL_LINES),
             })
     }
 
@@ -658,20 +694,6 @@ mod tests {
         ] {
             assert_eq!(is_enabled_state(state), want, "{state}");
         }
-    }
-
-    #[test]
-    fn show_output_parses() {
-        let text = "Id=a.service\nLoadState=loaded\nActiveState=active\nSubState=running\nResult=success\nMainPID=4242\nUnitFileState=enabled\nNeedDaemonReload=yes\nExecStart={ path=/usr/bin/kanata ; argv[]=/usr/bin/kanata -c x }\n";
-        let p = UnitProperties::parse(text);
-        assert_eq!(p.id, "a.service");
-        assert_eq!(p.main_pid, 4242);
-        assert!(p.enabled() && p.need_daemon_reload);
-        assert!(p.exec_start.contains("path=/usr/bin/kanata"));
-        let two = format!("{text}\n{}", text.replace("a.service", "b.service"));
-        let many = UnitProperties::parse_many(&two);
-        assert_eq!(many.len(), 2);
-        assert_eq!(many[1].id, "b.service");
     }
 
     #[test]

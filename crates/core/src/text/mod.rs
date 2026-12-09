@@ -10,7 +10,7 @@ mod reader;
 #[cfg(test)]
 mod tests;
 
-pub use message::Message;
+pub use message::{Cap, Message};
 pub use reader::init;
 
 use std::ops::Range;

@@ -4,8 +4,11 @@ use std::sync::Arc;
 
 use kanata_gui_core::activate::{self, Activated};
 use kanata_gui_core::kanata::locate::Located;
-use kanata_gui_core::service::{FailReason, ServiceError, Status, SystemdError};
+use kanata_gui_core::keyboard::KeyboardView;
+use kanata_gui_core::sandbox::UinputSetup;
+use kanata_gui_core::service::{FailReason, ServiceError, Status, SystemdError, UinputAccess};
 use kanata_gui_core::settings::{Problem, Settings, WindowState};
+use kanata_gui_core::setup::{Outcome, Verb};
 use kanata_gui_core::text::{self, Message};
 
 /// kanata's unit, as the last poll found it.
@@ -298,6 +301,40 @@ impl std::fmt::Display for StopError {
     }
 }
 
+/// The keyboard access ([ADR 0014](../../../docs/adr/0014-privileged-setup.md)): whether this login session can use the
+/// keyboards for kanata, and how the access is set up from here.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Access {
+    pub uinput: UinputAccess,
+    /// The helper through pkexec, or in a Flatpak the commands the user runs on the host.
+    pub setup: UinputSetup,
+    /// A run of the helper is under way: the frontend offers neither setting up nor removing until it ends.
+    pub busy: bool,
+}
+
+impl Access {
+    /// What the user reads of it: nothing once this session has the access; otherwise what setting it up does (said
+    /// plainly, before the user asks), that a new login is what is missing, or in a Flatpak the host's commands.
+    #[must_use]
+    pub fn message(&self) -> Option<Message> {
+        match (&self.uinput, &self.setup) {
+            (UinputAccess::Ready, _) => None,
+            (UinputAccess::NeedsRelogin { .. }, _) => Some(Message::AccessNeedsRelogin),
+            (UinputAccess::NotMember, UinputSetup::Polkit) => Some(Message::AccessNeeded),
+            (UinputAccess::NotMember, setup @ UinputSetup::HostCommands(_)) => setup.message(),
+        }
+    }
+
+    /// Whether the frontend offers to set the access up now: the account is not in the groups, polkit can be asked,
+    /// and no run is under way.
+    #[must_use]
+    pub const fn offers_setup(&self) -> bool {
+        !self.busy
+            && matches!(self.uinput, UinputAccess::NotMember)
+            && matches!(self.setup, UinputSetup::Polkit)
+    }
+}
+
 /// What the frontend is told to do with its window.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Order {
@@ -351,4 +388,16 @@ pub enum Event {
     /// The active keyboard layout and what its keys type: once at start-up, after the settings, and whenever the
     /// source's answer changes. The source is [`crate::Source::Fallback`] when none answered.
     Layout(Box<crate::Layout>),
+    /// The keyboard access: once at start-up, after the keyboard view, when a run of the helper starts, and after it
+    /// ends, read anew.
+    Access(Access),
+    /// A run of the helper ended, after the [`Event::Access`] it left; in a Flatpak, at once, with the host's commands.
+    SetupEnded {
+        verb: Verb,
+        outcome: Outcome,
+    },
+    /// What the keyboard view shows: once at start-up, after the layout, and when the layout's labels, kanata's layer or
+    /// the settings change it, or a start ran another preset; the active preset is read at those times. Sent only when it
+    /// differs from the one before.
+    Keyboard(Box<KeyboardView>),
 }

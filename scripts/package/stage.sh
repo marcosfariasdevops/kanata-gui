@@ -2,7 +2,7 @@
 # Lays out one root per package under <destdir>, each as its package installs it, from packaging/install.manifest, the one list of
 # what goes where (docs/adr/0009-frontend-identity.md, docs/adr/0015-packaging.md): <destdir>/NAME-<frontend> for a frontend part (its
 # program, desktop file, metainfo, icon and licence) and <destdir>/NAME-common whichever part builds (the bundled kanata with its
-# LGPL-3.0 text and source offer from scripts/package/kanata.sh, the uinput setup's udev rule, sysusers and modules-load entries of
+# LGPL-3.0 text and source offer from scripts/package/kanata.sh, the setup helper and its polkit policy, the uinput setup's udev rule, sysusers and modules-load entries of
 # docs/adr/0014-privileged-setup.md, the catalog from scripts/package/catalog.sh, the app's licence).
 # It builds first, in release mode and offline: the crates come from PACKAGE_VENDOR (scripts/package/vendor.sh) and cargo runs
 # --offline (docs/adr/0016-reproducible-offline-builds.md). Without a build:
@@ -26,7 +26,7 @@ cd "$(dirname "$0")/../.."
 # why: the build is the pinned kanata, and the source offer names its commit (scripts/package/kanata.sh fails on another checkout)
 sh scripts/package/kanata.sh commit >/dev/null
 
-# build: the release build of the frontend's program and kanata, offline; sets CARGO_TARGET_DIR
+# build: the release build of the frontend's program, the setup helper and kanata, offline; sets CARGO_TARGET_DIR
 build() {
   vendor=$(cd "${PACKAGE_VENDOR:?PACKAGE_VENDOR is not set: the crates scripts/package/vendor.sh fetched}" && pwd)
   # why: the build runs from a fixed directory, a copy of the tracked and new files: the cc crate names the objects of the bridge's C++ by a
@@ -69,6 +69,8 @@ build() {
     cd "$build"
     # why: a build names its package (ADR 0009), so a distro build of one frontend never needs another toolkit
     [ -z "$FRONTEND" ] || cargo "$@" build --release --locked --offline -p "$PACKAGE"
+    # why: the setup helper (ADR 0014) is NAME-common's, built whichever part is staged
+    cargo "$@" build --release --locked --offline -p "$NAME-setup"
     # why: kanata is a workspace of its own and builds against its own lock, with its default features (tcp_server in, cmd out:
     # docs/adr/0015-packaging.md)
     cd "$KANATA_DIR" && cargo "$@" build --release --locked --offline --bin kanata --target-dir "$CARGO_TARGET_DIR/kanata"

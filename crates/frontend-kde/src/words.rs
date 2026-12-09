@@ -42,6 +42,13 @@ mod ffi {
         #[qproperty(QString, go_keyboard, cxx_name = "goKeyboard", READ, CONSTANT)]
         #[qproperty(QString, go_about, cxx_name = "goAbout", READ, CONSTANT)]
         #[qproperty(QString, quit, cxx_name = "quit", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            label_shown_layer,
+            cxx_name = "labelShownLayer",
+            READ,
+            CONSTANT
+        )]
         type Words = super::WordsRust;
     }
 }
@@ -63,6 +70,7 @@ pub struct WordsRust {
     go_keyboard: QString,
     go_about: QString,
     quit: QString,
+    label_shown_layer: QString,
 }
 
 impl Default for WordsRust {
@@ -84,6 +92,7 @@ impl Default for WordsRust {
             go_keyboard: say(&Message::GoKeyboard),
             go_about: say(&Message::GoAbout),
             quit: say(&Message::Quit),
+            label_shown_layer: say(&Message::LabelShownLayer),
         }
     }
 }

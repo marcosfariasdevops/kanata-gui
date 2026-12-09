@@ -25,8 +25,8 @@ jobs:
     container:
       # why: the base stage of .forgejo/ci.Containerfile: no Qt, no KDE, no GTK, so a shared crate that started to need a toolkit
       # fails to build here (ADR 0008). Built on the runner's host by scripts/ci/image.sh with every other stage and the dev
-      # toolbox's image. Bump the one number of every localhost/kanata-gui-ci-* tag with any change to that file (here and in the kde job)
-      image: localhost/kanata-gui-ci-base:16
+      # toolbox's image. The tag is that file's hash: after a change to it, sh scripts/ci/image.sh --pin rewrites every workflow's tags
+      image: localhost/kanata-gui-ci-base:ab8a124fc74d
     env:
       # why: the runner's cache volume keeps the registry and the compiler cache between jobs, and each job's build of each pull request
       # in a directory of its own, TARGET_DIR, which the target step links to /ci-target (scripts/ci/target.sh).
@@ -70,8 +70,8 @@ jobs:
         run: sh scripts/check/lint.sh
       - name: docs
         run: sh scripts/check/docs.sh
-      # why: a change to the documentation alone builds nothing (scripts/ci/changes.sh); the checks above (commits, secrets, lint, docs) and the boundary, i18n and
-      # scripts checks below, which need no build, run on it
+      # why: a change to the documentation alone builds nothing (scripts/ci/changes.sh), and the boundary, install and scripts checks below,
+      # which read no documentation, skip it too; the checks above and i18n (it reads docs/glossary.md) run on every change
       - name: changes
         id: changes
         env:
@@ -95,10 +95,17 @@ jobs:
         # flock -o: the sccache server the first compile starts outlives the step and would otherwise inherit the lock's descriptor and
         # hold it until its idle timeout (10 min), stalling the next cargo step
         run: flock -o "$TARGET_DIR.lock" sh -c 'git ls-files -z | xargs -0 touch -- && CARGO_TARGET_DIR=/ci-target sh scripts/check/rust.sh shared'
+      # why: the setup helper run for real (scripts/check/setup.sh, ADR 0014): it changes /etc/group, which only a throwaway container run
+      # as root may, as this job's is. The rust step's tests do not build the binary itself
+      - name: setup
+        if: ${{ steps.changes.outputs.run == 'true' && !startsWith(github.event.pull_request.title, 'WIP:') }}
+        run: |
+          flock -o "$TARGET_DIR.lock" sh -c 'CARGO_TARGET_DIR=/ci-target cargo build -q --locked -p kanata-gui-setup'
+          sh scripts/check/setup.sh /ci-target/debug/kanata-gui-setup
       # why: the frontend boundary of ADR 0008: no toolkit in the shared crates, no thread, process, file, socket, D-Bus call or timer
       # in a frontend (docs/frontends.md); it reads the manifests and the sources, it builds nothing
       - name: boundary
-        if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') }}
+        if: ${{ steps.changes.outputs.run == 'true' && !startsWith(github.event.pull_request.title, 'WIP:') }}
         run: sh scripts/check/boundary.sh
       # why: the text catalog of ADR 0011: the template is what extraction gives, each translation is in step with it, and no QML or
       # Rust holds words of its own (the tools are in the base image, no Qt needed); it reads docs/glossary.md, so docs run it too
@@ -108,11 +115,11 @@ jobs:
       # why: the install layout of packaging/install.manifest, staged without a build and linted (desktop-file-validate, appstreamcli,
       # udevadm verify, systemd-sysusers); the source offer it stages reads the submodule, so it is fetched here too
       - name: install
-        if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') }}
+        if: ${{ steps.changes.outputs.run == 'true' && !startsWith(github.event.pull_request.title, 'WIP:') }}
         run: git submodule update --init --depth 1 third_party/kanata && sh scripts/check/install.sh
       # why: the tests of the checks above, each breach injected into a copy of the tree
       - name: scripts
-        if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') }}
+        if: ${{ steps.changes.outputs.run == 'true' && !startsWith(github.event.pull_request.title, 'WIP:') }}
         run: sh scripts/check/scripts.sh
       # why: the compiler cache's hits and misses, to read how much a run reused
       - name: cache
@@ -128,7 +135,7 @@ jobs:
     timeout-minutes: 20
     container:
       # why: the kde stage of .forgejo/ci.Containerfile (see the check job's image)
-      image: localhost/kanata-gui-ci-kde:16
+      image: localhost/kanata-gui-ci-kde:ab8a124fc74d
     # why: as the check job's (the same compiler, so the same cache)
     env:
       CARGO_HOME: /ci-cache/cargo-home

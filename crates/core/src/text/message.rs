@@ -123,6 +123,27 @@ pub enum Message {
         path: String,
         reason: String,
     },
+    JournalOnHost {
+        command: String,
+    },
+    SetupOnHost {
+        commands: String,
+    },
+    // The keyboard access (ADR 0014): what the setup asks for, and how a run of the helper ended.
+    /// The account is not in the groups: what the setup does, said plainly.
+    AccessNeeded,
+    /// The account is in the groups, but this session started before that.
+    AccessNeedsRelogin,
+    SetupAdded,
+    SetupRemoved,
+    SetupDismissed,
+    SetupNotAuthorized,
+    SetupNotInstalled,
+    SetupNoGroup,
+    /// The helper or pkexec failed; `detail` is what it printed.
+    SetupFailed {
+        detail: String,
+    },
     StartInterrupted,
     StopInterrupted,
     // Another kanata that would fight ours for the keyboard.
@@ -142,10 +163,133 @@ pub enum Message {
     ConflictProcessOtherUser {
         pid: u32,
     },
+    /// The keys are labeled for the system's default layout, since the desktop does not say its own.
+    LayoutSystemDefault,
+    /// The keys are labeled for the fallback layout, since no source said which layout is active.
+    LayoutFallback,
     /// A form label with the colon after it, which an adapter adds where its guidelines put one.
     Colon {
         label: String,
     },
+    // The keyboard view.
+    LabelShownLayer,
+    /// A key that types no text, by what its cap says.
+    Key(Cap),
+    /// What a key types, as the user's layout has it, or kanata's name of a key that has no cap of its own.
+    KeyText {
+        text: String,
+    },
+    /// A key pressed with a modifier held: both already in words.
+    Chord {
+        modifier: String,
+        key: String,
+    },
+    /// The action of a key that does nothing.
+    ActionNothing,
+    /// The action of a key that keeps a layer active while it is held.
+    ActionLayerWhileHeld {
+        layer: String,
+    },
+    /// The action of a key that makes a layer the active one.
+    ActionLayerSwitch {
+        layer: String,
+    },
+    /// What a screen reader says of a remapped key: the key and its action, both already in words.
+    KeyRemapped {
+        key: String,
+        action: String,
+    },
+    /// The active preset is a config written as text, whose actions the keyboard does not show.
+    KeyboardTextPreset,
+}
+
+/// A key that types no text, by what its cap says: the left and right keys of a pair share a cap, and a modifier held
+/// in a chord says its side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cap {
+    Escape,
+    /// F1 to F24.
+    Function(u8),
+    Backspace,
+    Tab,
+    CapsLock,
+    Enter,
+    Shift,
+    RightShift,
+    Ctrl,
+    RightCtrl,
+    Alt,
+    AltGr,
+    Super,
+    RightSuper,
+    Menu,
+    Space,
+    PrintScreen,
+    ScrollLock,
+    Pause,
+    Insert,
+    Delete,
+    Home,
+    End,
+    PageUp,
+    PageDown,
+    Up,
+    Down,
+    Left,
+    Right,
+    NumLock,
+}
+
+impl Cap {
+    /// The cap's words, before translation.
+    #[must_use]
+    pub fn entry(self) -> Entry {
+        match self {
+            Self::Escape => tr("@item:keycap the Escape key", "Esc"),
+            Self::Function(number) => tr(
+                "@item:keycap a function key; {number} is its number",
+                "F{number}",
+            )
+            .with("number", &number),
+            Self::Backspace => tr("@item:keycap the Backspace key", "Backspace"),
+            Self::Tab => tr("@item:keycap the Tab key", "Tab"),
+            Self::CapsLock => tr("@item:keycap the Caps Lock key", "Caps Lock"),
+            Self::Enter => tr("@item:keycap the Enter key", "Enter"),
+            Self::Shift => tr("@item:keycap the Shift key", "Shift"),
+            Self::RightShift => tr(
+                "@item:keycap the right Shift key, held in a chord",
+                "Right Shift",
+            ),
+            Self::Ctrl => tr("@item:keycap the Control key", "Ctrl"),
+            Self::RightCtrl => tr(
+                "@item:keycap the right Control key, held in a chord",
+                "Right Ctrl",
+            ),
+            Self::Alt => tr("@item:keycap the Alt key", "Alt"),
+            Self::AltGr => tr("@item:keycap the right Alt key, held in a chord", "AltGr"),
+            Self::Super => tr("@item:keycap the Super (Meta, Windows) key", "Super"),
+            Self::RightSuper => tr(
+                "@item:keycap the right Super key, held in a chord",
+                "Right Super",
+            ),
+            Self::Menu => tr("@item:keycap the Menu key", "Menu"),
+            Self::Space => tr("@item:keycap the space bar", "Space"),
+            Self::PrintScreen => tr("@item:keycap the Print Screen key", "PrtSc"),
+            Self::ScrollLock => tr("@item:keycap the Scroll Lock key", "ScrLk"),
+            Self::Pause => tr("@item:keycap the Pause key", "Pause"),
+            Self::Insert => tr("@item:keycap the Insert key", "Ins"),
+            Self::Delete => tr("@item:keycap the Delete key", "Del"),
+            Self::Home => tr("@item:keycap the Home key", "Home"),
+            Self::End => tr("@item:keycap the End key", "End"),
+            Self::PageUp => tr("@item:keycap the Page Up key", "PgUp"),
+            Self::PageDown => tr("@item:keycap the Page Down key", "PgDn"),
+            Self::Up => tr("@item:keycap the Up arrow key", "↑"),
+            Self::Down => tr("@item:keycap the Down arrow key", "↓"),
+            Self::Left => tr("@item:keycap the Left arrow key", "←"),
+            Self::Right => tr("@item:keycap the Right arrow key", "→"),
+            Self::NumLock => tr("@item:keycap the Num Lock key", "Num Lock"),
+        }
+    }
 }
 
 impl Message {
@@ -169,6 +313,7 @@ impl Message {
             Self::GoKeyboard,
             Self::GoAbout,
             Self::Quit,
+            Self::LabelShownLayer,
         ]
     }
 
@@ -338,6 +483,61 @@ impl Message {
             )
             .with("path", path)
             .with("reason", reason),
+            Self::LayoutSystemDefault => tr(
+                "@info:status where the key labels come from: the desktop does not report its keyboard layout",
+                "Your desktop does not report its keyboard layout, so the keys are labeled with the system's default layout.",
+            ),
+            Self::LayoutFallback => tr(
+                "@info:status where the key labels come from: no keyboard layout was found",
+                "No keyboard layout was found, so the keys are labeled for the US layout.",
+            ),
+            Self::JournalOnHost { command } => tr(
+                "@info:status the journal cannot be read from a Flatpak; {command} is a command to run on the host",
+                "The journal is not available in a Flatpak. On the host, run: {command}",
+            )
+            .with("command", command),
+            Self::SetupOnHost { commands } => tr(
+                "@info:status a Flatpak cannot set up keyboard access; {commands} are shell commands, one per line",
+                "A Flatpak cannot set up keyboard access. Run these commands on the host, then log out and back in:\n{commands}",
+            )
+            .with("commands", commands),
+            Self::AccessNeeded => tr(
+                "@info what the keyboard access is, before the user asks for it",
+                "kanata needs your account in the input and uinput groups. A member of input can read every keystroke, and a member of uinput can type as a keyboard. Setting this up asks for an administrator's password",
+            ),
+            Self::AccessNeedsRelogin => tr(
+                "@info:status the user is in the groups, but the session predates it",
+                "Your account is in the input and uinput groups. Log out and back in for this session to use them",
+            ),
+            Self::SetupAdded => tr(
+                "@info:status the setup added the user to the groups",
+                "Your account is in the input and uinput groups now. Log out and back in, then start kanata",
+            ),
+            Self::SetupRemoved => tr(
+                "@info:status the setup took the user out of the groups",
+                "Your account is out of the input and uinput groups. This session keeps them until you log out",
+            ),
+            Self::SetupDismissed => tr(
+                "@info:status the user closed the password prompt of the setup",
+                "The authentication was dismissed; nothing was changed",
+            ),
+            Self::SetupNotAuthorized => tr(
+                "@info:status the system did not allow the setup",
+                "The setup was not authorized; nothing was changed",
+            ),
+            Self::SetupNotInstalled => tr(
+                "@info:status the setup's helper or pkexec is not installed",
+                "The setup needs pkexec and the package kanata-gui-common, which are not installed",
+            ),
+            Self::SetupNoGroup => tr(
+                "@info:status a group the setup needs does not exist",
+                "The uinput or input group does not exist; reinstall the package kanata-gui-common. Nothing was changed",
+            ),
+            Self::SetupFailed { detail } => tr(
+                "@info:status the setup failed; {detail} is what the helper printed, in English",
+                "The setup failed: {detail}",
+            )
+            .with("detail", detail),
             Self::StartInterrupted => tr(
                 "@info:status why a start failed",
                 "The start ended without an answer; look at kanata's state",
@@ -373,6 +573,36 @@ impl Message {
             )
             .with("pid", pid),
             Self::Colon { label } => tr("@item a form label followed by its mark", "{label}:").with("label", label),
+            Self::LabelShownLayer => tr("@label:state the layer whose actions the keyboard shows", "Shown layer"),
+            Self::Key(cap) => cap.entry(),
+            Self::KeyText { text } => tr("@item:keycap what a key types, or kanata's name for it", "{text}").with("text", text),
+            Self::Chord { modifier, key } => tr(
+                "@item:keycap a key pressed with a modifier held; {modifier} and {key} are keys",
+                "{modifier}+{key}",
+            )
+            .with("modifier", modifier)
+            .with("key", key),
+            Self::ActionNothing => tr("@item the action of a key that does nothing", "Nothing"),
+            Self::ActionLayerWhileHeld { layer } => tr(
+                "@item the action of a key: {layer}, a layer's name, is active while the key is held",
+                "{layer} while held",
+            )
+            .with("layer", layer),
+            Self::ActionLayerSwitch { layer } => tr(
+                "@item the action of a key: it makes {layer}, a layer's name, the active layer",
+                "To layer {layer}",
+            )
+            .with("layer", layer),
+            Self::KeyRemapped { key, action } => tr(
+                "@info what a screen reader says of a remapped key; {key} is the key, {action} its action",
+                "{key}, remapped to {action}",
+            )
+            .with("key", key)
+            .with("action", action),
+            Self::KeyboardTextPreset => tr(
+                "@info the active preset is a config written as text",
+                "The active preset is a config written as text, so the keyboard shows no actions.",
+            ),
         }
     }
 }
