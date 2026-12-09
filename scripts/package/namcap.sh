@@ -12,12 +12,14 @@ command -v namcap >/dev/null || pacman -S --noconfirm --needed --disable-downloa
 # - Dependency included, but may not be needed: polkit (pkexec) and shadow (gpasswd) are run by kanata-gui-setup, systemd by the app
 #   through systemctl, kirigami is imported by QML (namcap reads no QML), and kanata-gui-common is the package's pinned partner
 # - Referenced QML module ... uninstalled dependency: the QML modules are in kirigami and qt6-declarative, which are declared
-allowed="E: ELF file \('usr/libexec/|W: File \(usr/libexec/|W: Unused shared library '/usr/lib64/ld-linux|W: Dependency included, but may not be needed \('(polkit|shadow|systemd|kirigami|kanata-gui-common)'\)|W: Referenced QML module '(org\.kde\.kirigami[a-z.]*|dev\.marcosfarias\.kanatagui)' is an uninstalled"
+allowed="E: ELF file \('usr/libexec/|W: File \(usr/libexec/|W: Unused shared library '/usr/lib(64)?/ld-linux|W: Dependency included, but may not be needed \('(polkit|shadow|systemd|kirigami|kanata-gui-common)'\)|W: Referenced QML module '(org\.kde\.kirigami[a-z.]*|dev\.marcosfarias\.kanatagui)' is an uninstalled"
 found=0 bad=0
-for pkg in "$dir"/*.pkg.tar.*; do
+for pkg in "$dir"/*.pkg.tar.zst; do
   [ -f "$pkg" ] || continue
   found=1
-  out=$(namcap "$pkg" | grep -Ev -e "$allowed" || true)
+  # why: a namcap that fails must not read as a clean package, so its output is taken before the filter
+  all=$(namcap "$pkg")
+  out=$(printf '%s\n' "$all" | grep -Ev -e "$allowed" || true)
   [ -z "$out" ] || { printf '%s\n' "$out" >&2; bad=1; }
 done
 [ "$found" = 1 ] || { echo "no package in $dir" >&2; exit 1; }
