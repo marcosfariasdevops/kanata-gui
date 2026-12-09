@@ -11,14 +11,18 @@
 //! A Unicode character (#41) is typed in as the character or its `U+` code, and a mouse action (#42) is a button, or a
 //! direction of the wheel or the pointer with an interval and a distance, the preset's or the key's own.
 //! A macro (#35) is a list of steps the user builds: the output key (with the modifiers held) or a delay is added as a
-//! step, and a step is moved, changed or removed by its place in the list; the limits are the preset module's.
+//! step, and a step is moved, changed or removed by its place in the list; the limits are the preset module's. A
+//! tap-dance (#71) is built the same way, from keys only and a list of its own, one step for each count of taps; a
+//! caps-word (#71) is a timeout and whether pressing it again ends it. A tap-hold (#68) can be one of the opposite-hand
+//! variants, and wait for typing to pause (`prior_idle`).
 
 use crate::keyboard::{KeyboardView, chord, modifier_cap};
 use crate::keys;
 use crate::preset::{
-    Action, Hold, LayerId, MACRO_MAX_DELAY_MS, MACRO_MAX_STEPS, MOUSE_MAX_DISTANCE, MacroStep,
-    Modifier, MouseButton, MouseDirection, MouseTimings, TapHoldTimings, TapHoldVariant,
-    macro_fits, parse_codepoint, unicode_char,
+    Action, CAPS_WORD_TIMEOUT, Hold, LayerId, MACRO_MAX_DELAY_MS, MACRO_MAX_STEPS,
+    MOUSE_MAX_DISTANCE, MacroStep, Modifier, MouseButton, MouseDirection, MouseTimings,
+    TAP_DANCE_MAX_STEPS, TAP_DANCE_MIN_STEPS, TAP_DANCE_TIMEOUT, TapHoldTimings, TapHoldVariant,
+    dance_fits, macro_fits, parse_codepoint, unicode_char,
 };
 use crate::text::Message;
 use std::collections::BTreeSet;
@@ -48,6 +52,10 @@ pub enum Kind {
     Macro,
     /// The next key press gets a modifier, or lands on a layer.
     OneShot,
+    /// A different key for each count of taps in a row.
+    TapDance,
+    /// Capitals for the word typed next.
+    CapsWord,
     /// One Unicode character.
     Unicode,
     /// A mouse button, held while the key is.
@@ -76,6 +84,8 @@ impl Kind {
             Self::TapHold => Message::KindTapHold,
             Self::Macro => Message::KindMacro,
             Self::OneShot => Message::KindOneShot,
+            Self::TapDance => Message::KindTapDance,
+            Self::CapsWord => Message::KindCapsWord,
             Self::Unicode => Message::KindUnicode,
             Self::MouseButton => Message::KindMouseButton,
             Self::MouseWheel => Message::KindMouseWheel,
@@ -92,7 +102,7 @@ impl Kind {
     pub const fn wants_key(self) -> bool {
         matches!(
             self,
-            Self::Key | Self::KeyWithMods | Self::TapHold | Self::Macro
+            Self::Key | Self::KeyWithMods | Self::TapHold | Self::Macro | Self::TapDance
         )
     }
 
@@ -105,7 +115,7 @@ impl Kind {
     /// The kind takes modifiers held with the output key.
     #[must_use]
     pub const fn wants_modifiers(self) -> bool {
-        matches!(self, Self::KeyWithMods | Self::Macro)
+        matches!(self, Self::KeyWithMods | Self::Macro | Self::TapDance)
     }
 
     /// The kind needs a layer, whatever else it is given (a tap-hold's is its hold's: [`Panel::wants_layer`]).
@@ -145,6 +155,8 @@ pub const fn variant_message(variant: TapHoldVariant) -> Message {
         TapHoldVariant::TapHold => Message::VariantTapHold,
         TapHoldVariant::TapHoldPress => Message::VariantTapHoldPress,
         TapHoldVariant::TapHoldRelease => Message::VariantTapHoldRelease,
+        TapHoldVariant::TapHoldOppositeHand => Message::VariantTapHoldOppositeHand,
+        TapHoldVariant::TapHoldOppositeHandRelease => Message::VariantTapHoldOppositeHandRelease,
     }
 }
 
@@ -213,6 +225,8 @@ impl Editor {
             Kind::TapHold,
             Kind::Macro,
             Kind::OneShot,
+            Kind::TapDance,
+            Kind::CapsWord,
             Kind::Unicode,
             Kind::MouseButton,
             Kind::MouseWheel,
@@ -277,6 +291,16 @@ pub struct Choice {
     pub delay: u16,
     /// A one-shot's own timeout; `None` is the preset's. What it applies is `hold`, `hold_modifier` and `layer`.
     pub one_shot_timeout: Option<u16>,
+    /// A tap-hold's prior-idle time (#68); `None` writes none.
+    pub prior_idle: Option<u16>,
+    /// A tap-dance's steps, one for each count of taps (#71); the list of a macro is `steps`.
+    pub dance: Vec<MacroStep>,
+    /// A tap-dance's own timeout; `None` is [`TAP_DANCE_TIMEOUT`].
+    pub dance_timeout: Option<u16>,
+    /// Whether pressing a caps-word again ends it (#71).
+    pub caps_toggle: bool,
+    /// A caps-word's own timeout; `None` is [`CAPS_WORD_TIMEOUT`].
+    pub caps_timeout: Option<u16>,
     /// A Unicode action's character, by codepoint; `None` before one is typed in, or when what was typed is none.
     pub codepoint: Option<u32>,
     /// The mouse button of a button action.
@@ -292,10 +316,9 @@ pub struct Choice {
 }
 
 impl Choice {
-    /// The choice that gives `action`.
-    #[must_use]
-    pub fn of(action: &Action) -> Self {
-        let mut choice = Self {
+    /// The choice of a key that does what it does by default, with the values of every kind at their start.
+    fn blank() -> Self {
+        Self {
             kind: Kind::Reset,
             key: None,
             mods: BTreeSet::new(),
@@ -308,6 +331,11 @@ impl Choice {
             steps: Vec::new(),
             delay: DEFAULT_DELAY_MS,
             one_shot_timeout: None,
+            prior_idle: None,
+            dance: Vec::new(),
+            dance_timeout: None,
+            caps_toggle: false,
+            caps_timeout: None,
             codepoint: None,
             button: MouseButton::Left,
             direction: MouseDirection::Up,
@@ -315,7 +343,13 @@ impl Choice {
             wheel_distance: None,
             move_interval: None,
             move_distance: None,
-        };
+        }
+    }
+
+    /// The choice that gives `action`.
+    #[must_use]
+    pub fn of(action: &Action) -> Self {
+        let mut choice = Self::blank();
         match action {
             Action::Passthrough => {}
             Action::Key { code } => {
@@ -346,9 +380,11 @@ impl Choice {
                 hold,
                 tap_timeout,
                 hold_timeout,
+                prior_idle,
             } => {
                 choice.kind = Kind::TapHold;
                 choice.variant = *variant;
+                choice.prior_idle = *prior_idle;
                 choice.key = Some(*tap);
                 choice.tap_timeout = *tap_timeout;
                 choice.hold_timeout = *hold_timeout;
@@ -362,6 +398,16 @@ impl Choice {
                         choice.layer = Some(*layer);
                     }
                 }
+            }
+            Action::TapDance { steps, timeout } => {
+                choice.kind = Kind::TapDance;
+                choice.dance.clone_from(steps);
+                choice.dance_timeout = *timeout;
+            }
+            Action::CapsWord { toggle, timeout } => {
+                choice.kind = Kind::CapsWord;
+                choice.caps_toggle = *toggle;
+                choice.caps_timeout = *timeout;
             }
             Action::Unicode { .. }
             | Action::MouseButton { .. }
@@ -449,6 +495,7 @@ impl Choice {
                 hold: self.held()?,
                 tap_timeout: self.tap_timeout,
                 hold_timeout: self.hold_timeout,
+                prior_idle: self.prior_idle,
             },
             Kind::Macro => macro_fits(&self.steps).then(|| Action::Macro {
                 steps: self.steps.clone(),
@@ -456,6 +503,14 @@ impl Choice {
             Kind::OneShot => Action::OneShot {
                 effect: self.held()?,
                 timeout: self.one_shot_timeout,
+            },
+            Kind::TapDance => dance_fits(&self.dance).then(|| Action::TapDance {
+                steps: self.dance.clone(),
+                timeout: self.dance_timeout,
+            })?,
+            Kind::CapsWord => Action::CapsWord {
+                toggle: self.caps_toggle,
+                timeout: self.caps_timeout,
             },
             Kind::Unicode => Action::Unicode {
                 codepoint: self.codepoint.filter(|c| unicode_char(*c).is_some())?,
@@ -593,6 +648,42 @@ impl Panel {
         self.choice.hold_timeout = timeout.map(|t| t.max(1));
     }
 
+    /// Wait for typing to pause `ms` milliseconds before the tap-hold can be a hold; 0 turns it off (#68).
+    pub fn set_prior_idle(&mut self, ms: u16) {
+        self.choice.prior_idle = (ms > 0).then_some(ms);
+    }
+
+    /// Give the tap-dance its own timeout, `None` for the default; at least 1 (#71).
+    pub fn set_dance_timeout(&mut self, timeout: Option<u16>) {
+        self.choice.dance_timeout = timeout
+            .map(|t| t.max(1))
+            .filter(|t| *t != TAP_DANCE_TIMEOUT);
+    }
+
+    /// The timeout the tap-dance gets: its own, else [`TAP_DANCE_TIMEOUT`].
+    #[must_use]
+    pub fn dance_timeout(&self) -> u16 {
+        self.choice.dance_timeout.unwrap_or(TAP_DANCE_TIMEOUT)
+    }
+
+    /// Whether pressing the caps-word again ends it, or not.
+    pub fn set_caps_toggle(&mut self, toggle: bool) {
+        self.choice.caps_toggle = toggle;
+    }
+
+    /// Give the caps-word its own timeout, `None` for the default; at least 1 (#71).
+    pub fn set_caps_timeout(&mut self, timeout: Option<u16>) {
+        self.choice.caps_timeout = timeout
+            .map(|t| t.max(1))
+            .filter(|t| *t != CAPS_WORD_TIMEOUT);
+    }
+
+    /// The timeout the caps-word gets: its own, else [`CAPS_WORD_TIMEOUT`].
+    #[must_use]
+    pub fn caps_timeout(&self) -> u16 {
+        self.choice.caps_timeout.unwrap_or(CAPS_WORD_TIMEOUT)
+    }
+
     /// Give the one-shot its own timeout, `None` for the preset's; at least 1.
     pub fn set_one_shot_timeout(&mut self, timeout: Option<u16>) {
         self.choice.one_shot_timeout = timeout.map(|t| t.max(1));
@@ -603,9 +694,13 @@ impl Panel {
     pub fn has_own_timings(&self) -> bool {
         match self.choice.kind {
             Kind::TapHold => {
-                self.choice.tap_timeout.is_some() || self.choice.hold_timeout.is_some()
+                self.choice.tap_timeout.is_some()
+                    || self.choice.hold_timeout.is_some()
+                    || self.choice.prior_idle.is_some()
             }
             Kind::OneShot => self.choice.one_shot_timeout.is_some(),
+            Kind::TapDance => self.choice.dance_timeout.is_some(),
+            Kind::CapsWord => self.choice.caps_timeout.is_some(),
             Kind::MouseWheel => {
                 self.choice.wheel_interval.is_some() || self.choice.wheel_distance.is_some()
             }
@@ -751,10 +846,38 @@ impl Panel {
         })
     }
 
-    /// Whether the macro has as many steps as it can.
+    /// The steps of the kind being edited: a tap-dance's, or a macro's.
+    fn list(&self) -> &Vec<MacroStep> {
+        if self.choice.kind == Kind::TapDance {
+            &self.choice.dance
+        } else {
+            &self.choice.steps
+        }
+    }
+
+    fn list_mut(&mut self) -> &mut Vec<MacroStep> {
+        if self.choice.kind == Kind::TapDance {
+            &mut self.choice.dance
+        } else {
+            &mut self.choice.steps
+        }
+    }
+
+    /// Whether the list of steps has as many as it can: a macro's, or a tap-dance's.
     #[must_use]
     pub fn macro_is_full(&self) -> bool {
-        self.choice.steps.len() >= MACRO_MAX_STEPS
+        let most = if self.choice.kind == Kind::TapDance {
+            TAP_DANCE_MAX_STEPS
+        } else {
+            MACRO_MAX_STEPS
+        };
+        self.list().len() >= most
+    }
+
+    /// Whether the steps can wait: a macro's can, a tap-dance's are keys only.
+    #[must_use]
+    pub fn has_delays(&self) -> bool {
+        self.choice.kind != Kind::TapDance
     }
 
     /// Add the output key, with the modifiers held, as the macro's last step. `false` when no key is picked or the macro
@@ -762,7 +885,7 @@ impl Panel {
     pub fn add_key_step(&mut self) -> bool {
         match self.key_step() {
             Some(step) if !self.macro_is_full() => {
-                self.choice.steps.push(step);
+                self.list_mut().push(step);
                 true
             }
             _ => false,
@@ -771,7 +894,7 @@ impl Panel {
 
     /// Add a delay of the chosen length as the macro's last step. `false` when the macro is full.
     pub fn add_delay_step(&mut self) -> bool {
-        if self.macro_is_full() {
+        if self.macro_is_full() || !self.has_delays() {
             return false;
         }
         self.choice.steps.push(MacroStep::Delay {
@@ -783,7 +906,7 @@ impl Panel {
     /// Select the step `at`: its delay is loaded into the delay field, its key and modifiers into the output key and the
     /// modifiers held, ready to change it. `false` for a step that is not there.
     pub fn select_step(&mut self, at: usize) -> bool {
-        match self.choice.steps.get(at).cloned() {
+        match self.list().get(at).cloned() {
             Some(MacroStep::Delay { ms }) => self.choice.delay = ms,
             Some(MacroStep::Key { code }) => {
                 self.choice.key = Some(code);
@@ -801,7 +924,7 @@ impl Panel {
     /// Change the step `at`: a delay takes the chosen length, a key the output key and the modifiers held. `false` for a
     /// step that is not there, or a key step with no key picked.
     pub fn change_step(&mut self, at: usize) -> bool {
-        let Some(old) = self.choice.steps.get(at) else {
+        let Some(old) = self.list().get(at) else {
             return false;
         };
         let new = if matches!(old, MacroStep::Delay { .. }) {
@@ -814,7 +937,7 @@ impl Panel {
         let Some(new) = new else {
             return false;
         };
-        self.choice.steps[at] = new;
+        self.list_mut()[at] = new;
         true
     }
 
@@ -826,8 +949,8 @@ impl Panel {
             at.checked_sub(1)
         };
         match to {
-            Some(to) if at < self.choice.steps.len() && to < self.choice.steps.len() => {
-                self.choice.steps.swap(at, to);
+            Some(to) if at < self.list().len() && to < self.list().len() => {
+                self.list_mut().swap(at, to);
                 true
             }
             _ => false,
@@ -836,8 +959,8 @@ impl Panel {
 
     /// Take the step `at` out of the macro. `false` for a step that is not there.
     pub fn remove_step(&mut self, at: usize) -> bool {
-        if at < self.choice.steps.len() {
-            self.choice.steps.remove(at);
+        if at < self.list().len() {
+            self.list_mut().remove(at);
             true
         } else {
             false
@@ -855,8 +978,7 @@ impl Panel {
                 |key| key.label.clone(),
             )
         };
-        self.choice
-            .steps
+        self.list()
             .iter()
             .map(|step| match step {
                 MacroStep::Key { code } => cap(*code),
@@ -872,6 +994,15 @@ impl Panel {
         Message::MacroLimits {
             steps: u32::try_from(MACRO_MAX_STEPS).unwrap_or(u32::MAX),
             delay: MACRO_MAX_DELAY_MS,
+        }
+    }
+
+    /// What a tap-dance is limited to, for the panel to say.
+    #[must_use]
+    pub fn tap_dance_limits() -> Message {
+        Message::TapDanceLimits {
+            min: u32::try_from(TAP_DANCE_MIN_STEPS).unwrap_or(u32::MAX),
+            max: u32::try_from(TAP_DANCE_MAX_STEPS).unwrap_or(u32::MAX),
         }
     }
 

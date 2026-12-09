@@ -85,6 +85,7 @@ fn caps_is_esc_on_tap_and_ctrl_on_hold() {
             },
             tap_timeout: None,
             hold_timeout: None,
+            prior_idle: None,
         })
     );
     assert_eq!(p.layers[0].keys.len(), 1);

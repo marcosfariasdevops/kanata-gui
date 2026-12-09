@@ -104,6 +104,7 @@ mod tests {
                 },
                 tap_timeout: None,
                 hold_timeout: None,
+                prior_idle: None,
             },
         );
         let view = View::new(&p, Some(&[]));

@@ -713,3 +713,16 @@ fn a_macro_says_its_steps_and_its_limits() {
         "A macro has 1 to 32 steps; a delay is 1 to 5000 ms."
     );
 }
+
+#[test]
+fn a_tap_dance_and_a_caps_word_say_what_they_do_and_their_limits() {
+    assert_eq!(
+        english(&Message::ActionTapDance { count: 3 }),
+        "Tap dance of 3 taps"
+    );
+    assert_eq!(english(&Message::ActionCapsWord), "Caps word");
+    assert_eq!(
+        english(&Message::TapDanceLimits { min: 2, max: 8 }),
+        "A tap dance has 2 to 8 taps, each a key, and waits at least 1 ms."
+    );
+}

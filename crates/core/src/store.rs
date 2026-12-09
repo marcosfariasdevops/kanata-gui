@@ -195,7 +195,7 @@ pub type Step = fn(Value) -> Result<Value, String>;
 /// The steps from schema N to N+1, at index N-1. Changing the model in a way an old reader cannot read bumps `SCHEMA`
 /// and appends a step here, in the same change.
 const STEPS: &[Step] = &[
-    v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8,
+    v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8, v8_to_v9,
 ];
 
 /// Schema 2 added the tap-hold action and the tap-hold timings (#33), which a document of schema 1 does not have and
@@ -267,6 +267,17 @@ fn v6_to_v7(v: Value) -> Result<Value, String> {
     reason = "a migration step returns a result"
 )]
 fn v7_to_v8(v: Value) -> Result<Value, String> {
+    Ok(v)
+}
+
+/// Schema 9 added the opposite-hand tap-holds and a tap-hold's prior-idle time (#68), the tap-dance action and the
+/// caps-word action (#71), which a document of schema 8 does not have and needs nothing for: the bump only makes an
+/// older app call a file that has them too new.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "a migration step returns a result"
+)]
+fn v8_to_v9(v: Value) -> Result<Value, String> {
     Ok(v)
 }
 
@@ -1425,6 +1436,47 @@ mod tests {
             assert!(reason.contains(why), "{why}: {reason}");
             assert!(reason.contains("keyboard layout"), "{reason}");
         }
+    }
+
+    #[test]
+    fn a_preset_with_the_tap_variants_reads_and_a_newer_one_is_too_new() {
+        let v9 = parse_app(
+            "v9",
+            include_bytes!("../tests/fixtures/presets/app-v9-tap-variants.json"),
+        )
+        .unwrap();
+        assert_eq!(v9.schema, SCHEMA);
+        assert!(matches!(
+            v9.layers[0].keys[&33],
+            Action::TapHold {
+                variant: crate::preset::TapHoldVariant::TapHoldOppositeHand,
+                prior_idle: Some(150),
+                ..
+            }
+        ));
+        assert!(matches!(
+            &v9.layers[0].keys[&30],
+            Action::TapDance { steps, timeout: Some(250) } if steps.len() == 3
+        ));
+        assert_eq!(
+            v9.layers[0].keys[&58],
+            Action::CapsWord {
+                toggle: true,
+                timeout: None
+            }
+        );
+        assert!(v9.needs_hands());
+        assert_eq!(
+            parse_app("again", serde_json::to_string(&v9).unwrap().as_bytes()).unwrap(),
+            v9
+        );
+
+        let newer = include_str!("../tests/fixtures/presets/app-v9-tap-variants.json")
+            .replace("\"schema\": 9", "\"schema\": 99");
+        assert!(matches!(
+            parse_app("newer", newer.as_bytes()),
+            Err(Error::TooNew { found: 99, .. })
+        ));
     }
 
     #[test]

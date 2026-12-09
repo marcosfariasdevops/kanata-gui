@@ -49,6 +49,7 @@ fn every_action(nav: LayerId) -> Vec<Action> {
             },
             tap_timeout: Some(150),
             hold_timeout: None,
+            prior_idle: None,
         },
         Action::TapHold {
             variant: TapHoldVariant::TapHoldRelease,
@@ -56,6 +57,43 @@ fn every_action(nav: LayerId) -> Vec<Action> {
             hold: Hold::Layer { layer: nav },
             tap_timeout: None,
             hold_timeout: Some(300),
+            prior_idle: None,
+        },
+        Action::TapHold {
+            variant: TapHoldVariant::TapHoldOppositeHand,
+            tap: KEY_A,
+            hold: Hold::Modifier {
+                modifier: Modifier::LeftShift,
+            },
+            tap_timeout: None,
+            hold_timeout: Some(180),
+            prior_idle: Some(150),
+        },
+        Action::TapHold {
+            variant: TapHoldVariant::TapHoldOppositeHandRelease,
+            tap: KEY_A,
+            hold: Hold::Layer { layer: nav },
+            tap_timeout: Some(0),
+            hold_timeout: None,
+            prior_idle: None,
+        },
+        Action::TapDance {
+            steps: vec![
+                MacroStep::Key { code: KEY_A },
+                MacroStep::KeyWithMods {
+                    mods: [Modifier::LeftCtrl].into(),
+                    code: KEY_B,
+                },
+            ],
+            timeout: Some(300),
+        },
+        Action::CapsWord {
+            toggle: false,
+            timeout: None,
+        },
+        Action::CapsWord {
+            toggle: true,
+            timeout: Some(1200),
         },
         Action::Macro {
             steps: vec![
@@ -151,6 +189,8 @@ fn layer_actions_are_offered_only_with_another_layer() {
             Kind::TapHold,
             Kind::Macro,
             Kind::OneShot,
+            Kind::TapDance,
+            Kind::CapsWord,
             Kind::Unicode,
             Kind::MouseButton,
             Kind::MouseWheel,
@@ -168,7 +208,7 @@ fn layer_actions_are_offered_only_with_another_layer() {
             .editor
             .kinds
             .len(),
-        13
+        15
     );
 }
 
@@ -286,6 +326,7 @@ fn a_tap_hold_needs_a_tap_key_and_what_it_holds() {
             },
             tap_timeout: None,
             hold_timeout: None,
+            prior_idle: None,
         })
     );
     assert!(!panel.wants_layer());
@@ -306,6 +347,7 @@ fn a_tap_hold_needs_a_tap_key_and_what_it_holds() {
             hold: Hold::Layer { layer: nav },
             tap_timeout: Some(0),
             hold_timeout: Some(1),
+            prior_idle: None,
         })
     );
     // the timings go back to the preset's
@@ -549,6 +591,104 @@ fn own_timings_are_those_of_the_kind_only() {
     assert!(!panel.has_own_timings());
     panel.set_kind(Kind::Key);
     assert!(!panel.has_own_timings());
+}
+
+#[test]
+fn a_tap_hold_can_be_an_opposite_hand_that_waits_for_typing_to_pause() {
+    let (p, _) = preset();
+    let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    panel.set_kind(Kind::TapHold);
+    assert!(panel.pick(KEY_A));
+    panel.set_variant(TapHoldVariant::TapHoldOppositeHand);
+    panel.set_prior_idle(150);
+    assert!(panel.has_own_timings());
+    assert!(matches!(
+        panel.action(),
+        Some(Action::TapHold {
+            variant: TapHoldVariant::TapHoldOppositeHand,
+            prior_idle: Some(150),
+            ..
+        })
+    ));
+    // 0 turns it off, which is not a time of its own
+    panel.set_prior_idle(0);
+    assert_eq!(panel.choice.prior_idle, None);
+    assert!(!panel.has_own_timings());
+    assert_eq!(
+        variant_message(TapHoldVariant::TapHoldOppositeHand),
+        Message::VariantTapHoldOppositeHand
+    );
+}
+
+#[test]
+fn a_tap_dance_is_built_from_two_or_more_keys_and_no_delay() {
+    let (p, _) = preset();
+    let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    panel.set_kind(Kind::TapDance);
+    assert!(!panel.has_delays());
+    assert_eq!(panel.action(), None, "no steps yet");
+    assert!(panel.pick(KEY_A));
+    assert!(panel.add_key_step());
+    assert_eq!(panel.action(), None, "one tap is no dance");
+    assert!(panel.pick(KEY_B));
+    panel.toggle(Modifier::LeftCtrl);
+    assert!(panel.add_key_step());
+    assert_eq!(
+        panel.action(),
+        Some(Action::TapDance {
+            steps: vec![
+                MacroStep::Key { code: KEY_A },
+                MacroStep::KeyWithMods {
+                    mods: [Modifier::LeftCtrl].into(),
+                    code: KEY_B
+                }
+            ],
+            timeout: None,
+        })
+    );
+    assert!(!panel.add_delay_step(), "a tap-dance has no delays");
+    assert_eq!(panel.dance_timeout(), crate::preset::TAP_DANCE_TIMEOUT);
+    panel.set_dance_timeout(Some(0));
+    assert_eq!(panel.dance_timeout(), 1);
+    assert!(panel.has_own_timings());
+    // moved and cut like a macro's, and apart from the macro's own steps
+    assert!(panel.move_step(0, true));
+    assert_eq!(panel.choice.steps, []);
+    assert!(panel.remove_step(0));
+    assert_eq!(panel.action(), None);
+    // it stops at its most
+    for _ in 0..TAP_DANCE_MAX_STEPS {
+        panel.add_key_step();
+    }
+    assert!(panel.macro_is_full());
+    assert!(!panel.add_key_step());
+    assert_eq!(panel.choice.dance.len(), TAP_DANCE_MAX_STEPS);
+}
+
+#[test]
+fn a_caps_word_is_complete_and_keeps_its_toggle_and_timeout() {
+    let (p, _) = preset();
+    let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    panel.set_kind(Kind::CapsWord);
+    assert!(!panel.wants_layer() && !Kind::CapsWord.wants_key());
+    assert_eq!(
+        panel.action(),
+        Some(Action::CapsWord {
+            toggle: false,
+            timeout: None
+        })
+    );
+    assert_eq!(panel.caps_timeout(), crate::preset::CAPS_WORD_TIMEOUT);
+    panel.set_caps_toggle(true);
+    panel.set_caps_timeout(Some(0));
+    assert_eq!(
+        panel.action(),
+        Some(Action::CapsWord {
+            toggle: true,
+            timeout: Some(1)
+        })
+    );
+    assert!(panel.has_own_timings());
 }
 
 #[test]
