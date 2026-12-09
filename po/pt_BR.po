@@ -651,6 +651,95 @@ msgstr ""
 "inicie o kanata"
 
 #: crates/core/src/text/message.rs
+msgctxt "@title the page that undoes the keyboard access"
+msgid "Setup"
+msgstr "Configuração inicial"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:inmenu go to the page that undoes the keyboard access"
+msgid "_Setup"
+msgstr "_Configuração inicial"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button open the question before undoing the setup"
+msgid "_Undo the setup…"
+msgstr "_Desfazer a configuração inicial…"
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the question before undoing the setup"
+msgid "Undo the setup?"
+msgstr "Desfazer a configuração inicial?"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what undoing the setup does, in the question before it"
+msgid ""
+"This stops kanata and removes its service from your account, then takes your "
+"account out of the input and uinput groups, which asks for an "
+"administrator's password. The groups apply until you log out, so log out and "
+"back in afterwards. The program files, the udev rule and the uinput group "
+"belong to the package kanata-gui-common, and uninstalling it removes them. "
+"Your presets and settings are kept unless you choose to delete them."
+msgstr ""
+"Isto para o kanata e remove o serviço dele da sua conta, depois tira "
+"a sua conta dos grupos input e uinput, o que pede a senha de um "
+"administrador. A mudança dos grupos só vale depois que você sair da "
+"sessão e entrar de novo. Os arquivos do programa, a regra do udev e o "
+"grupo uinput pertencem ao pacote kanata-gui-common, e desinstalá-lo "
+"os remove. Suas predefinições e configurações são mantidas, a menos "
+"que você escolha apagá-las."
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button confirm undoing the setup"
+msgid "_Undo the setup"
+msgstr "_Desfazer a configuração inicial"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@option:check also delete the user's presets and settings when undoing the "
+"setup"
+msgid "Also delete my presets and settings"
+msgstr "Apagar também minhas predefinições e configurações"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the setup's undo removed kanata's service"
+msgid "kanata's service is removed from your account"
+msgstr "O serviço do kanata foi removido da sua conta"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the setup's undo kept the presets and settings"
+msgid "Your presets and settings are kept"
+msgstr "Suas predefinições e configurações foram mantidas"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the setup's undo deleted the presets and settings"
+msgid "Your presets and settings are deleted"
+msgstr "Suas predefinições e configurações foram apagadas"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status deleting the presets and settings failed; {detail} is the "
+"system's reason, in English"
+msgid "Your presets and settings could not be deleted: {detail}"
+msgstr ""
+"Não foi possível apagar suas predefinições e configurações: {detail}"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a Flatpak cannot take the keyboard access back; {commands} are "
+"shell commands, one per line"
+msgid ""
+"A Flatpak cannot take the keyboard access back. Run these commands on the "
+"host, then log out and back in:\n"
+"{commands}"
+msgstr ""
+"Um Flatpak não pode desfazer o acesso ao teclado. Execute estes "
+"comandos no sistema e depois saia da sessão e entre de novo:\n"
+""
+"{commands}"
+
+#: crates/core/src/text/message.rs
 msgctxt "@info:status the setup took the user out of the groups"
 msgid ""
 "Your account is out of the input and uinput groups. This session keeps them "

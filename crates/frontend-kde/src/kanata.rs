@@ -206,13 +206,14 @@ impl ffi::Kanata {
             Event::Window(Order::Quit { code }) => self.as_mut().quit(code),
             // why: the settings page is #32; until then the KDE frontend shows no setting. The keyboard view is the
             // KeyboardModel's, and the layout reaches the page through it. The page that offers the keyboard access is
-            // #15's (removing it, #63's).
+            // #15's; the Setup page that removes it is the SetupUndo object's (#63).
             Event::Settings(_)
             | Event::SettingsProblem(_)
             | Event::Layout(_)
             | Event::Keyboard(_)
             | Event::Access(_)
-            | Event::SetupEnded { .. } => {}
+            | Event::SetupEnded { .. }
+            | Event::Undone(_) => {}
         }
     }
 }

@@ -39,8 +39,15 @@ mod ffi {
         #[qproperty(QString, show_journal, cxx_name = "showJournal", READ, CONSTANT)]
         #[qproperty(QString, page_keyboard, cxx_name = "pageKeyboard", READ, CONSTANT)]
         #[qproperty(QString, page_about, cxx_name = "pageAbout", READ, CONSTANT)]
+        #[qproperty(QString, page_setup, cxx_name = "pageSetup", READ, CONSTANT)]
         #[qproperty(QString, go_keyboard, cxx_name = "goKeyboard", READ, CONSTANT)]
         #[qproperty(QString, go_about, cxx_name = "goAbout", READ, CONSTANT)]
+        #[qproperty(QString, go_setup, cxx_name = "goSetup", READ, CONSTANT)]
+        #[qproperty(QString, undo_button, cxx_name = "undoButton", READ, CONSTANT)]
+        #[qproperty(QString, undo_title, cxx_name = "undoTitle", READ, CONSTANT)]
+        #[qproperty(QString, undo_question, cxx_name = "undoQuestion", READ, CONSTANT)]
+        #[qproperty(QString, undo_confirm, cxx_name = "undoConfirm", READ, CONSTANT)]
+        #[qproperty(QString, undo_delete_data, cxx_name = "undoDeleteData", READ, CONSTANT)]
         #[qproperty(QString, quit, cxx_name = "quit", READ, CONSTANT)]
         #[qproperty(
             QString,
@@ -67,8 +74,15 @@ pub struct WordsRust {
     show_journal: QString,
     page_keyboard: QString,
     page_about: QString,
+    page_setup: QString,
     go_keyboard: QString,
     go_about: QString,
+    go_setup: QString,
+    undo_button: QString,
+    undo_title: QString,
+    undo_question: QString,
+    undo_confirm: QString,
+    undo_delete_data: QString,
     quit: QString,
     label_shown_layer: QString,
 }
@@ -89,8 +103,15 @@ impl Default for WordsRust {
             show_journal: say(&Message::ShowJournal),
             page_keyboard: say(&Message::PageKeyboard),
             page_about: say(&Message::PageAbout),
+            page_setup: say(&Message::PageSetup),
             go_keyboard: say(&Message::GoKeyboard),
             go_about: say(&Message::GoAbout),
+            go_setup: say(&Message::GoSetup),
+            undo_button: say(&Message::UndoButton),
+            undo_title: say(&Message::UndoTitle),
+            undo_question: say(&Message::UndoQuestion),
+            undo_confirm: say(&Message::UndoConfirm),
+            undo_delete_data: say(&Message::UndoDeleteData),
             quit: say(&Message::Quit),
             label_shown_layer: say(&Message::LabelShownLayer),
         }

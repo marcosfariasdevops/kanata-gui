@@ -620,6 +620,83 @@ msgid ""
 msgstr ""
 
 #: crates/core/src/text/message.rs
+msgctxt "@title the page that undoes the keyboard access"
+msgid "Setup"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:inmenu go to the page that undoes the keyboard access"
+msgid "_Setup"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button open the question before undoing the setup"
+msgid "_Undo the setup…"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the question before undoing the setup"
+msgid "Undo the setup?"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what undoing the setup does, in the question before it"
+msgid ""
+"This stops kanata and removes its service from your account, then takes your "
+"account out of the input and uinput groups, which asks for an "
+"administrator's password. The groups apply until you log out, so log out and "
+"back in afterwards. The program files, the udev rule and the uinput group "
+"belong to the package kanata-gui-common, and uninstalling it removes them. "
+"Your presets and settings are kept unless you choose to delete them."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button confirm undoing the setup"
+msgid "_Undo the setup"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@option:check also delete the user's presets and settings when undoing the "
+"setup"
+msgid "Also delete my presets and settings"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the setup's undo removed kanata's service"
+msgid "kanata's service is removed from your account"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the setup's undo kept the presets and settings"
+msgid "Your presets and settings are kept"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the setup's undo deleted the presets and settings"
+msgid "Your presets and settings are deleted"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status deleting the presets and settings failed; {detail} is the "
+"system's reason, in English"
+msgid "Your presets and settings could not be deleted: {detail}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a Flatpak cannot take the keyboard access back; {commands} are "
+"shell commands, one per line"
+msgid ""
+"A Flatpak cannot take the keyboard access back. Run these commands on the "
+"host, then log out and back in:\n"
+"{commands}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
 msgctxt "@info:status the setup took the user out of the groups"
 msgid ""
 "Your account is out of the input and uinput groups. This session keeps them "

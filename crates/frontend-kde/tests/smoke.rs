@@ -45,6 +45,10 @@ const KNOWN: &[(&[&str], &str)] = &[
          parent that is not an Item and only then place it, the documented way to push a page",
     ),
     (
+        &["QML SetupPage: Created graphical object was not placed in the graphics scene."],
+        "as the Keyboard page: PageRow's",
+    ),
+    (
         &["QML AboutPage: Created graphical object was not placed in the graphics scene."],
         "as the Keyboard page: PageRow's",
     ),
@@ -340,6 +344,21 @@ fn child() -> ! {
 
     // the pages of the drawer
     window.press("about");
+    window.press("keyboard");
+
+    // the Setup page: the undo's question, confirmed with the presets kept; our unit and the groups go
+    window.press("setup");
+    window.press("undoSetup");
+    window.press("undoConfirmed");
+    // the unit's state is told before the end of the undo
+    window.state("kanata gone with its unit", |s| {
+        s.unit == Unit::NotInstalled
+    });
+    let undone = window.until("the end of the undo", |e| match e {
+        Event::Undone(undone) => Some(undone.clone()),
+        _ => None,
+    });
+    assert!(undone.worked(), "the undo ended with {undone:?}");
     window.press("keyboard");
 
     // Quit while kanata runs asks first
