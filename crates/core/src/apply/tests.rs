@@ -396,6 +396,102 @@ fn a_reload_from_elsewhere_makes_the_next_apply_a_restart() {
     );
 }
 
+/// The text of a text preset, whose `defcfg` the app does not read.
+const TEXT: &str = "(defcfg process-unmapped-keys no)\n(defsrc a)\n(deflayer base a)\n";
+
+impl World {
+    /// An apply of the stored preset `loaded` over what runs.
+    fn switch(&self, loaded: &Loaded) -> Result<Activated, Error> {
+        let setup = Setup {
+            kanata: self.dir.path().join("kanata"),
+            state_dir: self.state_dir(),
+            port: self.port,
+            layout: LayoutId::Ansi,
+            wait: WAIT,
+        };
+        let countdown = Countdown {
+            ctl: PathBuf::from("/usr/libexec/kanata-gui/kanata-gui-ctl"),
+            length: COUNTDOWN,
+            waits: Waits {
+                connect: Duration::from_secs(2),
+                reload: Duration::from_secs(1),
+                answer: Duration::from_secs(1),
+            },
+            last_reload: None,
+            previous_generated: true,
+        };
+        let addr = self.tcp.addr;
+        apply_loaded(
+            "work",
+            loaded,
+            Some("main"),
+            &self.service(),
+            &self.systemd,
+            |_port| TcpLink::connect(addr, fast()),
+            &setup,
+            &countdown,
+            &UinputAccess::Ready,
+        )
+        .map(|(activated, _link)| activated)
+    }
+}
+
+#[test]
+fn switching_to_an_app_preset_with_the_same_device_options_reloads() {
+    let w = running("reload_result_ok", false);
+
+    let got = w.switch(&Loaded::App(other())).unwrap();
+
+    assert_eq!(got.preset, "work");
+    assert_eq!(w.active(), kbd::generate(&other()).unwrap());
+    let record = revert::read(&w.state_dir()).unwrap().unwrap();
+    assert_eq!(record.class, Class::Reload);
+    assert_eq!(record.previous_preset.as_deref(), Some("main"));
+    assert_eq!(reloads(&w), 1);
+}
+
+#[test]
+fn switching_to_a_text_preset_restarts_the_unit_with_its_text() {
+    let w = running("reload_result_ok", false);
+
+    w.switch(&Loaded::Text(TEXT.to_owned())).unwrap();
+
+    assert_eq!(w.active(), TEXT);
+    let record = revert::read(&w.state_dir()).unwrap().unwrap();
+    assert_eq!(record.class, Class::Restart);
+    assert!(w.systemd.calls().iter().any(|c| c.contains("restart")));
+    assert_eq!(reloads(&w), 0);
+}
+
+#[test]
+fn a_text_preset_kanata_refuses_changes_nothing() {
+    let w = running("reload_result_ok", false);
+    let before = w.active();
+    fs::write(w.dir.path().join("check-exit"), "1").unwrap();
+
+    let e = w.switch(&Loaded::Text(TEXT.to_owned())).unwrap_err();
+
+    assert!(
+        matches!(e, Error::Activate(activate::Error::Check { .. })),
+        "{e:?}"
+    );
+    assert_eq!(w.active(), before);
+    assert_eq!(revert::read(&w.state_dir()).unwrap(), None);
+    assert_eq!(w.systemd.timer(REVERT_TIMER), None);
+}
+
+#[test]
+fn switching_while_the_unit_is_stopped_starts_it() {
+    let w = World::new();
+
+    w.switch(&Loaded::App(other())).unwrap();
+
+    let record = revert::read(&w.state_dir()).unwrap().unwrap();
+    assert!(!record.was_active);
+    assert_eq!(record.class, Class::Restart);
+    assert_eq!(w.active(), kbd::generate(&other()).unwrap());
+}
+
 #[test]
 fn a_changed_device_option_is_a_restart() {
     let generated = kbd::generate(&edited()).unwrap();

@@ -67,6 +67,8 @@ pub enum Message {
     },
     /// Make the preset the one the window shows.
     ShowPreset,
+    /// Make the preset the one kanata runs, on trial behind the revert countdown.
+    ApplyPreset,
     DuplicatePreset,
     RenamePreset,
     DeletePreset,
@@ -733,6 +735,7 @@ impl Message {
             Self::PresetsIntro,
             Self::NewPreset,
             Self::ShowPreset,
+            Self::ApplyPreset,
             Self::DuplicatePreset,
             Self::RenamePreset,
             Self::DeletePreset,
@@ -941,6 +944,7 @@ impl Message {
             )
             .with("name", name),
             Self::ShowPreset => tr("@action:button show this preset on the Keyboard page; kanata keeps running the active one", "_Show"),
+            Self::ApplyPreset => tr("@action:button make this preset the one kanata runs", "_Apply"),
             Self::DuplicatePreset => tr("@action:button make a copy of the preset", "D_uplicate"),
             Self::RenamePreset => tr("@action:button give the preset another name", "_Rename…"),
             Self::DeletePreset => tr("@action:button delete the preset; asks first", "_Delete…"),

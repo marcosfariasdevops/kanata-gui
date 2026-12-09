@@ -137,6 +137,8 @@ pub(crate) enum Input {
     DuplicatePreset(String),
     RenamePreset(String, String),
     DeletePreset(String),
+    /// Run this preset in place of the active one, on trial.
+    SwitchPreset(String),
     /// Make a preset of this JSON file, under this name or, with none, the file's own.
     ImportPreset(PathBuf, Option<String>),
     /// Write the preset to this file.
@@ -149,6 +151,9 @@ pub(crate) enum Input {
     /// Keep, Revert or the revert of a lost timer ended; whether it held the unit (a revert does).
     Answered(Answered, bool),
 }
+
+/// The preset that was active before a switch, which is none when there was none.
+struct SwitchFrom(Option<String>);
 
 /// Sends its answer to the session thread, or `fallback` when dropped without one: the thread that holds it
 /// panicked, and the session must not stay busy.
@@ -297,9 +302,16 @@ struct Runner<S, E> {
     presets_sent: Option<kanata_gui_core::presets::List>,
     /// The preset the last start or apply ran, when this session ran one; else the remembered one is what runs.
     running_preset: Option<String>,
+    /// While a switch of the active preset is on trial: the preset that was active (none when there was none), which a
+    /// revert puts back and Keep has nothing to save for.
+    switching_from: Option<SwitchFrom>,
+    /// While a change is on trial: what `running_preset` and `running_kind` were before it, which a revert puts back.
+    before_trial: Option<(Option<String>, Option<Kind>)>,
     /// The kind of that preset, when this session ran it: what wrote active.kbd. None while kanata runs what an earlier
     /// run of the app started.
     running_kind: Option<Kind>,
+    /// The kind of the preset an apply runs on trial, which `running_kind` becomes when it works.
+    trial_kind: Option<Kind>,
     /// The layer [`Runner::active_layer`] found when the keyboard view was last made.
     last_active: Option<LayerId>,
     /// The last active layer of kanata's seen, which the shown layer follows when the setting is on; cleared when the
@@ -396,7 +408,10 @@ where
             listed: None,
             presets_sent: None,
             running_preset: None,
+            switching_from: None,
+            before_trial: None,
             running_kind: None,
+            trial_kind: None,
             last_active: None,
             followed: None,
             changes: Changes::default(),
@@ -800,9 +815,12 @@ where
 
     /// Remembers the preset a start ran.
     fn remember(&mut self, preset: &str) {
-        let state = State {
-            active_preset: Some(preset.to_owned()),
-        };
+        self.set_active(Some(preset.to_owned()));
+    }
+
+    /// Remembers the active preset, or that there is none.
+    fn set_active(&mut self, active_preset: Option<String>) {
+        let state = State { active_preset };
         if let Err(problem) = self.remembered.set(state) {
             self.settings_problem(problem);
         }
@@ -948,6 +966,7 @@ where
             | Input::DuplicatePreset(_)
             | Input::RenamePreset(..)
             | Input::DeletePreset(_)
+            | Input::SwitchPreset(_)
             | Input::ImportPreset(..)
             | Input::ExportPreset(..)) => self.handle_presets(input),
             Input::LinkEnded(generation) => {

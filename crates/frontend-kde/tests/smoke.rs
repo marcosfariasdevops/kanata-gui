@@ -437,6 +437,28 @@ fn presets_page(window: &mut Window) {
     window.until("the active preset shown again", |e| {
         matches!(e, Event::Presets(l) if l.selected() == Some(active.as_str())).then_some(())
     });
+    // the new preset run on trial and kept, then the first one again
+    for name in ["New preset", active.as_str()] {
+        window
+            .app
+            .session(|session| session.switch_preset(name.to_owned()));
+        window.until("the switch", |e| {
+            matches!(e, Event::Applied(Ok(_))).then_some(())
+        });
+        window.until("the countdown", |e| {
+            matches!(e, Event::Changes(c) if c.offers_keep()).then_some(())
+        });
+        window
+            .app
+            .session(kanata_gui_session::Session::keep_changes);
+        window.until("the switch kept", |e| {
+            matches!(e, Event::Answered(Answered::Kept)).then_some(())
+        });
+    }
+    window.until("the first preset active again", |e| {
+        matches!(e, Event::Presets(l) if l.active() == Some(active.as_str()) && !l.locked)
+            .then_some(())
+    });
     // a preset imported from a file, then the same file again, whose name is taken: the page asks for another
     let stem = format!("kanata-gui-smoke-import-{}", std::process::id());
     let file = std::env::temp_dir().join(format!("{stem}.json"));

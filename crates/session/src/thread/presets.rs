@@ -3,13 +3,14 @@
 
 use std::path::Path;
 
+use kanata_gui_core::edits::Edits;
 use kanata_gui_core::log;
 use kanata_gui_core::presets::{self, Imported, List, Refusal};
 use kanata_gui_core::service::Systemd;
 use kanata_gui_core::store::Store;
 use kanata_gui_core::text::{self, Message};
 
-use super::{Input, Runner};
+use super::{Input, Runner, SwitchFrom};
 use crate::state::{Event, ImportClash, SelectNote};
 
 impl<S, E> Runner<S, E>
@@ -25,6 +26,7 @@ where
             Input::DuplicatePreset(name) => self.duplicate(&name),
             Input::RenamePreset(from, to) => self.rename(&from, to),
             Input::DeletePreset(name) => self.delete(&name),
+            Input::SwitchPreset(name) => self.switch(name),
             Input::ImportPreset(path, name) => self.import(&path, name.as_deref()),
             Input::ExportPreset(name, path) => self.export(&name, &path),
             _ => Ok(()),
@@ -69,6 +71,7 @@ where
         }
         let mut list = self.listed.clone().unwrap_or_default();
         list.locked = locked;
+        list.unapplied = self.edits.as_ref().is_some_and(Edits::is_dirty);
         list
     }
 
@@ -111,6 +114,30 @@ where
         }
         self.selected = Some(name);
         self.read_preset();
+        Ok(())
+    }
+
+    /// Runs `name` in place of the active preset, on trial. Not while the shown preset has changes that are not
+    /// applied, which a switch would lose without the question selecting asks. With no active preset (a first run, or
+    /// an active.kbd the app did not write) the switch runs all the same.
+    fn switch(&mut self, name: String) -> Result<(), Refusal> {
+        let list = self.list();
+        list.may_switch(&name)?;
+        let previous = list.active().map(str::to_owned);
+        if previous.as_deref() == Some(name.as_str()) {
+            return Ok(());
+        }
+        if self.state.busy || self.changes.busy {
+            return Err(Refusal::Locked);
+        }
+        let store =
+            Store::open(&self.parts.dirs.config).map_err(|e| Refusal::Store(e.to_string()))?;
+        let loaded = store
+            .load(&name)
+            .map_err(|e| Refusal::Store(e.to_string()))?;
+        log::info(&format!("switching from the preset {previous:?} to {name}"));
+        self.switching_from = Some(SwitchFrom(previous.clone()));
+        self.start_apply(name, loaded, previous);
         Ok(())
     }
 

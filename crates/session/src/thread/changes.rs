@@ -18,7 +18,7 @@ use kanata_gui_core::log;
 use kanata_gui_core::preset::{Action, LayerId, Preset};
 use kanata_gui_core::revert::{self, Kept, Waits};
 use kanata_gui_core::service::Systemd;
-use kanata_gui_core::store::{Kind, Store};
+use kanata_gui_core::store::{Kind, Loaded, Store};
 use kanata_gui_core::text::Message;
 
 use super::{Answer, BoxedLink, Input, Runner};
@@ -110,7 +110,7 @@ where
         &mut self,
         change: impl FnOnce(&mut Preset) -> Result<T, LayerError>,
     ) -> Option<Result<T, LayerError>> {
-        // another preset shown is not run until it is switched to (#24), so its layers stay as they are
+        // another preset shown is not run until it is switched to, so its layers stay as they are
         if self.changes.busy || self.changes.revert_in.is_some() || !self.shows_active() {
             return None;
         }
@@ -142,14 +142,26 @@ where
         let Some(edits) = &self.edits else {
             return;
         };
-        // another preset shown is not run until it is switched to (#24)
+        // another preset shown is not run until it is switched to
         if !self.changes.offers_apply() || self.state.busy || !self.shows_active() {
             return;
         }
         let (name, preset) = (edits.name().to_owned(), edits.edited().clone());
+        let active = self.remembered.value().active_preset.clone();
+        self.start_apply(name, Loaded::App(preset), active);
+    }
+
+    /// Runs the stored preset `loaded`, named `name`, on trial, on its own thread. `active` is the active preset
+    /// before, which a revert puts back.
+    pub(super) fn start_apply(&mut self, name: String, loaded: Loaded, active: Option<String>) {
         self.changes.busy = true;
         self.state.busy = true;
         self.journal_stale = true;
+        self.before_trial = Some((self.running_preset.clone(), self.running_kind));
+        self.trial_kind = Some(match &loaded {
+            Loaded::App(_) => Kind::App,
+            Loaded::Text(_) => Kind::Text,
+        });
         // the apply restarts kanata, which ends the connection anyway
         self.drop_link();
         let service = self.service();
@@ -177,7 +189,6 @@ where
             last_reload: self.last_reload.clone(),
             previous_generated,
         };
-        let active = self.remembered.value().active_preset.clone();
         let answer = Answer {
             input: self.input.clone(),
             fallback: Some(Input::Answered(
@@ -201,9 +212,9 @@ where
                         layout,
                         wait,
                     };
-                    apply::apply(
+                    apply::apply_loaded(
                         &name,
-                        &preset,
+                        &loaded,
                         active.as_deref(),
                         &service,
                         &*systemd,
@@ -231,7 +242,12 @@ where
         let result = result.map(|(activated, link)| {
             log::info(&format!("applied preset {} on trial", activated.preset));
             self.running_preset = Some(activated.preset.clone());
-            self.running_kind = Some(Kind::App);
+            if self.switching_from.is_some() {
+                // the preset runs on trial: it is the active one from now on, and a revert puts the old one back
+                self.remember(&activated.preset);
+                self.read_preset();
+            }
+            self.running_kind = self.trial_kind.take();
             // kanata now runs active.kbd, whatever it was reloaded from before
             self.last_reload = None;
             self.config_pid = None;
@@ -244,6 +260,8 @@ where
         });
         if let Err(e) = &result {
             log::error(&format!("apply failed: {}", e.0));
+            self.switching_from = None;
+            self.before_trial = None;
         }
         self.follow_countdown();
         self.poll();
@@ -256,11 +274,15 @@ where
         if !self.changes.offers_keep() {
             return;
         }
-        let Some(edits) = &self.edits else {
+        // a switch has no changes to save (the preset on trial is the stored one), and a text preset has no edits
+        let saved = if self.switching_from.is_some() {
+            None
+        } else if let Some(edits) = &self.edits {
+            Some((edits.name().to_owned(), edits.edited().clone()))
+        } else {
             return;
         };
         self.changes.busy = true;
-        let (name, preset) = (edits.name().to_owned(), edits.edited().clone());
         let (systemd, state_dir, config) = (
             self.parts.systemd.clone(),
             self.parts.dirs.state.clone(),
@@ -269,11 +291,16 @@ where
         let answer = self.answer(false);
         thread::spawn(move || {
             let answered = match revert::keep(&state_dir, &*systemd) {
-                Ok(Kept::Kept) => match Store::open(&config).and_then(|s| s.save(&name, &preset)) {
-                    Ok(()) => Answered::Kept,
-                    Err(e) => Answered::KeptUnsaved(Message::KeepFailed {
-                        detail: e.to_string(),
-                    }),
+                Ok(Kept::Kept) => match &saved {
+                    None => Answered::Kept,
+                    Some((name, preset)) => {
+                        match Store::open(&config).and_then(|s| s.save(name, preset)) {
+                            Ok(()) => Answered::Kept,
+                            Err(e) => Answered::KeptUnsaved(Message::KeepFailed {
+                                detail: e.to_string(),
+                            }),
+                        }
+                    }
                 },
                 // the record went meanwhile: the timer's revert ran
                 Ok(Kept::NothingPending) => Answered::Reverted,
@@ -351,6 +378,14 @@ where
             self.changes.revert_in = None;
         }
         match &answered {
+            Answered::Kept | Answered::KeptUnsaved(_) => {
+                self.switching_from = None;
+                self.before_trial = None;
+            }
+            Answered::Reverted => self.trial_reverted(),
+            _ => {}
+        }
+        match &answered {
             Answered::Kept => {
                 if let Some(edits) = &mut self.edits {
                     edits.keep();
@@ -372,6 +407,19 @@ where
         (self.emit)(Event::Answered(answered));
     }
 
+    /// A change on trial was reverted, by Revert, by the timer or because its record vanished: what kanata runs is what
+    /// it ran before, and after a switch the preset that was active is the active one again.
+    fn trial_reverted(&mut self) {
+        if let Some((preset, kind)) = self.before_trial.take() {
+            self.running_preset = preset;
+            self.running_kind = kind;
+        }
+        if let Some(previous) = self.switching_from.take() {
+            self.set_active(previous.0);
+            self.read_preset();
+        }
+    }
+
     /// Reads the countdown from the revert timer. A record whose timer is gone and whose revert does not run is reverted
     /// at once (ADR 0012, "A record without a timer"); a record that went while nothing here answered was reverted by
     /// the timer.
@@ -389,6 +437,7 @@ where
         };
         if record.is_none() {
             if self.changes.revert_in.take().is_some() {
+                self.trial_reverted();
                 (self.emit)(Event::Answered(Answered::Reverted));
             }
             return;
