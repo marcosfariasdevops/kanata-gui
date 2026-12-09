@@ -96,6 +96,10 @@ pub struct State {
     /// The name of the preset the last start ran.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active_preset: Option<String>,
+    /// The names of the presets that were kept at least once, which the tray offers
+    /// ([ADR 0021](../../../docs/adr/0021-kept-presets.md)).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub kept: Vec<String>,
 }
 
 impl Document for State {
@@ -395,8 +399,13 @@ mod tests {
         let mut slot = Slot::<State>::open(dir.path());
         slot.set(State {
             active_preset: Some("work".into()),
+            kept: vec!["home".into()],
         })
         .unwrap();
+        assert_eq!(
+            Slot::<State>::open(dir.path()).value().kept,
+            vec!["home".to_owned()]
+        );
         assert_eq!(
             Slot::<State>::open(dir.path())
                 .value()

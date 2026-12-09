@@ -268,6 +268,17 @@ fn about_the_kanata_program() -> Vec<Message> {
 fn outside_the_window() -> Vec<Message> {
     let mut all = in_a_flatpak().to_vec();
     all.extend([Message::LayoutSystemDefault, Message::LayoutFallback]);
+    all.extend([
+        Message::TrayRun,
+        Message::TrayOpen,
+        Message::TrayTooltip {
+            preset: "work".to_owned(),
+            layer: "nav".to_owned(),
+        },
+        Message::TrayTooltipPreset {
+            preset: "work".to_owned(),
+        },
+    ]);
     all.extend(the_setup());
     all
 }
