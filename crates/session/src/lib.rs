@@ -29,6 +29,7 @@ mod state;
 #[cfg(test)]
 mod tests;
 mod thread;
+mod tray;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -61,6 +62,7 @@ pub use state::{
     StopError, Undone, Unit,
 };
 use thread::Input;
+pub use tray::{BACKGROUND, DbusTray, Tray, TrayEvent, TraySeam};
 
 /// The variable that sets how much the app logs on stderr: `error`, `warn`, `info` (the default) or `debug`.
 pub const LOG_VAR: &str = "KANATA_GUI_LOG";

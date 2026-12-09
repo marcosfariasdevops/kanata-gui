@@ -1,4 +1,4 @@
-# 0022: The Flatpak builds with the SDK's rust-stable extension
+# 0023: The Flatpak builds with the SDK's rust-stable extension
 
 Status: accepted, 2026-12-09. Amends [ADR 0015](0015-packaging.md) (which of its lines said the Flatpak's compiler is at the version of `RUST_TOOLCHAIN` and that `rust-version` equals it: neither holds). Builds on [ADR 0016](0016-reproducible-offline-builds.md). #74 asked for the Flatpak and found it.
 
