@@ -21,10 +21,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::fsutil;
 use crate::kanata::tcp::{Command, Event, KanataLink, ReloadOutcome};
+use crate::preset::Preset;
 use crate::service::{
     Action, REVERT_SERVICE, REVERT_TIMER, Scope, Systemd, SystemdError, TransientTimer, UNIT_NAME,
 };
 use crate::settings::{Problem, Slot, State};
+use crate::store::{self, Store};
+use crate::text_preset;
 
 #[cfg(test)]
 mod tests;
@@ -74,8 +77,74 @@ pub struct UnitBackup {
     pub previous_text: Option<String>,
 }
 
-/// Everything a revert needs (ADR 0012, "The record").
+/// What kind of preset a [`Trial`] holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TrialKind {
+    /// `content` is an app preset's JSON.
+    App,
+    /// `content` is a text preset's text.
+    Text,
+}
+
+/// The largest `content` a [`Trial`] is read with: a text preset's limit, which an app preset's JSON stays far below.
+pub const MAX_TRIAL_BYTES: usize = text_preset::MAX_BYTES;
+
+/// The preset a change has on trial, which Keep saves (ADR 0025): the edited app preset or the draft of a text preset.
+/// It lives in the record so that any session, not only the one that applied, can keep it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Trial {
+    /// The preset's name in the store.
+    pub name: String,
+    pub kind: TrialKind,
+    /// The preset's JSON (an app preset) or its text (a text preset).
+    pub content: String,
+}
+
+impl Trial {
+    /// The edited app preset `preset`, named `name`.
+    ///
+    /// # Errors
+    /// [`Error::Record`] when it cannot be written as JSON.
+    pub fn app(name: &str, preset: &Preset) -> Result<Self, Error> {
+        Ok(Self {
+            name: name.to_owned(),
+            kind: TrialKind::App,
+            content: serde_json::to_string(preset).map_err(|e| Error::Record {
+                path: PathBuf::from(RECORD_FILE),
+                reason: e.to_string(),
+            })?,
+        })
+    }
+
+    /// The draft `text` of the text preset `name`.
+    #[must_use]
+    pub fn text(name: &str, text: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            kind: TrialKind::Text,
+            content: text.to_owned(),
+        }
+    }
+
+    /// Saves it in `store`, as Keep does: an app preset is read back through the store's schema steps, so one of a schema
+    /// this build does not know is refused and the stored preset stays as it was.
+    ///
+    /// # Errors
+    /// The store's: an invalid name or content, a schema too new, a name the other kind has, or a file error.
+    pub fn save(&self, store: &Store) -> Result<(), store::Error> {
+        match self.kind {
+            TrialKind::App => {
+                let preset = store::parse_app(&self.name, self.content.as_bytes())?;
+                store.save(&self.name, &preset)
+            }
+            TrialKind::Text => store.save_text(&self.name, &self.content),
+        }
+    }
+}
+
+/// Everything a revert needs (ADR 0012, "The record"), and what Keep saves (ADR 0025).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Record {
     /// The absolute path of active.kbd.
     pub active: PathBuf,
@@ -93,6 +162,44 @@ pub struct Record {
     /// The unit file before the apply, when the apply changed it (the port, the binary).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unit: Option<UnitBackup>,
+    /// The preset on trial, when the change has one to save (an edited app preset, the draft of a text preset; a switch
+    /// of the active preset has none, the stored preset is what runs). Kept as a raw TOML value so that a revert never
+    /// depends on it: a build that does not understand it still reverts. Read it with [`Record::trial`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trial: Option<toml::Value>,
+}
+
+impl Record {
+    /// Puts `trial` in the record.
+    ///
+    /// # Errors
+    /// [`Error::Record`] when it cannot be written as TOML.
+    pub fn with_trial(mut self, trial: Option<&Trial>) -> Result<Self, Error> {
+        self.trial = trial
+            .map(toml::Value::try_from)
+            .transpose()
+            .map_err(|e| Error::Record {
+                path: PathBuf::from(RECORD_FILE),
+                reason: e.to_string(),
+            })?;
+        Ok(self)
+    }
+
+    /// The preset on trial, `None` when the record has none.
+    ///
+    /// # Errors
+    /// The reason it is not understood: a kind or a key this build does not know (a newer build wrote it), or a content
+    /// over [`MAX_TRIAL_BYTES`]. Keep then refuses and saves nothing.
+    pub fn trial(&self) -> Result<Option<Trial>, String> {
+        let Some(value) = &self.trial else {
+            return Ok(None);
+        };
+        let trial: Trial = value.clone().try_into().map_err(|e| e.to_string())?;
+        if trial.content.len() > MAX_TRIAL_BYTES {
+            return Err("the preset on trial is too large".to_owned());
+        }
+        Ok(Some(trial))
+    }
 }
 
 /// Why a step of the revert, Keep or the timer failed.
@@ -231,33 +338,62 @@ pub fn schedule<S: Systemd>(
 }
 
 /// What Keep did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kept {
-    /// The timer is stopped and the record removed: the new config stays.
+    /// The timer is stopped and the record removed: the new config stays, and the preset on trial is saved.
     Kept,
+    /// As `Kept`, but the preset on trial could not be saved (the reason): it runs and is not stored.
+    KeptUnsaved(String),
+    /// The record's preset on trial is not understood (the reason): nothing was kept, the timer still runs and the
+    /// user can still Revert, so no config is lost.
+    Refused(String),
     /// There was no record.
     NothingPending,
     /// A revert holds the lock: it runs, and the change is being reverted.
     Reverting,
 }
 
-/// Keep: stops the timer and removes the record, under the lock, without waiting for it.
+/// Keep without saving a preset on trial: stops the timer and removes the record ([`keep_saving`]).
+///
+/// # Errors
+/// As [`keep_saving`].
+pub fn keep<S: Systemd>(state_dir: &Path, systemd: &S) -> Result<Kept, Error> {
+    keep_saving(state_dir, systemd, |_| Ok(()))
+}
+
+/// Keep: under the lock, without waiting for it, stops the timer, calls `save` with the record's preset on trial (when
+/// it has one) and removes the record. The record is the one place the trial is read from, so a session that did not
+/// apply the change keeps it as the one that did. A trial this build does not understand is refused before anything
+/// is touched; a `save` that fails still keeps the config running (`Kept::KeptUnsaved`), and a crash between the timer
+/// and the removal leaves a record without a timer, which the next session reverts.
 ///
 /// # Errors
 /// A systemd or file error; the record stays and the timer may still fire.
-pub fn keep<S: Systemd>(state_dir: &Path, systemd: &S) -> Result<Kept, Error> {
+pub fn keep_saving<S: Systemd>(
+    state_dir: &Path,
+    systemd: &S,
+    save: impl FnOnce(&Trial) -> Result<(), String>,
+) -> Result<Kept, Error> {
     if read(state_dir)?.is_none() {
         return Ok(Kept::NothingPending);
     }
     let Some(_lock) = try_take(state_dir)? else {
         return Ok(Kept::Reverting);
     };
-    if read(state_dir)?.is_none() {
+    let Some(record) = read(state_dir)? else {
         return Ok(Kept::NothingPending);
-    }
+    };
+    let trial = match record.trial() {
+        Ok(trial) => trial,
+        Err(reason) => return Ok(Kept::Refused(reason)),
+    };
     stop_timer(systemd)?;
+    let saved = trial.as_ref().map(save).transpose();
     remove(&state_dir.join(RECORD_FILE))?;
-    Ok(Kept::Kept)
+    Ok(match saved {
+        Ok(_) => Kept::Kept,
+        Err(reason) => Kept::KeptUnsaved(reason),
+    })
 }
 
 /// The time on `CLOCK_MONOTONIC`, the clock of the timer's `NextElapseUSecMonotonic` (in a sandbox too).

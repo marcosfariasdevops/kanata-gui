@@ -9,7 +9,7 @@ use crate::kanata::tcp::fake::{Conn, Fake};
 use crate::kanata::tcp::{TcpLink, Timing};
 use crate::layout::LayoutId;
 use crate::preset::Action;
-use crate::revert::Kept;
+use crate::revert::{Kept, TrialKind};
 use crate::service::REVERT_TIMER;
 use crate::service::fake::FakeSystemd;
 
@@ -101,6 +101,7 @@ impl World {
             },
             last_reload: last_reload.map(str::to_owned),
             previous_generated: true,
+            save_trial: true,
         };
         let addr = self.tcp.addr;
         apply(
@@ -166,16 +167,27 @@ fn an_apply_runs_the_change_and_waits_for_keep() {
     assert_eq!(record.previous_preset.as_deref(), Some("before"));
     assert_eq!(record.class, Class::Restart);
     assert!(!record.was_active);
+    let trial = record.trial().unwrap().unwrap();
+    assert_eq!((trial.name.as_str(), trial.kind), ("main", TrialKind::App));
     let timer = w.systemd.timer(REVERT_TIMER).unwrap();
     assert_eq!(timer.after, COUNTDOWN + revert::RESTART_DELAY);
     assert_eq!(w.service().status().unwrap(), Status::Running);
     // a second apply waits for the answer to the first
     assert!(matches!(w.apply(&edited(), WAIT), Err(Error::Pending)));
 
+    // Keep saves what the record holds: any session could do this, not only the one that applied
+    let store = crate::store::Store::open(&w.dir.path().join("config")).unwrap();
     assert_eq!(
-        revert::keep(&w.state_dir(), &w.systemd).unwrap(),
+        revert::keep_saving(&w.state_dir(), &w.systemd, |trial| trial
+            .save(&store)
+            .map_err(|e| e.to_string()))
+        .unwrap(),
         Kept::Kept
     );
+    assert!(matches!(
+        store.load("main").unwrap(),
+        crate::store::Loaded::App(saved) if saved == edited()
+    ));
     assert_eq!(revert::read(&w.state_dir()).unwrap(), None);
     assert_eq!(w.systemd.timer(REVERT_TIMER), None);
     assert_eq!(w.active(), kbd::generate(&edited()).unwrap());
@@ -419,6 +431,7 @@ impl World {
             },
             last_reload: None,
             previous_generated: true,
+            save_trial: false,
         };
         let addr = self.tcp.addr;
         apply_loaded(

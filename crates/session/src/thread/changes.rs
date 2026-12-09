@@ -18,18 +18,11 @@ use kanata_gui_core::log;
 use kanata_gui_core::preset::{Action, LayerId, Preset};
 use kanata_gui_core::revert::{self, Kept, Waits};
 use kanata_gui_core::service::Systemd;
+use kanata_gui_core::settings::Slot;
 use kanata_gui_core::store::{Kind, Loaded, Store};
 use kanata_gui_core::text::Message;
 
 use super::{Answer, BoxedLink, Input, Runner};
-
-/// What Keep saves.
-enum Save {
-    /// The edited app preset.
-    App(String, Preset),
-    /// The draft of a text preset that ran on trial.
-    Text(String, String),
-}
 
 /// How long before a record whose timer was lost, and whose revert here failed, is reverted again.
 const ORPHAN_RETRY: Duration = Duration::from_secs(60);
@@ -218,6 +211,9 @@ where
             waits: Waits::default(),
             last_reload: self.last_reload.clone(),
             previous_generated,
+            // a switch runs the stored preset, which has nothing to save; an edited app preset and the draft of a text
+            // preset are what Keep saves, from the record, in whichever session answers (ADR 0025)
+            save_trial: self.switching_from.is_none() || self.trial_text.is_some(),
         };
         let answer = Answer {
             input: self.input.clone(),
@@ -309,22 +305,12 @@ where
         }
     }
 
-    /// Keep: the timer stops, the record goes and the preset is saved with the changes.
+    /// Keep: the timer stops, the record goes and the preset on trial is saved, which the record holds: the session that
+    /// applied the change and any other (a restarted app, another frontend) keep it alike (ADR 0025).
     fn keep(&mut self) {
         if !self.changes.offers_keep() {
             return;
         }
-        // a switch has no changes to save (the preset on trial is the stored one); the draft of a text preset on trial is
-        // saved, as an app preset's edits are, and a revert leaves the stored text as it was
-        let saved = if let Some((name, text)) = self.trial_text.clone() {
-            Some(Save::Text(name, text))
-        } else if self.switching_from.is_some() {
-            None
-        } else if let Some(edits) = &self.edits {
-            Some(Save::App(edits.name().to_owned(), edits.edited().clone()))
-        } else {
-            return;
-        };
         self.changes.busy = true;
         let (systemd, state_dir, config) = (
             self.parts.systemd.clone(),
@@ -333,22 +319,18 @@ where
         );
         let answer = self.answer(false);
         thread::spawn(move || {
-            let answered = match revert::keep(&state_dir, &*systemd) {
-                Ok(Kept::Kept) => match &saved {
-                    None => Answered::Kept,
-                    Some(save) => {
-                        let result = Store::open(&config).and_then(|s| match &save {
-                            Save::App(name, preset) => s.save(name, preset),
-                            Save::Text(name, text) => s.save_text(name, text),
-                        });
-                        match result {
-                            Ok(()) => Answered::Kept,
-                            Err(e) => Answered::KeptUnsaved(Message::KeepFailed {
-                                detail: e.to_string(),
-                            }),
-                        }
-                    }
-                },
+            let saved = revert::keep_saving(&state_dir, &*systemd, |trial| {
+                Store::open(&config)
+                    .and_then(|store| trial.save(&store))
+                    .map_err(|e| e.to_string())
+            });
+            let answered = match saved {
+                Ok(Kept::Kept) => Answered::Kept,
+                Ok(Kept::KeptUnsaved(detail)) => {
+                    Answered::KeptUnsaved(Message::KeepFailed { detail })
+                }
+                // a record this build does not understand: nothing was kept, the countdown goes on
+                Ok(Kept::Refused(detail)) => Answered::Failed(Message::KeepFailed { detail }),
                 // the record went meanwhile: the timer's revert ran
                 Ok(Kept::NothingPending) => Answered::Reverted,
                 Ok(Kept::Reverting) => Answered::Reverting,
@@ -413,6 +395,9 @@ where
 
     /// Keep, Revert, or the revert of a lost timer ended.
     fn answered(&mut self, answered: Answered, held: bool) {
+        // whether this session made the apply: another one (a restarted app, another frontend) has to read what the
+        // answer changed from the disk
+        let local = self.before_trial.is_some();
         self.changes.busy = false;
         if held {
             self.state.busy = false;
@@ -434,7 +419,7 @@ where
                     self.mark_kept(&name);
                 }
             }
-            Answered::Reverted => self.trial_reverted(),
+            Answered::Reverted => self.trial_reverted(local),
             // the keep failed: the change is still on trial, so the window shows its countdown and Keep after all
             Answered::Failed(_) | Answered::Reverting => {
                 if let Some(from) = &mut self.switching_from {
@@ -446,6 +431,10 @@ where
             Answered::Kept => {
                 if let Some(edits) = &mut self.edits {
                     edits.keep();
+                }
+                if !local {
+                    // the preset on trial was saved from the record: show it as stored
+                    self.read_preset();
                 }
             }
             Answered::Failed(message) => log::error(&format!(
@@ -466,8 +455,15 @@ where
 
     /// A change on trial was reverted, by Revert, by the timer or because its record vanished: what kanata runs is what
     /// it ran before, and after a switch the preset that was active is the active one again.
-    fn trial_reverted(&mut self) {
+    ///
+    /// `local`: this session made the apply. Another one holds neither what ran before nor the stored preset's state, so it
+    /// reads the active preset the revert put back in state.toml and shows the stored preset again.
+    fn trial_reverted(&mut self, local: bool) {
         self.trial_text = None;
+        if !local {
+            self.remembered = Slot::open(&self.parts.dirs.state);
+            self.read_preset();
+        }
         if let Some((preset, kind)) = self.before_trial.take() {
             self.running_preset = preset;
             self.running_kind = kind;
@@ -494,8 +490,9 @@ where
             }
         };
         if record.is_none() {
+            let local = self.before_trial.is_some();
             if self.changes.revert_in.take().is_some() {
-                self.trial_reverted();
+                self.trial_reverted(local);
                 (self.emit)(Event::Answered(Answered::Reverted));
             }
             return;

@@ -31,7 +31,7 @@ use crate::fsutil;
 use crate::kanata::tcp::{Command, Event, KanataLink, ReloadOutcome};
 use crate::kbd;
 use crate::preset::Preset;
-use crate::revert::{self, Class, RECORD_FILE, Record, UnitBackup, Waits};
+use crate::revert::{self, Class, RECORD_FILE, Record, Trial, UnitBackup, Waits};
 use crate::service::{Service, Status, Systemd, UinputAccess, UnitSpec, unit_text};
 use crate::store::Loaded;
 use crate::text::{self, Message};
@@ -55,6 +55,9 @@ pub struct Countdown {
     /// Whether the app wrote active.kbd: the preset the unit runs is an app preset, not a text one. The decision does
     /// not read that out of the text, which a text preset can imitate.
     pub previous_generated: bool,
+    /// Whether the record carries the preset on trial, for Keep to save from any session (ADR 0025): an edited app
+    /// preset or the draft of a text preset. A switch of the active preset runs the stored one, which has nothing to save.
+    pub save_trial: bool,
 }
 
 /// Why an apply failed.
@@ -208,8 +211,12 @@ pub fn apply<S: Systemd, T: Systemd, L: KanataLink>(
     uinput: &UinputAccess,
 ) -> Result<(Activated, L), Error> {
     let config = kbd::generate(preset).map_err(activate::Error::from)?;
+    let trial = countdown
+        .save_trial
+        .then(|| Trial::app(name, preset))
+        .transpose()?;
     apply_config(
-        name, &config, true, active, service, systemd, connect, setup, countdown, uinput,
+        name, &config, true, trial, active, service, systemd, connect, setup, countdown, uinput,
     )
 }
 
@@ -239,7 +246,17 @@ pub fn apply_loaded<S: Systemd, T: Systemd, L: KanataLink>(
             name, preset, active, service, systemd, connect, setup, countdown, uinput,
         ),
         Loaded::Text(text) => apply_config(
-            name, text, false, active, service, systemd, connect, setup, countdown, uinput,
+            name,
+            text,
+            false,
+            countdown.save_trial.then(|| Trial::text(name, text)),
+            active,
+            service,
+            systemd,
+            connect,
+            setup,
+            countdown,
+            uinput,
         ),
     }
 }
@@ -252,6 +269,7 @@ fn apply_config<S: Systemd, T: Systemd, L: KanataLink>(
     name: &str,
     config: &str,
     generated: bool,
+    trial: Option<Trial>,
     active: Option<&str>,
     service: &Service<S>,
     systemd: &T,
@@ -308,7 +326,9 @@ fn apply_config<S: Systemd, T: Systemd, L: KanataLink>(
         class,
         port: setup.port,
         unit,
-    };
+        trial: None,
+    }
+    .with_trial(trial.as_ref())?;
     revert::write(state_dir, &record)?;
     if let Err(e) = staged.commit() {
         undo(state_dir, &record);

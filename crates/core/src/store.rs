@@ -334,6 +334,14 @@ fn parse_app_with(bytes: &[u8], steps: &[Step], current: u64) -> Result<Preset, 
     serde_json::from_value(v).map_err(|e| Fail::Invalid(e.to_string()))
 }
 
+/// Parses the bytes of an app preset's JSON, migrating it to the current schema, for the preset `name`.
+///
+/// # Errors
+/// `Invalid` when it is not a preset, `TooNew` when its schema is newer than this build's.
+pub fn parse_app(name: &str, bytes: &[u8]) -> Result<Preset, Error> {
+    parse_app_with(bytes, STEPS, u64::from(SCHEMA)).map_err(|f| f.into_error(name))
+}
+
 /// Reads a text preset through the open file, at most [`text_preset::MAX_BYTES`] of it: a file larger than that is not
 /// read whole, so a text preset the user did not write cannot fill the memory of a list, an editor or a switch.
 fn read_text(path: &Path) -> Result<String, Fail> {

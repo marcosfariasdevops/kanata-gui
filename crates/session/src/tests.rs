@@ -14,7 +14,7 @@ use kanata_gui_core::revert::{self, Class};
 use kanata_gui_core::sandbox::Sandbox;
 use kanata_gui_core::service::fake::FakeSystemd;
 use kanata_gui_core::service::{FailReason, ServiceError};
-use kanata_gui_core::store::Store;
+use kanata_gui_core::store::{Loaded, Store};
 
 use crate::fake::{FakeLayout, World, hold};
 use crate::{
@@ -1251,4 +1251,112 @@ fn a_kanata_started_with_another_config_makes_the_apply_a_restart() {
     assert_eq!(class_of_apply(&world, |_| {}), Class::Reload);
     let world = World::new(hold);
     assert_eq!(class_of_apply(&world, |_| {}), Class::Reload);
+}
+
+const KEY_CAPSLOCK_TRIAL: u16 = 58;
+
+/// A session applies a change to the default preset and goes away with it on trial: the record and the timer stay.
+fn left_on_trial(world: &World) {
+    let mut ui = Ui::start(world.parts());
+    ui.session.change_settings(Settings {
+        layout: Some(LayoutId::Ansi),
+        ..Settings::default()
+    });
+    ui.session.start_kanata();
+    ui.until("the start", |e| match e {
+        Event::Started(r) => Some(r.is_ok()),
+        _ => None,
+    });
+    ui.changes("an editable preset", |c| c.editable && !c.unapplied);
+    ui.session.set_key(KEY_CAPSLOCK_TRIAL, Action::NoOp);
+    ui.changes("the change", |c| c.unapplied);
+    ui.session.apply_changes();
+    let applied = ui.until("the apply", |e| match e {
+        Event::Applied(r) => Some(r.is_ok()),
+        _ => None,
+    });
+    assert!(applied, "the apply works");
+    ui.changes("the countdown", |c| c.revert_in.is_some());
+}
+
+fn default_capslock(world: &World) -> Option<Action> {
+    let Loaded::App(preset) = Store::open(&world.dirs().config)
+        .unwrap()
+        .load("default")
+        .unwrap()
+    else {
+        panic!("the default preset is an app preset");
+    };
+    preset.layers[0].keys.get(&KEY_CAPSLOCK_TRIAL).cloned()
+}
+
+#[test]
+fn keep_in_a_new_session_saves_the_preset_the_old_one_put_on_trial() {
+    let world = World::new(hold);
+    left_on_trial(&world);
+    assert_eq!(default_capslock(&world), None, "on trial it is not saved");
+
+    let mut ui = Ui::start(world.parts());
+    ui.changes("the countdown of the old session", |c| c.offers_keep());
+    ui.session.keep_changes();
+    let answered = ui.until("the answer", |e| match e {
+        Event::Answered(a) => Some(a.clone()),
+        _ => None,
+    });
+    assert_eq!(answered, crate::Answered::Kept);
+    assert_eq!(default_capslock(&world), Some(Action::NoOp));
+    assert_eq!(revert::read(&world.dirs().state).unwrap(), None);
+    // the new session shows the preset as it is stored, with nothing left to apply
+    ui.changes("nothing on trial or unapplied", |c| {
+        c.revert_in.is_none() && !c.unapplied
+    });
+}
+
+#[test]
+fn revert_in_a_new_session_restores_what_ran_and_saves_nothing() {
+    let world = World::new(hold);
+    left_on_trial(&world);
+
+    let mut ui = Ui::start(world.parts());
+    ui.changes("the countdown of the old session", |c| c.offers_keep());
+    ui.session.revert_changes();
+    let answered = ui.until("the answer", |e| match e {
+        Event::Answered(a) => Some(a.clone()),
+        _ => None,
+    });
+    assert_eq!(answered, crate::Answered::Reverted);
+    assert_eq!(default_capslock(&world), None);
+    assert_eq!(revert::read(&world.dirs().state).unwrap(), None);
+    ui.changes("nothing on trial or unapplied", |c| {
+        c.revert_in.is_none() && !c.unapplied
+    });
+}
+
+#[test]
+fn keep_refuses_a_trial_it_does_not_understand_and_the_countdown_goes_on() {
+    let world = World::new(hold);
+    left_on_trial(&world);
+    let path = world.dirs().state.join(revert::RECORD_FILE);
+    let mut text = fs::read_to_string(&path).unwrap();
+    text.push_str("\n[trial]\nname = \"default\"\nkind = \"macro\"\ncontent = \"x\"\n");
+    fs::write(&path, text).unwrap();
+
+    let mut ui = Ui::start(world.parts());
+    ui.changes("the countdown", |c| c.offers_keep());
+    ui.session.keep_changes();
+    let answered = ui.until("the answer", |e| match e {
+        Event::Answered(a) => Some(a.clone()),
+        _ => None,
+    });
+    assert!(
+        matches!(answered, crate::Answered::Failed(_)),
+        "{answered:?}"
+    );
+    assert!(revert::read(&world.dirs().state).unwrap().is_some());
+    assert_eq!(default_capslock(&world), None);
+    // the user can still revert it
+    ui.session.revert_changes();
+    ui.until("the revert", |e| {
+        matches!(e, Event::Answered(crate::Answered::Reverted)).then_some(())
+    });
 }
