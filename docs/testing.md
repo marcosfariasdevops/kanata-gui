@@ -119,7 +119,7 @@ gh workflow run release.yml --repo marcosfariasdevops/kanata-gui --ref <branch>
 riscv64 and Arch's aarch64 are never part of a tag's release ([ADR 0032](adr/0032-foreign-packages-on-demand.md)). `.github/workflows/release-foreign.yml`, dispatched by hand, builds the targets you name with `run.sh`, tries them with `smoke.sh` and lints a .deb, on `ubuntu-24.04-arm` (aarch64, natively) or under qemu-user-static on `ubuntu-24.04` (riscv64, an hour or more per target), with no second build, so these packages are not proved reproducible. The packages are the run's artifacts, not release assets. `scripts/ci/foreign-matrix.sh` builds the matrix from the inputs (`foreign-matrix.test.sh` tests it, through `scripts/check/scripts.sh`):
 
 ```sh
-gh workflow run release-foreign.yml --repo marcosfariasdevops/kanata-gui --ref <branch> -f targets='debian-13-riscv64 arch-aarch64' [-f ref=<tag or commit>]
+gh workflow run release-foreign.yml --repo marcosfariasdevops/kanata-gui --ref <branch or tag> -f targets='debian-13-riscv64 arch-aarch64'
 ```
 
 ### The Flatpak

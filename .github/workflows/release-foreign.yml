@@ -2,7 +2,7 @@ name: release-foreign
 
 # The packages release.yml does not build on a tag: riscv64 (GitHub has no riscv64 runner, so it runs under qemu-user-static) and Arch's
 # aarch64 (Arch Linux ARM's third-party image, on an arm64 runner, no qemu). Run by hand (workflow_dispatch), never on a tag and never part
-# of a release (docs/adr/0032-foreign-packages-on-demand.md): an emulated build takes an hour or more. Per target the same steps as release.yml's
+# of a release, and it builds the ref it is dispatched on (docs/adr/0032-foreign-packages-on-demand.md): an emulated build takes an hour or more. Per target the same steps as release.yml's
 # build job (scripts/package/run.sh, then smoke.sh in a bare container of the distro, lintian on a .deb), with no second build to compare:
 # these packages are not proved reproducible. The packages are workflow artifacts; nothing is published, signed or added to a release.
 on:
@@ -12,43 +12,28 @@ on:
         description: 'Targets as <target>-<arch>, space or comma separated: debian-13-riscv64, ubuntu-26.04-riscv64, arch-riscv64, arch-aarch64 (Fedora has no riscv64 image)'
         required: true
         default: 'debian-13-riscv64 ubuntu-26.04-riscv64 arch-aarch64'
-      ref:
-        description: 'Branch, tag or commit to build (empty: the ref this run was dispatched on); a v* tag builds that release version'
-        required: false
-        default: ''
 
 permissions: {}
 
 jobs:
-  # why: the inputs are checked, and the ref resolved to one commit for every job, before any runner starts an emulated build
+  # why: the targets are checked before any runner starts an emulated build
   plan:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
     outputs:
-      sha: ${{ steps.plan.outputs.sha }}
-      tag: ${{ steps.plan.outputs.tag }}
       matrix: ${{ steps.plan.outputs.matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ inputs.ref || github.sha }}
-          # why: version.sh reads the tags
-          fetch-depth: 0
           persist-credentials: false
       - name: plan
         id: plan
         # why: the inputs reach the shell through the environment, never spliced into the script
         env:
           TARGETS: ${{ inputs.targets }}
-          REF: ${{ inputs.ref }}
-        run: |
-          matrix=$(sh scripts/ci/foreign-matrix.sh "$TARGETS")
-          # why: a v* tag builds with that release's version (scripts/release/version.sh checks its form); any other ref builds as the newest tag
-          tag=
-          if [ -n "$REF" ] && git show-ref --verify -q "refs/tags/$REF"; then tag=$REF; fi
-          { echo "sha=$(git rev-parse HEAD)"; echo "tag=$tag"; echo "matrix=$matrix"; } >> "$GITHUB_OUTPUT"
+        run: echo "matrix=$(sh scripts/ci/foreign-matrix.sh "$TARGETS")" >> "$GITHUB_OUTPUT"
 
   build:
     needs: plan
@@ -64,14 +49,14 @@ jobs:
       TARGET: ${{ matrix.target }}
       ARCH: ${{ matrix.arch }}
       FRONTEND: ${{ matrix.frontend }}
-      # why: version.sh takes the tag a build is for, else the newest one
-      CI_COMMIT_TAG: ${{ needs.plan.outputs.tag }}
+      # why: dispatched on a tag, the build has that release's version (scripts/release/version.sh checks its form); on a branch, the newest tag's
+      CI_COMMIT_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
       # why: GitHub's standard runners have four cores
       CARGO_BUILD_JOBS: '4'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ needs.plan.outputs.sha }}
+          # why: version.sh reads the tags
           fetch-depth: 0
           persist-credentials: false
       # why: kanata is built from this submodule (docs/kanata.md) and the try reads its pinned version
