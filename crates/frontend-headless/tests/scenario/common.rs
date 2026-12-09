@@ -1,7 +1,9 @@
 //! What the scenarios share: a frontend on a fake world, and the waits on its UI thread.
 
+use std::sync::Arc;
 use std::time::Duration;
 
+use kanata_gui_core::kanata::locate::Located;
 use kanata_gui_headless::Headless;
 use kanata_gui_session::fake::World;
 use kanata_gui_session::{Event, KanataState};
@@ -18,6 +20,15 @@ impl Frontend {
     pub fn start(world: &World) -> Self {
         Self {
             ui: Headless::start(world.parts()),
+        }
+    }
+
+    /// A frontend whose search for kanata finds `found`, as the packages and the user's directories would have it.
+    pub fn start_finding(world: &World, found: Located) -> Self {
+        let mut parts = world.parts();
+        parts.kanata = Arc::new(move |_chosen| found.clone());
+        Self {
+            ui: Headless::start(parts),
         }
     }
 

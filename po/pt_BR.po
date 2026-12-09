@@ -531,6 +531,50 @@ msgstr "{path} não executa: {reason}"
 
 #: crates/core/src/text/message.rs
 msgctxt ""
+"@info:status the package's own kanata cannot be used and no other was found"
+msgid ""
+"The installation is broken: the kanata that comes with the app cannot be "
+"used. Reinstall the app's package."
+msgstr "A instalação está danificada: o kanata que acompanha o aplicativo não pode ser usado. Reinstale o pacote do aplicativo."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a notice; {path} is a file; the kanata that comes with the app "
+"cannot be used"
+msgid ""
+"The kanata that comes with the app cannot be used, so the app uses the one "
+"at {path}. Reinstall the app's package to use its own."
+msgstr "O kanata que acompanha o aplicativo não pode ser usado, então o aplicativo usa o que está em {path}. Reinstale o pacote do aplicativo para usar o seu próprio."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why the kanata that comes with the app cannot be used; {path} "
+"is a file"
+msgid "{path} is missing or cannot be run"
+msgstr "{path} está ausente ou não pode ser executado"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why the kanata that comes with the app cannot be used; {path} "
+"is a file, the others kanata versions"
+msgid "{path} is kanata {version}; the app needs {minimum} or newer"
+msgstr ""
+"{path} é o kanata {version}; o aplicativo precisa da versão {minimum} ou "
+"mais recente"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why the kanata that comes with the app cannot be used; {path} "
+"is a file, {reason} the system's own message"
+msgid "{path} does not run: {reason}"
+msgstr "{path} não executa: {reason}"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
 "@info:status where the key labels come from: the desktop does not report its "
 "keyboard layout"
 msgid ""
@@ -694,4 +738,6 @@ msgctxt "@info the active preset is a config written as text"
 msgid ""
 "The active preset is a config written as text, so the keyboard shows no "
 "actions."
-msgstr "A predefinição ativa é uma configuração escrita como texto, então o teclado não mostra ações."
+msgstr ""
+"A predefinição ativa é uma configuração escrita como texto, então o teclado "
+"não mostra ações."

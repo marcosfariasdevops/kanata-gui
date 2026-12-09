@@ -35,7 +35,8 @@ pub use layout::{
 };
 pub use parts::{Connect, Dirs, Parts};
 pub use state::{
-    Event, KanataState, KanataWords, Link, Offer, Order, QuitNote, StartError, StopError, Unit,
+    Event, KanataState, KanataWords, Link, Notice, Offer, Order, QuitNote, Severity, StartError,
+    StopError, Unit,
 };
 use thread::Input;
 

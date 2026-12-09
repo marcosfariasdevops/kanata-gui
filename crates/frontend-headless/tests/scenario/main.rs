@@ -2,6 +2,7 @@
 //! scenario here before a frontend shows it ([docs/testing.md](../../../../docs/testing.md)).
 
 mod common;
+mod installation;
 mod kanata;
 mod keyboard;
 mod settings;
