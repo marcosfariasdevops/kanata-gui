@@ -775,6 +775,14 @@ fn child() -> ! {
         matches!(e, Event::PresetImported(name) if *name == "kanata").then_some(())
     });
     window.named("the checks page with kanata's config imported");
+    // the later steps start from the presets they made, so the imported one goes again
+    window
+        .app
+        .session(|session| session.delete_preset("kanata".to_owned()));
+    window.until("kanata's config deleted", |e| {
+        matches!(e, Event::Presets(l) if l.get("kanata").is_none() && !l.items.is_empty())
+            .then_some(())
+    });
     window.press("useThisLayout");
     window.until("the checks passed", |e| {
         matches!(e, Event::Checks(c) if c.passed()).then_some(())
