@@ -20,9 +20,9 @@ fn an_exported_json_parses_to_an_equal_preset() {
 #[test]
 fn an_unknown_schema_is_refused() {
     let json = String::from_utf8(to_json(&busy()).unwrap()).unwrap();
-    let newer = json.replacen("\"schema\": 2", "\"schema\": 99", 1);
+    let newer = json.replacen("\"schema\": 3", "\"schema\": 99", 1);
     assert_eq!(parse(newer.as_bytes()), Err(ImportError::TooNew(99)));
-    let none = json.replacen("\"schema\": 2,", "", 1);
+    let none = json.replacen("\"schema\": 3,", "", 1);
     assert!(matches!(
         parse(none.as_bytes()),
         Err(ImportError::Invalid(_))
@@ -157,9 +157,21 @@ fn the_extension_is_added_unless_it_is_there() {
     assert_eq!(ext("/x/a.json", true), PathBuf::from("/x/a.json.kbd"));
 }
 
-/// A file of schema 2 (with tap-holds) imports as it is, and one of schema 1, written before them, migrates.
+/// A file of schema 3 (with a macro) imports as it is, and ones of schema 2 (with tap-holds) and 1, written before it,
+/// migrate.
 #[test]
-fn a_file_of_schema_2_with_tap_holds_imports_and_one_of_schema_1_migrates() {
+fn a_file_of_schema_3_with_a_macro_imports_and_older_ones_migrate() {
+    let v3 = parse(include_bytes!(
+        "../../tests/fixtures/presets/app-v3-macro.json"
+    ))
+    .unwrap();
+    assert!(
+        v3.layers[0]
+            .keys
+            .values()
+            .any(|action| matches!(action, Action::Macro { .. }))
+    );
+    assert_eq!(parse(&to_json(&v3).unwrap()).unwrap(), v3);
     let v2 = parse(include_bytes!(
         "../../tests/fixtures/presets/app-v2-tap-hold.json"
     ))

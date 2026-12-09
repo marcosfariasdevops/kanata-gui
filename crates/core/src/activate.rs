@@ -117,6 +117,9 @@ impl Error {
             },
             Self::NoPreset => Message::NoPreset,
             Self::Generate(GenerateError::InvalidTimeout { .. }) => Message::HoldTimeoutZero,
+            Self::Generate(GenerateError::InvalidMacro { .. }) => {
+                crate::key_edit::Panel::macro_limits()
+            }
             Self::Generate(e) => Message::GenerateFailed {
                 detail: e.to_string(),
             },

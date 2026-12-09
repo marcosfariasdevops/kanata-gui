@@ -57,6 +57,16 @@ fn every_action(nav: LayerId) -> Vec<Action> {
             tap_timeout: None,
             hold_timeout: Some(300),
         },
+        Action::Macro {
+            steps: vec![
+                MacroStep::Key { code: KEY_B },
+                MacroStep::KeyWithMods {
+                    mods: [Modifier::LeftCtrl, Modifier::LeftShift].into(),
+                    code: KEY_A,
+                },
+                MacroStep::Delay { ms: 250 },
+            ],
+        },
         Action::Passthrough,
     ]
 }
@@ -115,6 +125,7 @@ fn layer_actions_are_offered_only_with_another_layer() {
             Kind::Key,
             Kind::KeyWithMods,
             Kind::TapHold,
+            Kind::Macro,
             Kind::Disable,
             Kind::Reset
         ]
@@ -128,7 +139,7 @@ fn layer_actions_are_offered_only_with_another_layer() {
             .editor
             .kinds
             .len(),
-        7
+        8
     );
 }
 
@@ -305,4 +316,94 @@ fn the_panel_shows_the_timings_of_the_preset() {
     };
     let panel = Panel::open(&view(&p, None), KEY_A).unwrap();
     assert_eq!((panel.tap_timeout(), panel.hold_timeout()), (120, 180));
+}
+
+#[test]
+fn a_macro_is_built_changed_moved_and_cut_step_by_step() {
+    let (p, _) = preset();
+    let v = view(&p, None);
+    let mut panel = Panel::open(&v, KEY_A).unwrap();
+    panel.set_kind(Kind::Macro);
+    assert!(Kind::Macro.wants_key() && Kind::Macro.wants_modifiers());
+    assert_eq!(panel.action(), None, "a macro with no step is not complete");
+    assert!(!panel.add_key_step(), "no key is picked");
+    assert!(panel.pick(KEY_B));
+    assert!(panel.add_key_step());
+    panel.toggle(Modifier::LeftShift);
+    assert!(panel.pick(KEY_A));
+    assert!(panel.add_key_step());
+    panel.set_delay(300);
+    assert!(panel.add_delay_step());
+    assert_eq!(
+        panel.action(),
+        Some(Action::Macro {
+            steps: vec![
+                MacroStep::Key { code: KEY_B },
+                MacroStep::KeyWithMods {
+                    mods: [Modifier::LeftShift].into(),
+                    code: KEY_A
+                },
+                MacroStep::Delay { ms: 300 },
+            ]
+        })
+    );
+    assert_eq!(panel.steps(&v).len(), 3);
+    assert_eq!(panel.steps(&v)[2], Message::MacroDelayStep { ms: 300 });
+
+    // a step is moved earlier or later, not past an end
+    assert!(panel.move_step(2, false));
+    assert!(!panel.move_step(0, false) && !panel.move_step(2, true));
+    assert!(!panel.move_step(9, false) && !panel.move_step(9, true));
+    assert_eq!(panel.choice.steps[1], MacroStep::Delay { ms: 300 });
+    assert!(panel.move_step(0, true));
+    assert_eq!(panel.choice.steps[1], MacroStep::Key { code: KEY_B });
+
+    // a key step takes the key and modifiers now set, a delay the delay now set
+    panel.toggle(Modifier::LeftShift);
+    assert!(panel.pick(KEY_CAPSLOCK));
+    assert!(panel.change_step(1));
+    assert_eq!(panel.choice.steps[1], MacroStep::Key { code: KEY_CAPSLOCK });
+    panel.set_delay(40);
+    assert!(panel.change_step(0));
+    assert_eq!(panel.choice.steps[0], MacroStep::Delay { ms: 40 });
+    assert!(!panel.change_step(3));
+
+    // a step is cut out
+    assert!(panel.remove_step(0));
+    assert!(!panel.remove_step(2));
+    assert_eq!(panel.choice.steps.len(), 2);
+    // and the macro survives a panel opened on it
+    let mut p = p;
+    p.layers[0].keys.insert(KEY_A, panel.action().unwrap());
+    let opened = Panel::open(&view(&p, None), KEY_A).unwrap();
+    assert_eq!(opened.choice.kind, Kind::Macro);
+    assert_eq!(opened.action(), panel.action());
+}
+
+#[test]
+fn a_macro_stops_at_its_limits() {
+    let (p, _) = preset();
+    let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    panel.set_kind(Kind::Macro);
+    assert!(panel.pick(KEY_B));
+    for _ in 0..MACRO_MAX_STEPS {
+        assert!(!panel.macro_is_full());
+        assert!(panel.add_key_step());
+    }
+    assert!(panel.macro_is_full());
+    assert!(!panel.add_key_step() && !panel.add_delay_step());
+    assert_eq!(panel.choice.steps.len(), MACRO_MAX_STEPS);
+    assert!(panel.action().is_some());
+    // a delay is kept from 1 to the longest
+    panel.set_delay(0);
+    assert_eq!(panel.choice.delay, 1);
+    panel.set_delay(u16::MAX);
+    assert_eq!(panel.choice.delay, MACRO_MAX_DELAY_MS);
+    assert_eq!(
+        Panel::macro_limits(),
+        Message::MacroLimits {
+            steps: 32,
+            delay: 5000
+        }
+    );
 }

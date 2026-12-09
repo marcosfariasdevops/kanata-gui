@@ -490,6 +490,10 @@ pub enum Message {
         tap: String,
         hold: String,
     },
+    /// The action of a key that taps a list of keys and waits: the number of its steps.
+    ActionMacro {
+        count: u32,
+    },
     /// What a screen reader says of a remapped key: the key and its action, both already in words.
     KeyRemapped {
         key: String,
@@ -581,6 +585,27 @@ pub enum Message {
     ResetTimings,
     /// A tap-hold's hold timeout is 0, which kanata does not take (#33).
     HoldTimeoutZero,
+    /// The kind of action that taps a list of keys and delays (#35), and the words of its editor.
+    KindMacro,
+    LabelMacroSteps,
+    MacroNoSteps,
+    /// A step that waits `ms` milliseconds.
+    MacroDelayStep {
+        ms: u16,
+    },
+    MacroAddKey,
+    MacroAddDelay,
+    LabelMacroDelay,
+    MacroMoveUp,
+    MacroMoveDown,
+    MacroChangeStep,
+    MacroRemoveStep,
+    /// What a macro is limited to: `steps` at most, a delay of 1 to `delay` ms; also why a start failed with a macro
+    /// outside them.
+    MacroLimits {
+        steps: u32,
+        delay: u16,
+    },
 }
 
 /// A key that types no text, by what its cap says: the left and right keys of a pair share a cap, and a modifier held
@@ -1536,6 +1561,12 @@ impl Message {
             )
             .with("tap", tap)
             .with("hold", hold),
+            Self::ActionMacro { count } => trn(
+                "@item the action of a key: a macro; {count} is its steps",
+                "Macro of {count} step",
+                "Macro of {count} steps",
+                *count,
+            ),
             Self::KeyRemapped { key, action } => tr(
                 "@info what a screen reader says of a remapped key; {key} is the key, {action} its action",
                 "{key}, remapped to {action}",
@@ -1631,6 +1662,23 @@ impl Message {
             Self::LabelHoldTimeout => tr("@label the time after which a tap-hold is a hold, in ms", "Hold timeout (ms)"),
             Self::ResetTimings => tr("@action:button give the tap-hold the preset's timings", "Use the preset's timings"),
             Self::HoldTimeoutZero => tr("@info:status why a start failed: a hold timeout is 0", "A tap-hold needs a hold timeout of at least 1 ms."),
+            Self::KindMacro => tr("@item:inlistbox an action: a sequence of keys and delays", "Macro"),
+            Self::LabelMacroSteps => tr("@label the steps of a macro", "Steps"),
+            Self::MacroNoSteps => tr("@info a macro with no step yet", "No steps yet"),
+            Self::MacroDelayStep { ms } => tr("@item a macro step that waits; {ms} is in milliseconds", "Wait {ms} ms").with("ms", ms),
+            Self::MacroAddKey => tr("@action:button add the output key to the macro as a step", "Add the key as a step"),
+            Self::MacroAddDelay => tr("@action:button add the delay to the macro as a step", "Add the delay as a step"),
+            Self::LabelMacroDelay => tr("@label the wait of a macro step, in ms", "Delay (ms)"),
+            Self::MacroMoveUp => tr("@action:button move a macro step earlier", "Move up"),
+            Self::MacroMoveDown => tr("@action:button move a macro step later", "Move down"),
+            Self::MacroChangeStep => tr("@action:button put the key or delay set above in a step", "Change"),
+            Self::MacroRemoveStep => tr("@action:button take a step out of the macro", "Remove"),
+            Self::MacroLimits { steps, delay } => tr(
+                "@info macro limits; {steps} and {delay} are numbers",
+                "A macro has 1 to {steps} steps; a delay is 1 to {delay} ms.",
+            )
+            .with("steps", steps)
+            .with("delay", delay),
             Self::KeyboardTextPreset => tr(
                 "@info the active preset is a config written as text",
                 "The active preset is a config written as text, so the keyboard shows no actions.",
