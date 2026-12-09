@@ -294,6 +294,10 @@ fn the_chords() -> Vec<Message> {
         Message::SequenceModeHidden,
         Message::SequenceModeVisible,
         Message::SequenceModeDelay,
+        Message::RecordKeys,
+        Message::StopRecording,
+        Message::RecordingPausing,
+        Message::RecordingOn,
     ]
 }
 

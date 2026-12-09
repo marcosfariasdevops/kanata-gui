@@ -901,3 +901,47 @@ fn a_sequence_panel_offers_no_leader_and_gives_a_sequence_change() {
     assert_eq!(leader.choice.kind, Kind::Leader);
     assert_eq!(leader.action(), Some(Action::Leader));
 }
+
+#[test]
+fn a_recording_makes_steps_of_the_keys_typed_with_the_modifiers_held() {
+    const XKB: u32 = 8;
+    const KEY_LEFTSHIFT: u16 = 42;
+    const KEY_LEFTCTRL: u16 = 29;
+    let (p, _) = preset();
+    let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    // not a macro: nothing is recorded
+    assert!(!panel.record_press(u32::from(KEY_B) + XKB));
+    panel.set_kind(Kind::Macro);
+    panel.reset_recorder();
+    // b, then Shift+a, then Ctrl alone
+    assert!(panel.record_press(u32::from(KEY_B) + XKB));
+    assert!(!panel.record_release(u32::from(KEY_B) + XKB));
+    assert!(!panel.record_press(u32::from(KEY_LEFTSHIFT) + XKB));
+    assert!(panel.record_press(u32::from(KEY_A) + XKB));
+    assert!(!panel.record_release(u32::from(KEY_A) + XKB));
+    assert!(!panel.record_release(u32::from(KEY_LEFTSHIFT) + XKB));
+    assert!(!panel.record_press(u32::from(KEY_LEFTCTRL) + XKB));
+    assert!(panel.record_release(u32::from(KEY_LEFTCTRL) + XKB));
+    // a keycode with no evdev code is ignored
+    assert!(!panel.record_press(3));
+    assert_eq!(
+        panel.choice.steps,
+        [
+            MacroStep::Key { code: KEY_B },
+            MacroStep::KeyWithMods {
+                mods: [Modifier::LeftShift].into(),
+                code: KEY_A
+            },
+            MacroStep::Key { code: KEY_LEFTCTRL },
+        ]
+    );
+    assert_eq!(
+        panel.action(),
+        Some(Action::Macro {
+            steps: panel.choice.steps.clone()
+        })
+    );
+    // a full macro takes no more
+    while panel.record_press(u32::from(KEY_B) + XKB) {}
+    assert!(panel.macro_is_full());
+}

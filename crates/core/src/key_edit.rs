@@ -585,6 +585,38 @@ pub struct Panel {
     pub editor: Editor,
     pub choice: Choice,
     pub subject: Subject,
+    /// The modifiers held while a macro is recorded (#69).
+    pub recorder: Recorder,
+}
+
+/// What a recording of a macro (#69) remembers between key events: the modifiers held, and a modifier pressed with no
+/// other key since, which is a step of its own when released.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Recorder {
+    held: BTreeSet<Modifier>,
+    lone: Option<u16>,
+}
+
+/// The modifier a key with this evdev code is, if it is one.
+const fn modifier_of(code: u16) -> Option<Modifier> {
+    Some(match code {
+        29 => Modifier::LeftCtrl,
+        97 => Modifier::RightCtrl,
+        42 => Modifier::LeftShift,
+        54 => Modifier::RightShift,
+        56 => Modifier::LeftAlt,
+        100 => Modifier::RightAlt,
+        125 => Modifier::LeftMeta,
+        126 => Modifier::RightMeta,
+        _ => return None,
+    })
+}
+
+/// The evdev code of an XKB keycode, which is the evdev code plus 8.
+fn evdev(xkb_keycode: u32) -> Option<u16> {
+    xkb_keycode
+        .checked_sub(8)
+        .and_then(|code| u16::try_from(code).ok())
 }
 
 impl Panel {
@@ -602,6 +634,7 @@ impl Panel {
             editor,
             choice: key.choice.clone(),
             subject: Subject::Key,
+            recorder: Recorder::default(),
         })
     }
 
@@ -680,6 +713,7 @@ impl Panel {
             editor: view.chord_editor.clone()?,
             choice: Choice::of(&Action::Passthrough),
             subject: Subject::NewChord(codes.clone()),
+            recorder: Recorder::default(),
         })
     }
 
@@ -702,6 +736,7 @@ impl Panel {
             return false;
         };
         fresh.choice = self.choice.clone();
+        fresh.recorder = self.recorder.clone();
         if fresh.editor.kinds.contains(&fresh.choice.kind) {
             // a layer kind whose layer is gone points at the first target again
             fresh.set_kind(fresh.choice.kind);
@@ -1050,6 +1085,61 @@ impl Panel {
             }
             _ => false,
         }
+    }
+
+    /// While a macro or a tap-dance is recorded (#69, ADR 0034), the key with XKB keycode `xkb_keycode` went down, as the
+    /// keyboard sent it (kanata is stopped). A key that is not a modifier is a step, with the modifiers held then; a
+    /// modifier waits for its release. Whether a step was added: not for a modifier, a key kanata has no name for, or a
+    /// full list.
+    pub fn record_press(&mut self, xkb_keycode: u32) -> bool {
+        let Some(code) = evdev(xkb_keycode).filter(|code| keys::kanata_name(*code).is_some())
+        else {
+            return false;
+        };
+        if let Some(modifier) = modifier_of(code) {
+            self.recorder.held.insert(modifier);
+            self.recorder.lone = Some(code);
+            return false;
+        }
+        self.recorder.lone = None;
+        let step = if self.recorder.held.is_empty() {
+            MacroStep::Key { code }
+        } else {
+            MacroStep::KeyWithMods {
+                mods: self.recorder.held.clone(),
+                code,
+            }
+        };
+        self.push_recorded(step)
+    }
+
+    /// While recording, the key with XKB keycode `xkb_keycode` went up. A modifier pressed and released with no other key
+    /// between is a step of its own. Whether a step was added.
+    pub fn record_release(&mut self, xkb_keycode: u32) -> bool {
+        let Some((code, modifier)) =
+            evdev(xkb_keycode).and_then(|code| modifier_of(code).map(|m| (code, m)))
+        else {
+            return false;
+        };
+        self.recorder.held.remove(&modifier);
+        if self.recorder.lone.take() == Some(code) {
+            return self.push_recorded(MacroStep::Key { code });
+        }
+        false
+    }
+
+    /// A recording starts or ends: no modifier is held.
+    pub fn reset_recorder(&mut self) {
+        self.recorder = Recorder::default();
+    }
+
+    /// Adds a recorded step to the macro's or the tap-dance's list, when the choice is one and the list is not full.
+    fn push_recorded(&mut self, step: MacroStep) -> bool {
+        if !matches!(self.choice.kind, Kind::Macro | Kind::TapDance) || self.macro_is_full() {
+            return false;
+        }
+        self.list_mut().push(step);
+        true
     }
 
     /// Add a delay of the chosen length as the macro's last step. `false` when the macro is full.

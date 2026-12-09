@@ -1020,6 +1020,13 @@ pub enum Message {
     SequenceModeHidden,
     SequenceModeVisible,
     SequenceModeDelay,
+    // Recording a macro by typing it (#69).
+    RecordKeys,
+    StopRecording,
+    /// kanata is being stopped so that the keys can be read.
+    RecordingPausing,
+    /// The keys typed are read, and kanata is stopped.
+    RecordingOn,
 }
 
 /// A key that types no text, by what its cap says: the left and right keys of a pair share a cap, and a modifier held
@@ -2570,6 +2577,13 @@ impl Message {
             Self::SequenceModeHidden => tr("@item:inlistbox the keys typed into a leader sequence are not typed", "Not typed"),
             Self::SequenceModeVisible => tr("@item:inlistbox the keys typed into a leader sequence are typed, then erased", "Typed, then erased when it matches"),
             Self::SequenceModeDelay => tr("@item:inlistbox the keys typed into a leader sequence are typed only when none matches", "Typed when no sequence matches"),
+            Self::RecordKeys => tr("@action:button record the steps of a macro by typing them", "Re_cord keys"),
+            Self::StopRecording => tr("@action:button stop recording the steps of a macro", "Stop recordin_g"),
+            Self::RecordingPausing => tr("@info:status kanata is being stopped before a macro is recorded", "Stopping kanata to read the keys…"),
+            Self::RecordingOn => tr(
+                "@info what to do while a macro is recorded",
+                "Type the keys: each one is a step, with the modifiers held. kanata is stopped until the recording ends, then runs again.",
+            ),
         }
     }
 }
