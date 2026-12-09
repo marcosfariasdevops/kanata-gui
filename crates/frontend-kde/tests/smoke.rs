@@ -1,13 +1,13 @@
 //! The smoke test of the KDE frontend: the window's QML, run offscreen on the session's fakes through what a user meets
 //! (kanata not there, the notice of a kanata used in place of the bundled one, the first-run checks with the layout picked
-//! there, every physical layout drawn, kanata
-//! running and stopped, a start that fails and a unit that failed with its journal, the About page, the Quit question),
-//! logs no warning but the ones on [`KNOWN`]. The logic is the session's and the headless scenario's (docs/testing.md);
-//! this proves that the QML loads and binds.
+//! there, every physical layout drawn, kanata running and stopped, a start that fails and a unit that failed with its
+//! journal, the About page, the Quit question), logs no warning but the ones on [`KNOWN`], and quits through
+//! [`App::exec`] as `main` does, with exit code 0. The logic is the session's and the headless scenario's
+//! (docs/testing.md); this proves that the QML loads and binds.
 //!
-//! It starts itself again as a child with `QT_QPA_PLATFORM=offscreen`, which runs the window on its main thread and
-//! presses the window's actions by their `objectName`; then it reads what Qt logged on the child's stderr, each message
-//! headed by [`MARK`] (`QT_MESSAGE_PATTERN`).
+//! It starts itself again as a child with `QT_QPA_PLATFORM=offscreen` and a desktop's threaded render loop, which runs
+//! the window on its main thread and presses the window's actions by their `objectName`; then it reads what Qt logged on
+//! the child's stderr, each message headed by [`MARK`] (`QT_MESSAGE_PATTERN`).
 
 use std::cell::RefCell;
 use std::io::Read as _;
@@ -109,6 +109,9 @@ fn parent() -> ExitCode {
     let mut child = Command::new(exe)
         .env(CHILD, "1")
         .env("QT_QPA_PLATFORM", "offscreen")
+        // why: the render loop of a desktop session, whose thread outlives an exit that leaves the window alive (#158);
+        // offscreen picks the basic loop, which has none
+        .env("QSG_RENDER_LOOP", "threaded")
         // why: without it Qt logs to the journal, not stderr, when stderr is not a terminal
         .env("QT_FORCE_STDERR_LOGGING", "1")
         .env(
@@ -370,11 +373,17 @@ fn child() -> ! {
     window.until("the Quit question", |e| {
         matches!(e, Event::Window(Order::ConfirmQuit(_))).then_some(())
     });
-    window.press("quitConfirmed");
-    window.until("the order to quit", |e| {
-        matches!(e, Event::Window(Order::Quit { .. })).then_some(())
-    });
-    // why: the window and the application go before the process ends; exiting with them alive crashes in Qt's teardown
-    drop(window);
-    std::process::exit(0)
+    assert!(
+        window.app.trigger("quitConfirmed"),
+        "the window has no enabled action quitConfirmed"
+    );
+    let Window { app, seen, next } = window;
+    let code = app.exec();
+    assert!(
+        seen.borrow()[next..]
+            .iter()
+            .any(|e| matches!(e, Event::Window(Order::Quit { code: 0 }))),
+        "the event loop ended without the order to quit"
+    );
+    std::process::exit(code)
 }
