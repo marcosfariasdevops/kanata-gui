@@ -12,6 +12,12 @@ Item {
     required property KeyboardModel keyboard
     // the key focused last: the keyboard's one stop in the Tab chain
     property int current: 0
+    // the evdev code of the key focused last, -1 before there is one
+    readonly property int currentCode: keys.count > 0 ? (keys.itemAt(Math.min(current, keys.count - 1)) as Keycap)?.code ?? -1 : -1
+
+    // a key asks for what can be done with it
+    signal keyActivated(Item key)
+
     // the size of one key unit, in pixels
     readonly property real unit: keyboard.size.width > 0 ? Math.min(width / keyboard.size.width, Kirigami.Units.gridUnit * 3) : 0
 
@@ -47,6 +53,7 @@ Item {
                     }
                 }
                 onMoveTo: at => board.focusKey(at)
+                onActivated: board.keyActivated(cap)
             }
         }
     }

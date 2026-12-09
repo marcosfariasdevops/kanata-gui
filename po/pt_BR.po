@@ -329,6 +329,104 @@ msgstr ""
 "O kanata pode continuar remapeando o teclado depois que o aplicativo fecha."
 
 #: crates/core/src/text/message.rs
+msgctxt "@info the app quits while the preset has changes that are not applied"
+msgid "The changes that are not applied are lost when the app quits."
+msgstr "As alterações não aplicadas são perdidas quando o aplicativo fecha."
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the preset has changes kanata does not run yet"
+msgid "The preset has changes that are not applied."
+msgstr "A predefinição tem alterações não aplicadas."
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button make kanata run the changed preset"
+msgid "_Apply"
+msgstr "_Aplicar"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button drop the changes that are not applied"
+msgid "_Discard"
+msgstr "_Descartar"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button keep the change kanata runs on trial"
+msgid "_Keep"
+msgstr "_Manter"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button go back to the config that ran before the change"
+msgid "_Revert"
+msgstr "_Reverter"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info the question while a change runs on trial; {count} is the number of "
+"seconds left"
+msgid "Keep these changes? Reverting in {count} second."
+msgid_plural "Keep these changes? Reverting in {count} seconds."
+msgstr[0] "Manter estas alterações? Revertendo em {count} segundo."
+msgstr[1] "Manter estas alterações? Revertendo em {count} segundos."
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info kanata's way out when the keyboard does not work; the key names are "
+"the physical keys"
+msgid ""
+"If the keyboard does not work, press Left Ctrl, Space and Esc together: "
+"kanata stops."
+msgstr ""
+"Se o teclado não funcionar, pressione Ctrl esquerdo, Espaço e Esc juntos: o "
+"kanata para."
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the change was taken back"
+msgid "The changes were reverted."
+msgstr "As alterações foram revertidas."
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status Keep came too late"
+msgid "The changes are being reverted."
+msgstr "As alterações estão sendo revertidas."
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:inmenu make the key do nothing"
+msgid "_Disable key"
+msgstr "_Desativar tecla"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:inmenu the key does what its cap says again"
+msgid "_Reset key"
+msgstr "_Restaurar tecla"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why an apply was refused"
+msgid "Keep or revert the last changes before applying again."
+msgstr "Mantenha ou reverta as últimas alterações antes de aplicar de novo."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status kanata did not run the changes; {detail} says why"
+msgid "kanata did not run the changes, so they were reverted: {detail}"
+msgstr "O kanata não executou as alterações, então elas foram revertidas: {detail}"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status the revert countdown failed; {detail} is the system's own "
+"message"
+msgid "The revert failed: {detail}"
+msgstr "A reversão falhou: {detail}"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status the changes could not be kept; {detail} is the system's own "
+"message"
+msgid "The changes could not be kept: {detail}"
+msgstr "Não foi possível manter as alterações: {detail}"
+
+#: crates/core/src/text/message.rs
 msgctxt "@item no layer is active"
 msgid "—"
 msgstr "—"
