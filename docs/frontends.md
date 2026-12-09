@@ -5,10 +5,10 @@ A frontend is the toolkit's side of the app: windows, pages, dialogs, bindings a
 | Crate | What |
 |---|---|
 | `crates/frontend-kde` | The KDE app: CXX-Qt bridges, the Kirigami QML, `main` |
-| crates/frontend-headless | A frontend with no toolkit, driven by scenario tests; never packaged |
+| `crates/frontend-headless` | A frontend with no toolkit, driven by scenario tests; never packaged |
 | crates/frontend-gnome | The GNOME app, after the first release (#105) |
 
-The crates named in plain text do not exist yet: #99 and #105 create them.
+The crate named in plain text does not exist yet: #105 creates it.
 
 ## What a frontend provides
 - **Its identity**: its app id, its binary and the name of its XDG directories ([ADR 0009](adr/0009-frontend-identity.md)). Each frontend is its own desktop application.
