@@ -182,7 +182,7 @@ async fn follow<B: Backend>(
 }
 
 /// The result of `future`, or `None` when it took longer than `timeout`.
-async fn within<T>(timeout: Duration, future: impl Future<Output = T>) -> Option<T> {
+pub(crate) async fn within<T>(timeout: Duration, future: impl Future<Output = T>) -> Option<T> {
     zruntime::SharedRuntime::current()
         .ok()?
         .timeout(timeout, future)
@@ -191,7 +191,7 @@ async fn within<T>(timeout: Duration, future: impl Future<Output = T>) -> Option
 }
 
 /// Waits for a change on any of the streams; `None` when one of them ended: the connection is gone.
-async fn any(streams: &mut [Changes]) -> Option<()> {
+pub(crate) async fn any(streams: &mut [Changes]) -> Option<()> {
     poll_fn(|cx| {
         for stream in streams.iter_mut() {
             if let Poll::Ready(change) = stream.as_mut().poll_next(cx) {
