@@ -99,11 +99,12 @@ sh scripts/dev/box sh -c 'cargo build --release -p kanata-gui-kde -p kanata-gui-
 sh scripts/dev/box sh scripts/package/stage.sh --built target target/stage
 ```
 
-`smoke.sh` (through `scripts/package/try.sh`) also checks that the frontend's `--version` names the bundled kanata as the one a start would run, and that the install created the group `uinput`: rpm and pacman's hook do it from the sysusers entry, and the .deb has a postinst that runs `systemd-sysusers`, as dpkg has no such hook.
+On Debian and Ubuntu `sh scripts/package/lint.sh dist` (in a container of the distro, with the network) runs lintian over the two .debs and fails on a warning; the release workflow's build job runs it. The only override is `no-manual-page` on the frontend, with its reason in the package. `smoke.sh` (through `scripts/package/try.sh`) also checks that the frontend's `--version` names the bundled kanata as the one a start would run, and that the install created the group `uinput`: rpm and pacman's hook do it from the sysusers entry, and the .deb has a postinst that runs `systemd-sysusers`, as dpkg has no such hook.
 
-The release workflow (`.forgejo/workflows/release.yml`) runs as a dry run when dispatched by hand on a branch: the gate, the build, the second build with `scripts/package/compare.sh`, the try in a bare container and the SBOMs, then the release's files and `SHA256SUMS` are listed, signed and verified (with the release key `RELEASE_SIGNING_KEY` only on `master`, else with a key made for the run), and nothing is published. Dispatch it after a change to the packaging or the workflow:
+A `v*` tag's release builds on GitHub's runners (`.github/workflows/release.yml`, x86_64 and aarch64 natively) or on the local ones (`.forgejo/workflows/release.yml`), as `RELEASE_ON` in `packaging/package.env` says ([ADR 0017](adr/0017-release-builds-on-github.md)); Forgejo's push mirror brings the tag to GitHub. Both run the scripts above: the GitHub jobs run `run.sh`, `smoke.sh` and the second build of `repro.sh` as on a host. Either workflow runs as a dry run when dispatched by hand on a branch, whatever `RELEASE_ON` says: the build, the second build with `scripts/package/compare.sh`, the try in a bare container and the SBOMs (Forgejo's also the gate), then the release's files and `SHA256SUMS` are listed, signed and verified (with the release key `RELEASE_SIGNING_KEY` only on `master`, else with a key made for the run), and nothing is published. Dispatch one after a change to the packaging or a release workflow, on GitHub once the mirror has pushed the branch:
 
 ```sh
+gh workflow run release.yml --repo marcosfariasdevops/kanata-gui --ref <branch>
 tea api -X POST repos/linux-gui/kanata-gui/actions/workflows/release.yml/dispatches -d '{"ref":"<branch>"}'
 ```
 

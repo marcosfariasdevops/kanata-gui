@@ -1,6 +1,6 @@
 #!/bin/sh
 # Tests of the checks in scripts/check that CI runs without a build: boundary.sh, i18n.sh, install.sh and scripts/ci/image.sh --check pass on the tree, and fails, with the right
-# message, on a copy of the tree with one breach injected, one kind at a time; and scripts/release/foreign-matrix.test.sh and tag.test.sh. Run it in the dev box:
+# message, on a copy of the tree with one breach injected, one kind at a time; and scripts/release/foreign-matrix.test.sh, tag.test.sh and release-on.sh. Run it in the dev box:
 # sh scripts/dev/box sh scripts/check/scripts.sh
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -300,6 +300,19 @@ expect 'image: a COPY from the build context' fail 'copies from the build contex
 
 expect 'release: the foreign-architecture matrix' ok '' sh scripts/release/foreign-matrix.test.sh
 expect 'release: the next tag' ok 'tag.test: ok' sh scripts/release/tag.test.sh
+# the switch of where a tag's release builds (scripts/release/release-on.sh), on a copy holding the script and a package.env
+on=$tmp/release-on
+mkdir -p "$on/scripts/release" "$on/packaging"
+cp scripts/release/release-on.sh "$on/scripts/release/"
+printf 'RELEASE_ON=github\n' > "$on/packaging/package.env"
+expect 'release-on: the chosen forge builds' ok 'true' sh "$on/scripts/release/release-on.sh" github
+expect 'release-on: the other forge skips' ok 'false' sh "$on/scripts/release/release-on.sh" forgejo
+expect 'release-on: an unknown forge' fail 'usage' sh "$on/scripts/release/release-on.sh" gitlab
+: > "$on/packaging/package.env"
+expect 'release-on: a tag from before the switch released on Forgejo' ok 'true' sh "$on/scripts/release/release-on.sh" forgejo
+printf 'RELEASE_ON=gitlab\n' > "$on/packaging/package.env"
+expect 'release-on: an unknown RELEASE_ON' fail "is 'gitlab', not github or forgejo" sh "$on/scripts/release/release-on.sh" github
+expect 'release-on: the tree names a forge' ok '' sh scripts/release/release-on.sh github
 
 [ "$fails" = 0 ] || { echo "$fails script checks failed" >&2; exit 1; }
 echo "script checks passed"
