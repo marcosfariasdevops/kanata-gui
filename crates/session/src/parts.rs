@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use crate::{Chain, GnomeSource, KdeSource, LayoutSource, SystemDefaultSource, TIMEOUT};
 use kanata_gui_core::about;
+use kanata_gui_core::conflict::{ProcFs, ProcessLister};
 use kanata_gui_core::kanata::locate::{Located, Version, candidates, locate};
 use kanata_gui_core::kanata::tcp::{KanataLink, TcpLink, Timing};
 use kanata_gui_core::sandbox::{FLATPAK_INFO, Sandbox};
@@ -37,6 +38,9 @@ pub struct Dirs {
     pub config: PathBuf,
     /// `$XDG_CONFIG_HOME/systemd/user`: the unit.
     pub units: PathBuf,
+    /// `$XDG_CONFIG_HOME/kanata`: kanata's own config directory, where a config of the user's own may be. In a Flatpak it
+    /// is the sandbox's, which holds none.
+    pub kanata_config: PathBuf,
     /// `$XDG_STATE_HOME/kanata-gui`: active.kbd and `state.toml`.
     pub state: PathBuf,
     /// `$XDG_STATE_HOME/<frontend>`: the frontend's own `state.toml`, its window ([ADR 0009](../../../docs/adr/0009-frontend-identity.md));
@@ -59,6 +63,7 @@ impl Dirs {
         Self {
             config: config.join(about::NAME),
             units: config.join("systemd/user"),
+            kanata_config: config.join("kanata"),
             window: None,
             state: state.join(about::NAME),
         }
@@ -101,6 +106,10 @@ pub struct Parts<S> {
     pub uinput: Arc<dyn Fn() -> UinputAccess + Send + Sync>,
     /// Runs the setup helper and waits for it ([`setup::run`]); called off the UI thread, never in a Flatpak.
     pub setup: Arc<dyn Fn(Verb) -> Outcome + Send + Sync>,
+    /// The running processes, where another kanata may be (#54).
+    pub processes: Arc<dyn ProcessLister + Send + Sync>,
+    /// The user's id, which tells their processes from someone else's.
+    pub uid: u32,
     pub dirs: Dirs,
     /// The user's home directory, which the diagnostic report writes as `~`; empty for none.
     pub home: PathBuf,
@@ -172,6 +181,8 @@ impl Parts<DbusSystemd> {
             }),
             uinput: Arc::new(system_uinput),
             setup: Arc::new(setup::run),
+            processes: Arc::new(ProcFs::new(PathBuf::from("/proc"))),
+            uid: uid(&proc_status),
             dirs,
             home,
             layout,

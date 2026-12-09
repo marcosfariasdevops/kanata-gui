@@ -166,6 +166,51 @@ msgid "Num Lock"
 msgstr "Num Lock"
 
 #: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a physical keyboard layout"
+msgid "ANSI, full size"
+msgstr "ANSI, tamanho completo"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a physical keyboard layout"
+msgid "ISO, full size"
+msgstr "ISO, tamanho completo"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a physical keyboard layout"
+msgid "ABNT2, full size"
+msgstr "ABNT2, tamanho completo"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a physical keyboard layout"
+msgid "ANSI, no numpad"
+msgstr "ANSI, sem teclado numérico"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a physical keyboard layout"
+msgid "ISO, no numpad"
+msgstr "ISO, sem teclado numérico"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a physical keyboard layout"
+msgid "ABNT2, no numpad"
+msgstr "ABNT2, sem teclado numérico"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a physical keyboard layout"
+msgid "ANSI, compact, no function row"
+msgstr "ANSI, compacto, sem a fileira de funções"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a physical keyboard layout"
+msgid "ISO, compact, no function row"
+msgstr "ISO, compacto, sem a fileira de funções"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a physical keyboard layout"
+msgid "ABNT2, compact, no function row"
+msgstr "ABNT2, compacto, sem a fileira de funções"
+
+#: crates/core/src/text/message.rs
 msgctxt "@title:window the name of the app"
 msgid "Kanata"
 msgstr "Kanata"
@@ -901,6 +946,142 @@ msgid ""
 msgstr ""
 "Um kanata (processo {pid}) roda como outro usuário. Encerrá-lo exige root, e "
 "este aplicativo nunca roda como root: execute o comando em um terminal."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status another kanata runs; {unit} is a systemd unit of the user's"
+msgid ""
+"Your user unit {unit} runs another kanata, or starts one at login. Stop and "
+"disable it so it does not fight this one for the keyboard."
+msgstr ""
+"Sua unidade de usuário {unit} executa outro kanata, ou inicia um ao entrar "
+"na sessão. Pare-a e desative-a para que não dispute o teclado com este."
+
+#: crates/core/src/text/message.rs
+msgctxt "@title the page of what kanata needs before it can run"
+msgid "Getting started"
+msgstr "Primeiros passos"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:inmenu go to the page of what kanata needs"
+msgid "_Getting started"
+msgstr "_Primeiros passos"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the page of the checks is for"
+msgid ""
+"kanata needs these before it can remap the keyboard. Each one says what is "
+"missing and how to fix it."
+msgstr ""
+"O kanata precisa destes itens antes de poder remapear o teclado. Cada um diz "
+"o que falta e como corrigir."
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:state whether kanata can use the keyboards"
+msgid "Keyboard access"
+msgstr "Acesso ao teclado"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:state other kanata programs that would fight this one"
+msgid "Other kanata"
+msgstr "Outro kanata"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox the physical keyboard layout"
+msgid "_Physical layout"
+msgstr "Layout _físico"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:state a config of kanata's own, not the app's"
+msgid "kanata's own config"
+msgstr "Configuração do próprio kanata"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button use the kanata the package brings"
+msgid "Use the _bundled kanata"
+msgstr "Usar o kanata _incluído"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@action:button add the user to the input and uinput groups; asks for a "
+"password"
+msgid "_Set up access…"
+msgstr "_Configurar o acesso…"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@action:button stop another kanata's unit and keep it from starting at login"
+msgid "Stop and _disable"
+msgstr "Parar e _desativar"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button keep the physical layout that was guessed"
+msgid "_Use this layout"
+msgstr "_Usar este layout"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button run the checks again"
+msgid "Check _again"
+msgstr "Verificar _novamente"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button go on to the main page; the checks passed"
+msgid "_Continue"
+msgstr "_Continuar"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status kanata can run; {version} is its version"
+msgid "kanata {version} is ready"
+msgstr "O kanata {version} está pronto"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status this session can use the keyboards"
+msgid "This session can use the keyboards"
+msgstr "Esta sessão pode usar os teclados"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status no other kanata runs or starts at login"
+msgid "No other kanata runs"
+msgstr "Nenhum outro kanata em execução nem iniciado ao entrar na sessão"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:status no other kanata was found, but systemd or the process list "
+"could not all be read"
+msgid ""
+"No other kanata found, but some places could not be searched, so one may run "
+"unseen"
+msgstr ""
+"Nenhum outro kanata encontrado, mas alguns lugares não puderam ser "
+"verificados, então um pode estar em execução sem ser visto"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status stopping another kanata's unit failed; {unit} is the unit, "
+"{detail} systemd's own message"
+msgid "{unit} could not be stopped: {detail}"
+msgstr "Não foi possível parar {unit}: {detail}"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info the physical layout was guessed and is not picked yet"
+msgid ""
+"Guessed from the desktop's keyboard layout. Pick the keyboard you type on."
+msgstr ""
+"Deduzido do layout de teclado da área de trabalho. Escolha o teclado em que "
+"você digita."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status a config of kanata's own exists; {path} is the file"
+msgid ""
+"Found at {path}. The app keeps its presets apart and leaves this file as it "
+"is."
+msgstr ""
+"Encontrada em {path}. O aplicativo mantém suas predefinições à parte e deixa "
+"este arquivo como está."
 
 #: crates/core/src/text/message.rs
 #, rust-format

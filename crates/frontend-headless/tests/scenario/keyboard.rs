@@ -33,7 +33,7 @@ fn shows_the_layout_of_the_settings_then_the_preset_kanata_runs() {
     assert_eq!((first.keys.len(), first.layer.as_deref()), (104, None));
     assert!(first.keys.iter().all(|k| !k.remapped));
     app.ui.change_settings(Settings {
-        layout: LayoutId::Iso60,
+        layout: Some(LayoutId::Iso60),
         ..Settings::default()
     });
     let sixty = keyboard(&mut app, "the 60% keyboard", |v| v.keys.len() == 62);

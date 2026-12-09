@@ -168,6 +168,51 @@ msgid "Num Lock"
 msgstr ""
 
 #: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a physical keyboard layout"
+msgid "ANSI, full size"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a physical keyboard layout"
+msgid "ISO, full size"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a physical keyboard layout"
+msgid "ABNT2, full size"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a physical keyboard layout"
+msgid "ANSI, no numpad"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a physical keyboard layout"
+msgid "ISO, no numpad"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a physical keyboard layout"
+msgid "ABNT2, no numpad"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a physical keyboard layout"
+msgid "ANSI, compact, no function row"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a physical keyboard layout"
+msgid "ISO, compact, no function row"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a physical keyboard layout"
+msgid "ABNT2, compact, no function row"
+msgstr ""
+
+#: crates/core/src/text/message.rs
 msgctxt "@title:window the name of the app"
 msgid "Kanata"
 msgstr ""
@@ -852,6 +897,132 @@ msgctxt ""
 msgid ""
 "A kanata (process {pid}) runs as another user. Ending it needs root, and "
 "this app never runs as root: run the command in a terminal."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status another kanata runs; {unit} is a systemd unit of the user's"
+msgid ""
+"Your user unit {unit} runs another kanata, or starts one at login. Stop and "
+"disable it so it does not fight this one for the keyboard."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title the page of what kanata needs before it can run"
+msgid "Getting started"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:inmenu go to the page of what kanata needs"
+msgid "_Getting started"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the page of the checks is for"
+msgid ""
+"kanata needs these before it can remap the keyboard. Each one says what is "
+"missing and how to fix it."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:state whether kanata can use the keyboards"
+msgid "Keyboard access"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:state other kanata programs that would fight this one"
+msgid "Other kanata"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox the physical keyboard layout"
+msgid "_Physical layout"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:state a config of kanata's own, not the app's"
+msgid "kanata's own config"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button use the kanata the package brings"
+msgid "Use the _bundled kanata"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@action:button add the user to the input and uinput groups; asks for a "
+"password"
+msgid "_Set up access…"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@action:button stop another kanata's unit and keep it from starting at login"
+msgid "Stop and _disable"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button keep the physical layout that was guessed"
+msgid "_Use this layout"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button run the checks again"
+msgid "Check _again"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button go on to the main page; the checks passed"
+msgid "_Continue"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status kanata can run; {version} is its version"
+msgid "kanata {version} is ready"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status this session can use the keyboards"
+msgid "This session can use the keyboards"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status no other kanata runs or starts at login"
+msgid "No other kanata runs"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:status no other kanata was found, but systemd or the process list "
+"could not all be read"
+msgid ""
+"No other kanata found, but some places could not be searched, so one may run "
+"unseen"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status stopping another kanata's unit failed; {unit} is the unit, "
+"{detail} systemd's own message"
+msgid "{unit} could not be stopped: {detail}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info the physical layout was guessed and is not picked yet"
+msgid ""
+"Guessed from the desktop's keyboard layout. Pick the keyboard you type on."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status a config of kanata's own exists; {path} is the file"
+msgid ""
+"Found at {path}. The app keeps its presets apart and leaves this file as it "
+"is."
 msgstr ""
 
 #: crates/core/src/text/message.rs

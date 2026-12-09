@@ -22,7 +22,7 @@ fn a_changed_setting_is_back_after_a_restart() {
     let changed = Settings {
         port: Some(23_000),
         kanata: Some("/opt/kanata".into()),
-        layout: LayoutId::Abnt2,
+        layout: Some(LayoutId::Abnt2),
     };
 
     let mut app = Frontend::start(&world);
