@@ -860,7 +860,7 @@ fn the_navigation_layer_gives_the_arrows_on_hjkl_while_caps_is_held_in_kanatas_s
                 && !held.iter().any(|e| *e == format!("↓{letter}")),
             "{key}: {held:?}\n{text}"
         );
-        // with Caps Lock let go the key is its letter,
+        // with Caps Lock let go the key is its letter
         let free = simulate("nav-free", &text, &format!("d:{key} t:20 u:{key} t:50"));
         assert_eq!(
             free,
