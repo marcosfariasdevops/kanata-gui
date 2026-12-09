@@ -10,6 +10,7 @@ mod changes;
 mod checks;
 mod common;
 mod diagnostics;
+mod geometry;
 mod installation;
 mod instance;
 mod kanata;

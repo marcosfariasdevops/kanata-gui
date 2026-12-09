@@ -49,11 +49,27 @@ Kirigami.ScrollablePage {
         Kirigami.FormLayout {
             Layout.fillWidth: true
 
-            Controls.ComboBox {
+            RowLayout {
                 Kirigami.FormData.label: Words.labelPhysicalLayout
-                model: page.checks.layoutNames
-                currentIndex: page.checks.layoutIndex
-                onActivated: index => page.checks.pickLayout(index)
+                Kirigami.FormData.buddyFor: layoutPicker
+                spacing: Kirigami.Units.smallSpacing
+
+                Controls.ComboBox {
+                    id: layoutPicker
+
+                    objectName: "layoutPicker"
+                    Accessible.name: Words.labelPhysicalLayout
+                    model: page.checks.layoutNames
+                    currentIndex: page.checks.layoutIndex
+                    onActivated: index => page.checks.pickLayout(index)
+                }
+
+                Controls.Button {
+                    objectName: "importKeyboard"
+                    text: Words.importKeyboard
+                    icon.name: "document-import"
+                    onClicked: geometryDialog.open()
+                }
             }
 
             Controls.CheckBox {
@@ -223,5 +239,9 @@ Kirigami.ScrollablePage {
         title: Words.chooseKanataTitle
         fileMode: Dialogs.FileDialog.OpenFile
         onAccepted: page.settings.chooseKanata(selectedFile)
+    }
+
+    GeometryImportDialog {
+        id: geometryDialog
     }
 }

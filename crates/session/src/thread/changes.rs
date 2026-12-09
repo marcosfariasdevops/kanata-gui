@@ -71,6 +71,13 @@ where
             Input::SetOneShotTimeout(timeout) => {
                 self.change_preset_settings(|p| p.set_one_shot_timeout(timeout));
             }
+            Input::SetDefcfgOptions(options) => {
+                if let Err(refused) = options.check() {
+                    (self.emit)(Event::DefcfgRefused(refused.message()));
+                    return;
+                }
+                self.change_preset_settings(|p| p.set_defcfg_options(*options));
+            }
             Input::SetMouseTimings(timings) => {
                 self.change_preset_settings(|p| p.set_mouse(timings));
             }

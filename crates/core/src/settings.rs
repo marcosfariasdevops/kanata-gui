@@ -68,6 +68,10 @@ pub struct Settings {
     /// desktop's layout stands in (`first_run::guess_layout`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub layout: Option<LayoutId>,
+    /// The id of an imported keyboard geometry in the library (#46, [`crate::geometry::Library`]); when set it is the
+    /// physical layout in use, in place of `layout`. A new preset takes it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub custom_layout: Option<String>,
     /// The keyboard view shows kanata's active layer when it changes (#22); off by default.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub follow_layer: bool,
@@ -478,6 +482,7 @@ mod tests {
             port: Some(21_000),
             kanata: Some("/opt/kanata".into()),
             layout: Some(LayoutId::Abnt2),
+            custom_layout: Some("corne".to_owned()),
             follow_layer: true,
             keyboards: vec![Claim {
                 name: "Keychron K2".into(),

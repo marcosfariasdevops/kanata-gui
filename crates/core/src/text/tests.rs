@@ -99,6 +99,41 @@ fn the_presets() -> Vec<Message> {
         Message::ImportInclude,
         Message::ExportKind { name: s("work") },
         Message::ExportInStore,
+        Message::GeometryUnreadable {
+            reason: s("expected value"),
+        },
+        Message::GeometryNoKeys,
+        Message::GeometryChooseLayout {
+            available: s("A, B"),
+        },
+        Message::GeometryNoSuchLayout {
+            name: s("C"),
+            available: s("A, B"),
+        },
+        Message::GeometryNameEmpty,
+        Message::GeometryUnassigned {
+            keys: s("#1 \"Q\""),
+        },
+        Message::GeometryDoubled {
+            keys: s("w: #1, #2"),
+        },
+        Message::GeometryNoName {
+            key: s("#1"),
+            code: 0,
+        },
+        Message::GeometryBadSize { key: s("#1") },
+        Message::GeometryOverlap {
+            a: s("#1"),
+            b: s("#2"),
+        },
+        Message::GeometryInvalid { reason: s("x") },
+        Message::GeometryUnwritable {
+            reason: s("denied"),
+        },
+        Message::GeometryNameTaken { name: s("Corne") },
+        Message::GeometryTemplateKeys {
+            keys: s("caps, esc"),
+        },
     ]
 }
 
@@ -227,6 +262,18 @@ fn the_settings() -> Vec<Message> {
     let s = |text: &str| text.to_owned();
     vec![
         Message::PortHint { port: 5829 },
+        Message::RawOptionOwned {
+            name: s("linux-dev"),
+        },
+        Message::RawOptionDanger {
+            name: s("danger-enable-cmd"),
+        },
+        Message::RawOptionNamed {
+            name: s("rapid-event-delay"),
+        },
+        Message::RawOptionName { name: s("a b") },
+        Message::RawOptionValue { name: s("x") },
+        Message::RawOptionTwice { name: s("x") },
         Message::SettingsUnreadable {
             path: s("/home/u/.config/kanata-gui/settings.toml"),
             reason: s("denied"),

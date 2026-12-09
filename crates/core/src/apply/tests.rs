@@ -587,6 +587,70 @@ fn excluding_a_keyboard_restarts_and_the_unmapped_keys_setting_reloads() {
     assert!(!again(&[]));
 }
 
+/// The options of #48: the ones kanata reads only at start (`linux-continue-if-no-devs-found`,
+/// `linux-device-detect-mode`, `allow-hardware-repeat`, and a raw `linux-use-trackpoint-property`) restart it; the ones
+/// a reload applies (`block-unmapped-keys`, `rapid-event-delay`, `linux-x11-repeat-delay-rate`, another raw option) do not
+/// (ADR 0003).
+#[test]
+fn the_startup_only_defcfg_options_restart_and_the_others_reload() {
+    use crate::defcfg_options::{DefcfgOptions, DetectMode, RawOption, RepeatRate};
+    let generated = kbd::generate(&edited()).unwrap();
+    let active = Path::new("/state/active.kbd");
+    let reload = |options: DefcfgOptions| {
+        let mut p = edited();
+        p.defcfg = options;
+        reload_is_enough(
+            Some(&generated),
+            true,
+            &kbd::generate(&p).unwrap(),
+            None,
+            active,
+        )
+    };
+    let raw = |name: &str, value: &str| {
+        vec![RawOption {
+            name: name.to_owned(),
+            value: value.to_owned(),
+        }]
+    };
+    assert!(reload(DefcfgOptions::default()));
+    assert!(!reload(DefcfgOptions {
+        continue_if_no_devs_found: true,
+        ..DefcfgOptions::default()
+    }));
+    assert!(!reload(DefcfgOptions {
+        device_detect_mode: Some(DetectMode::Any),
+        ..DefcfgOptions::default()
+    }));
+    assert!(!reload(DefcfgOptions {
+        drop_hardware_repeat: true,
+        ..DefcfgOptions::default()
+    }));
+    assert!(!reload(DefcfgOptions {
+        raw: raw("linux-use-trackpoint-property", "yes"),
+        ..DefcfgOptions::default()
+    }));
+    assert!(reload(DefcfgOptions {
+        block_unmapped_keys: true,
+        ..DefcfgOptions::default()
+    }));
+    assert!(reload(DefcfgOptions {
+        rapid_event_delay: 20,
+        ..DefcfgOptions::default()
+    }));
+    assert!(reload(DefcfgOptions {
+        x11_repeat: Some(RepeatRate {
+            delay: 400,
+            rate: 50
+        }),
+        ..DefcfgOptions::default()
+    }));
+    assert!(reload(DefcfgOptions {
+        raw: raw("log-layer-changes", "no"),
+        ..DefcfgOptions::default()
+    }));
+}
+
 #[test]
 fn a_changed_exclusion_restarts_the_unit_and_a_changed_setting_reloads_it() {
     let w = running("reload_result_ok", false);

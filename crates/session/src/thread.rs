@@ -13,9 +13,11 @@ use kanata_gui_core::activate::{self, ACTIVE_FILE, Activated, Setup, activate};
 use kanata_gui_core::apply::RunningConfig;
 use kanata_gui_core::autostart::{Close, StartWindow, on_close, start_window};
 use kanata_gui_core::conflict::{self, ProcessLister};
+use kanata_gui_core::defcfg_options::DefcfgOptions;
 use kanata_gui_core::diagnostics::{self, Facts};
 use kanata_gui_core::edits::Edits;
 use kanata_gui_core::first_run::{self, KanataCheck, LayoutCheck, Others};
+use kanata_gui_core::geometry::{Draft, Library};
 use kanata_gui_core::kanata::locate::Located;
 use kanata_gui_core::kanata::tcp::{self, KanataLink};
 use kanata_gui_core::keyboard::{KeyboardView, Mappings};
@@ -43,12 +45,14 @@ use crate::notify::{Notification, NotificationId, Notifier, NotifierSeam, Notify
 use crate::parts::{Find, Parts};
 use crate::shortcuts::{ShortcutAction, ShortcutEvent, Shortcuts, ShortcutsSeam};
 use crate::state::{
-    Access, Answered, ApplyError, Changes, Checks, Data, Event, KanataState, LayerText, Link,
-    LoginUnit, Notice, Order, QuitNote, Refused, StartError, StopError, Undone, Unit,
+    Access, Answered, ApplyError, Changes, Checks, CustomLayout, Data, Event, KanataState,
+    LayerText, Link, LoginUnit, Notice, Order, QuitNote, Refused, StartError, StopError, Undone,
+    Unit,
 };
 use crate::tray::{Tray, TrayEvent, TraySeam};
 
 mod changes;
+mod geometry;
 mod live;
 mod presets;
 mod settings;
@@ -237,6 +241,12 @@ pub(crate) enum Input {
     StopOther(String),
     /// Write the physical layout the user picked to the settings.
     PickLayout(LayoutId),
+    /// Write the imported keyboard geometry the user picked to the settings.
+    PickCustomLayout(String),
+    /// Read this KLE or QMK file as a keyboard geometry, the named layout of a QMK file with several.
+    ImportGeometry(PathBuf, Option<String>),
+    /// Save the draft as this name, with the evdev code of each key.
+    SaveGeometry(String, Vec<Option<u16>>),
     /// Set whether the keyboard view follows kanata's active layer.
     SetFollowLayer(bool),
     /// Set the port kanata listens on; `None` is the default.
@@ -280,6 +290,8 @@ pub(crate) enum Input {
     SetOneShotTimeout(u16),
     /// Set the wheel and pointer interval and distance a key takes that has none of its own.
     SetMouseTimings(MouseTimings),
+    /// Set the other `defcfg` options of the preset (#48).
+    SetDefcfgOptions(Box<DefcfgOptions>),
     /// Read the machine's keyboards again.
     RefreshKeyboards,
     /// Show this preset; true once the user confirmed that the changes go.
@@ -431,6 +443,10 @@ struct Runner<S, E> {
     layout: Option<Found>,
     /// The layout published last, whose labels the keyboard view shows.
     labels: Option<Layout>,
+    /// The imported keyboard geometry waiting for its keys' codes (#46).
+    geometry_draft: Option<Draft>,
+    /// The imported geometries in the library, read when first needed and again after a save.
+    custom_layouts: Option<Vec<CustomLayout>>,
     /// The active preset as it was last read: what the keyboard view shows the actions of.
     preset: Option<Loaded>,
     /// The keyboard view sent last, and whether what it is made of changed since.
@@ -682,6 +698,8 @@ where
             published: None,
             layout: None,
             labels: None,
+            geometry_draft: None,
+            custom_layouts: None,
             preset: None,
             keyboard: None,
             keyboard_stale: true,
@@ -1173,6 +1191,44 @@ where
         }
     }
 
+    /// The imported keyboard geometries (#46), by name; the library is read once and again after a save.
+    fn custom_layouts(&mut self) -> Vec<CustomLayout> {
+        let config = &self.parts.dirs.config;
+        self.custom_layouts
+            .get_or_insert_with(|| {
+                Library::new(config)
+                    .list()
+                    .into_iter()
+                    .map(|stored| CustomLayout {
+                        id: stored.id,
+                        name: stored.layout.name,
+                    })
+                    .collect()
+            })
+            .clone()
+    }
+
+    /// The id of the imported geometry the settings name, when the library has it.
+    fn custom_chosen(&mut self) -> Option<String> {
+        let id = self.settings.value().custom_layout.clone()?;
+        self.custom_layouts()
+            .iter()
+            .any(|c| c.id == id)
+            .then_some(id)
+    }
+
+    /// The imported geometry the settings name, when the library has it.
+    fn custom_geometry(&self) -> Option<Geometry> {
+        let id = self.settings.value().custom_layout.as_deref()?;
+        Library::new(&self.parts.dirs.config).get(id)
+    }
+
+    /// The physical layout in use: the imported geometry the settings name, or the built-in layout `chosen`.
+    fn layout_in_use(&self, chosen: LayoutId) -> Geometry {
+        self.custom_geometry()
+            .unwrap_or_else(|| Geometry::builtin(chosen))
+    }
+
     /// Sends the checks when they differ from the ones sent last.
     fn publish_checks(&mut self) {
         let checks = Checks {
@@ -1181,6 +1237,8 @@ where
             others: self.looking.others.clone(),
             stop_failed: self.looking.stop_failed.clone(),
             layout: self.layout_check(),
+            custom_layouts: self.custom_layouts(),
+            custom_chosen: self.custom_chosen(),
             config: self.looking.kanata_config.clone(),
             busy: self.looking.look != self.looking.answered || self.looking.stopping,
         };
@@ -1370,25 +1428,26 @@ where
         self.keyboard_stale = false;
         let active = self.last_active;
         let chosen = self.layout_check().current();
+        let in_use = self.layout_in_use(chosen);
         let (geometry, mappings) = match (&self.preset, &self.edits) {
             (Some(Loaded::App(_)), Some(edits)) => (
-                edits.edited().layout,
+                edits.edited().geometry(),
                 Mappings::Preset {
                     preset: edits.edited(),
                     layer: self.shown_layer,
                 },
             ),
             (Some(Loaded::App(preset)), None) => (
-                preset.layout,
+                preset.geometry(),
                 Mappings::Preset {
                     preset,
                     layer: self.shown_layer,
                 },
             ),
-            (Some(Loaded::Text(_)), _) => (chosen, Mappings::Text),
-            (None, _) => (chosen, Mappings::Identity),
+            (Some(Loaded::Text(_)), _) => (in_use, Mappings::Text),
+            (None, _) => (in_use, Mappings::Identity),
         };
-        let mut view = KeyboardView::new(&Geometry::builtin(geometry), &labels.labels, mappings);
+        let mut view = KeyboardView::new(&geometry, &labels.labels, mappings);
         for tab in &mut view.layers {
             tab.active = Some(tab.id) == active;
         }
@@ -1479,7 +1538,15 @@ where
         let mut settings = self.settings.value().clone();
         match input {
             Input::UseBundledKanata => settings.kanata = None,
-            Input::PickLayout(layout) => settings.layout = Some(layout),
+            Input::PickLayout(layout) => {
+                settings.layout = Some(layout);
+                settings.custom_layout = None;
+            }
+            Input::PickCustomLayout(id) => {
+                // a built-in layout stands behind it, so the layout counts as picked
+                settings.layout.get_or_insert(self.layout_check().current());
+                settings.custom_layout = Some(id);
+            }
             Input::SetFollowLayer(on) => settings.follow_layer = on,
             Input::SetPort(port) => settings.port = port,
             Input::ChooseKanata(path) => settings.kanata = Some(path),
@@ -1615,11 +1682,15 @@ where
             input @ (Input::ChangeSettings(_)
             | Input::UseBundledKanata
             | Input::PickLayout(_)
+            | Input::PickCustomLayout(_)
             | Input::SetPort(_)
             | Input::SetFollowLayer(_)
             | Input::ChooseKanata(_)
             | Input::RefreshKeyboards
             | Input::Diagnostics) => self.handle_settings(input),
+            input @ (Input::ImportGeometry(..) | Input::SaveGeometry(..)) => {
+                self.handle_geometry(input);
+            }
             input @ (Input::Setup(_)
             | Input::SetupEnded(..)
             | Input::Undo { .. }
@@ -1650,6 +1721,7 @@ where
             | Input::SetTapHoldTimings(_)
             | Input::SetOneShotTimeout(_)
             | Input::SetMouseTimings(_)
+            | Input::SetDefcfgOptions(_)
             | Input::Apply
             | Input::Discard
             | Input::Keep

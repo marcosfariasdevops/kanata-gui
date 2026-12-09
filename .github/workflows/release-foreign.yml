@@ -1,0 +1,95 @@
+name: release-foreign
+
+# The packages release.yml does not build on a tag: riscv64 (GitHub has no riscv64 runner, so it runs under qemu-user-static) and Arch's
+# aarch64 (Arch Linux ARM's third-party image, on an arm64 runner, no qemu). Run by hand (workflow_dispatch), never on a tag and never part
+# of a release, and it builds the ref it is dispatched on (docs/adr/0032-foreign-packages-on-demand.md): an emulated build takes an hour or more. Per target the same steps as release.yml's
+# build job (scripts/package/run.sh, then smoke.sh in a bare container of the distro, lintian on a .deb), with no second build to compare:
+# these packages are not proved reproducible. The packages are workflow artifacts; nothing is published, signed or added to a release.
+on:
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: 'Targets as <target>-<arch>, space or comma separated: debian-13-riscv64, ubuntu-26.04-riscv64, arch-riscv64, arch-aarch64 (Fedora has no riscv64 image)'
+        required: true
+        default: 'debian-13-riscv64 ubuntu-26.04-riscv64 arch-aarch64'
+
+permissions: {}
+
+jobs:
+  # why: the targets are checked before any runner starts an emulated build
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: plan
+        id: plan
+        # why: the inputs reach the shell through the environment, never spliced into the script
+        env:
+          TARGETS: ${{ inputs.targets }}
+        run: echo "matrix=$(sh scripts/ci/foreign-matrix.sh "$TARGETS")" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    # why: an emulated Rust and C++ build runs for an hour or more; the job limit on GitHub's hosted runners is six hours
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    env:
+      TARGET: ${{ matrix.target }}
+      ARCH: ${{ matrix.arch }}
+      FRONTEND: ${{ matrix.frontend }}
+      # why: dispatched on a tag, the build has that release's version (scripts/release/version.sh checks its form); on a branch, the newest tag's
+      CI_COMMIT_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+      # why: GitHub's standard runners have four cores
+      CARGO_BUILD_JOBS: '4'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # why: version.sh reads the tags
+          fetch-depth: 0
+          persist-credentials: false
+      # why: kanata is built from this submodule (docs/kanata.md) and the try reads its pinned version
+      - name: submodules
+        run: git submodule update --init --depth 1 third_party/kanata
+      # why: run.sh and smoke.sh drive podman, which GitHub's Ubuntu images carry; installed if an image ever drops it
+      - name: podman
+        run: command -v podman >/dev/null || sh scripts/ci/apt.sh podman
+      # why: a riscv64 container runs on this x86_64 runner through qemu's user-mode emulators, which Ubuntu's package registers with the
+      # kernel (binfmt_misc) when it installs. An arm64 runner runs aarch64 natively
+      - name: qemu
+        if: ${{ matrix.arch != 'aarch64' }}
+        run: |
+          sh scripts/ci/apt.sh qemu-user-static
+          test -e /proc/sys/fs/binfmt_misc/qemu-riscv64
+      # why: the build image, the fetch (the one step with the network) and the build with the network off, into dist/
+      # (docs/adr/0016-reproducible-offline-builds.md)
+      - name: build
+        run: sh scripts/package/run.sh "$TARGET" "$ARCH" "$FRONTEND"
+      # why: a bare container of the distro, where the build dependencies were never installed (docs/adr/0015-packaging.md)
+      - name: try
+        run: sh scripts/package/smoke.sh "$TARGET" "$ARCH" "$FRONTEND"
+      # why: as release.yml: a .deb is linted with lintian in a container of its distro, with the network; a warning fails the job
+      - name: lint
+        run: |
+          case $TARGET in
+            debian-* | ubuntu-*)
+              podman run --rm --platform "$(sh scripts/package/image.sh --platform "$ARCH")" -v "$PWD:/src:ro,z" -w /src \
+                "$(sh scripts/package/image.sh "$TARGET" "$ARCH")" sh scripts/package/lint.sh dist "$FRONTEND" ;;
+          esac
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ matrix.target }}-${{ matrix.arch }}-${{ matrix.frontend }}
+          path: dist
+          if-no-files-found: error
+          retention-days: 14

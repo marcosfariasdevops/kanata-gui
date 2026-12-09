@@ -29,6 +29,7 @@ fn a_changed_setting_is_back_after_a_restart() {
         port: Some(23_000),
         kanata: Some("/opt/kanata".into()),
         layout: Some(LayoutId::Abnt2),
+        custom_layout: None,
         follow_layer: false,
         keyboards: Vec::new(),
     };
