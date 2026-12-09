@@ -7,17 +7,18 @@
 //!
 //! Every type here refuses unknown fields, so a file written by a newer app fails to load instead
 //! of silently losing data. Adding a field to the file format therefore bumps [`SCHEMA`], with a
-//! migration in the store. Schema 2 (#33) added the tap-hold action and the preset's tap-hold timings: an older app sees
-//! a file of schema 2 as too new and offers it read-only, where it would otherwise call it invalid. Schema 3 (#34) added the
-//! one-shot action and the preset's one-shot timeout, the same way.
-//! Schema 4 (#35) added the macro action, the same way.
+//! migration in the store. Schema 2 (#33) added the tap-hold action and the preset's tap-hold timings, schema 3 (#34) the
+//! one-shot action and the preset's one-shot timeout, schema 4 (#35) the macro action, and schema 5 (#31) the preset's
+//! `process-unmapped-keys` setting and its keyboards to leave alone: an older app sees a file of a newer schema as too
+//! new and offers it read-only, where it would otherwise call it invalid.
 
+use crate::devices;
 use crate::layout::LayoutId;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The schema version `Preset::new` writes.
-pub const SCHEMA: u32 = 4;
+pub const SCHEMA: u32 = 5;
 
 /// The preset's one-shot timeout when it sets none, in milliseconds (kanata's own example value, #34).
 pub const ONE_SHOT_TIMEOUT: u16 = 500;
@@ -174,6 +175,15 @@ impl TapHoldTimings {
     fn is_default(&self) -> bool {
         *self == Self::default()
     }
+
+    /// The timings as kanata can run them: a hold timeout of 0 is not one (it is at least 1).
+    #[must_use]
+    pub fn clamped(self) -> Self {
+        Self {
+            hold_timeout: self.hold_timeout.max(1),
+            ..self
+        }
+    }
 }
 
 /// The most steps a macro has (#35): kanata takes more, but a macro that long is better typed than edited step by step.
@@ -284,8 +294,8 @@ pub struct Layer {
 
 /// An app preset.
 ///
-/// The model has no user-facing `defcfg` options yet; the generated file has a fixed `defcfg`
-/// (`kbd::DEFCFG`). Device options come with later issues.
+/// The model has the `defcfg` options of the preset's settings page (#31): `process-unmapped-keys` and the keyboards
+/// to leave alone; the rest of the generated `defcfg` is fixed (`kbd::DEFCFG`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Preset {
@@ -297,6 +307,16 @@ pub struct Preset {
     /// The timings of the tap-holds (#33); left out of the file while they are the defaults.
     #[serde(default, skip_serializing_if = "TapHoldTimings::is_default")]
     pub tap_hold: TapHoldTimings,
+    /// `process-unmapped-keys yes` (#31): kanata also processes the keys the layout does not have. A config with a
+    /// `tap-hold-press` or `tap-hold-release` has it on whatever this says ([`Preset::needs_unmapped_keys`]). Left out
+    /// of the file while off.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub process_unmapped_keys: bool,
+    /// The names of the keyboards kanata leaves alone, `linux-dev-names-exclude` (#31); each a name that
+    /// [`devices::writable`] accepts. A device option, which a running kanata reads only at start (ADR 0003): a change
+    /// restarts it. Left out of the file while empty.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub excluded_devices: BTreeSet<String>,
     /// How long a one-shot key waits for the next press, in milliseconds, which a key may override (#34); left out of
     /// the file while it is the default. At least 1.
     #[serde(
@@ -304,6 +324,15 @@ pub struct Preset {
         skip_serializing_if = "is_default_one_shot_timeout"
     )]
     pub one_shot_timeout: u16,
+}
+
+// why: serde's skip_serializing_if passes a reference
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if passes a reference"
+)]
+const fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 impl Preset {
@@ -319,7 +348,55 @@ impl Preset {
                 keys: BTreeMap::new(),
             }],
             tap_hold: TapHoldTimings::default(),
+            process_unmapped_keys: false,
+            excluded_devices: BTreeSet::new(),
             one_shot_timeout: ONE_SHOT_TIMEOUT,
+        }
+    }
+
+    /// Whether a key decides on other keys' presses and releases (`tap-hold-press`, `tap-hold-release`), which kanata
+    /// sees only for the keys it processes: the config has `process-unmapped-keys yes`.
+    #[must_use]
+    pub fn needs_unmapped_keys(&self) -> bool {
+        self.layers
+            .iter()
+            .flat_map(|layer| layer.keys.values())
+            .any(|action| {
+                matches!(action, Action::TapHold { variant, .. } if variant.needs_unmapped_keys())
+            })
+    }
+
+    /// Whether the generated config has `process-unmapped-keys yes`: the setting, or a key that needs it.
+    #[must_use]
+    pub fn processes_unmapped_keys(&self) -> bool {
+        self.process_unmapped_keys || self.needs_unmapped_keys()
+    }
+
+    /// Sets `process-unmapped-keys`; whether that changed the preset.
+    pub fn set_process_unmapped_keys(&mut self, on: bool) -> bool {
+        std::mem::replace(&mut self.process_unmapped_keys, on) != on
+    }
+
+    /// Sets how long a one-shot waits for the next press, 0 raised to 1; whether that changed the preset.
+    pub fn set_one_shot_timeout(&mut self, timeout: u16) -> bool {
+        let timeout = timeout.max(1);
+        std::mem::replace(&mut self.one_shot_timeout, timeout) != timeout
+    }
+
+    /// Sets the timings every tap-hold takes that has none of its own, a hold timeout of 0 raised to 1; whether that
+    /// changed the preset.
+    pub fn set_tap_hold(&mut self, timings: TapHoldTimings) -> bool {
+        let timings = timings.clamped();
+        std::mem::replace(&mut self.tap_hold, timings) != timings
+    }
+
+    /// Has kanata leave the keyboard `name` alone, or stop doing so; whether that changed the preset. A name that
+    /// [`devices::writable`] refuses is never excluded (taking one out always works).
+    pub fn set_device_excluded(&mut self, name: &str, excluded: bool) -> bool {
+        if excluded {
+            devices::writable(name) && self.excluded_devices.insert(name.to_owned())
+        } else {
+            self.excluded_devices.remove(name)
         }
     }
 }
@@ -342,7 +419,7 @@ mod tests {
             .keys
             .insert(31, Action::LayerSwitch { layer: LayerId(0) });
         let json = serde_json::to_string(&p).unwrap();
-        assert!(json.starts_with(r#"{"schema":4,"layout":"iso","#), "{json}");
+        assert!(json.starts_with(r#"{"schema":5,"layout":"iso","#), "{json}");
         assert!(json.contains(r#""type":"key_with_mods""#), "{json}");
         assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
     }
@@ -392,6 +469,74 @@ mod tests {
             serde_json::from_str::<Preset>(&plain).unwrap().tap_hold,
             TapHoldTimings::default()
         );
+    }
+
+    #[test]
+    fn the_settings_round_trip_and_are_left_out_while_they_are_the_defaults() {
+        let mut p = Preset::new(LayoutId::Iso);
+        let plain = serde_json::to_string(&p).unwrap();
+        assert!(
+            !plain.contains("process_unmapped_keys") && !plain.contains("excluded_devices"),
+            "{plain}"
+        );
+        assert!(p.set_process_unmapped_keys(true));
+        assert!(!p.set_process_unmapped_keys(true));
+        assert!(p.set_device_excluded("B kbd", true));
+        assert!(p.set_device_excluded("A \"kbd\"", true));
+        assert!(!p.set_device_excluded("A \"kbd\"", true));
+        let json = serde_json::to_string(&p).unwrap();
+        assert!(json.contains(r#""process_unmapped_keys":true"#), "{json}");
+        // sorted, so the same preset gives the same file
+        assert!(
+            json.contains(r#""excluded_devices":["A \"kbd\"","B kbd"]"#),
+            "{json}"
+        );
+        assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
+        assert!(p.set_device_excluded("B kbd", false));
+        assert!(!p.set_device_excluded("B kbd", false));
+    }
+
+    #[test]
+    fn a_name_that_cannot_be_written_is_not_excluded() {
+        let mut p = Preset::new(LayoutId::Iso);
+        for name in ["", "two\nlines", "ends\"#x"] {
+            assert!(!p.set_device_excluded(name, true), "{name:?}");
+        }
+        assert!(p.excluded_devices.is_empty());
+    }
+
+    #[test]
+    fn the_timings_are_kept_and_a_hold_timeout_of_zero_is_raised() {
+        let mut p = Preset::new(LayoutId::Iso);
+        assert!(!p.set_tap_hold(TapHoldTimings::default()));
+        let timings = TapHoldTimings {
+            tap_timeout: 0,
+            hold_timeout: 0,
+        };
+        assert!(p.set_tap_hold(timings));
+        assert_eq!(p.tap_hold.hold_timeout, 1);
+        assert_eq!(p.tap_hold.tap_timeout, 0);
+        assert!(!p.set_tap_hold(timings));
+    }
+
+    #[test]
+    fn unmapped_keys_are_processed_on_the_setting_or_for_a_key_that_needs_them() {
+        let mut p = Preset::new(LayoutId::Iso);
+        assert!(!p.processes_unmapped_keys());
+        p.layers[0].keys.insert(
+            30,
+            Action::TapHold {
+                variant: TapHoldVariant::TapHoldRelease,
+                tap: 31,
+                hold: Hold::Modifier {
+                    modifier: Modifier::LeftCtrl,
+                },
+                tap_timeout: None,
+                hold_timeout: None,
+            },
+        );
+        assert!(p.needs_unmapped_keys() && p.processes_unmapped_keys());
+        assert!(!p.process_unmapped_keys);
     }
 
     #[test]

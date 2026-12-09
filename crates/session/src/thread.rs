@@ -20,7 +20,8 @@ use kanata_gui_core::kanata::tcp::{self, KanataLink};
 use kanata_gui_core::keyboard::{KeyboardView, Mappings};
 use kanata_gui_core::layout::{Layout as Geometry, LayoutId};
 use kanata_gui_core::log;
-use kanata_gui_core::preset::{Action, LayerId};
+use kanata_gui_core::preset::{Action, LayerId, TapHoldTimings};
+use kanata_gui_core::preset_settings::View as SettingsView;
 use kanata_gui_core::sandbox::UinputSetup;
 use kanata_gui_core::service::{
     Change, Scope, Service, ServiceError, Status, Systemd, SystemdError, UNIT_NAME, UinputAccess,
@@ -175,6 +176,16 @@ pub(crate) enum Input {
     RenameLayer(LayerId, String),
     MoveLayer(LayerId, usize),
     DeleteLayer(LayerId),
+    /// Set the preset's `process-unmapped-keys`.
+    SetUnmappedKeys(bool),
+    /// Have kanata leave this keyboard alone, or stop doing so.
+    ExcludeKeyboard(String, bool),
+    /// Set the timings a tap-hold takes that has none of its own.
+    SetTapHoldTimings(TapHoldTimings),
+    /// Set how long a one-shot waits for the next press.
+    SetOneShotTimeout(u16),
+    /// Read the machine's keyboards again.
+    RefreshKeyboards,
     /// Show this preset; true once the user confirmed that the changes go.
     SelectPreset(String, bool),
     CreatePreset,
@@ -300,6 +311,14 @@ impl Drop for WatchHandle {
     }
 }
 
+/// What the preset's settings told the frontend last (#31).
+#[derive(PartialEq)]
+enum SettingsSent {
+    Never,
+    NoPreset,
+    Told(SettingsView),
+}
+
 struct Runner<S, E> {
     parts: Parts<Arc<S>>,
     input: Sender<Input>,
@@ -315,6 +334,9 @@ struct Runner<S, E> {
     /// The keyboard view sent last, and whether what it is made of changed since.
     keyboard: Option<KeyboardView>,
     keyboard_stale: bool,
+    /// The machine's keyboards as last read, `None` when the list could not be read, and the settings sent last (#31).
+    keyboards: Option<Vec<String>>,
+    settings_sent: SettingsSent,
     /// The source text of kanata's active layer, as the link last answered; shown only while kanata runs a text preset.
     layer_text: Option<LayerText>,
     /// The layer text sent last.
@@ -426,6 +448,7 @@ where
         uinput: parts.uinput,
         setup: parts.setup,
         processes: parts.processes,
+        keyboards: parts.keyboards,
         running_config: parts.running_config,
         uid: parts.uid,
         dirs: parts.dirs,
@@ -462,6 +485,8 @@ where
             preset: None,
             keyboard: None,
             keyboard_stale: true,
+            keyboards: None,
+            settings_sent: SettingsSent::Never,
             layer_text: None,
             layer_text_sent: None,
             link: None,
@@ -545,8 +570,10 @@ where
         (self.emit)(Event::DefaultPort(self.parts.default_port));
         (self.emit)(Event::Settings(self.settings.value().clone()));
         self.read_preset();
+        self.read_keyboards();
         self.watch_layout(true);
         self.publish_keyboard();
+        self.publish_preset_settings();
         self.follow_countdown();
         self.publish_changes();
         self.publish_presets();
@@ -589,6 +616,7 @@ where
             }
             self.publish();
             self.publish_keyboard();
+            self.publish_preset_settings();
             self.publish_changes();
             self.publish_presets();
             self.publish_tray();
@@ -868,6 +896,33 @@ where
         }
     }
 
+    /// Reads the machine's keyboards, for the preset's settings page (#31); a list that cannot be read is told once in the
+    /// log and shown as unreadable.
+    fn read_keyboards(&mut self) {
+        self.keyboards = match self.parts.keyboards.keyboards() {
+            Ok(keyboards) => Some(keyboards),
+            Err(e) => {
+                log::warn(&format!("the keyboards cannot be listed: {e}"));
+                None
+            }
+        };
+    }
+
+    /// Sends the settings of the preset the window shows, with the keyboards, when they differ from the ones sent last.
+    fn publish_preset_settings(&mut self) {
+        let view = self
+            .edits
+            .as_ref()
+            .map(|edits| SettingsView::new(edits.edited(), self.keyboards.as_deref()));
+        let now = view
+            .clone()
+            .map_or(SettingsSent::NoPreset, SettingsSent::Told);
+        if self.settings_sent != now {
+            self.settings_sent = now;
+            (self.emit)(Event::PresetSettings(view.map(Box::new)));
+        }
+    }
+
     /// The port kanata listens on: the setting, or the default.
     fn port(&self) -> u16 {
         self.settings
@@ -1068,6 +1123,7 @@ where
             | Input::SetFollowLayer(_)
             | Input::ChooseKanata(_) => self.change_one(input),
             Input::StopOther(unit) => self.stop_other(unit),
+            Input::RefreshKeyboards => self.read_keyboards(),
             Input::Looked(generation, found) => self.looked(generation, found),
             Input::OtherStopped(unit, result) => self.other_stopped(unit, result),
             Input::SetupEnded(verb, outcome) => {
@@ -1116,6 +1172,10 @@ where
             | Input::RenameLayer(..)
             | Input::MoveLayer(..)
             | Input::DeleteLayer(_)
+            | Input::SetUnmappedKeys(_)
+            | Input::ExcludeKeyboard(..)
+            | Input::SetTapHoldTimings(_)
+            | Input::SetOneShotTimeout(_)
             | Input::Apply
             | Input::Discard
             | Input::Keep
