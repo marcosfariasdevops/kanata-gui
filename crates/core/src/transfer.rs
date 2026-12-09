@@ -10,9 +10,10 @@
 //! one is migrated, a newer one refused, as the store does), and a preset the generator accepts, so that every layer an
 //! action points at exists and every key is on its layout.
 
-use std::fs::{self, File};
+use std::fs::{self, OpenOptions};
 use std::io::{self, Read};
-use std::path::Path;
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::{Path, PathBuf};
 
 use crate::kbd;
 use crate::preset::Preset;
@@ -62,19 +63,38 @@ fn io_error(e: &io::Error) -> ImportError {
     ImportError::Io(e.to_string())
 }
 
-/// Reads the file to import: a regular file (a symlink is followed) of at most [`MAX_BYTES`].
+// why: the flags of Linux's open(2), which the standard library has no names for and the project takes no new crates for;
+// the two architectures that differ from the generic value of O_NOFOLLOW are named
+const O_NONBLOCK: i32 = 0o4000;
+#[cfg(any(target_arch = "arm", target_arch = "aarch64"))]
+const O_NOFOLLOW: i32 = 0o100_000;
+#[cfg(not(any(target_arch = "arm", target_arch = "aarch64")))]
+const O_NOFOLLOW: i32 = 0o400_000;
+
+/// Reads the file to import: a regular file of at most [`MAX_BYTES`]. The file is opened first, without following a
+/// symbolic link and without blocking (so a FIFO or a device does not stall the session), and what it is is asked of the
+/// open handle, so it cannot change between the check and the read.
 ///
 /// # Errors
-/// `Io`, `Invalid` for a file that is not a regular one, `TooBig`.
+/// `Io`, `Invalid` for a link or a file that is not a regular one, `TooBig`.
 pub fn read(path: &Path) -> Result<Vec<u8>, ImportError> {
-    if !fs::metadata(path).map_err(|e| io_error(&e))?.is_file() {
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(O_NONBLOCK | O_NOFOLLOW)
+        .open(path)
+        .map_err(|e| {
+            if fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
+                ImportError::Invalid("it is a link, not a file".to_owned())
+            } else {
+                io_error(&e)
+            }
+        })?;
+    if !file.metadata().map_err(|e| io_error(&e))?.is_file() {
         return Err(ImportError::Invalid("it is not a file".to_owned()));
     }
     let limit = u64::try_from(MAX_BYTES).unwrap_or(u64::MAX);
     let mut bytes = Vec::new();
-    File::open(path)
-        .map_err(|e| io_error(&e))?
-        .take(limit.saturating_add(1))
+    file.take(limit.saturating_add(1))
         .read_to_end(&mut bytes)
         .map_err(|e| io_error(&e))?;
     if bytes.len() > MAX_BYTES {
@@ -110,6 +130,23 @@ pub fn to_json(preset: &Preset) -> Result<Vec<u8>, serde_json::Error> {
     let mut bytes = serde_json::to_vec_pretty(preset)?;
     bytes.push(b'\n');
     Ok(bytes)
+}
+
+/// `path` with the extension the format asked for, `.kbd` or else `.json`, unless it already ends in that one (in any
+/// case): what a file dialog's name, typed with none or another, becomes.
+#[must_use]
+pub fn with_extension(path: PathBuf, kbd: bool) -> PathBuf {
+    let ext = if kbd { "kbd" } else { "json" };
+    if path
+        .extension()
+        .is_some_and(|have| have.eq_ignore_ascii_case(ext))
+    {
+        return path;
+    }
+    let mut name = path.into_os_string();
+    name.push(".");
+    name.push(ext);
+    PathBuf::from(name)
 }
 
 /// The name a preset imported from `path` is first given: the file's name without its extension, when a preset can

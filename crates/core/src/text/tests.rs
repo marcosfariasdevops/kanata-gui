@@ -74,6 +74,7 @@ fn the_presets() -> Vec<Message> {
             reason: s("expected value"),
         },
         Message::ExportKind { name: s("work") },
+        Message::ExportInStore,
     ]
 }
 

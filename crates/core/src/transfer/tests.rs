@@ -123,3 +123,36 @@ fn the_name_is_the_file_name_without_its_extension_when_it_can_be_one() {
     assert_eq!(stem(Path::new("/x/ .json")), None);
     assert_eq!(stem(Path::new("/")), None);
 }
+
+#[test]
+fn a_link_and_a_fifo_are_not_read() {
+    let d = TempDir::new();
+    let real = d.path().join("real.json");
+    fs::write(&real, to_json(&busy()).unwrap()).unwrap();
+    let link = d.path().join("link.json");
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    assert!(matches!(read(&link), Err(ImportError::Invalid(_))));
+    assert!(read(&real).is_ok());
+    // a FIFO with no writer would block a plain read for ever
+    let fifo = d.path().join("fifo.json");
+    assert!(
+        std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert!(matches!(read(&fifo), Err(ImportError::Invalid(_))));
+}
+
+#[test]
+fn the_extension_is_added_unless_it_is_there() {
+    let ext = |p: &str, kbd| with_extension(PathBuf::from(p), kbd);
+    assert_eq!(ext("/x/a", false), PathBuf::from("/x/a.json"));
+    assert_eq!(ext("/x/a.json", false), PathBuf::from("/x/a.json"));
+    assert_eq!(ext("/x/a.JSON", false), PathBuf::from("/x/a.JSON"));
+    assert_eq!(ext("/x/a.txt", true), PathBuf::from("/x/a.txt.kbd"));
+    assert_eq!(ext("/x/a.kbd", true), PathBuf::from("/x/a.kbd"));
+    // the filter wins over the other of the two extensions
+    assert_eq!(ext("/x/a.json", true), PathBuf::from("/x/a.json.kbd"));
+}

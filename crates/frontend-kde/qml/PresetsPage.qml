@@ -16,9 +16,23 @@ Kirigami.ScrollablePage {
 
     // the session's list and the answers to the page's commands
     readonly property PresetsModel presets: PresetsModel {
-        onRefused: text => page.tell(text)
-        onTransferred: text => page.tell(text)
+        // the name typed in the question was refused: ask again with it kept
+        onRefused: text => {
+            if (clashDialog.asking) {
+                clashDialog.asking = false;
+                clashDialog.subtitle = text;
+                clashDialog.open();
+                clashField.forceActiveFocus();
+            } else {
+                page.tell(text);
+            }
+        }
+        onTransferred: text => {
+            clashDialog.asking = false;
+            page.tell(text);
+        }
         onImportClash: (path, suggested, text) => {
+            clashDialog.asking = false;
             clashDialog.path = path;
             clashDialog.subtitle = text;
             clashField.text = suggested;
@@ -31,11 +45,6 @@ Kirigami.ScrollablePage {
             selectDialog.subtitle = text;
             selectDialog.open();
         }
-    }
-
-    // the path of a file the dialogs chose
-    function localPath(file: url): string {
-        return decodeURIComponent(file.toString().replace(/^file:\/\//, ""));
     }
 
     function tell(text: string) {
@@ -226,7 +235,7 @@ Kirigami.ScrollablePage {
         title: Words.importTitle
         fileMode: Dialogs.FileDialog.OpenFile
         nameFilters: [Words.filterPresetFile]
-        onAccepted: page.presets.importFile(page.localPath(importDialog.selectedFile))
+        onAccepted: page.presets.importFile(importDialog.selectedFile)
     }
 
     // where to write a preset: JSON for an app preset, or the config it generates; a text preset is only a config
@@ -241,13 +250,11 @@ Kirigami.ScrollablePage {
         fileMode: Dialogs.FileDialog.SaveFile
         nameFilters: exportDialog.json ? [Words.filterPresetFile, Words.filterKbdFile] : [Words.filterKbdFile]
         currentFolder: StandardPaths.writableLocation(StandardPaths.DocumentsLocation)
+        // a name that does not end in .json or .kbd takes the extension of the filter, which the bridge adds
         onAccepted: {
-            let path = page.localPath(exportDialog.selectedFile);
-            // a name with no extension takes the one of the filter
-            if (!/\.[^/.]+$/.test(path)) {
-                path += "." + (exportDialog.json ? "json" : "kbd");
-            }
-            page.presets.exportTo(exportDialog.name, path);
+            const extensions = exportDialog.selectedNameFilter.extensions;
+            const suffix = extensions.length > 0 ? String(extensions[0]).replace(/^[*.]+/, "") : (exportDialog.json ? "json" : "kbd");
+            page.presets.exportTo(exportDialog.name, exportDialog.selectedFile, suffix);
         }
     }
 
@@ -255,8 +262,9 @@ Kirigami.ScrollablePage {
     KirigamiDialogs.PromptDialog {
         id: clashDialog
 
-        // the file
+        // the file, and whether a name sent is waiting for the session's answer
         property string path: ""
+        property bool asking: false
 
         title: Words.importClashTitle
         standardButtons: KirigamiDialogs.PromptDialog.Cancel
@@ -268,6 +276,7 @@ Kirigami.ScrollablePage {
                 enabled: clashField.text !== ""
                 onTriggered: {
                     clashDialog.close();
+                    clashDialog.asking = true;
                     page.presets.importAs(clashDialog.path, clashField.text);
                 }
             }
@@ -282,6 +291,7 @@ Kirigami.ScrollablePage {
                 onAccepted: {
                     if (text !== "") {
                         clashDialog.close();
+                        clashDialog.asking = true;
                         page.presets.importAs(clashDialog.path, text);
                     }
                 }

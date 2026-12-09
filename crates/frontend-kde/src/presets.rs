@@ -16,6 +16,7 @@ use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QByteArray, QHash, QHashPair_i32_QByteArray, QModelIndex, QString, QVariant};
 use kanata_gui_core::store::Kind;
 use kanata_gui_core::text::Message;
+use kanata_gui_core::transfer;
 use kanata_gui_session::{Event, PresetList, Session};
 
 use crate::hub;
@@ -43,6 +44,8 @@ mod ffi {
     unsafe extern "C++" {
         include!("cxx-qt-lib/qstring.h");
         type QString = cxx_qt_lib::QString;
+        include!("cxx-qt-lib/qurl.h");
+        type QUrl = cxx_qt_lib::QUrl;
         include!("cxx-qt-lib/qmodelindex.h");
         type QModelIndex = cxx_qt_lib::QModelIndex;
         include!("cxx-qt-lib/qvariant.h");
@@ -109,17 +112,18 @@ mod ffi {
         #[qinvokable]
         fn remove(self: Pin<&mut PresetsModel>, name: &QString);
 
-        /// Make a preset of the JSON file at `path`, named after the file.
+        /// Make a preset of the JSON file `file` (a local one), named after the file.
         #[qinvokable]
-        fn import_file(self: Pin<&mut PresetsModel>, path: &QString);
+        fn import_file(self: Pin<&mut PresetsModel>, file: &QUrl);
 
         /// Make a preset of the file at `path`, named `name`.
         #[qinvokable]
         fn import_as(self: Pin<&mut PresetsModel>, path: &QString, name: &QString);
 
-        /// Write the preset `name` to the file at `path`.
+        /// Write the preset `name` to the local file `file`, with the extension `suffix` (of the dialog's filter, `kbd` or `json`)
+        /// when the name has none of those.
         #[qinvokable]
-        fn export_to(self: Pin<&mut PresetsModel>, name: &QString, path: &QString);
+        fn export_to(self: Pin<&mut PresetsModel>, name: &QString, file: &QUrl, suffix: &QString);
 
         /// The question before `name` is deleted.
         #[qinvokable]
@@ -190,7 +194,10 @@ impl ffi::PresetsModel {
         hub::with(|session| session.delete_preset(name));
     }
 
-    fn import_file(self: Pin<&mut Self>, path: &QString) {
+    fn import_file(self: Pin<&mut Self>, file: &QUrl) {
+        let Some(path) = file.to_local_file() else {
+            return;
+        };
         let path = PathBuf::from(path.to_string());
         hub::with(|session| session.import_preset(path));
     }
@@ -200,8 +207,13 @@ impl ffi::PresetsModel {
         hub::with(|session| session.import_preset_as(path, name));
     }
 
-    fn export_to(self: Pin<&mut Self>, name: &QString, path: &QString) {
-        let (name, path) = (name.to_string(), PathBuf::from(path.to_string()));
+    fn export_to(self: Pin<&mut Self>, name: &QString, file: &QUrl, suffix: &QString) {
+        let Some(path) = file.to_local_file() else {
+            return;
+        };
+        let path =
+            transfer::with_extension(PathBuf::from(path.to_string()), suffix.to_string() == "kbd");
+        let name = name.to_string();
         hub::with(|session| session.export_preset(name, path));
     }
 
@@ -226,10 +238,11 @@ impl ffi::PresetsModel {
             2 => QVariant::from(&item.selected),
             3 => QVariant::from(&item.note().map_or_else(QString::default, |m| words(&m))),
             4 => QVariant::from(&list.may_select(name).is_ok()),
-            5 | 8 => QVariant::from(&list.may_duplicate(name).is_ok()),
+            5 => QVariant::from(&list.may_duplicate(name).is_ok()),
+            8 => QVariant::from(&list.may_export(name).is_ok()),
             6 => QVariant::from(&list.may_rename(name).is_ok()),
             7 => QVariant::from(&list.may_delete(name).is_ok()),
-            9 => QVariant::from(&(item.kind == Kind::App && list.may_duplicate(name).is_ok())),
+            9 => QVariant::from(&(item.kind == Kind::App && list.may_export(name).is_ok())),
             _ => QVariant::default(),
         }
     }

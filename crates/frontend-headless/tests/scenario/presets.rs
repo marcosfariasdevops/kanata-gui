@@ -354,5 +354,11 @@ fn a_file_that_is_not_a_preset_is_refused() {
         refused(&mut app),
         PresetRefusal::ExportKind("notes".to_owned())
     );
+
+    // a file in the store's own directory would be taken for a preset
+    let inside = world.dirs().config.join("presets").join("copy.json");
+    app.ui.export_preset("work", &inside);
+    assert_eq!(refused(&mut app), PresetRefusal::ExportInStore);
+    assert!(!inside.exists());
     std::fs::remove_dir_all(&dir).unwrap();
 }

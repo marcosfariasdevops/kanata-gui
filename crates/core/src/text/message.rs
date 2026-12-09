@@ -137,6 +137,7 @@ pub enum Message {
     ExportKind {
         name: String,
     },
+    ExportInStore,
     /// The page of the presets while the store has none.
     PresetsEmpty,
     /// The button that shows the journal's last lines of a failed unit.
@@ -1049,6 +1050,10 @@ impl Message {
                 "{name} is a text preset: it exports only as a .kbd file.",
             )
             .with("name", name),
+            Self::ExportInStore => tr(
+                "@info:status why a preset was not exported",
+                "Choose a place outside the presets folder.",
+            ),
             Self::PresetsEmpty => tr(
                 "@info the page of the presets while there is none; New preset is the page's button",
                 "No presets yet. The first start of kanata makes the default one, and New preset makes another.",

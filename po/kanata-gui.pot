@@ -673,6 +673,11 @@ msgid "{name} is a text preset: it exports only as a .kbd file."
 msgstr ""
 
 #: crates/core/src/text/message.rs
+msgctxt "@info:status why a preset was not exported"
+msgid "Choose a place outside the presets folder."
+msgstr ""
+
+#: crates/core/src/text/message.rs
 msgctxt ""
 "@info the page of the presets while there is none; New preset is the page's "
 "button"

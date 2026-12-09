@@ -686,6 +686,11 @@ msgstr ""
 "{name} é uma predefinição de texto: só pode ser exportada como arquivo .kbd."
 
 #: crates/core/src/text/message.rs
+msgctxt "@info:status why a preset was not exported"
+msgid "Choose a place outside the presets folder."
+msgstr "Escolha um local fora da pasta das predefinições."
+
+#: crates/core/src/text/message.rs
 msgctxt ""
 "@info the page of the presets while there is none; New preset is the page's "
 "button"

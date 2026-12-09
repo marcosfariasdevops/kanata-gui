@@ -11,6 +11,7 @@
 use std::fs;
 use std::path::Path;
 
+use crate::fsutil;
 use crate::kbd;
 use crate::layout::LayoutId;
 use crate::preset::Preset;
@@ -73,6 +74,8 @@ pub enum Refusal {
     ImportInvalid(String),
     /// A text preset exports only as a .kbd.
     ExportKind(String),
+    /// The file to write is in the store's own directory, where it would be taken for a preset.
+    ExportInStore,
 }
 
 impl Refusal {
@@ -98,6 +101,7 @@ impl Refusal {
                 reason: reason.clone(),
             },
             Self::ExportKind(name) => Message::ExportKind { name: name.clone() },
+            Self::ExportInStore => Message::ExportInStore,
         }
     }
 
@@ -243,6 +247,18 @@ impl List {
         }
     }
 
+    /// Whether `name` can be exported: it is there and the app can read it.
+    ///
+    /// # Errors
+    /// The rule it breaks.
+    pub fn may_export(&self, name: &str) -> Result<(), Refusal> {
+        if self.found(name)?.status == Status::Readable {
+            Ok(())
+        } else {
+            Err(Refusal::Unusable(name.to_owned()))
+        }
+    }
+
     /// Whether `name` can be copied: it is there and the app can read it.
     ///
     /// # Errors
@@ -364,17 +380,31 @@ pub fn import(
             name
         }
     };
+    // why: the store has no save that fails on an existing name, and does not lock (its module docs); the list was read just
+    // before this, and the app is a single instance (#67)
     store.save(&name, &preset).map_err(Refusal::of)?;
     Ok(Imported::Done(name))
 }
 
 /// Writes the preset `name` to `dest`, as [`Format::of`] says: an app preset as JSON or as its generated .kbd, a text preset
-/// as its .kbd. The file is the stored one, not the unsaved changes of the window. An existing file is replaced.
+/// as its .kbd. The file is the stored one, not the unsaved changes of the window. An existing file is replaced, whole or
+/// not at all (a temp file beside it, renamed over it), and a symbolic link at `dest` is replaced and not followed. A
+/// `dest` in the store's own directory is refused: the app would take it for a preset.
 ///
 /// # Errors
-/// `NotFound`, `InvalidName`, `Unusable` for a preset the app cannot read, `ExportKind` for a text preset to a JSON file, or
-/// `Store`.
+/// `NotFound`, `InvalidName`, `Unusable` for a preset the app cannot read, `ExportKind` for a text preset to a JSON file,
+/// `ExportInStore`, or `Store`.
 pub fn export(store: &Store, name: &str, dest: &Path) -> Result<(), Refusal> {
+    let failed = |e: &dyn std::fmt::Display| Refusal::Store(format!("{}: {e}", dest.display()));
+    let parent = dest
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let parent = fs::canonicalize(parent).map_err(|e| failed(&e))?;
+    let presets = fs::canonicalize(store.presets_dir()).map_err(|e| failed(&e))?;
+    if parent.starts_with(&presets) {
+        return Err(Refusal::ExportInStore);
+    }
     let bytes = match (store.load(name).map_err(Refusal::of)?, Format::of(dest)) {
         (Loaded::App(preset), Format::Json) => {
             transfer::to_json(&preset).map_err(|e| Refusal::Store(e.to_string()))?
@@ -385,7 +415,9 @@ pub fn export(store: &Store, name: &str, dest: &Path) -> Result<(), Refusal> {
         (Loaded::Text(text), Format::Kbd) => text.into_bytes(),
         (Loaded::Text(_), Format::Json) => return Err(Refusal::ExportKind(name.to_owned())),
     };
-    fs::write(dest, bytes).map_err(|e| Refusal::Store(format!("{}: {e}", dest.display())))
+    // why: the parent is the canonical one, so a link in the directory part cannot lead into the store after the check
+    let file = dest.file_name().ok_or_else(|| failed(&"no file name"))?;
+    fsutil::write_replacing(&parent.join(file), &bytes).map_err(|e| failed(&e))
 }
 
 /// Deletes `name`, which is neither the active preset nor the last one.

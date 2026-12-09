@@ -343,3 +343,76 @@ fn a_bad_file_is_refused_and_nothing_is_saved() {
     ));
     assert_eq!(s.list().unwrap().len(), 3);
 }
+
+#[test]
+fn a_file_in_the_stores_own_directory_is_not_written() {
+    let d = TempDir::new();
+    let s = three(&d);
+    let inside = s.presets_dir();
+    for dest in [
+        inside.join("copy.json"),
+        inside.join("copy.kbd"),
+        inside.join("work.json"),
+        inside.join("../presets/x.json"),
+    ] {
+        assert_eq!(
+            export(&s, "work", &dest),
+            Err(Refusal::ExportInStore),
+            "{dest:?}"
+        );
+    }
+    // a link to the directory is no way in either
+    let link = d.path().join("link");
+    std::os::unix::fs::symlink(&inside, &link).unwrap();
+    assert_eq!(
+        export(&s, "work", &link.join("sneaky.json")),
+        Err(Refusal::ExportInStore)
+    );
+    assert_eq!(s.list().unwrap().len(), 3);
+    assert_eq!(s.load("work").unwrap(), Loaded::App(remapped()));
+    // a directory beside it is fine
+    export(&s, "work", &d.path().join("ok.json")).unwrap();
+}
+
+#[test]
+fn an_export_replaces_a_link_and_leaves_what_it_pointed_to() {
+    let d = TempDir::new();
+    let s = three(&d);
+    let target = d.path().join("precious.txt");
+    fs::write(&target, "mine").unwrap();
+    let dest = d.path().join("out.json");
+    std::os::unix::fs::symlink(&target, &dest).unwrap();
+    export(&s, "work", &dest).unwrap();
+    assert_eq!(fs::read_to_string(&target).unwrap(), "mine");
+    assert!(
+        !fs::symlink_metadata(&dest)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert!(fs::read_to_string(&dest).unwrap().contains("\"schema\""));
+    // no temp file is left beside it
+    let left: Vec<_> = fs::read_dir(d.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .filter(|n| n.ends_with(".tmp"))
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+}
+
+#[test]
+fn only_a_preset_the_app_can_read_is_exported() {
+    let d = TempDir::new();
+    let s = three(&d);
+    fs::write(s.presets_dir().join("bad.json"), "nope").unwrap();
+    let list = read_list(&s);
+    assert_eq!(list.may_export("work"), Ok(()));
+    assert_eq!(
+        list.may_export("bad"),
+        Err(Refusal::Unusable("bad".to_owned()))
+    );
+    assert_eq!(
+        list.may_export("gone"),
+        Err(Refusal::NotFound("gone".to_owned()))
+    );
+}

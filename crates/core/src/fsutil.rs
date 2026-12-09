@@ -57,7 +57,24 @@ pub fn stage(path: &Path, data: &[u8]) -> io::Result<Staged> {
 
 /// `stage` with the temp file counter as a parameter, so a test can force a name clash.
 fn stage_with(path: &Path, data: &[u8], next: &mut dyn FnMut() -> u32) -> io::Result<Staged> {
-    let target = resolve_link(path)?;
+    stage_to(resolve_link(path)?, data, next)
+}
+
+/// Like [`write_atomic`], but a symbolic link at `path` is replaced and not followed: the data never lands in the file it
+/// points to. For a file the user chose to write outside the app's own directories.
+///
+/// # Errors
+/// As [`write_atomic`].
+pub fn write_replacing(path: &Path, data: &[u8]) -> io::Result<()> {
+    static COUNTER: AtomicU32 = AtomicU32::new(0);
+    stage_to(path.to_owned(), data, &mut || {
+        COUNTER.fetch_add(1, Ordering::Relaxed)
+    })?
+    .commit()
+}
+
+/// The temp file is written beside `target`, which is where `commit` renames it.
+fn stage_to(target: PathBuf, data: &[u8], next: &mut dyn FnMut() -> u32) -> io::Result<Staged> {
     let (Some(dir), Some(name)) = (target.parent(), target.file_name()) else {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
