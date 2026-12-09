@@ -1,0 +1,127 @@
+//! The fakes the session runs on in a test: a user's directories, core's fake systemd and a fake kanata, as one
+//! [`World`]. A frontend's scenario tests use it through the `fake` feature.
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
+
+use kanata_gui_core::kanata::locate::Located;
+use kanata_gui_core::kanata::tcp::fake::{Conn, Fake};
+use kanata_gui_core::kanata::tcp::{KanataLink, TcpLink, Timing};
+use kanata_gui_core::layout::LayoutId;
+use kanata_gui_core::service::fake::{FakeSystemd, props};
+use kanata_gui_core::service::{Scope, UNIT_NAME, UinputAccess};
+
+use crate::{Dirs, Parts};
+
+fn fast() -> Timing {
+    Timing {
+        poll: Duration::from_millis(5),
+        connect_timeout: Duration::from_millis(500),
+        hello_timeout: Duration::from_millis(300),
+        backoff_initial: Duration::from_millis(10),
+        backoff_max: Duration::from_millis(40),
+        stable_after: Duration::from_secs(10),
+        reload_grace: Duration::from_millis(100),
+    }
+}
+
+/// A directory removed when dropped.
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new() -> Self {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let path = std::env::temp_dir().join(format!(
+            "kanata-gui-fake-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        // why: a leftover temp directory is harmless
+        fs::remove_dir_all(&self.0).ok();
+    }
+}
+
+/// One user's directories, a fake systemd over them, a fake kanata binary whose `--check` passes, and a fake
+/// kanata TCP server running `script` on each connection.
+pub struct World {
+    dir: TempDir,
+    pub systemd: Arc<FakeSystemd>,
+    pub tcp: Fake,
+}
+
+impl World {
+    /// # Panics
+    /// When the directories or the fake binary cannot be written.
+    #[must_use]
+    pub fn new(script: impl Fn(&mut Conn) + Send + 'static) -> Self {
+        let dir = TempDir::new();
+        let units = dir.0.join(".config/systemd/user");
+        fs::create_dir_all(&units).unwrap();
+        let kanata = dir.0.join("kanata");
+        fs::write(&kanata, "#!/bin/sh\nexit 0\n").unwrap();
+        fs::set_permissions(&kanata, fs::Permissions::from_mode(0o755)).unwrap();
+        Self {
+            systemd: Arc::new(FakeSystemd::with_unit_dir(&units)),
+            dir,
+            tcp: Fake::start(script),
+        }
+    }
+
+    /// kanata already runs, as after an earlier run of the app.
+    #[must_use]
+    pub fn running(self) -> Self {
+        self.systemd.add(
+            Scope::User,
+            UNIT_NAME,
+            props("active", "running", "success", 42, "disabled", ""),
+        );
+        self
+    }
+
+    /// The parts for a session on this world.
+    ///
+    /// # Panics
+    /// When the constant kanata version does not parse.
+    #[must_use]
+    pub fn parts(&self) -> Parts<Arc<FakeSystemd>> {
+        let addr = self.tcp.addr;
+        let kanata = self.dir.0.join("kanata");
+        Parts {
+            systemd: self.systemd.clone(),
+            // the port the unit gets is one nothing listens on, so the activation's port probe passes; the link goes
+            // to the fake
+            connect: Arc::new(move |_port| -> Box<dyn KanataLink + Send> {
+                Box::new(TcpLink::connect(addr, fast()))
+            }),
+            kanata: Arc::new(move || Located::Found {
+                path: kanata.clone(),
+                version: "1.12.0".parse().unwrap(),
+                tcp_server: true,
+            }),
+            uinput: Arc::new(|| UinputAccess::Ready),
+            dirs: Dirs::xdg(Path::new(&self.dir.0), None, None),
+            port: Fake::unused_addr().port(),
+            layout: LayoutId::Ansi,
+            tick: Duration::from_millis(10),
+            wait: Duration::from_secs(3),
+            journal_lines: 10,
+        }
+    }
+}
+
+/// A kanata that accepts a connection, greets it and then holds it open.
+pub fn hold(conn: &mut Conn) {
+    conn.handshake();
+    conn.hold();
+}

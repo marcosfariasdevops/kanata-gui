@@ -1,123 +1,18 @@
 //! The session against core's fake systemd and fake kanata, on a UI thread that is the test's own.
 
-use std::fs;
-use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
-use kanata_gui_core::kanata::locate::Located;
-use kanata_gui_core::kanata::tcp::fake::{Conn, Fake};
-use kanata_gui_core::kanata::tcp::{KanataLink, TcpLink, Timing};
-use kanata_gui_core::layout::LayoutId;
-use kanata_gui_core::service::fake::{FakeSystemd, props};
-use kanata_gui_core::service::{Scope, ServiceError, UNIT_NAME, UinputAccess};
+use kanata_gui_core::service::ServiceError;
+use kanata_gui_core::service::fake::FakeSystemd;
 
+use crate::fake::{World, hold};
 use crate::{
-    Dirs, Event, Job, KanataState, Link, Offer, Order, Parts, QuitNote, Session, StartError, Unit,
+    Event, Job, KanataState, Link, Offer, Order, Parts, QuitNote, Session, StartError, Unit,
 };
 
 const WAIT: Duration = Duration::from_secs(5);
-
-fn fast() -> Timing {
-    Timing {
-        poll: Duration::from_millis(5),
-        connect_timeout: Duration::from_millis(500),
-        hello_timeout: Duration::from_millis(300),
-        backoff_initial: Duration::from_millis(10),
-        backoff_max: Duration::from_millis(40),
-        stable_after: Duration::from_secs(10),
-        reload_grace: Duration::from_millis(100),
-    }
-}
-
-/// A directory removed when dropped.
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new() -> Self {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let path = std::env::temp_dir().join(format!(
-            "kanata-gui-session-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&path).unwrap();
-        Self(path)
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        // why: a leftover temp directory is harmless
-        fs::remove_dir_all(&self.0).ok();
-    }
-}
-
-/// One user's directories, a fake systemd over them, a fake kanata binary whose `--check` passes, and a fake
-/// kanata TCP server running `script` on each connection.
-struct World {
-    dir: TempDir,
-    systemd: Arc<FakeSystemd>,
-    tcp: Fake,
-}
-
-impl World {
-    fn new(script: impl Fn(&mut Conn) + Send + 'static) -> Self {
-        let dir = TempDir::new();
-        let units = dir.0.join(".config/systemd/user");
-        fs::create_dir_all(&units).unwrap();
-        let kanata = dir.0.join("kanata");
-        fs::write(&kanata, "#!/bin/sh\nexit 0\n").unwrap();
-        fs::set_permissions(&kanata, fs::Permissions::from_mode(0o755)).unwrap();
-        Self {
-            systemd: Arc::new(FakeSystemd::with_unit_dir(&units)),
-            dir,
-            tcp: Fake::start(script),
-        }
-    }
-
-    /// kanata already runs, as after an earlier run of the app.
-    fn running(self) -> Self {
-        self.systemd.add(
-            Scope::User,
-            UNIT_NAME,
-            props("active", "running", "success", 42, "disabled", ""),
-        );
-        self
-    }
-
-    fn parts(&self) -> Parts<Arc<FakeSystemd>> {
-        let addr = self.tcp.addr;
-        let kanata = self.dir.0.join("kanata");
-        Parts {
-            systemd: self.systemd.clone(),
-            // the port the unit gets is one nothing listens on, so the activation's port probe passes; the link goes
-            // to the fake
-            connect: Arc::new(move |_port| -> Box<dyn KanataLink + Send> {
-                Box::new(TcpLink::connect(addr, fast()))
-            }),
-            kanata: Arc::new(move || Located::Found {
-                path: kanata.clone(),
-                version: "1.12.0".parse().unwrap(),
-                tcp_server: true,
-            }),
-            uinput: Arc::new(|| UinputAccess::Ready),
-            dirs: Dirs::xdg(Path::new(&self.dir.0), None, None),
-            port: Fake::unused_addr().port(),
-            layout: LayoutId::Ansi,
-            tick: Duration::from_millis(10),
-            wait: Duration::from_secs(3),
-            journal_lines: 10,
-        }
-    }
-
-    fn start(&self) -> Ui {
-        Ui::start(self.parts())
-    }
-}
 
 /// The test's thread as the frontend's UI thread.
 struct Ui {
@@ -187,15 +82,10 @@ impl Ui {
     }
 }
 
-fn hold(conn: &mut Conn) {
-    conn.handshake();
-    conn.hold();
-}
-
 #[test]
 fn it_shows_the_window_and_the_state_at_the_start() {
     let world = World::new(hold);
-    let mut ui = world.start();
+    let mut ui = Ui::start(world.parts());
     let first = ui.state("the first state", |_| true);
     assert_eq!(
         first,
@@ -212,7 +102,7 @@ fn it_shows_the_window_and_the_state_at_the_start() {
 #[test]
 fn start_runs_kanata_and_follows_its_layer_then_stop_stops_it() {
     let world = World::new(hold);
-    let mut ui = world.start();
+    let mut ui = Ui::start(world.parts());
     ui.state("the first state", |_| true);
     ui.session.start_kanata();
     ui.state("busy", |s| s.busy);
@@ -246,7 +136,7 @@ fn a_unit_that_fails_is_reported_with_its_journal() {
     let world = World::new(hold);
     world.systemd.set_crashing(true);
     world.systemd.set_journal(&["kanata[1]: error in config"]);
-    let mut ui = world.start();
+    let mut ui = Ui::start(world.parts());
     ui.session.start_kanata();
     ui.state("waiting to be restarted", |s| {
         !s.busy && s.unit == Unit::Starting
@@ -287,7 +177,7 @@ fn a_lost_link_is_reported_and_comes_back() {
         }
     })
     .running();
-    let mut ui = world.start();
+    let mut ui = Ui::start(world.parts());
     ui.state("connected", |s| matches!(s.link, Link::Connected { .. }));
     ui.state("lost", |s| s.link == Link::Lost && s.layer.is_none());
     let back = ui.state("connected again", |s| {
@@ -299,7 +189,7 @@ fn a_lost_link_is_reported_and_comes_back() {
 #[test]
 fn quit_asks_first_while_kanata_runs_and_leaves_it_running() {
     let world = World::new(hold).running();
-    let mut ui = world.start();
+    let mut ui = Ui::start(world.parts());
     ui.state("running", |s| s.unit == Unit::Running);
     assert_eq!(ui.order(), Order::Show);
     ui.session.window_closed();
@@ -317,7 +207,7 @@ fn quit_asks_first_while_kanata_runs_and_leaves_it_running() {
 #[test]
 fn quit_does_not_ask_when_kanata_does_not_run() {
     let world = World::new(hold);
-    let mut ui = world.start();
+    let mut ui = Ui::start(world.parts());
     ui.state("not installed", |s| s.unit == Unit::NotInstalled);
     assert_eq!(ui.order(), Order::Show);
     ui.session.quit_chosen();
@@ -330,7 +220,7 @@ fn quit_during_a_start_asks_first() {
     let world = World::new(|conn| {
         conn.hold();
     });
-    let mut ui = world.start();
+    let mut ui = Ui::start(world.parts());
     ui.state("not installed", |s| s.unit == Unit::NotInstalled);
     ui.session.start_kanata();
     ui.state("busy", |s| s.busy);

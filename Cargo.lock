@@ -333,6 +333,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "kanata-gui-headless"
+version = "0.0.0"
+dependencies = [
+ "kanata-gui-core",
+ "kanata-gui-session",
+]
+
+[[package]]
 name = "kanata-gui-kde"
 version = "0.0.0"
 dependencies = [

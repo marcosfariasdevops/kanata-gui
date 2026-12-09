@@ -11,6 +11,9 @@
 //! None of them needs a call from the UI to keep going. Every event reaches the frontend's handler through the `ui`
 //! closure of [`Session::start`], in the order the session made them.
 
+/// Fakes for the tests of the session and of a frontend; no release build enables the `fake` feature.
+#[cfg(any(test, feature = "fake"))]
+pub mod fake;
 mod parts;
 mod state;
 #[cfg(test)]
