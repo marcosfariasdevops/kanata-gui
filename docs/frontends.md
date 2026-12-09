@@ -33,7 +33,7 @@ The crate named in plain text does not exist yet: #105 creates it.
 
 ## How it is checked
 - The shared crates build and test with no Qt and no GTK in their dependency tree, in the CI image with no toolkit (`base`, see [testing](testing.md)). `scripts/check/boundary.sh` fails on a toolkit crate (CXX-Qt, Qt, GTK, GLib, GIO, GDK, libadwaita) in the tree of `core`, the session or the headless frontend.
-- A frontend crate depends on the session and its toolkit. `boundary.sh` fails on a D-Bus, executor or async crate among its dependencies, and on a thread, a spawned process, file I/O, a socket, a D-Bus call or a timer in its sources (Rust, C++ and a QML `Timer`).
+- A frontend crate depends on the session and its toolkit. `boundary.sh` fails on a D-Bus, executor or async crate among its dependencies, and on a thread, a spawned process, file I/O, a socket, a D-Bus call or a timer in its sources (Rust, C++ and a QML `Timer`). The headless frontend is held to the same rules except `Instant`: its UI thread waits for events with a deadline.
 - It also fails on a command of the session that a frontend with a toolkit calls and no step of the headless scenario calls.
 - `scripts/check/scripts.sh` tests the script: it injects each kind of breach into a copy of the tree and expects `boundary.sh` to fail with its message.
 - The headless frontend drives the session from start to quit against a fake unit and a fake kanata, in an image with no toolkit. It is what a new frontend copies first.

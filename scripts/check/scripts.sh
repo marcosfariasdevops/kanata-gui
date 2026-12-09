@@ -104,10 +104,14 @@ append "$fe" 'pub fn unheard(session: &kanata_gui_session::Session) { session.un
 append crates/session/src/lib.rs 'impl Session {
     pub fn unheard(&self) {}
 }'
-mkdir -p "$ws/crates/frontend-headless/src" "$ws/crates/frontend-headless/tests"
-printf '[package]\nname = "kanata-gui-headless"\nversion = "0.0.0"\nedition = "2024"\n' > "$ws/crates/frontend-headless/Cargo.toml"
-: > "$ws/crates/frontend-headless/src/lib.rs"
-(cd "$ws" && cargo metadata --offline --format-version 1 > /dev/null)
+# why: with the headless crate in the tree, its scenario has no step for the new command yet; without it, the copy gets an empty one
+if [ ! -d "$ws/crates/frontend-headless" ]; then
+  mkdir -p "$ws/crates/frontend-headless/src"
+  printf '[package]\nname = "kanata-gui-headless"\nversion = "0.0.0"\nedition = "2024"\n' > "$ws/crates/frontend-headless/Cargo.toml"
+  : > "$ws/crates/frontend-headless/src/lib.rs"
+  (cd "$ws" && cargo metadata --offline --format-version 1 > /dev/null)
+fi
+mkdir -p "$ws/crates/frontend-headless/tests"
 expect 'boundary: a command no headless step takes' fail 'a frontend calls Session::unheard' boundary
 # every command of the session's, as a headless step that calls it (rustfmt breaks a chain over lines, and the check reads it as one)
 {

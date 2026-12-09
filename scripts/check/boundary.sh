@@ -51,14 +51,16 @@ for dir in crates/frontend-*; do
   done
   # why: a comment may name what it does not do; a line that starts with // or * is not read
   find "$dir/src" -type f \( -name '*.rs' -o -name '*.cpp' -o -name '*.h' \) | LC_ALL=C sort | while IFS= read -r file; do
-    awk -v file="$file" '
+    # why: the headless frontend's UI thread waits for the session's events with a deadline (Instant::now), which is no clock that
+    # carries a rule; its sleeps and any other timer are still read
+    awk -v file="$file" -v headless="$([ "$dir" = crates/frontend-headless ] && echo 1 || echo 0)" '
       /^[ \t]*(\/\/|\*|\/\*)/ { next }
       /zbus|QDBus|sd_bus/ { print "boundary: " file ":" NR ": a D-Bus call; the session and its desktop seam make them" }
       /std::thread|(^|[^A-Za-z_])thread::|QThread|QtConcurrent|std::jthread/ { print "boundary: " file ":" NR ": a thread; the session owns the threads" }
       /process::Command|(^|[^A-Za-z_])Command::|QProcess/ { print "boundary: " file ":" NR ": a spawned process; core and the session run programs" }
       /std::fs|(^|[^A-Za-z_])fs::|(^|[^A-Za-z_])File::|read_to_string|XDG_[A-Z]+_HOME|QFile|QStandardPaths|QSettings/ { print "boundary: " file ":" NR ": file I/O; the session reads and writes the app'"'"'s files" }
       /TcpStream|TcpListener|UdpSocket|UnixStream|std::net|QTcpSocket|QLocalSocket|QUdpSocket/ { print "boundary: " file ":" NR ": a socket; the session owns kanata'"'"'s TCP link" }
-      /QTimer|(^|[^A-Za-z_])Instant::|(^|[^A-Za-z_:])sleep[(]|::sleep/ { print "boundary: " file ":" NR ": a timer; the session owns the clocks" }
+      /QTimer|(^|[^A-Za-z_:])sleep[(]|::sleep/ || (!headless && /(^|[^A-Za-z_])Instant::/) { print "boundary: " file ":" NR ": a timer; the session owns the clocks" }
     ' "$file"
   done >> "$misses"
   find "$dir" -type f -name '*.qml' -not -path '*/target/*' | LC_ALL=C sort | while IFS= read -r file; do
