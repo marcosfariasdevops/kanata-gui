@@ -1431,6 +1431,11 @@ msgid "Another layer is named {name}."
 msgstr ""
 
 #: crates/core/src/text/message.rs
+msgctxt "@info:status a rename to the layer's own name"
+msgid "The layer already has this name."
+msgstr ""
+
+#: crates/core/src/text/message.rs
 msgctxt "@info:status a change to the layers was refused"
 msgid "The base layer stays first and cannot be deleted."
 msgstr ""

@@ -252,10 +252,6 @@ Kirigami.ScrollablePage {
 
         function send() {
             refusal.text = "";
-            if (renaming && nameField.text === page.layers.currentName) {
-                close();
-                return;
-            }
             waiting = true;
             if (renaming) {
                 page.layers.rename(page.layers.currentId, nameField.text);

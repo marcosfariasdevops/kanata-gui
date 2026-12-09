@@ -180,6 +180,16 @@ fn the_panel_follows_a_new_view_and_closes_when_its_layer_goes() {
     assert_eq!(panel.editor.targets[0].name, "main");
     assert_eq!(panel.choice.kind, Kind::LayerSwitch);
     assert!(!panel.follow(&view(&p, None)), "another layer is shown");
+    // the layer a layer action points at goes, another stays: the action points at the first target
+    let sym = p.add_layer("sym").unwrap();
+    let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    panel.set_kind(Kind::LayerSwitch);
+    assert_eq!(panel.choice.layer, Some(nav));
+    let mut fewer = p.clone();
+    fewer.delete_layer(nav).unwrap();
+    assert!(panel.follow(&view(&fewer, None)));
+    assert_eq!(panel.action(), Some(Action::LayerSwitch { layer: sym }));
+    p.delete_layer(sym).unwrap();
     // the last other layer gone: the layer kinds are no longer offered
     let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
     panel.set_kind(Kind::LayerWhileHeld);

@@ -222,7 +222,10 @@ impl Panel {
             return false;
         }
         fresh.choice = self.choice.clone();
-        if !fresh.editor.kinds.contains(&fresh.choice.kind) {
+        if fresh.editor.kinds.contains(&fresh.choice.kind) {
+            // a layer kind whose layer is gone points at the first target again
+            fresh.set_kind(fresh.choice.kind);
+        } else {
             fresh.choice.kind = Kind::Reset;
         }
         *self = fresh;

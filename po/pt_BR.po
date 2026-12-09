@@ -1516,6 +1516,11 @@ msgid "Another layer is named {name}."
 msgstr "Outra camada se chama {name}."
 
 #: crates/core/src/text/message.rs
+msgctxt "@info:status a rename to the layer's own name"
+msgid "The layer already has this name."
+msgstr "A camada já tem esse nome."
+
+#: crates/core/src/text/message.rs
 msgctxt "@info:status a change to the layers was refused"
 msgid "The base layer stays first and cannot be deleted."
 msgstr "A camada base fica em primeiro lugar e não pode ser excluída."

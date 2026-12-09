@@ -34,6 +34,8 @@ KirigamiDialogs.Dialog {
             }
         }
     ]
+    // the keyboard starts at the chosen action
+    onOpened: (kindButtons.itemAt(dialog.editor.kind) as Controls.RadioButton)?.forceActiveFocus(Qt.TabFocusReason)
     onClosed: {
         dialog.listening = false;
         if (dialog.editor.opened) {
@@ -49,6 +51,10 @@ KirigamiDialogs.Dialog {
             if (!dialog.editor.opened) {
                 dialog.close();
             }
+        }
+
+        function onWantsKeyChanged() {
+            dialog.listening = false;
         }
     }
 
@@ -80,6 +86,8 @@ KirigamiDialogs.Dialog {
                 spacing: 0
 
                 Repeater {
+                    id: kindButtons
+
                     model: dialog.editor.kindNames
 
                     delegate: Controls.RadioButton {
@@ -128,6 +136,12 @@ KirigamiDialogs.Dialog {
                     checkable: true
                     checked: dialog.listening
                     onClicked: dialog.listening = !dialog.listening
+                    // the wait ends where the focus leaves the button, which alone takes the key
+                    onActiveFocusChanged: {
+                        if (!activeFocus) {
+                            dialog.listening = false;
+                        }
+                    }
                     Keys.onPressed: event => {
                         if (!dialog.listening) {
                             return;

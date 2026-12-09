@@ -420,6 +420,8 @@ pub enum Message {
     /// The button that confirms deleting a layer that keys point at.
     DeleteLayerConfirm,
     LayerNameEmpty,
+    /// A rename to the name the layer has.
+    LayerNameUnchanged,
     /// Another layer has the name.
     LayerNameTaken {
         name: String,
@@ -1245,6 +1247,7 @@ impl Message {
                 "Another layer is named {name}.",
             )
             .with("name", name),
+            Self::LayerNameUnchanged => tr("@info:status a rename to the layer's own name", "The layer already has this name."),
             Self::LayerNotChanged => tr(
                 "@info:status a change to the layers was refused",
                 "The base layer stays first and cannot be deleted.",
