@@ -63,9 +63,14 @@ impl App {
         self.engine.as_ref().is_some_and(platform::loaded)
     }
 
-    /// Runs the event loop until the app quits; its exit code.
-    pub fn exec(&mut self) -> i32 {
-        self.app.as_mut().map_or(1, QApplication::exec)
+    /// Runs the event loop until the app quits, then closes the window and the application; its exit code, for
+    /// `std::process::exit`.
+    pub fn exec(mut self) -> i32 {
+        let code = self.app.as_mut().map_or(1, QApplication::exec);
+        // why: Qt Quick's render thread draws the window until the engine is gone; a process that exits with it alive
+        // crashes there as the exit handlers tear Qt down (#158)
+        drop(self);
+        code
     }
 
     /// Runs the events that are waiting, and returns.
