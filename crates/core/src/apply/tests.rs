@@ -208,8 +208,10 @@ fn an_unanswered_apply_is_reverted_when_the_timer_fires() {
 
     assert_eq!(w.active(), "old");
     assert_eq!(revert::read(&w.state_dir()).unwrap(), None);
-    // kanata had no unit before the apply, so the revert takes the unit file away and kanata does not run
-    assert_eq!(w.service().status().unwrap(), Status::NotInstalled);
+    // kanata had no instance before the apply, so the revert takes its drop-in away and kanata does not run; the template,
+    // which a change on trial never touches (ADR 0029), stays
+    assert_eq!(w.service().status().unwrap(), Status::Stopped);
+    assert!(!w.service().dropin_path().exists());
 }
 
 #[test]

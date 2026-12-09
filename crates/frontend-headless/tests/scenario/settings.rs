@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 
 use kanata_gui_core::kanata::locate::Located;
 use kanata_gui_core::layout::LayoutId;
-use kanata_gui_core::service::UNIT_NAME;
+use kanata_gui_core::service::unit::PORT_DROPIN;
+use kanata_gui_core::service::{TEMPLATE_NAME, UNIT_NAME};
 use kanata_gui_session::fake::{World, hold};
 use kanata_gui_session::{Event, Link, Problem, Refused, Settings, Unit};
 
@@ -87,9 +88,13 @@ fn free_port() -> u16 {
         .port()
 }
 
-/// The unit file the session writes on `world`.
+/// The unit the session writes on `world`: the template, then the default instance's port drop-in (ADR 0029).
 fn unit_text(world: &World) -> String {
-    fs::read_to_string(world.dirs().units.join(UNIT_NAME)).expect("the unit was written")
+    let units = world.dirs().units;
+    let template = fs::read_to_string(units.join(TEMPLATE_NAME)).expect("the template was written");
+    let dropin = fs::read_to_string(units.join(format!("{UNIT_NAME}.d/{PORT_DROPIN}")))
+        .expect("the drop-in was written");
+    template + &dropin
 }
 
 /// Starts kanata and waits until it runs and the link is up.
@@ -156,7 +161,7 @@ fn a_new_port_rewrites_the_unit_and_restarts_kanata() {
     assert_eq!(app.until("the new port", settings_event).port, Some(port));
     restarted(&mut app);
     assert!(
-        unit_text(&world).contains(&format!("--port 127.0.0.1:{port} ")),
+        unit_text(&world).contains(&format!("KANATA_GUI_PORT={port}\n")),
         "the unit: {}",
         unit_text(&world)
     );

@@ -494,9 +494,15 @@ fn claim_message(e: &activate::Error) -> Message {
     }
 }
 
-/// The first port above `default` and up to [`LAST_PORT`] that no claim has and nothing listens on.
+/// The first port above `default` and up to [`LAST_PORT`] that no claim has and nothing listens on. A default port set
+/// at or above [`LAST_PORT`] already chose the ephemeral range, and the search goes on up from it.
 fn free_port(default: u16, claims: &[Claim]) -> Option<u16> {
-    (default.saturating_add(1)..=LAST_PORT)
+    let last = if default < LAST_PORT {
+        LAST_PORT
+    } else {
+        u16::MAX
+    };
+    (default.saturating_add(1)..=last)
         .find(|port| !claims.iter().any(|c| c.port == *port) && !activate::port_in_use(*port))
 }
 
@@ -737,7 +743,7 @@ where
             .saturating_add(1);
         let Some(port) = free_port(self.port(), claims) else {
             return self.keyboards_refused(Message::NoFreePort {
-                first: self.port().saturating_add(1),
+                first: self.port().saturating_add(1).min(LAST_PORT),
             });
         };
         let claim = Claim {

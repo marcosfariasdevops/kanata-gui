@@ -558,10 +558,11 @@ fn a_port_change_reloads_and_restarts_a_running_unit() {
     let pid = svc.main_pid().unwrap();
     assert!(svc.apply(&spec(22000), &OK).unwrap());
     assert_ne!(svc.main_pid().unwrap(), pid);
+    // the port is the instance's drop-in's (ADR 0029)
     assert!(
-        fs::read_to_string(svc.unit_path())
+        fs::read_to_string(svc.dropin_path())
             .unwrap()
-            .contains("127.0.0.1:22000")
+            .contains("KANATA_GUI_PORT=22000")
     );
 }
 
