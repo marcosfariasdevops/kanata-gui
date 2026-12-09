@@ -63,14 +63,6 @@ fn io_error(e: &io::Error) -> ImportError {
     ImportError::Io(e.to_string())
 }
 
-// why: the flags of Linux's open(2), which the standard library has no names for and the project takes no new crates for;
-// the two architectures that differ from the generic value of O_NOFOLLOW are named
-const O_NONBLOCK: i32 = 0o4000;
-#[cfg(any(target_arch = "arm", target_arch = "aarch64"))]
-const O_NOFOLLOW: i32 = 0o100_000;
-#[cfg(not(any(target_arch = "arm", target_arch = "aarch64")))]
-const O_NOFOLLOW: i32 = 0o400_000;
-
 /// Reads the file to import: a regular file of at most [`MAX_BYTES`]. The file is opened first, without following a
 /// symbolic link and without blocking (so a FIFO or a device does not stall the session), and what it is is asked of the
 /// open handle, so it cannot change between the check and the read.
@@ -80,7 +72,7 @@ const O_NOFOLLOW: i32 = 0o400_000;
 pub fn read(path: &Path) -> Result<Vec<u8>, ImportError> {
     let file = OpenOptions::new()
         .read(true)
-        .custom_flags(O_NONBLOCK | O_NOFOLLOW)
+        .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
         .open(path)
         .map_err(|e| {
             if fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
