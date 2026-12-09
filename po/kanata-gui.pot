@@ -2605,6 +2605,26 @@ msgid ""
 "time is reverted."
 msgstr ""
 
+#: packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
+msgid "The keyboard view of a running preset"
+msgstr ""
+
+#: packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
+msgid "Editing what a key does"
+msgstr ""
+
+#: packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
+msgid "A change on trial, kept or reverted"
+msgstr ""
+
+#: packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
+msgid "The presets"
+msgstr ""
+
+#: packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
+msgid "The first-run checks"
+msgstr ""
+
 #: packaging/common/dev.marcosfarias.KanataGui.policy
 msgid "Change whether your account can use the keyboards for kanata"
 msgstr ""

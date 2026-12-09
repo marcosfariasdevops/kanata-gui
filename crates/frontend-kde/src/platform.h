@@ -39,3 +39,7 @@ bool shown(const QQmlApplicationEngine& engine, const QString& name);
 
 // Whether the engine made a root object, the window: false when its QML failed to load.
 bool loaded(const QQmlApplicationEngine& engine);
+
+// Writes what the engine's window shows to `path` as a PNG, as the window drew it; false when there is no window or the file is not
+// written. For the screenshots of docs/screenshots (scripts/dev/screenshots.sh).
+bool grab(const QQmlApplicationEngine& engine, const QString& path);

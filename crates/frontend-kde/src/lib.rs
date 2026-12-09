@@ -135,6 +135,15 @@ impl App {
         })
     }
 
+    /// Writes what the window shows to the PNG `path` (`examples/screenshots.rs`); false without a window or when the file is not
+    /// written.
+    #[must_use]
+    pub fn grab(&self, path: &str) -> bool {
+        self.engine
+            .as_ref()
+            .is_some_and(|engine| platform::grab(engine, &QString::from(path)))
+    }
+
     /// Runs `command` on the session, once it is started, as a bridge does.
     pub fn session(&self, command: impl FnOnce(&kanata_gui_session::Session)) {
         hub::with(command);
