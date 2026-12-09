@@ -12,15 +12,20 @@
 //! the watcher.
 
 use std::collections::HashMap;
+use std::future::poll_fn;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::task::{Context, Poll, Waker};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use kanata_gui_core::log;
 use kanata_gui_core::service::dbus::BusAddress;
 use kanata_gui_core::text;
 use kanata_gui_core::tray::{Entry, Label, State};
+use zbus::export::futures_core::Stream;
 use zbus::fdo::{self, RequestNameFlags, RequestNameReply};
 use zbus::proxy::CacheProperties;
 use zbus::{
@@ -28,7 +33,7 @@ use zbus::{
 };
 
 use super::{Tray, TrayEvent};
-use crate::layout::follow;
+use crate::layout::follow::{self, Changes};
 
 /// The name whose owner shows the tray and the notifications; it serves no object.
 pub const BACKGROUND: &str = "dev.marcosfarias.KanataGui.Background";
@@ -39,8 +44,12 @@ const MENU_PATH: &str = "/MenuBar";
 const ITEM_INTERFACE: &str = "org.kde.StatusNotifierItem";
 const MENU_INTERFACE: &str = "com.canonical.dbusmenu";
 
-/// How often the helper looks at the watcher and at what is shown when no signal woke it.
-const LOOK: Duration = Duration::from_millis(250);
+/// How often the helper looks at the watcher when nothing woke it: the watcher's signals and `show` wake it, so this is
+/// only the net under a host that changes with no signal.
+const LOOK: Duration = Duration::from_secs(2);
+
+/// How long after a registration that failed the next one is tried.
+const RETRY: Duration = Duration::from_secs(5);
 
 #[proxy(
     interface = "org.kde.StatusNotifierWatcher",
@@ -55,6 +64,57 @@ trait Watcher {
 
     #[zbus(signal)]
     fn status_notifier_host_registered(&self) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    fn status_notifier_host_unregistered(&self) -> zbus::Result<()>;
+}
+
+#[derive(Default)]
+struct NudgeState {
+    pending: bool,
+    waker: Option<Waker>,
+}
+
+/// A wake-up for the helper, as a stream that yields once for each run of nudges: `show` and the end of the seam send
+/// it, so the helper sleeps on its streams and not on a timer.
+#[derive(Clone, Default)]
+struct Nudge(Arc<Mutex<NudgeState>>);
+
+impl Nudge {
+    fn notify(&self) {
+        let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        state.pending = true;
+        if let Some(waker) = state.waker.take() {
+            waker.wake();
+        }
+    }
+}
+
+impl Stream for Nudge {
+    type Item = ();
+
+    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<()>> {
+        let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if std::mem::take(&mut state.pending) {
+            Poll::Ready(Some(()))
+        } else {
+            state.waker = Some(cx.waker().clone());
+            Poll::Pending
+        }
+    }
+}
+
+/// The place, in `streams`, of the first that has something; `None` when one of them ended.
+async fn which(streams: &mut [Changes]) -> Option<usize> {
+    poll_fn(|cx| {
+        for (at, stream) in streams.iter_mut().enumerate() {
+            if let Poll::Ready(item) = stream.as_mut().poll_next(cx) {
+                return Poll::Ready(item.map(|()| at));
+            }
+        }
+        Poll::Pending
+    })
+    .await
 }
 
 /// What a menu line does when chosen.
@@ -94,6 +154,11 @@ struct Shown {
     lines: Vec<Line>,
 }
 
+/// A label as dbusmenu reads it: an underscore marks a mnemonic, so a literal one is written twice.
+fn mnemonic_safe(label: &str) -> String {
+    label.replace('_', "__")
+}
+
 fn say(message: &kanata_gui_core::text::Message) -> String {
     text::show(message).text
 }
@@ -105,8 +170,8 @@ impl Shown {
             .iter()
             .map(|entry| {
                 let label = entry.label().map(|label| match label {
-                    Label::Words(message) => say(&message),
-                    Label::Name(name) => name.to_owned(),
+                    Label::Words(message) => mnemonic_safe(&say(&message)),
+                    Label::Name(name) => mnemonic_safe(name),
                 });
                 let (target, mark, enabled) = match entry {
                     Entry::Toggle { checked, enabled } => {
@@ -158,6 +223,8 @@ struct Shared {
     available: AtomicBool,
     /// The seam was dropped: the helper ends and lets the connection go.
     stop: AtomicBool,
+    /// Wakes the helper.
+    nudge: Nudge,
 }
 
 impl Shared {
@@ -408,6 +475,13 @@ impl Menu {
         property_names: Vec<String>,
     ) -> Vec<(i32, HashMap<String, OwnedVariant>)> {
         drop(property_names);
+        // no ids is every item, as the specification has it
+        let ids = if ids.is_empty() {
+            let count = self.0.inner().shown.as_ref().map_or(0, |s| s.lines.len());
+            (1..).take(count).collect()
+        } else {
+            ids
+        };
         ids.into_iter()
             .filter_map(|id| Some((id, properties(&self.0.line(id)?))))
             .collect()
@@ -466,6 +540,8 @@ impl Menu {
 pub struct DbusTray {
     shared: Arc<Shared>,
     connection: Connection,
+    /// The helper, joined when the seam is dropped.
+    helper: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl DbusTray {
@@ -479,12 +555,13 @@ impl DbusTray {
             events,
             available: AtomicBool::new(false),
             stop: AtomicBool::new(false),
+            nudge: Nudge::default(),
         });
         let connection = block_on(connect(address, &shared))
             .map_err(|e| log::warn(&format!("no tray: the bus: {e}")))
             .ok()?;
         let (helper, held) = (connection.clone(), shared.clone());
-        std::thread::spawn(move || {
+        let helper = std::thread::spawn(move || {
             block_on(async {
                 if let Err(e) = follow_desktop(&helper, &held).await {
                     log::warn(&format!("the tray stopped following the desktop: {e}"));
@@ -492,7 +569,11 @@ impl DbusTray {
             });
             held.available.store(false, Ordering::Relaxed);
         });
-        Some(Self { shared, connection })
+        Some(Self {
+            shared,
+            connection,
+            helper: Mutex::new(Some(helper)),
+        })
     }
 
     /// Sends `signal` of `interface` at `path`; a signal that cannot be sent is logged, since the next change sends
@@ -511,13 +592,29 @@ impl DbusTray {
         }
     }
 
-    fn announce(&self, revision: Option<u32>) {
-        let status = self.shared.status();
-        self.signal(ITEM_PATH, ITEM_INTERFACE, "NewTitle", &());
-        self.signal(ITEM_PATH, ITEM_INTERFACE, "NewIcon", &());
-        self.signal(ITEM_PATH, ITEM_INTERFACE, "NewAttentionIcon", &());
-        self.signal(ITEM_PATH, ITEM_INTERFACE, "NewToolTip", &());
-        self.signal(ITEM_PATH, ITEM_INTERFACE, "NewStatus", &status);
+    /// Sends the signals for what differs between `before` (none: the item was not shown) and `now`.
+    fn announce(&self, before: Option<&Shown>, now: &Shown, revision: Option<u32>) {
+        let changed = |differs: fn(&Shown, &Shown) -> bool| before.is_none_or(|b| differs(b, now));
+        if changed(|b, n| b.title != n.title) {
+            self.signal(ITEM_PATH, ITEM_INTERFACE, "NewTitle", &());
+        }
+        if changed(|b, n| b.icon != n.icon) {
+            self.signal(ITEM_PATH, ITEM_INTERFACE, "NewIcon", &());
+            self.signal(ITEM_PATH, ITEM_INTERFACE, "NewAttentionIcon", &());
+        }
+        if changed(|b, n| {
+            (&b.icon, &b.title, &b.description) != (&n.icon, &n.title, &n.description)
+        }) {
+            self.signal(ITEM_PATH, ITEM_INTERFACE, "NewToolTip", &());
+        }
+        if changed(|b, n| b.attention != n.attention) {
+            let status = if now.attention {
+                "NeedsAttention"
+            } else {
+                "Active"
+            };
+            self.signal(ITEM_PATH, ITEM_INTERFACE, "NewStatus", &status);
+        }
         if let Some(revision) = revision {
             self.signal(
                 MENU_PATH,
@@ -536,19 +633,20 @@ impl Tray for DbusTray {
 
     fn show(&self, state: &State) {
         let shown = Shown::render(state);
-        let revision = {
+        let (before, revision) = {
             let mut inner = self.shared.inner();
-            let lines_changed = inner
-                .shown
+            let before = inner.shown.replace(shown.clone());
+            let lines_changed = before
                 .as_ref()
                 .is_none_or(|before| before.lines != shown.lines);
-            inner.shown = Some(shown);
             if lines_changed {
                 inner.revision = inner.revision.wrapping_add(1);
             }
-            lines_changed.then_some(inner.revision)
+            (before, lines_changed.then_some(inner.revision))
         };
-        self.announce(revision);
+        self.announce(before.as_ref(), &shown, revision);
+        // the helper registers the item once something is shown
+        self.shared.nudge.notify();
     }
 
     fn hide(&self) {
@@ -560,6 +658,16 @@ impl Tray for DbusTray {
 impl Drop for DbusTray {
     fn drop(&mut self) {
         self.shared.stop.store(true, Ordering::Relaxed);
+        self.shared.nudge.notify();
+        let helper = self
+            .helper
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(helper) = helper {
+            // why: an Err is the helper's panic, which the panic hook has already reported
+            helper.join().ok();
+        }
     }
 }
 
@@ -581,7 +689,10 @@ async fn connect(address: &BusAddress, shared: &Arc<Shared>) -> zbus::Result<Con
 async fn follow_desktop(connection: &Connection, shared: &Shared) -> zbus::Result<()> {
     let bus = fdo::DBusProxy::new(connection).await?;
     // why: made before the request, so the answer of a queued request is not missed
-    let mut acquired = follow::change(bus.receive_name_acquired().await?);
+    let mut waiting = [
+        follow::change(bus.receive_name_acquired().await?),
+        Box::pin(shared.nudge.clone()) as Changes,
+    ];
     // why: no flag: the request queues, never replaces an owner and lets nobody replace it (ADR 0009)
     let reply = connection
         .request_name_with_flags(BACKGROUND, RequestNameFlags::empty())
@@ -591,17 +702,18 @@ async fn follow_desktop(connection: &Connection, shared: &Shared) -> zbus::Resul
         RequestNameReply::PrimaryOwner | RequestNameReply::AlreadyOwner
     ) {
         // queued: the bus hands the name over when the owner quits; any NameAcquired of ours is read as that, and the
-        // stream is rechecked against the owner of the name
+        // owner of the name is asked
         loop {
             if shared.stop.load(Ordering::Relaxed) {
                 return Ok(());
             }
-            let heard =
-                follow::within(LOOK, follow::any(std::slice::from_mut(&mut acquired))).await;
             // the stream ended: the bus went away
-            if heard == Some(None) {
+            let Some(heard) = follow::within(LOOK, which(&mut waiting))
+                .await
+                .map_or(Some(None), |heard| heard.map(Some))
+            else {
                 return Ok(());
-            }
+            };
             if heard.is_some() && owns(&bus, connection).await {
                 break;
             }
@@ -614,9 +726,12 @@ async fn follow_desktop(connection: &Connection, shared: &Shared) -> zbus::Resul
     let mut changes = [
         follow::owner_changes(connection, WATCHER).await?,
         follow::change(watcher.receive_status_notifier_host_registered().await?),
+        follow::change(watcher.receive_status_notifier_host_unregistered().await?),
+        Box::pin(shared.nudge.clone()) as Changes,
     ];
     let me = connection.unique_name().map(ToString::to_string);
     let mut registered = false;
+    let mut retry_at: Option<Instant> = None;
     while !shared.stop.load(Ordering::Relaxed) {
         let present = follow::has_owner(connection, WATCHER)
             .await
@@ -631,16 +746,30 @@ async fn follow_desktop(connection: &Connection, shared: &Shared) -> zbus::Resul
             registered = false;
         } else if !registered
             && shown
+            && retry_at.is_none_or(|at| Instant::now() >= at)
             && let Some(me) = &me
         {
             match watcher.register_status_notifier_item(me).await {
-                Ok(()) => registered = true,
-                Err(e) => log::warn(&format!("the tray could not register its item: {e}")),
+                Ok(()) => {
+                    registered = true;
+                    retry_at = None;
+                }
+                Err(e) => {
+                    log::warn(&format!("the tray could not register its item: {e}"));
+                    retry_at = Some(Instant::now() + RETRY);
+                }
             }
         }
-        // a stream that ended is a bus that went away
-        if follow::within(LOOK, follow::any(&mut changes)).await == Some(None) {
-            return Ok(());
+        match follow::within(LOOK, which(&mut changes)).await {
+            // a stream that ended is a bus that went away
+            Some(None) => return Ok(()),
+            // a watcher that came, went or restarted forgot the items: the item is registered again; the same when
+            // its host went
+            Some(Some(0 | 2)) => {
+                registered = false;
+                retry_at = None;
+            }
+            _ => {}
         }
     }
     Ok(())
@@ -678,7 +807,7 @@ mod render_tests {
                 },
                 Entry::Separator,
                 Entry::Preset {
-                    name: "home".to_owned(),
+                    name: "my_home".to_owned(),
                     checked: false,
                     enabled: false,
                 },
@@ -714,8 +843,9 @@ mod render_tests {
                 ),
                 (None, None, Mark::None, true),
                 (
-                    Some("home"),
-                    Some(Target::Preset("home".to_owned())),
+                    // an underscore is a mnemonic's mark to dbusmenu: a literal one is written twice
+                    Some("my__home"),
+                    Some(Target::Preset("my_home".to_owned())),
                     Mark::Radio(false),
                     false
                 ),

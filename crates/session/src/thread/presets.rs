@@ -65,6 +65,17 @@ where
             } else {
                 Ok(List::default())
             };
+            // a preset removed outside the app is no longer one the user kept (ADR 0022)
+            if let Ok(read) = &read
+                && self
+                    .remembered
+                    .value()
+                    .kept
+                    .iter()
+                    .any(|name| read.get(name).is_none())
+            {
+                self.change_kept(|kept| kept.retain(|name| read.get(name).is_some()));
+            }
             self.listed = Some(read.unwrap_or_else(|e| {
                 log::error(&format!("the presets cannot be listed: {e}"));
                 List::default()
@@ -153,7 +164,7 @@ where
             list.active() == Some(name.as_str()) || self.remembered.value().kept.contains(&name);
         if !offered {
             // why: the tray cannot show the countdown, so a preset the user never kept is not one it can run
-            return Err(Refusal::Unusable(name));
+            return Err(Refusal::NotKept(name));
         }
         self.switch(name)?;
         if let Some(from) = &mut self.switching_from {

@@ -61,6 +61,7 @@ fn the_presets() -> Vec<Message> {
         Message::PresetDeleteActive { name: s("work") },
         Message::PresetDeleteLast,
         Message::PresetUnusable { name: s("work") },
+        Message::PresetNotKept { name: s("work") },
         Message::PresetsLocked,
         Message::ImportClashQuestion { name: s("work") },
         Message::PresetImported { name: s("work") },

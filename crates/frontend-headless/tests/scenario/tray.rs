@@ -160,7 +160,7 @@ fn only_the_presets_that_were_kept_are_run_from_the_tray_and_with_no_question() 
         Event::PresetRefused(r) => Some(r.clone()),
         _ => None,
     });
-    assert_eq!(refused, PresetRefusal::Unusable("work".to_owned()));
+    assert_eq!(refused, PresetRefusal::NotKept("work".to_owned()));
 
     // the window switches to work on trial, and Keep keeps it
     app.ui.switch_preset("work");

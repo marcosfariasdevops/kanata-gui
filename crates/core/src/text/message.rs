@@ -107,6 +107,9 @@ pub enum Message {
         name: String,
     },
     PresetDeleteLast,
+    PresetNotKept {
+        name: String,
+    },
     PresetUnusable {
         name: String,
     },
@@ -1027,6 +1030,11 @@ impl Message {
             Self::PresetUnusable { name } => tr(
                 "@info:status why the preset cannot be shown or copied; {name} is its name",
                 "This app cannot read {name}.",
+            )
+            .with("name", name),
+            Self::PresetNotKept { name } => tr(
+                "@info:status why the tray cannot run the preset; {name} is its name",
+                "{name} was never kept, so run it from the window first.",
             )
             .with("name", name),
             Self::PresetsLocked => tr(

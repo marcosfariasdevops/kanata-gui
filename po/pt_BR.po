@@ -601,6 +601,13 @@ msgid "This app cannot read {name}."
 msgstr "Este aplicativo não consegue ler {name}."
 
 #: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why the tray cannot run the preset; {name} is its name"
+msgid "{name} was never kept, so run it from the window first."
+msgstr "{name} nunca foi mantida; execute-a antes pela janela."
+
+#: crates/core/src/text/message.rs
 msgctxt "@info:status why the list of presets cannot change now"
 msgid "Keep or revert the last changes first."
 msgstr "Mantenha ou reverta as últimas alterações primeiro."

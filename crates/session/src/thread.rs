@@ -45,18 +45,45 @@ mod changes;
 mod live;
 mod presets;
 
-/// Hands the tray's clicks, which come on a channel of the seam's own, to the session thread's inputs; the tray.
-fn forward_tray(seam: TraySeam, input: &Sender<Input>) -> Arc<dyn Tray> {
+/// How long the thread that hands the tray's clicks over waits for one before it looks at whether it is to end.
+const TRAY_LOOK: Duration = Duration::from_millis(100);
+
+/// The thread that hands the tray's clicks to the session's inputs.
+struct Forwarder {
+    stop: Arc<AtomicBool>,
+    thread: thread::JoinHandle<()>,
+}
+
+impl Forwarder {
+    /// Ends the thread and waits for it.
+    fn finish(self) {
+        self.stop.store(true, Ordering::Relaxed);
+        // why: an Err is the thread's panic, which the panic hook has already reported
+        self.thread.join().ok();
+    }
+}
+
+/// Hands the tray's clicks, which come on a channel of the seam's own, to the session thread's inputs, and returns the
+/// tray. A `Receiver` cannot be waited on beside the inputs, so the clicks cross by a thread of their own (ADR 0020).
+fn forward_tray(seam: TraySeam, input: &Sender<Input>) -> (Arc<dyn Tray>, Forwarder) {
     let to = input.clone();
     let events = seam.events;
-    thread::spawn(move || {
-        while let Ok(event) = events.recv() {
-            if to.send(Input::Tray(event)).is_err() {
-                break;
+    let stop = Arc::new(AtomicBool::new(false));
+    let ending = stop.clone();
+    let thread = thread::spawn(move || {
+        while !ending.load(Ordering::Relaxed) {
+            match events.recv_timeout(TRAY_LOOK) {
+                Ok(event) => {
+                    if to.send(Input::Tray(event)).is_err() {
+                        break;
+                    }
+                }
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => break,
             }
         }
     });
-    seam.tray
+    (seam.tray, Forwarder { stop, thread })
 }
 
 /// kanata pushes its layer on connect, but a reconnect may follow a restart: asks, so the answer is the layer now.
@@ -386,7 +413,7 @@ where
         journal_lines: parts.journal_lines,
         tray: None,
     };
-    let tray = seam.map(|seam| forward_tray(seam, &input));
+    let (tray, forwarder) = seam.map(|seam| forward_tray(seam, &input)).unzip();
     thread::spawn(move || {
         let settings = Slot::<Settings>::open(&parts.dirs.config);
         let remembered = Slot::open(&parts.dirs.state);
@@ -457,6 +484,11 @@ where
             window,
         };
         runner.run(&inputs);
+        // the seam's own helper ends with its tray, and the forwarder with its stop
+        runner.tray = None;
+        if let Some(forwarder) = forwarder {
+            forwarder.finish();
+        }
     })
 }
 

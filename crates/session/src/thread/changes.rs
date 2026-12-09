@@ -396,7 +396,12 @@ where
                 }
             }
             Answered::Reverted => self.trial_reverted(),
-            _ => {}
+            // the keep failed: the change is still on trial, so the window shows its countdown and Keep after all
+            Answered::Failed(_) | Answered::Reverting => {
+                if let Some(from) = &mut self.switching_from {
+                    from.keep_at_once = false;
+                }
+            }
         }
         match &answered {
             Answered::Kept => {
@@ -482,7 +487,12 @@ where
     pub(super) fn publish_changes(&mut self) {
         self.changes.editable = self.edits.is_some() && self.shows_active();
         self.changes.unapplied = self.edits.as_ref().is_some_and(Edits::is_dirty);
-        if self.changes_sent.as_ref() != Some(&self.changes) {
+        // a switch from the tray is kept at once: its countdown is never shown, since nobody is there to answer it
+        let at_once = self
+            .switching_from
+            .as_ref()
+            .is_some_and(|from| from.keep_at_once);
+        if !at_once && self.changes_sent.as_ref() != Some(&self.changes) {
             self.changes_sent = Some(self.changes.clone());
             (self.emit)(Event::Changes(self.changes.clone()));
         }
