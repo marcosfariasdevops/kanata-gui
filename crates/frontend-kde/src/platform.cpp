@@ -2,6 +2,7 @@
 
 #include <QtCore/QDir>
 #include <QtCore/QString>
+#include <QtCore/QtGlobal>
 #include <QtQuickControls2/QQuickStyle>
 
 void choose_style(const QQmlApplicationEngine& engine)
@@ -20,4 +21,10 @@ void choose_style(const QQmlApplicationEngine& engine)
         }
     }
     QQuickStyle::setStyle(QStringLiteral("Basic"));
+}
+
+void set_activation_token(const QString& token)
+{
+    // why: Qt's Wayland integration takes the token of an activation from this variable (xdg-activation-v1)
+    qputenv("XDG_ACTIVATION_TOKEN", token.toUtf8());
 }

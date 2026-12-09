@@ -8,7 +8,7 @@
 use std::cell::RefCell;
 
 use cxx_qt::{CxxQtThread, Threading};
-use kanata_gui_session::{Event, Parts, Session};
+use kanata_gui_session::{Event, Instance, Parts, Session};
 
 /// A bridge that takes the session's events; false once its object is gone, which drops it. It queues the event on its
 /// object and returns: it runs while the hub dispatches, so it calls nothing of the hub's.
@@ -20,10 +20,17 @@ struct Hub {
     listeners: Vec<Listener>,
     /// The last keyboard view, for a listener that comes later.
     keyboard: Option<Event>,
+    /// The name this launch owns, served once the session starts (ADR 0009).
+    instance: Option<Instance>,
 }
 
 thread_local! {
     static HUB: RefCell<Hub> = RefCell::new(Hub::default());
+}
+
+/// Keeps the single-instance name this launch claimed until the session starts and serves it.
+pub fn keep(instance: Instance) {
+    HUB.with(|hub| hub.borrow_mut().instance = Some(instance));
 }
 
 /// Starts the session, once; every closure it has for the UI thread is queued on `object`'s.
@@ -39,6 +46,9 @@ pub fn start<T: Threading + 'static>(object: CxxQtThread<T>) {
         },
         |event| dispatch(&event),
     );
+    if let Some(instance) = HUB.with(|hub| hub.borrow_mut().instance.take()) {
+        session.serve(instance);
+    }
     HUB.with(|hub| hub.borrow_mut().session = Some(session));
 }
 

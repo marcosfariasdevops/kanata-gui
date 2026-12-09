@@ -2,8 +2,10 @@
 //! [`World`]. A frontend's scenario tests use it through the `fake` feature.
 
 use std::fs;
+use std::io::{BufRead, BufReader};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -12,6 +14,7 @@ use kanata_gui_core::kanata::locate::Located;
 use kanata_gui_core::kanata::tcp::fake::{Conn, Fake};
 use kanata_gui_core::kanata::tcp::{KanataLink, TcpLink, Timing};
 use kanata_gui_core::sandbox::Sandbox;
+use kanata_gui_core::service::dbus::BusAddress;
 use kanata_gui_core::service::fake::{FakeSystemd, props};
 use kanata_gui_core::service::{Scope, UNIT_NAME, UinputAccess};
 
@@ -150,6 +153,51 @@ impl World {
             wait: Duration::from_secs(3),
             journal_lines: 10,
         }
+    }
+}
+
+/// A `dbus-daemon` of its own, killed with the value: a private session bus for the tests of what talks D-Bus. Needs
+/// `dbus-daemon`, which the CI image has.
+pub struct PrivateBus {
+    daemon: Child,
+    /// The bus's address, as `DBUS_SESSION_BUS_ADDRESS` says it.
+    pub address: String,
+}
+
+impl PrivateBus {
+    /// Starts the daemon and waits for its address.
+    ///
+    /// # Panics
+    /// When `dbus-daemon` does not start.
+    #[must_use]
+    pub fn start() -> Self {
+        let mut daemon = Command::new("dbus-daemon")
+            .args(["--session", "--nofork", "--print-address=1"])
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("dbus-daemon is in the CI image");
+        let mut address = String::new();
+        BufReader::new(daemon.stdout.take().expect("piped"))
+            .read_line(&mut address)
+            .expect("the daemon prints its address");
+        Self {
+            daemon,
+            address: address.trim().to_owned(),
+        }
+    }
+
+    /// The bus as the session's seams take it.
+    #[must_use]
+    pub fn bus(&self) -> BusAddress {
+        BusAddress::Address(self.address.clone())
+    }
+}
+
+impl Drop for PrivateBus {
+    fn drop(&mut self) {
+        // why: the daemon may be gone already, and nothing is left to do about it
+        let _ = self.daemon.kill();
+        let _ = self.daemon.wait();
     }
 }
 

@@ -35,6 +35,8 @@ pub(crate) enum Input {
     /// The window was closed or Quit was chosen.
     Quit,
     QuitConfirmed,
+    /// A second launch asked for the window, with its activation token if it had one.
+    Raise(Option<String>),
     /// The session was dropped.
     Halt,
     Started(Result<(Activated, BoxedLink), StartError>),
@@ -383,6 +385,7 @@ where
             Input::WindowState(state) => self.remember_window(state),
             Input::Halt => {}
             Input::Quit => self.quit(),
+            Input::Raise(token) => (self.emit)(Event::Window(Order::Raise(token))),
             Input::QuitConfirmed => (self.emit)(Event::Window(Order::Quit { code: 0 })),
             Input::Started(result) => {
                 self.state.busy = false;

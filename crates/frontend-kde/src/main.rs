@@ -4,6 +4,7 @@ use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};
 use cxx_qt_lib_extras::QApplication;
 use kanata_gui_core::about;
 use kanata_gui_core::text::Message;
+use kanata_gui_session::{Claim, claim_session};
 
 mod hub;
 mod identity;
@@ -30,6 +31,12 @@ fn locale_dir() -> PathBuf {
 }
 
 fn main() {
+    // why: before anything else starts, so a second launch exits at once; the session serves the name for the first (ADR 0009)
+    match claim_session(APP_ID) {
+        Claim::First(instance) => hub::keep(instance),
+        Claim::Second => return,
+        Claim::Alone(why) => eprintln!("{} {why}", about::NAME),
+    }
     // why: before the first message is shown; the language is the process's and does not change while it runs
     kanata_gui_core::text::init(&locale_dir());
     // why: a QApplication, not a QGuiApplication, so Plasma's platform theme picks the org.kde.desktop style (ADR 0008)

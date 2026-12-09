@@ -2,8 +2,6 @@
 //! sources read and what they ignore is the one the ADR asks for. Needs `dbus-daemon`, which the CI image has.
 
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader};
-use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -14,6 +12,7 @@ use zbus::{Connection, OwnedVariant, Variant, block_on, connection, interface};
 
 use super::{Chain, Found, GnomeSource, KdeSource, LayoutSource, Source, SystemDefaultSource};
 use super::{gnome, kde, locale1};
+use crate::fake::PrivateBus;
 
 const SLOW: Duration = Duration::from_secs(5);
 
@@ -128,33 +127,7 @@ fn locale1_takes_the_first_of_each_list() {
     assert_eq!(locale1::names("", "", "", ""), None);
 }
 
-/// A `dbus-daemon` of its own, killed with the value.
-struct PrivateBus {
-    daemon: Child,
-    address: String,
-}
-
 impl PrivateBus {
-    fn start() -> Self {
-        let mut daemon = Command::new("dbus-daemon")
-            .args(["--session", "--nofork", "--print-address=1"])
-            .stdout(Stdio::piped())
-            .spawn()
-            .expect("dbus-daemon is in the CI image");
-        let mut address = String::new();
-        BufReader::new(daemon.stdout.take().expect("piped"))
-            .read_line(&mut address)
-            .expect("the daemon prints its address");
-        Self {
-            daemon,
-            address: address.trim().to_owned(),
-        }
-    }
-
-    fn address(&self) -> BusAddress {
-        BusAddress::Address(self.address.clone())
-    }
-
     /// A connection that owns `name` and serves `object` at `path`.
     fn serve<T: zbus::object_server::Interface>(
         &self,
@@ -179,13 +152,6 @@ impl PrivateBus {
                 .await
                 .unwrap()
         })
-    }
-}
-
-impl Drop for PrivateBus {
-    fn drop(&mut self) {
-        let _ = self.daemon.kill();
-        let _ = self.daemon.wait();
     }
 }
 
@@ -271,7 +237,7 @@ fn kde_follows_the_layout_and_the_owner_alone() {
             delay: Duration::ZERO,
         },
     );
-    let source = KdeSource::on(bus.address(), kxkbrc_file("follow"), SLOW);
+    let source = KdeSource::on(bus.bus(), kxkbrc_file("follow"), SLOW);
     becomes(&source, Some(&with_kxkbrc("pt", "")));
     assert_eq!(source.active().unwrap().source, Source::Kde);
 
@@ -300,7 +266,7 @@ fn kde_follows_the_layout_and_the_owner_alone() {
 #[test]
 fn kde_is_absent_until_its_name_has_an_owner_and_again_when_it_goes() {
     let bus = PrivateBus::start();
-    let source = KdeSource::on(bus.address(), kxkbrc_file("owner"), SLOW);
+    let source = KdeSource::on(bus.bus(), kxkbrc_file("owner"), SLOW);
     source.settle(Duration::from_secs(5));
     assert_eq!(source.active(), None);
 
@@ -328,11 +294,7 @@ fn a_source_that_answers_too_late_is_absent() {
             delay: Duration::from_millis(1500),
         },
     );
-    let source = KdeSource::on(
-        bus.address(),
-        kxkbrc_file("slow"),
-        Duration::from_millis(300),
-    );
+    let source = KdeSource::on(bus.bus(), kxkbrc_file("slow"), Duration::from_millis(300));
     source.settle(Duration::from_secs(5));
     assert_eq!(source.active(), None);
 }
@@ -369,7 +331,7 @@ fn gnome_follows_the_portal_and_the_owner_alone() {
             state: state.clone(),
         },
     );
-    let source = GnomeSource::on(bus.address(), SLOW);
+    let source = GnomeSource::on(bus.bus(), SLOW);
     becomes(&source, Some(&names("us", "")));
     assert_eq!(source.active().unwrap().source, Source::Gnome);
 
@@ -444,7 +406,7 @@ fn locale1_follows_its_properties_and_the_owner_alone() {
             layout: layout.clone(),
         },
     );
-    let source = SystemDefaultSource::on(bus.address(), SLOW);
+    let source = SystemDefaultSource::on(bus.bus(), SLOW);
     let mut first = names("br", "thinkpad");
     first.model = "pc105".to_owned();
     becomes(&source, Some(&first.clone()));
@@ -483,8 +445,8 @@ fn the_chain_takes_the_first_source_with_an_answer() {
             layout: Arc::new(Mutex::new("br".to_owned())),
         },
     );
-    let kde = KdeSource::on(bus.address(), kxkbrc_file("chain"), SLOW);
-    let system = SystemDefaultSource::on(bus.address(), SLOW);
+    let kde = KdeSource::on(bus.bus(), kxkbrc_file("chain"), SLOW);
+    let system = SystemDefaultSource::on(bus.bus(), SLOW);
     kde.settle(Duration::from_secs(5));
     system.settle(Duration::from_secs(5));
     let chain = Chain(vec![Box::new(kde), Box::new(system)]);
