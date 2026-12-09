@@ -329,6 +329,17 @@ impl Headless {
         self.session.run_text(name.to_owned(), text.to_owned());
     }
 
+    /// The user confirmed the question before a text that uses `cmd` runs: run the preset `name`.
+    pub fn switch_preset_confirmed(&self, name: &str) {
+        self.session.switch_preset_confirmed(name.to_owned());
+    }
+
+    /// The same, for the draft `text` of the active text preset `name`.
+    pub fn run_text_confirmed(&self, name: &str, text: &str) {
+        self.session
+            .run_text_confirmed(name.to_owned(), text.to_owned());
+    }
+
     /// The user closed the window.
     pub fn close_window(&self) {
         self.session.window_closed();
