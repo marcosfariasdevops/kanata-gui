@@ -285,6 +285,8 @@ pub enum Message {
     ClaimsIntro,
     /// The switch that gives a keyboard a preset of its own.
     ClaimKeyboard,
+    /// The default instance, in a list of the instances: every keyboard without a preset of its own.
+    InstanceDefault,
     /// The label of the list of a keyboard's own preset.
     LabelKeyboardPreset,
     /// A text preset cannot run while a keyboard is claimed.
@@ -1282,6 +1284,7 @@ impl Message {
             Self::ClaimsTitle,
             Self::ClaimsIntro,
             Self::ClaimKeyboard,
+            Self::InstanceDefault,
             Self::LabelKeyboardPreset,
             Self::TextPresetClaimed,
             Self::ClaimPending,
@@ -2466,6 +2469,7 @@ impl Message {
             Self::ClaimsTitle => tr("@title:group the keyboards that may run a preset of their own", "Keyboards with a preset of their own"),
             Self::ClaimsIntro => tr("@info what giving a keyboard a preset of its own does", "A keyboard with a preset of its own runs its own kanata. Every other keyboard runs the default preset."),
             Self::ClaimKeyboard => tr("@option:check give this keyboard a preset of its own", "Own preset"),
+            Self::InstanceDefault => tr("@item:inlistbox the kanata of every keyboard without a preset of its own", "Every other keyboard"),
             Self::LabelKeyboardPreset => tr("@label:listbox the preset a keyboard with a preset of its own runs", "Preset"),
             Self::TextPresetClaimed => tr("@info:status why a config written as text cannot run", "A config written as text cannot run while a keyboard has a preset of its own. Convert it first."),
             Self::ClaimPending => tr("@info:status why a keyboard cannot get or lose a preset of its own now", "Keep or revert the change on trial first."),
