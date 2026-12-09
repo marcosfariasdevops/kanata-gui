@@ -70,8 +70,8 @@ jobs:
         run: sh scripts/check/lint.sh
       - name: docs
         run: sh scripts/check/docs.sh
-      # why: a change to the documentation alone builds nothing (scripts/ci/changes.sh); the checks above (commits, secrets, lint, docs) and the boundary, i18n and
-      # scripts checks below, which need no build, run on it
+      # why: a change to the documentation alone builds nothing (scripts/ci/changes.sh), and the boundary, install and scripts checks below,
+      # which read no documentation, skip it too; the checks above and i18n (it reads docs/glossary.md) run on every change
       - name: changes
         id: changes
         env:
@@ -98,7 +98,7 @@ jobs:
       # why: the frontend boundary of ADR 0008: no toolkit in the shared crates, no thread, process, file, socket, D-Bus call or timer
       # in a frontend (docs/frontends.md); it reads the manifests and the sources, it builds nothing
       - name: boundary
-        if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') }}
+        if: ${{ steps.changes.outputs.run == 'true' && !startsWith(github.event.pull_request.title, 'WIP:') }}
         run: sh scripts/check/boundary.sh
       # why: the text catalog of ADR 0011: the template is what extraction gives, each translation is in step with it, and no QML or
       # Rust holds words of its own (the tools are in the base image, no Qt needed); it reads docs/glossary.md, so docs run it too
@@ -108,11 +108,11 @@ jobs:
       # why: the install layout of packaging/install.manifest, staged without a build and linted (desktop-file-validate, appstreamcli,
       # udevadm verify, systemd-sysusers); the source offer it stages reads the submodule, so it is fetched here too
       - name: install
-        if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') }}
+        if: ${{ steps.changes.outputs.run == 'true' && !startsWith(github.event.pull_request.title, 'WIP:') }}
         run: git submodule update --init --depth 1 third_party/kanata && sh scripts/check/install.sh
       # why: the tests of the checks above, each breach injected into a copy of the tree
       - name: scripts
-        if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') }}
+        if: ${{ steps.changes.outputs.run == 'true' && !startsWith(github.event.pull_request.title, 'WIP:') }}
         run: sh scripts/check/scripts.sh
       # why: the compiler cache's hits and misses, to read how much a run reused
       - name: cache
