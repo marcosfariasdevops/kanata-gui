@@ -37,12 +37,9 @@ Item {
 
     // the space between neighbouring caps
     readonly property real gap: Kirigami.Units.smallSpacing / 2
-    readonly property color fill: activeFocus ? Kirigami.Theme.highlightColor
-        // why: a light tint of the highlight, under the label, so the label keeps its contrast
-        : remapped ? Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.backgroundColor, Kirigami.Theme.highlightColor, 0.2)
-        : Kirigami.Theme.backgroundColor
-    readonly property color edge: remapped || activeFocus ? Kirigami.Theme.highlightColor
-        : Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, Kirigami.Theme.frameContrast)
+    // why: a remapped key's fill is a light tint of the highlight, under the label, so the label keeps its contrast
+    readonly property color fill: activeFocus ? Kirigami.Theme.highlightColor : remapped ? Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.backgroundColor, Kirigami.Theme.highlightColor, 0.2) : Kirigami.Theme.backgroundColor
+    readonly property color edge: remapped || activeFocus ? Kirigami.Theme.highlightColor : Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, Kirigami.Theme.frameContrast)
     // why: a hairline edge, twice as thick on a remapped or focused key
     readonly property real edgeWidth: remapped || activeFocus ? 2 : 1
 
