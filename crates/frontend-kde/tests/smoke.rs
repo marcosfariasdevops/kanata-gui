@@ -1,5 +1,5 @@
 //! The smoke test of the KDE frontend: the window's QML, run offscreen on the session's fakes through what a user meets
-//! (kanata not there, running, stopped, a start that fails and a unit that failed with its journal, every physical
+//! (kanata not there, running, stopped, the notice of a kanata used in place of the bundled one, a start that fails and a unit that failed with its journal, every physical
 //! layout drawn, the About page, the Quit question), logs no warning but the ones on [`KNOWN`]. The logic is the
 //! session's and the headless scenario's (docs/testing.md); this proves that the QML loads and binds.
 //!
@@ -8,10 +8,13 @@
 //! headed by [`MARK`] (`QT_MESSAGE_PATTERN`).
 
 use std::cell::RefCell;
+use std::path::PathBuf;
 use std::process::{Command, ExitCode};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use kanata_gui_core::kanata::locate::{BundledProblem, Located};
 use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::{Action, Preset};
 use kanata_gui_core::store::Store;
@@ -159,7 +162,26 @@ struct Window {
 
 impl Window {
     fn open(world: &World) -> Self {
-        let app = App::new(world.parts());
+        // the bundled kanata is missing and the one the world has is used in its place: the header's notice shows
+        let mut parts = world.parts();
+        let locate = parts.kanata.clone();
+        parts.kanata = Arc::new(move |chosen| match locate(chosen) {
+            Located::Found {
+                path,
+                version,
+                tcp_server,
+                ..
+            } => Located::Found {
+                path,
+                version,
+                tcp_server,
+                bundled_problem: Some(BundledProblem::Missing {
+                    path: PathBuf::from("/usr/libexec/kanata-gui/kanata"),
+                }),
+            },
+            other => other,
+        });
+        let app = App::new(parts);
         assert!(app.loaded(), "the window's QML did not load");
         let seen = Rc::new(RefCell::new(Vec::new()));
         let log = seen.clone();
@@ -223,6 +245,9 @@ fn child() -> ! {
     window.state("the first state", |s| s.unit == Unit::NotInstalled);
     window.until("the window to show", |e| {
         matches!(e, Event::Window(Order::Show)).then_some(())
+    });
+    window.until("the notice of the kanata found", |e| {
+        matches!(e, Event::Installation(Some(_))).then_some(())
     });
 
     // every physical layout drawn, the settings' default (ANSI) last again
