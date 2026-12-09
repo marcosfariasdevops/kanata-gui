@@ -2,6 +2,7 @@
 //! the tap-hold timings. The page only draws this; what each setting does to the config is [`crate::kbd`]'s, and
 //! whether a change needs a restart is [`crate::apply`]'s (ADR 0003).
 
+use crate::defcfg_options::DefcfgOptions;
 use crate::devices::{self, Row};
 use crate::preset::{Preset, TapHoldTimings};
 
@@ -10,12 +11,14 @@ use crate::preset::{Preset, TapHoldTimings};
 pub struct View {
     /// The generated config has `process-unmapped-keys yes`: the setting, or a key that needs it.
     pub process_unmapped_keys: bool,
-    /// A key needs `process-unmapped-keys yes`, so the setting cannot be turned off while it does.
+    /// A key needs `process-unmapped-keys yes`, or `block-unmapped-keys` is on, so the setting cannot be turned off.
     pub unmapped_keys_forced: bool,
     /// The timings a tap-hold takes that has none of its own.
     pub tap_hold: TapHoldTimings,
     /// How long a one-shot waits for the next press, in milliseconds (#34).
     pub one_shot_timeout: u16,
+    /// The other `defcfg` options (#48): the named ones and the raw list.
+    pub defcfg: DefcfgOptions,
     /// The keyboards connected now and the ones to leave alone, by name.
     pub keyboards: Vec<Row>,
     /// The list of connected keyboards could not be read; the rows then hold only the ones to leave alone.
@@ -28,9 +31,10 @@ impl View {
     pub fn new(preset: &Preset, connected: Option<&[String]>) -> Self {
         Self {
             process_unmapped_keys: preset.processes_unmapped_keys(),
-            unmapped_keys_forced: preset.needs_unmapped_keys(),
+            unmapped_keys_forced: preset.forces_unmapped_keys(),
             tap_hold: preset.tap_hold,
             one_shot_timeout: preset.one_shot_timeout,
+            defcfg: preset.defcfg.clone(),
             keyboards: devices::rows(connected.unwrap_or_default(), &preset.excluded_devices),
             keyboards_unreadable: connected.is_none(),
         }
@@ -56,6 +60,22 @@ mod tests {
         let names: Vec<_> = view.keyboards.iter().map(|r| r.name.as_str()).collect();
         assert_eq!(names, ["Gone kbd", "Here kbd"]);
         assert!(view.keyboards[0].excluded && !view.keyboards[0].connected);
+    }
+
+    #[test]
+    fn the_view_has_the_defcfg_options_and_blocking_forces_unmapped_keys() {
+        let mut p = Preset::new(LayoutId::Iso);
+        let view = View::new(&p, Some(&[]));
+        assert!(view.defcfg.is_default() && !view.unmapped_keys_forced);
+        let options = DefcfgOptions {
+            block_unmapped_keys: true,
+            rapid_event_delay: 9,
+            ..DefcfgOptions::default()
+        };
+        assert!(p.set_defcfg_options(options.clone()));
+        let view = View::new(&p, Some(&[]));
+        assert_eq!(view.defcfg, options);
+        assert!(view.process_unmapped_keys && view.unmapped_keys_forced);
     }
 
     #[test]

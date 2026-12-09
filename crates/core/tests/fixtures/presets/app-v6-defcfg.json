@@ -1,0 +1,22 @@
+{
+  "schema": 6,
+  "layout": "iso",
+  "layers": [
+    {
+      "id": 0,
+      "name": "base",
+      "keys": {
+        "58": { "type": "key", "code": 1 }
+      }
+    }
+  ],
+  "defcfg": {
+    "continue_if_no_devs_found": true,
+    "device_detect_mode": "keyboard-only",
+    "block_unmapped_keys": true,
+    "rapid_event_delay": 12,
+    "drop_hardware_repeat": true,
+    "x11_repeat": { "delay": 400, "rate": 50 },
+    "raw": [{ "name": "linux-use-trackpoint-property", "value": "yes" }]
+  }
+}
