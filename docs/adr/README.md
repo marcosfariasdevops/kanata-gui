@@ -23,3 +23,4 @@ Each record says what was decided and why. A later record that changes one says 
 | [0017](0017-release-builds-on-github.md) | Releases build on GitHub Actions, or on the local runners, by one switch | Accepted, partly superseded |
 | [0018](0018-ci-on-github.md) | The gate runs on GitHub Actions, or on the local runners, by one switch | Accepted, partly superseded |
 | [0019](0019-github-only.md) | GitHub is the only forge | Accepted |
+| [0020](0020-tray-and-desktop-seams.md) | Tray, notifications, autostart and global shortcuts are our own zbus code behind four session seams | Accepted |
