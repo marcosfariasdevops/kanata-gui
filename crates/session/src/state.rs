@@ -596,7 +596,7 @@ pub enum Event {
         verb: Verb,
         outcome: Outcome,
     },
-    /// Undoing the setup ended, after the [`Event::Access`] that follows it ([`Session::undo_setup`]).
+    /// Undoing the setup ended, after the [`Event::Access`] that follows it ([`crate::Session::undo_setup`]).
     Undone(Undone),
     /// What the keyboard view shows: once at start-up, after the layout, and when the layout's labels, kanata's layer or
     /// the settings change it, or a start ran another preset; the active preset is read at those times. Sent only when it
