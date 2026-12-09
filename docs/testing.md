@@ -34,6 +34,9 @@ The toolbox passes none of the host's variables on, so `LANGUAGE` and `KANATA_GU
 ## Scenarios
 Every feature adds its scenario to `crates/frontend-headless/tests/scenario` before a frontend shows it: one test binary (`main.rs` and a module per area) in which the headless frontend, with no toolkit, drives the session from start-up to quit. Assert on typed values, never on string keys. A frontend that cannot do what a scenario does shows the session's contract is incomplete; fix the session.
 
+## kanata's input simulator
+The image also holds `kanata_simulated_input`, upstream's simulator, built from the same tag as kanata (`containers/ci.Containerfile`). It runs a config against a script of key events (`d:j t:50 u:j`) with no device and prints a table whose `Σout` row is what kanata would send. `crates/core/tests/kanata_check.rs` runs a generated config through it to show what an action does, beside the `--check` that shows kanata accepts it: a tap-hold's tap and hold, for each variant.
+
 ## Running kanata for real
 The tests drive fakes; real kanata cannot run in the dev box (no uinput, no input devices, and the unit runs under the host's systemd). `crates/core/examples/activate.rs` runs the whole path on the host: it activates the active preset (the default one in an empty store), then prints every layer kanata reports until Ctrl+C. Once per machine, give your user uinput access by hand as upstream describes ([setup-linux.md at the pinned tag](https://github.com/jtroo/kanata/blob/v1.12.0/docs/setup-linux.md), then log out and back in) and put the image's kanata on your `PATH`:
 

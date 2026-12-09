@@ -1,10 +1,10 @@
 //! The keyboard view as a user sees it: the layout of the settings with every key as its cap says until a preset remaps
 //! one, and the tabs of its layers, which the user adds, renames, moves and deletes (#20).
 
-use kanata_gui_core::key_edit::{Kind, Panel};
+use kanata_gui_core::key_edit::{HoldChoice, Kind, Panel};
 use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::LayerId;
-use kanata_gui_core::preset::{Action, Modifier, Preset};
+use kanata_gui_core::preset::{Action, Hold, Modifier, Preset, TapHoldVariant};
 use kanata_gui_core::store::{Loaded, Store};
 use kanata_gui_session::fake::{World, hold};
 use kanata_gui_session::{Answered, Event, KeyboardView, Settings};
@@ -306,4 +306,102 @@ fn marks_the_tab_of_kanatas_layer_and_shows_it_when_asked_to_follow() {
             .iter()
             .any(|t| t.active && t.shown && t.name == "nav")
     });
+}
+
+/// A tap-hold (#33) made, changed and removed in the key edit panel, and kept by an apply.
+#[test]
+fn the_key_edit_panel_makes_changes_and_removes_a_tap_hold() {
+    const KEY_A: u16 = 30;
+    const KEY_B: u16 = 48;
+    const KEY_F: u16 = 33;
+    const KEY_J: u16 = 36;
+    let world = World::new(hold);
+    Store::open(&world.dirs().config)
+        .unwrap()
+        .save("taphold", &Preset::new(LayoutId::Ansi))
+        .unwrap();
+    let mut app = Frontend::start(&world);
+    let first = keyboard(&mut app, "the preset", |v| v.editor.is_some());
+    // a modifier can be held without another layer to point at, a layer cannot
+    let panel = Panel::open(&first, KEY_F).unwrap();
+    assert!(panel.editor.kinds.contains(&Kind::TapHold));
+    assert_eq!(panel.editor.holds, [HoldChoice::Modifier]);
+    app.ui.start_kanata();
+    app.until("the start", |e| match e {
+        Event::Started(r) => Some(r.is_ok()).filter(|ok| *ok),
+        _ => None,
+    });
+    app.ui.add_layer("nav");
+    let nav_view = keyboard(&mut app, "nav shown", |v| v.layer.as_deref() == Some("nav"));
+    let base = nav_view.layers[0].id;
+    app.ui.show_layer(base);
+    let v = keyboard(&mut app, "base shown", |v| {
+        v.layer.as_deref() == Some("base")
+    });
+
+    // F taps A and holds Ctrl, J taps B and holds nav
+    let v = edit(&mut app, &v, KEY_F, |p| {
+        p.set_kind(Kind::TapHold);
+        assert!(p.pick(KEY_A));
+        p.set_hold_modifier(Modifier::LeftCtrl);
+    });
+    let f = v.keys.iter().find(|k| k.code == KEY_F).unwrap();
+    assert!(
+        f.remapped && f.action.is_some(),
+        "the cap shows both actions"
+    );
+    let v = edit(&mut app, &v, KEY_J, |p| {
+        p.set_kind(Kind::TapHold);
+        assert!(p.pick(KEY_B));
+        p.set_hold(HoldChoice::Layer);
+        p.set_variant(TapHoldVariant::TapHoldRelease);
+        p.set_hold_timeout(Some(300));
+    });
+    // F decides on another key's press instead, with a timing of its own
+    let v = edit(&mut app, &v, KEY_F, |p| {
+        assert_eq!(
+            p.choice.kind,
+            Kind::TapHold,
+            "the panel opens on the tap-hold"
+        );
+        p.set_variant(TapHoldVariant::TapHoldPress);
+        p.set_tap_timeout(Some(0));
+    });
+    // J is a plain key again
+    edit(&mut app, &v, KEY_J, |p| p.set_kind(Kind::Reset));
+    app.ui.apply_changes();
+    let applied = app.until("the apply", |e| match e {
+        Event::Applied(r) => Some(r.is_ok()),
+        _ => None,
+    });
+    assert!(applied, "kanata runs the changes");
+    app.until("the countdown", |e| match e {
+        Event::Changes(c) if c.offers_keep() => Some(()),
+        _ => None,
+    });
+    app.ui.keep_changes();
+    app.until("the answer", |e| match e {
+        Event::Answered(Answered::Kept) => Some(()),
+        _ => None,
+    });
+    let Ok(Loaded::App(saved)) = Store::open(&world.dirs().config).unwrap().load("taphold") else {
+        panic!("the preset is saved as an app preset");
+    };
+    assert_eq!(
+        saved.layers[0].keys,
+        [(
+            KEY_F,
+            Action::TapHold {
+                variant: TapHoldVariant::TapHoldPress,
+                tap: KEY_A,
+                hold: Hold::Modifier {
+                    modifier: Modifier::LeftCtrl
+                },
+                tap_timeout: Some(0),
+                hold_timeout: None,
+            }
+        )]
+        .into()
+    );
+    assert!(saved.layers[1].keys.is_empty());
 }

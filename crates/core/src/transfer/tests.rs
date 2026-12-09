@@ -20,9 +20,9 @@ fn an_exported_json_parses_to_an_equal_preset() {
 #[test]
 fn an_unknown_schema_is_refused() {
     let json = String::from_utf8(to_json(&busy()).unwrap()).unwrap();
-    let newer = json.replacen("\"schema\": 1", "\"schema\": 99", 1);
+    let newer = json.replacen("\"schema\": 2", "\"schema\": 99", 1);
     assert_eq!(parse(newer.as_bytes()), Err(ImportError::TooNew(99)));
-    let none = json.replacen("\"schema\": 1,", "", 1);
+    let none = json.replacen("\"schema\": 2,", "", 1);
     assert!(matches!(
         parse(none.as_bytes()),
         Err(ImportError::Invalid(_))
@@ -155,4 +155,23 @@ fn the_extension_is_added_unless_it_is_there() {
     assert_eq!(ext("/x/a.kbd", true), PathBuf::from("/x/a.kbd"));
     // the filter wins over the other of the two extensions
     assert_eq!(ext("/x/a.json", true), PathBuf::from("/x/a.json.kbd"));
+}
+
+/// A file of schema 2 (with tap-holds) imports as it is, and one of schema 1, written before them, migrates.
+#[test]
+fn a_file_of_schema_2_with_tap_holds_imports_and_one_of_schema_1_migrates() {
+    let v2 = parse(include_bytes!(
+        "../../tests/fixtures/presets/app-v2-tap-hold.json"
+    ))
+    .unwrap();
+    assert!(
+        v2.layers[0]
+            .keys
+            .values()
+            .any(|action| matches!(action, Action::TapHold { .. }))
+    );
+    assert_eq!(parse(&to_json(&v2).unwrap()).unwrap(), v2);
+    let v1 = parse(include_bytes!("../../tests/fixtures/presets/app-v1.json")).unwrap();
+    assert_eq!(v1.schema, crate::preset::SCHEMA);
+    assert_eq!(v1.layers[0].keys[&30], Action::Key { code: 31 });
 }

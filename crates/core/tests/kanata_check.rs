@@ -12,7 +12,9 @@ use kanata_gui_core::key_edit::{Kind, Panel};
 use kanata_gui_core::keyboard::{KeyboardView, Mappings};
 use kanata_gui_core::layout::Layout;
 use kanata_gui_core::layout::LayoutId;
-use kanata_gui_core::preset::{Action, Layer, LayerId, Modifier, Preset};
+use kanata_gui_core::preset::{
+    Action, Hold, Layer, LayerId, Modifier, Preset, TapHoldTimings, TapHoldVariant,
+};
 use kanata_gui_core::presets;
 use kanata_gui_core::store::Store;
 use kanata_gui_core::xkb::{Labels, Names};
@@ -20,6 +22,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 const KANATA: &str = "/usr/local/bin/kanata";
+/// Upstream's input simulator, built from the same tag beside kanata (containers/ci.Containerfile).
+const SIMULATOR: &str = "/usr/local/bin/kanata_simulated_input";
 
 fn kanata() -> &'static Path {
     let p = Path::new(KANATA);
@@ -252,6 +256,174 @@ fn a_broken_file_fails_with_diagnostics() {
         check_text(kanata(), &text).unwrap(),
         CheckOutcome::Invalid { .. }
     ));
+}
+
+/// A preset with the layers base and nav on ISO. J (36) is a tap-hold that taps A (30) and holds nav; nav makes K (37) an
+/// X (45).
+fn tap_hold_on_j(variant: TapHoldVariant, hold: Hold) -> Preset {
+    let mut p = Preset::new(LayoutId::Iso);
+    let nav = p.add_layer("nav").unwrap();
+    p.layers[0].keys.insert(
+        36,
+        Action::TapHold {
+            variant,
+            tap: 30,
+            hold: match hold {
+                Hold::Layer { .. } => Hold::Layer { layer: nav },
+                modifier @ Hold::Modifier { .. } => modifier,
+            },
+            tap_timeout: None,
+            hold_timeout: None,
+        },
+    );
+    p.layers[1].keys.insert(37, Action::Key { code: 45 });
+    p
+}
+
+/// Checks the tap-hold on J of `tap_hold_on_j` on `layout`, with the key's own timings, and that it survives JSON.
+fn check_tap_hold(
+    layout: LayoutId,
+    variant: TapHoldVariant,
+    hold: Hold,
+    own: (Option<u16>, Option<u16>),
+) {
+    let mut p = tap_hold_on_j(variant, hold);
+    p.layout = layout;
+    if let Some(Action::TapHold {
+        tap_timeout,
+        hold_timeout,
+        ..
+    }) = p.layers[0].keys.get_mut(&36)
+    {
+        (*tap_timeout, *hold_timeout) = own;
+    }
+    p.tap_hold = TapHoldTimings {
+        tap_timeout: 150,
+        hold_timeout: 250,
+    };
+    let json = serde_json::to_string(&p).unwrap();
+    assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
+    let text = generate(&p).unwrap();
+    assert!(
+        matches!(
+            check_text(kanata(), &text).unwrap(),
+            CheckOutcome::Valid { .. }
+        ),
+        "{layout:?} {variant:?} {hold:?} {own:?}:\n{text}"
+    );
+}
+
+/// Every variant, holding a modifier or a layer, with the preset's timings and with the key's own (the least ones
+/// included), passes kanata --check on every layout, and survives JSON.
+#[test]
+fn every_tap_hold_passes_kanata_check() {
+    let holds = [
+        Hold::Modifier {
+            modifier: Modifier::RightAlt,
+        },
+        Hold::Layer { layer: LayerId(1) },
+    ];
+    let timings = [(None, None), (Some(0), Some(1)), (Some(65535), Some(65535))];
+    for id in LayoutId::ALL {
+        for variant in TapHoldVariant::ALL {
+            for hold in holds {
+                for own in timings {
+                    check_tap_hold(id, variant, hold, own);
+                }
+            }
+        }
+    }
+}
+
+/// What kanata sends for `script` (the simulator's key events, `d:j t:50 u:j`) with the config `text`: the events of
+/// the output row of the simulator's table, `↓A` for a press and `↑A` for a release, in order.
+fn simulate(name: &str, text: &str, script: &str) -> Vec<String> {
+    assert!(
+        Path::new(SIMULATOR).exists(),
+        "{SIMULATOR} is missing: run this in the dev box (sh scripts/dev/box cargo test), which installs it"
+    );
+    let dir = Scratch::new(name);
+    let config = dir.write("config.kbd", text);
+    let input = dir.write("input.txt", script);
+    let out = std::process::Command::new(SIMULATOR)
+        .arg("-c")
+        .arg(&config)
+        .arg("-s")
+        .arg(&input)
+        .output()
+        .unwrap();
+    let all = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.status.success(), "the simulator failed:\n{all}");
+    let row = all
+        .lines()
+        .map(str::trim_start)
+        .find_map(|line| line.strip_prefix("Σout"))
+        .unwrap_or_else(|| panic!("no output row in the simulator's table:\n{all}"));
+    row.trim_start_matches([' ', '│'])
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn a_tap_gives_the_tap_action_and_a_hold_the_hold_action_in_kanatas_simulator() {
+    // J taps A or holds nav, where K is an X. The decision is what each variant does with K's press
+    let layer = Hold::Layer { layer: LayerId(1) };
+    for variant in TapHoldVariant::ALL {
+        let text = generate(&tap_hold_on_j(variant, layer)).unwrap();
+        let tap = simulate("tap", &text, "d:j t:50 u:j t:300");
+        assert_eq!(tap, ["↓A", "↑A"], "{variant:?} tapped: {text}");
+        let held = simulate("hold", &text, "d:j t:500 d:k t:20 u:k t:20 u:j t:50");
+        assert!(
+            held.iter().any(|e| e == "↓X") && !held.iter().any(|e| e == "↓A" || e == "↓K"),
+            "{variant:?} held: {held:?}\n{text}"
+        );
+    }
+    // another key's press makes a tap-hold-press a hold at once, and its release one of a tap-hold-release; the plain
+    // tap-hold waits for its time and taps
+    let early = "d:j t:20 d:k t:20 u:k t:20 u:j t:300";
+    for variant in [TapHoldVariant::TapHoldPress, TapHoldVariant::TapHoldRelease] {
+        let text = generate(&tap_hold_on_j(variant, layer)).unwrap();
+        let events = simulate("early", &text, early);
+        assert!(
+            events.iter().any(|e| e == "↓X"),
+            "{variant:?}: {events:?}\n{text}"
+        );
+    }
+    // J is released before K: a release-variant taps (K was only pressed), a press-variant held already
+    let overlap = "d:j t:20 d:k t:20 u:j t:20 u:k t:300";
+    let press = generate(&tap_hold_on_j(TapHoldVariant::TapHoldPress, layer)).unwrap();
+    let events = simulate("overlap-press", &press, overlap);
+    assert!(
+        events.iter().any(|e| e == "↓X") && !events.iter().any(|e| e == "↓A"),
+        "press: {events:?}\n{press}"
+    );
+    let release = generate(&tap_hold_on_j(TapHoldVariant::TapHoldRelease, layer)).unwrap();
+    let events = simulate("overlap-release", &release, overlap);
+    assert!(
+        events.iter().any(|e| e == "↓A") && !events.iter().any(|e| e == "↓X"),
+        "release: {events:?}\n{release}"
+    );
+    let text = generate(&tap_hold_on_j(TapHoldVariant::TapHold, layer)).unwrap();
+    let events = simulate("plain", &text, early);
+    assert!(
+        events.iter().any(|e| e == "↓A") && !events.iter().any(|e| e == "↓X"),
+        "{events:?}\n{text}"
+    );
+    // a modifier held: left Ctrl comes out, and the tap action does not
+    let ctrl = Hold::Modifier {
+        modifier: Modifier::LeftCtrl,
+    };
+    let text = generate(&tap_hold_on_j(TapHoldVariant::TapHold, ctrl)).unwrap();
+    let held = simulate("modifier", &text, "d:j t:500 u:j t:50");
+    assert!(
+        held.iter().any(|e| e == "↓‹⎈") && !held.iter().any(|e| e == "↓A"),
+        "{held:?}\n{text}"
+    );
 }
 
 #[test]
