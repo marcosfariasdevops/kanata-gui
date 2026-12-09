@@ -405,11 +405,11 @@ pub fn create_text(store: &Store, list: &List, base: &str) -> Result<String, Ref
 /// The text of the text preset `name`, as the editor opens it.
 ///
 /// # Errors
-/// `NotFound`, `Unusable`, `NotText`, `TextTooBig`, or `Store`.
+/// `NotFound`, `Unusable` (also for a text larger than [`text_preset::MAX_BYTES`]), `NotText`, or `Store`.
 pub fn open_text(store: &Store, list: &List, name: &str) -> Result<String, Refusal> {
     list.may_open_text(name)?;
+    // the store reads no more than a text preset can hold: a larger file is one the app cannot read
     match store.load(name).map_err(Refusal::of)? {
-        Loaded::Text(text) if text.len() > text_preset::MAX_BYTES => Err(Refusal::TextTooBig),
         Loaded::Text(text) => Ok(text),
         Loaded::App(_) => Err(Refusal::NotText(name.to_owned())),
     }

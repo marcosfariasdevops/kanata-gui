@@ -532,6 +532,10 @@ fn a_text_larger_than_a_preset_can_be_is_refused() {
     );
     let fits = "a".repeat(text_preset::MAX_BYTES);
     save_text(&s, &list, "text", &fits).unwrap();
+    assert_eq!(
+        open_text(&s, &read_list(&s), "text").unwrap().len(),
+        fits.len()
+    );
 }
 
 #[test]
