@@ -216,6 +216,11 @@ pub enum Message {
     TrayTooltipPreset {
         preset: String,
     },
+    // The notification when kanata fails (#28).
+    /// The title of the notification that says kanata failed; its body is the reason.
+    NotifyFailedTitle,
+    /// The notification's button that shows the window, whose main page has the journal's last lines.
+    NotifyShow,
     // The pages and the navigation between them.
     PageKeyboard,
     PageAbout,
@@ -1954,6 +1959,8 @@ impl Message {
                 "Active preset {preset}",
             )
             .with("preset", preset),
+            Self::NotifyFailedTitle => tr("@title:notification kanata stopped because of an error", "kanata failed"),
+            Self::NotifyShow => tr("@action:button on a notification: show the window with the journal", "Show"),
         }
     }
 }
