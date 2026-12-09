@@ -352,6 +352,10 @@ fn describe(action: &Action, labels: &Labels, preset: &Preset) -> Option<Message
         Action::Macro { steps } => Message::ActionMacro {
             count: u32::try_from(steps.len()).unwrap_or(u32::MAX),
         },
+        Action::TapDance { steps, .. } => Message::ActionTapDance {
+            count: u32::try_from(steps.len()).unwrap_or(u32::MAX),
+        },
+        Action::CapsWord { .. } => Message::ActionCapsWord,
         Action::OneShot { effect, .. } => Message::ActionOneShot {
             effect: held(effect),
         },
