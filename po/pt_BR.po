@@ -295,6 +295,149 @@ msgid "{name}"
 msgstr "{name}"
 
 #: crates/core/src/text/message.rs
+msgctxt "@action:inmenu copy the diagnostic report to the clipboard"
+msgid "Copy _diagnostics"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info the diagnostic report is on the clipboard"
+msgid "Diagnostic information copied"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info the first line of the diagnostic report"
+msgid "kanata-gui diagnostic information"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info a line of the diagnostic report: the app's version"
+msgid "App: kanata-gui {version}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info a line of the diagnostic report: the app runs in a Flatpak"
+msgid "Runs in: a Flatpak"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info a line of the diagnostic report: the app runs in no sandbox"
+msgid "Runs in: no sandbox"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info a line of the diagnostic report: the kanata program the app found; "
+"{state} says which"
+msgid "kanata: {state}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info the kanata program the app found, in the diagnostic report; {path} is "
+"a file, {version} its version"
+msgid "{path}, version {version}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info the search for the kanata program has not ended, in the diagnostic "
+"report"
+msgid "still looking"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info a line of the diagnostic report: the state of kanata's unit"
+msgid "Unit: {state}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info a line of the diagnostic report: why the unit failed"
+msgid "Why it failed: {reason}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info a line of the diagnostic report: the app's link to kanata"
+msgid "Connection: {state}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info a line of the diagnostic report: the active layer"
+msgid "Layer: {layer}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info a line of the diagnostic report: whether this login session can use "
+"the keyboards for kanata"
+msgid "Keyboard access: {state}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info the keyboard access is in order, in the diagnostic report"
+msgid "ready"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info a line of the diagnostic report: the active preset"
+msgid "Active preset: {name}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info there is none, in the diagnostic report"
+msgid "none"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info the setting is not set and the default applies, in the diagnostic "
+"report"
+msgid "default"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info a line of the diagnostic report: the settings; {port} is a TCP port, "
+"{kanata} a file and {layout} a physical keyboard layout"
+msgid "Settings: port {port}, kanata {kanata}, keyboard layout {layout}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info a line of the diagnostic report: where the key labels come from"
+msgid "Key labels from: {source}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info where the key labels come from: KDE's keyboard layout"
+msgid "KDE"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info where the key labels come from: GNOME's input sources"
+msgid "GNOME"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info where the key labels come from: the system's default keymap"
+msgid "the system's default keymap"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info where the key labels come from: nothing answered"
+msgid "nothing, the US layout"
+msgstr ""
+
+#: crates/core/src/text/message.rs
 msgctxt "@info:status kanata's unit is not known yet"
 msgid "Checking…"
 msgstr "Verificando…"

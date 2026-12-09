@@ -102,6 +102,8 @@ pub struct Parts<S> {
     /// Runs the setup helper and waits for it ([`setup::run`]); called off the UI thread, never in a Flatpak.
     pub setup: Arc<dyn Fn(Verb) -> Outcome + Send + Sync>,
     pub dirs: Dirs,
+    /// The user's home directory, which the diagnostic report writes as `~`; empty for none.
+    pub home: PathBuf,
     /// The active keyboard layout; read on every poll.
     pub layout: Arc<dyn LayoutSource>,
     /// The TCP port kanata listens on, on 127.0.0.1, while the settings name none.
@@ -148,6 +150,7 @@ impl Parts<DbusSystemd> {
             dirs
         };
         let proc_status = fs::read_to_string("/proc/self/status").unwrap_or_default();
+        let home_dir = home.clone();
         let layout = system_layout(&sandbox, &dirs);
         Self {
             systemd: DbusSystemd::new(sandbox.clone()),
@@ -161,7 +164,7 @@ impl Parts<DbusSystemd> {
             kanata: Arc::new(move |chosen| {
                 let found = candidates(
                     &env::var_os("PATH").unwrap_or_default(),
-                    Some(&home),
+                    Some(&home_dir),
                     chosen,
                     Some(Path::new(BUNDLED_KANATA)),
                 );
@@ -170,6 +173,7 @@ impl Parts<DbusSystemd> {
             uinput: Arc::new(system_uinput),
             setup: Arc::new(setup::run),
             dirs,
+            home,
             layout,
             default_port: default_port(uid(&proc_status)),
             tick: TICK,

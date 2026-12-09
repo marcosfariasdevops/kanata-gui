@@ -7,24 +7,43 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use kanata_gui_core::activate::{self, Activated, Setup, activate};
+use kanata_gui_core::diagnostics::{self, Facts};
 use kanata_gui_core::kanata::locate::Located;
 use kanata_gui_core::kanata::tcp::{self, KanataLink};
 use kanata_gui_core::keyboard::{KeyboardView, Mappings};
 use kanata_gui_core::layout::Layout as Geometry;
+use kanata_gui_core::log;
 use kanata_gui_core::sandbox::UinputSetup;
 use kanata_gui_core::service::{
     Change, Scope, Service, ServiceError, Status, Systemd, SystemdError, UNIT_NAME, UinputAccess,
     UnitChanges,
 };
-use kanata_gui_core::settings::{Settings, Slot, State, WindowState};
+use kanata_gui_core::settings::{Problem, Settings, Slot, State, WindowState};
 use kanata_gui_core::setup::{Outcome, Verb};
 use kanata_gui_core::store::{Loaded, Store};
+use kanata_gui_core::text::{self, Message};
 
-use crate::layout::{Found, Layout};
+use crate::layout::{Found, Layout, Source};
 use crate::parts::Parts;
 use crate::state::{
     Access, Event, KanataState, Link, Notice, Order, QuitNote, StartError, StopError, Unit,
 };
+
+/// What the search for the kanata program found, in words for the diagnostic report.
+fn found_message(found: &Located) -> Message {
+    match found {
+        Located::Found {
+            path,
+            version,
+            tcp_server: true,
+            ..
+        } => Message::DiagKanataFound {
+            path: path.display().to_string(),
+            version: version.to_string(),
+        },
+        other => StartError::NoKanata(other.clone()).message(),
+    }
+}
 
 /// How often a link's thread looks whether it should stop.
 const LINK_POLL: Duration = Duration::from_millis(50);
@@ -44,6 +63,8 @@ pub(crate) enum Input {
     Raise(Option<String>),
     /// Run the setup helper with this verb.
     Setup(Verb),
+    /// Assemble the diagnostic report.
+    Diagnostics,
     /// The session was dropped.
     Halt,
     Started(Result<(Activated, BoxedLink), StartError>),
@@ -166,6 +187,8 @@ struct Runner<S, E> {
     told: bool,
     /// The notice about the kanata program sent last.
     notice: Option<Notice>,
+    /// What the last search for the kanata program found, for the diagnostic report.
+    found: Option<Located>,
     /// The port the link goes to: the one the last start used, or the setting at start-up. A change of the setting
     /// is for the next start.
     link_port: u16,
@@ -184,6 +207,7 @@ where
         uinput: parts.uinput,
         setup: parts.setup,
         dirs: parts.dirs,
+        home: parts.home,
         layout: parts.layout,
         default_port: parts.default_port,
         tick: parts.tick,
@@ -223,6 +247,7 @@ where
             searches: 0,
             told: false,
             notice: None,
+            found: None,
             settings,
             remembered,
             window,
@@ -249,7 +274,7 @@ where
         .into_iter()
         .flatten()
         {
-            (self.emit)(Event::SettingsProblem(problem.clone()));
+            self.settings_problem(problem.clone());
         }
         (self.emit)(Event::Settings(self.settings.value().clone()));
         self.read_preset();
@@ -386,6 +411,11 @@ where
         if number != self.searches {
             return;
         }
+        self.found = Some(found.clone());
+        log::info(&format!(
+            "kanata program: {}",
+            text::english(&found_message(found))
+        ));
         let notice = Notice::of(found);
         // the first answer is told even when there is nothing to show: the frontend knows the search ended
         if !self.told || self.notice != notice {
@@ -398,7 +428,7 @@ where
     fn change_settings(&mut self, settings: Settings) {
         let before = self.settings.value().kanata.clone();
         if let Err(problem) = self.settings.set(settings) {
-            (self.emit)(Event::SettingsProblem(problem));
+            self.settings_problem(problem);
         }
         (self.emit)(Event::Settings(self.settings.value().clone()));
         self.read_preset();
@@ -413,7 +443,7 @@ where
             active_preset: Some(preset.to_owned()),
         };
         if let Err(problem) = self.remembered.set(state) {
-            (self.emit)(Event::SettingsProblem(problem));
+            self.settings_problem(problem);
         }
     }
 
@@ -432,8 +462,41 @@ where
             reported
         };
         if let Err(problem) = window.set(remembered) {
-            (self.emit)(Event::SettingsProblem(problem));
+            self.settings_problem(problem);
         }
+    }
+
+    /// The diagnostic report, from what the session holds now: nothing is read anew, so it is made at once.
+    fn diagnostics(&self) -> String {
+        let words = self.state.words();
+        let facts = Facts {
+            flatpak: self.parts.sandbox.is_flatpak(),
+            kanata: self
+                .found
+                .as_ref()
+                .map_or(Message::DiagKanataSearching, found_message),
+            unit: words.unit,
+            failure: words.failure,
+            link: words.link,
+            layer: words.layer,
+            access: self.access.message(),
+            preset: self.remembered.value().active_preset.clone(),
+            settings: self.settings.value().clone(),
+            layout_source: self
+                .labels
+                .as_ref()
+                .map_or(Source::Fallback, |layout| layout.source)
+                .report(),
+            journal: words.journal,
+        };
+        let home = (!self.parts.home.as_os_str().is_empty()).then_some(self.parts.home.as_path());
+        diagnostics::report(&facts, home)
+    }
+
+    /// Logs a file that cannot be trusted or written, and tells the frontend.
+    fn settings_problem(&self, problem: Problem) {
+        log::warn(&problem.to_string());
+        (self.emit)(Event::SettingsProblem(problem));
     }
 
     fn service(&self) -> Service<Arc<S>> {
@@ -452,12 +515,19 @@ where
             Input::Raise(token) => (self.emit)(Event::Window(Order::Raise(token))),
             Input::QuitConfirmed => (self.emit)(Event::Window(Order::Quit { code: 0 })),
             Input::Setup(verb) => self.set_up(verb),
+            Input::Diagnostics => (self.emit)(Event::Diagnostics(self.diagnostics())),
             Input::SetupEnded(verb, outcome) => {
                 self.access.busy = false;
                 self.read_access();
                 (self.emit)(Event::SetupEnded { verb, outcome });
             }
             Input::Started(result) => {
+                match &result {
+                    Ok((activated, _)) => {
+                        log::info(&format!("started kanata on preset {}", activated.preset));
+                    }
+                    Err(e) => log::error(&format!("start failed: {e}")),
+                }
                 self.state.busy = false;
                 let result = result.map(|(activated, link)| {
                     self.remember(&activated.preset);
@@ -474,6 +544,10 @@ where
                 (self.emit)(Event::Started(result));
             }
             Input::Stopped(result) => {
+                match &result {
+                    Ok(()) => log::info("stopped kanata"),
+                    Err(e) => log::error(&format!("stop failed: {e}")),
+                }
                 self.state.busy = false;
                 self.poll();
                 self.publish();
@@ -740,6 +814,12 @@ where
         if self.published.as_ref() != Some(&self.state) {
             if self.published.as_ref().map(|p| &p.layer) != Some(&self.state.layer) {
                 self.keyboard_stale = true;
+            }
+            if self.published.as_ref().map(|p| &p.unit) != Some(&self.state.unit) {
+                log::info(&format!(
+                    "unit: {}",
+                    text::english(&self.state.unit.message())
+                ));
             }
             self.published = Some(self.state.clone());
             (self.emit)(Event::Kanata(self.state.clone()));

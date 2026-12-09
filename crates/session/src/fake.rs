@@ -223,6 +223,7 @@ impl World {
                 Arc::new(move |verb| access.run(verb))
             },
             dirs: self.dirs(),
+            home: self.dir.0.clone(),
             layout: self.layout.clone(),
             default_port: Fake::unused_addr().port(),
             tick: Duration::from_millis(10),

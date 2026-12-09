@@ -3,6 +3,7 @@
 
 mod access;
 mod common;
+mod diagnostics;
 mod installation;
 mod instance;
 mod kanata;

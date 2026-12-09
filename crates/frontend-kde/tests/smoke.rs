@@ -338,6 +338,14 @@ fn child() -> ! {
     window.state("kanata failed", |s| matches!(s.unit, Unit::Failed { .. }));
     window.press("showJournal");
 
+    // the report of a failed kanata, put on the clipboard
+    window.press("copyDiagnostics");
+    let report = window.until("the diagnostic report", |e| match e {
+        Event::Diagnostics(text) => Some(text.clone()),
+        _ => None,
+    });
+    assert!(report.contains("Unit: Failed"), "{report}");
+
     // the pages of the drawer
     window.press("about");
     window.press("keyboard");

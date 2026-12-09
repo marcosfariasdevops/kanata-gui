@@ -47,6 +47,18 @@ pub use state::{
 };
 use thread::Input;
 
+/// The variable that sets how much the app logs on stderr: `error`, `warn`, `info` (the default) or `debug`.
+pub const LOG_VAR: &str = "KANATA_GUI_LOG";
+
+/// Sets the log's level from [`LOG_VAR`]; a frontend calls it first in `main`. The lines go to stderr, which the journal
+/// keeps when the desktop starts the app ([`kanata_gui_core::log`]).
+pub fn init_logging() {
+    let level = std::env::var(LOG_VAR)
+        .ok()
+        .and_then(|name| kanata_gui_core::log::Level::named(&name));
+    kanata_gui_core::log::init(level.unwrap_or(kanata_gui_core::log::Level::Info));
+}
+
 /// A closure for the frontend's UI thread.
 pub type Job = Box<dyn FnOnce() + Send>;
 
@@ -113,6 +125,14 @@ impl Session {
     /// carries the commands for the host. Ignored while a run is under way.
     pub fn set_up_access(&self) {
         self.send(Input::Setup(Verb::Add));
+    }
+
+    /// Ask for the diagnostic report: versions, kanata's path and version, the unit's and the link's state, the settings,
+    /// the active preset, where the key labels come from and the journal lines a failed unit carries, with the home
+    /// directory written as `~`. Answered at once by [`Event::Diagnostics`], from what the session holds, so it works
+    /// while kanata is failed or out of reach. The frontend puts the text on the clipboard.
+    pub fn diagnostics(&self) {
+        self.send(Input::Diagnostics);
     }
 
     /// Take the user out of the `input` and `uinput` groups, as [`Session::set_up_access`] puts them in; the groups

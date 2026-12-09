@@ -42,6 +42,58 @@ pub enum Message {
     LayerName {
         name: String,
     },
+    /// The menu item that copies the diagnostic report.
+    CopyDiagnostics,
+    /// What the window says once the report is on the clipboard.
+    DiagnosticsCopied,
+    // The diagnostic report (crates/core/src/diagnostics.rs); each line is one message, filled with finished words.
+    DiagTitle,
+    DiagApp {
+        version: String,
+    },
+    DiagFlatpak,
+    DiagNoSandbox,
+    DiagKanata {
+        state: String,
+    },
+    DiagKanataFound {
+        path: String,
+        version: String,
+    },
+    DiagKanataSearching,
+    DiagUnit {
+        state: String,
+    },
+    DiagFailure {
+        reason: String,
+    },
+    DiagLink {
+        state: String,
+    },
+    DiagLayer {
+        layer: String,
+    },
+    DiagAccess {
+        state: String,
+    },
+    DiagAccessReady,
+    DiagPreset {
+        name: String,
+    },
+    DiagNone,
+    DiagDefault,
+    DiagSettings {
+        port: String,
+        kanata: String,
+        layout: String,
+    },
+    DiagLayoutSource {
+        source: String,
+    },
+    DiagSourceKde,
+    DiagSourceGnome,
+    DiagSourceSystem,
+    DiagSourceFallback,
     // The state of kanata's unit.
     UnitUnknown,
     UnitUnreachable,
@@ -332,6 +384,8 @@ impl Message {
             Self::GoKeyboard,
             Self::GoAbout,
             Self::Quit,
+            Self::CopyDiagnostics,
+            Self::DiagnosticsCopied,
             Self::LabelShownLayer,
         ]
     }
@@ -380,6 +434,59 @@ impl Message {
             ),
             Self::NoLayer => tr("@item no layer is active", "—"),
             Self::LayerName { name } => tr("@item the active layer, named by the user's config", "{name}").with("name", name),
+            Self::CopyDiagnostics => tr("@action:inmenu copy the diagnostic report to the clipboard", "Copy _diagnostics"),
+            Self::DiagnosticsCopied => tr("@info the diagnostic report is on the clipboard", "Diagnostic information copied"),
+            Self::DiagTitle => tr("@info the first line of the diagnostic report", "kanata-gui diagnostic information"),
+            Self::DiagApp { version } => tr("@info a line of the diagnostic report: the app's version", "App: kanata-gui {version}")
+                .with("version", version),
+            Self::DiagFlatpak => tr("@info a line of the diagnostic report: the app runs in a Flatpak", "Runs in: a Flatpak"),
+            Self::DiagNoSandbox => tr("@info a line of the diagnostic report: the app runs in no sandbox", "Runs in: no sandbox"),
+            Self::DiagKanata { state } => tr(
+                "@info a line of the diagnostic report: the kanata program the app found; {state} says which",
+                "kanata: {state}",
+            )
+            .with("state", state),
+            Self::DiagKanataFound { path, version } => tr(
+                "@info the kanata program the app found, in the diagnostic report; {path} is a file, {version} its version",
+                "{path}, version {version}",
+            )
+            .with("path", path)
+            .with("version", version),
+            Self::DiagKanataSearching => tr("@info the search for the kanata program has not ended, in the diagnostic report", "still looking"),
+            Self::DiagUnit { state } => tr("@info a line of the diagnostic report: the state of kanata's unit", "Unit: {state}")
+                .with("state", state),
+            Self::DiagFailure { reason } => tr("@info a line of the diagnostic report: why the unit failed", "Why it failed: {reason}")
+                .with("reason", reason),
+            Self::DiagLink { state } => tr("@info a line of the diagnostic report: the app's link to kanata", "Connection: {state}")
+                .with("state", state),
+            Self::DiagLayer { layer } => tr("@info a line of the diagnostic report: the active layer", "Layer: {layer}")
+                .with("layer", layer),
+            Self::DiagAccess { state } => tr(
+                "@info a line of the diagnostic report: whether this login session can use the keyboards for kanata",
+                "Keyboard access: {state}",
+            )
+            .with("state", state),
+            Self::DiagAccessReady => tr("@info the keyboard access is in order, in the diagnostic report", "ready"),
+            Self::DiagPreset { name } => tr("@info a line of the diagnostic report: the active preset", "Active preset: {name}")
+                .with("name", name),
+            Self::DiagNone => tr("@info there is none, in the diagnostic report", "none"),
+            Self::DiagDefault => tr("@info the setting is not set and the default applies, in the diagnostic report", "default"),
+            Self::DiagSettings { port, kanata, layout } => tr(
+                "@info a line of the diagnostic report: the settings; {port} is a TCP port, {kanata} a file and {layout} a physical keyboard layout",
+                "Settings: port {port}, kanata {kanata}, keyboard layout {layout}",
+            )
+            .with("port", port)
+            .with("kanata", kanata)
+            .with("layout", layout),
+            Self::DiagLayoutSource { source } => tr(
+                "@info a line of the diagnostic report: where the key labels come from",
+                "Key labels from: {source}",
+            )
+            .with("source", source),
+            Self::DiagSourceKde => tr("@info where the key labels come from: KDE's keyboard layout", "KDE"),
+            Self::DiagSourceGnome => tr("@info where the key labels come from: GNOME's input sources", "GNOME"),
+            Self::DiagSourceSystem => tr("@info where the key labels come from: the system's default keymap", "the system's default keymap"),
+            Self::DiagSourceFallback => tr("@info where the key labels come from: nothing answered", "nothing, the US layout"),
             Self::UnitUnknown => tr("@info:status kanata's unit is not known yet", "Checking…"),
             Self::UnitUnreachable => tr("@info:status systemd does not answer", "systemd cannot be reached"),
             Self::UnitNotInstalled => tr("@info:status kanata's unit does not exist yet", "Never started"),

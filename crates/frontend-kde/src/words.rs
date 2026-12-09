@@ -44,6 +44,20 @@ mod ffi {
         #[qproperty(QString, quit, cxx_name = "quit", READ, CONSTANT)]
         #[qproperty(
             QString,
+            copy_diagnostics,
+            cxx_name = "copyDiagnostics",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            diagnostics_copied,
+            cxx_name = "diagnosticsCopied",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
             label_shown_layer,
             cxx_name = "labelShownLayer",
             READ,
@@ -70,6 +84,8 @@ pub struct WordsRust {
     go_keyboard: QString,
     go_about: QString,
     quit: QString,
+    copy_diagnostics: QString,
+    diagnostics_copied: QString,
     label_shown_layer: QString,
 }
 
@@ -92,6 +108,8 @@ impl Default for WordsRust {
             go_keyboard: say(&Message::GoKeyboard),
             go_about: say(&Message::GoAbout),
             quit: say(&Message::Quit),
+            copy_diagnostics: say(&Message::CopyDiagnostics),
+            diagnostics_copied: say(&Message::DiagnosticsCopied),
             label_shown_layer: say(&Message::LabelShownLayer),
         }
     }

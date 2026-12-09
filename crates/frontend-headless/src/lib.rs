@@ -150,6 +150,11 @@ impl Headless {
         self.session.change_settings(settings);
     }
 
+    /// The user asked to copy the diagnostic report.
+    pub fn copy_diagnostics(&self) {
+        self.session.diagnostics();
+    }
+
     /// The window's size, reported before it closes or Quit is chosen.
     pub fn report_window(&self, state: WindowState) {
         self.session.window_state(state);
