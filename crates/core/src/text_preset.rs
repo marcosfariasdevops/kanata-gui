@@ -32,7 +32,7 @@ impl Danger {
     }
 }
 
-/// The actions that run a program, as kanata names them (parser/src/cfg/list_actions.rs, parser/src/cfg/switch.rs).
+/// The actions that run a program, as kanata names them (`parser/src/cfg/list_actions.rs`, `parser/src/cfg/switch.rs`).
 const CMD_WORDS: [&str; 6] = [
     "cmd",
     "cmd-log",
