@@ -12,10 +12,12 @@ on:
 
 permissions: {}
 
-# why: a newer push of a pull request makes its running run's result stale
+# why: a newer push of a pull request makes its running run's result stale. A running run on dev or master is not cancelled: only a
+# push to dev writes the caches (ADR 0021), and a cancelled one left its lockfile's and image's caches unwritten for the pull requests
+# after it (#242). GitHub keeps one pending run per group, so a third push while one runs still replaces the pending second
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # why: the branch a pull request merges into, which the commits, secrets and changes steps compare with; empty on a push to dev or
