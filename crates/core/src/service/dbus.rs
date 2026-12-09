@@ -16,12 +16,12 @@ use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use zbus::export::futures_core::Stream;
-use zbus::{Connection, OwnedObjectPath};
+use zbus::{Connection, OwnedObjectPath, Variant};
 
 use super::journalctl;
 use super::{
-    Action, Change, ListedUnit, Scope, Systemd, SystemdError, UnitChanges, UnitProperties,
-    is_enabled_state,
+    Action, Change, ListedUnit, Scope, Systemd, SystemdError, TransientTimer, UnitChanges,
+    UnitProperties, is_enabled_state,
 };
 use crate::sandbox::Sandbox;
 use crate::text::{self, Message};
@@ -31,13 +31,16 @@ pub mod proxy;
 #[cfg(test)]
 mod tests;
 
-use proxy::{ManagerProxy, ServiceProxy, UnitProxy};
+use proxy::{ManagerProxy, ServiceProxy, TimerProxy, UnitProxy};
 
 /// The well-known name of systemd's manager.
 const MANAGER_NAME: &str = "org.freedesktop.systemd1";
 
 /// The mode of a job: `replace` is what `systemctl` sends.
 const MODE: &str = "replace";
+
+/// The `Description` of the revert timer and its service, which `systemctl --user list-timers` and the journal show.
+const REVERT_DESCRIPTION: &str = "kanata-gui: revert an unconfirmed change";
 
 /// Which bus a manager is reached on.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -322,6 +325,16 @@ impl DbusSystemd {
     }
 }
 
+/// A duration in systemd's microseconds, saturating.
+fn usec(d: Duration) -> u64 {
+    u64::try_from(d.as_micros()).unwrap_or(u64::MAX)
+}
+
+/// `NextElapseUSecMonotonic` as a time, or `None` for systemd's "never" (0 or `USEC_INFINITY`).
+fn elapse(usec: u64) -> Option<Duration> {
+    (usec != 0 && usec != u64::MAX).then(|| Duration::from_micros(usec))
+}
+
 /// `systemctl show`'s rendering of the first `ExecStart` command, from which the conflict search reads the path.
 fn exec_text(commands: &[proxy::ExecCommand]) -> String {
     let Some((path, argv, ignore, ..)) = commands.first() else {
@@ -470,5 +483,56 @@ impl Systemd for DbusSystemd {
         }
         journalctl::run(&self.journalctl, &journalctl::journal_args(unit, lines))
             .map(|t| t.lines().map(str::to_owned).collect())
+    }
+
+    /// The properties `systemd-run --user --on-active=<after> --timer-property=AccuracySec=1s
+    /// --timer-property=RemainAfterElapse=no --collect --service-type=oneshot <command>` sends (ADR 0012).
+    fn start_transient_timer(&self, timer: &TransientTimer) -> Result<(), SystemdError> {
+        let Some(program) = timer.command.first().cloned() else {
+            return Err(SystemdError(
+                "the timer's service has no command".to_owned(),
+            ));
+        };
+        let t = timer.clone();
+        self.run_job(&timer.timer, |m| async move {
+            let on_timer = [
+                ("Description", Variant::from(REVERT_DESCRIPTION)),
+                (
+                    "TimersMonotonic",
+                    Variant::from(vec![("OnActiveSec".to_owned(), usec(t.after))]),
+                ),
+                ("AccuracyUSec", Variant::from(usec(t.accuracy))),
+                ("RemainAfterElapse", Variant::from(false)),
+            ];
+            let on_service = [
+                ("Description", Variant::from(REVERT_DESCRIPTION)),
+                ("Type", Variant::from("oneshot")),
+                (
+                    "ExecStart",
+                    Variant::from(vec![(program, t.command.clone(), false)]),
+                ),
+                ("CollectMode", Variant::from("inactive-or-failed")),
+            ];
+            m.start_transient_unit(
+                &t.timer,
+                MODE,
+                &on_timer,
+                &[(t.service.as_str(), &on_service[..])],
+            )
+            .await
+        })
+    }
+
+    fn next_elapse(&self, timer: &str) -> Result<Option<Duration>, SystemdError> {
+        let timer = timer.to_owned();
+        self.with_manager(Scope::User, |conn, manager| async move {
+            let path = manager.load_unit(&timer).await?;
+            let u = UnitProxy::builder(&conn).path(&path).build().await?;
+            if u.load_state().await? == "not-found" || u.sub_state().await? != "waiting" {
+                return Ok(None);
+            }
+            let t = TimerProxy::builder(&conn).path(&path).build().await?;
+            Ok(elapse(t.next_elapse_usec_monotonic().await?))
+        })
     }
 }
