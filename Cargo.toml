@@ -2,6 +2,11 @@
 members = ["crates/*"]
 resolver = "3"
 
+# why: the repo's name, one place for the scripts that need it (scripts/dev, scripts/ci/image.sh, scripts/i18n, scripts/check/i18n.sh):
+# the CI images' and the toolbox's names, the text catalog's domain
+[workspace.metadata.repo]
+name = "kanata-gui"
+
 [workspace.package]
 edition = "2024"
 license = "GPL-3.0-or-later"

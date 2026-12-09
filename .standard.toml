@@ -1,7 +1,0 @@
-# The project-setup standard (claude-toolkit, skills/project-setup): sync renders the managed files from these.
-profile = "rust-kirigami"
-name = "kanata-gui"
-title = "Kanata"
-app_id = "dev.marcosfarias.KanataGui"
-description = "A KDE (Kirigami) GUI for kanata: manage keyboard remapping configs and the kanata service."
-date = "2026-12-01"

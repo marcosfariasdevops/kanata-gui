@@ -147,7 +147,7 @@ expect 'boundary: a sleep in the headless frontend' fail 'a timer; the session o
 i18n_fresh() {
   rm -rf "$ws"
   mkdir -p "$ws/docs"
-  git ls-files -co --exclude-standard -z -- .standard.toml scripts po crates | tar --null -T - -cf - | tar -xf - -C "$ws"
+  git ls-files -co --exclude-standard -z -- Cargo.toml scripts po crates | tar --null -T - -cf - | tar -xf - -C "$ws"
   cp docs/glossary.md "$ws/docs/"
 }
 i18n() { sh "$ws/scripts/check/i18n.sh"; }
