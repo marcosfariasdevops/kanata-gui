@@ -708,10 +708,12 @@ pub enum Event {
     },
     /// Undoing the setup ended, after the [`Event::Access`] that follows it ([`crate::Session::undo_setup`]).
     Undone(Undone),
-    /// What the keyboard view shows: once at start-up, after the layout, and when the layout's labels, kanata's layer or
-    /// the settings change it, or a start ran another preset; the active preset is read at those times. Sent only when it
+    /// What the keyboard view shows: once at start-up, after the layout, and when the layout's labels, the shown layer,
+    /// the changes or the settings change it, or a start ran another preset; the active preset is read at those times. Sent only when it
     /// differs from the one before.
     Keyboard(Box<KeyboardView>),
+    /// A change to the active preset's layers was refused, and why: a name that is empty or another layer's.
+    LayerRefused(Message),
     /// The diagnostic report ([`kanata_gui_core::diagnostics`]), asked for by [`crate::Session::diagnostics`]: finished text
     /// the frontend puts on the clipboard.
     Diagnostics(String),
