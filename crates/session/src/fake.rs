@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use kanata_gui_core::apply::RunningConfig;
 use kanata_gui_core::conflict::{Process, ProcessLister};
 use kanata_gui_core::kanata::locate::Located;
 use kanata_gui_core::kanata::tcp::fake::{Conn, Fake};
@@ -70,6 +71,8 @@ pub struct World {
     pub access: Arc<FakeAccess>,
     /// The running processes; none until a test adds one.
     pub processes: Arc<FakeProcesses>,
+    /// The config the fake kanata process was started with; unknown until a test sets one.
+    pub running_config: Arc<Mutex<RunningConfig>>,
     /// What the search for kanata finds; a usable kanata until a test says otherwise.
     pub kanata: Arc<FakeKanata>,
 }
@@ -236,6 +239,7 @@ impl World {
             layout: Arc::new(FakeLayout::default()),
             access: Arc::new(FakeAccess::default()),
             processes: Arc::new(FakeProcesses::default()),
+            running_config: Arc::new(Mutex::new(RunningConfig::Unknown)),
             kanata: Arc::new(FakeKanata {
                 bundled: Mutex::new(None),
                 chosen: Mutex::new(None),
@@ -310,6 +314,10 @@ impl World {
                 Arc::new(move |verb| access.run(verb))
             },
             processes: self.processes.clone(),
+            running_config: {
+                let config = self.running_config.clone();
+                Arc::new(move |_pid| config.lock().unwrap().clone())
+            },
             uid: 1000,
             dirs: self.dirs(),
             home: self.dir.0.clone(),
