@@ -1,0 +1,350 @@
+# SOME DESCRIPTIVE TITLE.
+# This file is put in the public domain.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: kanata-gui\n"
+"Report-Msgid-Bugs-To: \n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the name of the app"
+msgid "Kanata"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button start kanata"
+msgid "_Start"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button start kanata again, it already runs"
+msgid "_Restart"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button stop kanata"
+msgid "S_top"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:state the state of kanata"
+msgid "kanata"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:state the app's link to kanata"
+msgid "Connection"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:state the layer kanata is on"
+msgid "Layer"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:state a start or stop is under way"
+msgid "Working"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@title:group the last lines of kanata's journal"
+msgid "Last journal line"
+msgid_plural "Last {count} journal lines"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the question before quitting"
+msgid "Quit Kanata?"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info the app quits and kanata keeps running"
+msgid ""
+"kanata keeps remapping the keyboard after the app quits. Stop it first to "
+"get the keyboard back as it was."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info the app quits and kanata may keep running"
+msgid "kanata may keep remapping the keyboard after the app quits."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item no layer is active"
+msgid "—"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status kanata's unit is not known yet"
+msgid "Checking…"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status systemd does not answer"
+msgid "systemd cannot be reached"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status kanata's unit does not exist yet"
+msgid "Never started"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status systemd cannot use kanata's unit"
+msgid "The unit cannot be used"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status kanata's unit is starting"
+msgid "Starting"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status kanata's unit runs"
+msgid "Running"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status kanata's unit is stopping"
+msgid "Stopping"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status kanata's unit does not run"
+msgid "Stopped"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status kanata's unit failed"
+msgid "Failed"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the app has no link to kanata"
+msgid "Not connected"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the app is making its link to kanata"
+msgid "Connecting…"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status the app is linked to kanata; {version} is kanata's version"
+msgid "Connected to kanata {version}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the link to kanata broke"
+msgid "Lost, reconnecting…"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a kanata the app does not support answers; {version} is its "
+"version"
+msgid "kanata {version} is not supported"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status something else than kanata answers on kanata's port"
+msgid "Another program uses kanata's port"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why the unit failed"
+msgid "kanata failed repeatedly and systemd stopped restarting it"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why the unit failed"
+msgid "kanata exited with an error"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why the unit failed"
+msgid "kanata was killed by a signal"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why the unit failed"
+msgid "kanata did not become ready in time"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why the unit failed"
+msgid "systemd could not start kanata (resources)"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why the unit failed"
+msgid "kanata failed"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why a start failed"
+msgid "No preset can be read"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why a start failed; {diagnostics} is what kanata printed"
+msgid ""
+"kanata refused the config:\n"
+"{diagnostics}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why a start failed; {port} is a TCP port"
+msgid "Another program listens on port {port}; choose another port"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why a start failed; {version} is kanata's version"
+msgid "kanata {version} is not supported; kanata was stopped"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why a start failed"
+msgid ""
+"What listens on kanata's port is not a supported kanata; kanata was stopped"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why a start failed"
+msgid "kanata did not answer on its port"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why a start failed; {detail} is the system's own message"
+msgid "The unit file cannot be written: {detail}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why a start failed; {group} is a group of the system"
+msgid ""
+"You were added to the {group} group, but this session started before that: "
+"log out and back in, then start kanata"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why a start failed; {message} is systemd's own message"
+msgid "kanata did not start: {message}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why a start failed"
+msgid "kanata was not found on PATH or in ~/.cargo/bin"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why a start failed; {path} is a file"
+msgid "{path} was built without its TCP server, which the app needs"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a start failed; {path} is a file, the others kanata versions"
+msgid "{path} is kanata {version}; the app needs {minimum} or newer"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a start failed; {path} is a file, {reason} the system's own "
+"message"
+msgid "{path} does not run: {reason}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why a start failed"
+msgid "The start ended without an answer; look at kanata's state"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why a stop failed"
+msgid "The stop ended without an answer; look at kanata's state"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status another kanata may run; {unit} is a systemd unit, {command} a "
+"shell command"
+msgid ""
+"The service {unit} has kanata in its name but its command could not be read, "
+"so it may run another kanata. Check it with {command}."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status another kanata runs; {unit} is a systemd unit"
+msgid ""
+"The system service {unit} runs another kanata. Stopping a system service "
+"needs root, and this app never runs as root: run the command in a terminal."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status another kanata runs; {pid} is a process id"
+msgid ""
+"A kanata (process {pid}) runs under your user outside systemd. Close it "
+"where it was started, or end it with this command."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status another kanata runs as root; {pid} is a process id"
+msgid ""
+"A kanata (process {pid}) runs as root. Ending it needs root, and this app "
+"never runs as root: run the command in a terminal."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status another kanata runs as another user; {pid} is a process id"
+msgid ""
+"A kanata (process {pid}) runs as another user. Ending it needs root, and "
+"this app never runs as root: run the command in a terminal."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status text of the system, shown as it is"
+msgid "{text}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@item a form label followed by its mark"
+msgid "{label}:"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@item an action that asks for more, followed by its mark"
+msgid "{label}…"
+msgstr ""
