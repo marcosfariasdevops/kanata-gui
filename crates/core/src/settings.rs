@@ -38,6 +38,15 @@ pub trait Document: Serialize + DeserializeOwned + Default + Clone + PartialEq {
     const FILE: &'static str;
     /// The migrations, oldest first; the current version is one more than their number.
     const STEPS: &'static [Step];
+
+    /// Why the value is not acceptable, when it is not: a file holding such a value is untrusted, and
+    /// [`Slot::set`] refuses it.
+    ///
+    /// # Errors
+    /// The reason.
+    fn check(&self) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// What the user chooses. Every key has a default.
@@ -67,6 +76,20 @@ impl Default for Settings {
 impl Document for Settings {
     const FILE: &'static str = "settings.toml";
     const STEPS: &'static [Step] = &[];
+
+    fn check(&self) -> Result<(), String> {
+        if self.port == Some(0) {
+            return Err("port 0 is not a port".to_owned());
+        }
+        if self
+            .kanata
+            .as_deref()
+            .is_some_and(|p| p.as_os_str().is_empty())
+        {
+            return Err("the kanata path is empty".to_owned());
+        }
+        Ok(())
+    }
 }
 
 /// What the app remembers.
@@ -147,6 +170,8 @@ pub struct Slot<T: Document> {
     problem: Option<Problem>,
     /// The file on disk is of an older version than this build's.
     migrated: bool,
+    /// The value in memory is not what the file holds: a write failed.
+    unsaved: bool,
 }
 
 impl<T: Document> Slot<T> {
@@ -165,6 +190,7 @@ impl<T: Document> Slot<T> {
             value,
             problem,
             migrated,
+            unsaved: false,
         }
     }
 
@@ -179,20 +205,29 @@ impl<T: Document> Slot<T> {
         self.problem.as_ref()
     }
 
-    /// Makes `value` the value. It is written when it differs from the current one and the file is trusted;
+    /// Makes `value` the value. It is written when it differs from the current one, or the last write failed, and the
+    /// file is trusted;
     /// the first write of a migrated file keeps the old one as `<name>.toml.bak`. The value stays in memory
     /// when the write fails.
     ///
     /// # Errors
+    /// [`Problem::Invalid`] when [`Document::check`] refuses `value`, which is then not taken;
     /// [`Problem::Unwritable`] when the file could not be written.
     pub fn set(&mut self, value: T) -> Result<(), Problem> {
-        if value == self.value {
+        if let Err(reason) = value.check() {
+            return Err(Problem::Invalid {
+                path: self.path.clone(),
+                reason,
+            });
+        }
+        if value == self.value && !self.unsaved {
             return Ok(());
         }
         self.value = value;
         if self.problem.is_some() {
             return Ok(());
         }
+        self.unsaved = true;
         self.write().map_err(|e| Problem::Unwritable {
             path: self.path.clone(),
             reason: e.to_string(),
@@ -205,7 +240,7 @@ impl<T: Document> Slot<T> {
         if self.migrated {
             let mut backup = self.path.clone().into_os_string();
             backup.push(".bak");
-            fs::copy(&self.path, backup)?;
+            fsutil::write_atomic(Path::new(&backup), &fs::read(&self.path)?)?;
         }
         let body = toml::to_string(&self.value).map_err(io::Error::other)?;
         let version = T::STEPS.len() + 1;
@@ -214,6 +249,7 @@ impl<T: Document> Slot<T> {
             format!("version = {version}\n{body}").as_bytes(),
         )?;
         self.migrated = false;
+        self.unsaved = false;
         Ok(())
     }
 }
@@ -256,12 +292,14 @@ fn read<T: Document>(path: &Path) -> Result<Option<(T, bool)>, Problem> {
     for step in &T::STEPS[usize::try_from(found - 1).unwrap_or(0)..] {
         step(&mut table);
     }
-    let value = table
+    let invalid = |reason: String| Problem::Invalid {
+        path: path.to_owned(),
+        reason,
+    };
+    let value: T = table
         .try_into()
-        .map_err(|e: toml::de::Error| Problem::Invalid {
-            path: path.to_owned(),
-            reason: e.to_string(),
-        })?;
+        .map_err(|e: toml::de::Error| invalid(e.to_string()))?;
+    value.check().map_err(invalid)?;
     Ok(Some((value, found < known)))
 }
 
@@ -389,6 +427,9 @@ mod tests {
             ("version = 0\n", "BadVersion"),
             ("version = 1\nport = \"x\"\n", "Invalid"),
             ("version = 1\nport = 70000\n", "Invalid"),
+            ("version = 1\nport = 0\n", "Invalid"),
+            ("version = 1\nkanata = \"\"\n", "Invalid"),
+            ("version = 1\nlayout = \"dvorak\"\n", "Invalid"),
         ];
         for (text, kind) in cases {
             let dir = TempDir::new();
@@ -436,6 +477,46 @@ mod tests {
             .unwrap_err();
         assert!(matches!(problem, Problem::Unwritable { .. }));
         assert_eq!(slot.value().port, Some(23_000));
+    }
+
+    #[test]
+    fn a_port_zero_or_an_empty_path_is_refused_and_not_taken() {
+        let dir = TempDir::new();
+        let mut slot = Slot::<Settings>::open(dir.path());
+        for bad in [
+            Settings {
+                port: Some(0),
+                ..Settings::default()
+            },
+            Settings {
+                kanata: Some(PathBuf::new()),
+                ..Settings::default()
+            },
+        ] {
+            assert!(matches!(slot.set(bad), Err(Problem::Invalid { .. })));
+            assert_eq!(slot.value(), &Settings::default());
+        }
+        assert!(!file(&dir, "settings.toml").exists());
+    }
+
+    #[test]
+    fn a_repeat_after_a_failed_write_tries_again() {
+        let dir = TempDir::new();
+        let sub = file(&dir, "sub");
+        let mut slot = Slot::<Settings>::open(&sub);
+        let wanted = Settings {
+            port: Some(23_000),
+            ..Settings::default()
+        };
+        // a file where the directory should be makes the write fail
+        fs::write(&sub, "").unwrap();
+        assert!(matches!(
+            slot.set(wanted.clone()),
+            Err(Problem::Unwritable { .. })
+        ));
+        fs::remove_file(&sub).unwrap();
+        slot.set(wanted.clone()).unwrap();
+        assert_eq!(Slot::<Settings>::open(&sub).value(), &wanted);
     }
 
     /// A test document at version 3: v1 had `name`, v2 renamed it to `title`, v3 added `count` as a string
@@ -488,6 +569,11 @@ mod tests {
             fs::read_to_string(file(&dir, "fixture.toml.bak")).unwrap(),
             old
         );
+        let mode = fs::metadata(file(&dir, "fixture.toml.bak"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
         assert_eq!(
             fs::read_to_string(file(&dir, "fixture.toml")).unwrap(),
             "version = 3\ntitle = \"x\"\ncount = 5\n"

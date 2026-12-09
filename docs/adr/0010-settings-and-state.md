@@ -37,7 +37,7 @@ usbguard-gui made the same mistake with ki18n and had to move it out when a seco
 - A file is written only when a value changed, never at start.
 
 ### A file the app cannot trust
-- A file that cannot be read, is not valid TOML, has no `version` or an invalid one, or has a version newer than this app knows, is reported and left untouched.
+- A file that cannot be read, is not valid TOML, has no `version` or an invalid one, or has a version newer than this app knows, or holds a value of the wrong type or out of range (an unknown layout, port 0), is reported and left untouched.
 - The app then runs on the defaults, in memory. A change the user makes lasts until the app quits; nothing is written to that file until the user fixes or removes it. The report names the file and the reason, and reaches the frontend as an event.
 - This is the rule the preset schema uses ([ADR 0004](0004-config-ownership.md)): an older app never damages a file a newer one wrote, and going back to an older version keeps the newer settings intact. One difference: a preset can be offered read-only, while a settings file has no read-only view, so the defaults stand in.
 

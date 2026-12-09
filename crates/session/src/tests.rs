@@ -1,10 +1,9 @@
 //! The session against core's fake systemd and fake kanata, on a UI thread that is the test's own.
 
+use std::fs;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
-
-use std::fs;
 
 use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::Preset;
@@ -159,12 +158,28 @@ fn a_changed_setting_is_written_once_and_a_repeat_writes_nothing() {
     ui.until("the change", |e| {
         matches!(e, Event::Settings(s) if *s == changed).then_some(())
     });
-    let written = fs::metadata(&file).unwrap().modified().unwrap();
+    // an equivalent text: a write would replace it
+    let sentinel = "# sentinel\nversion = 1\nport = 23000\n";
+    fs::write(&file, sentinel).unwrap();
     ui.session.change_settings(changed.clone());
     ui.until("the repeat", |e| {
         matches!(e, Event::Settings(s) if *s == changed).then_some(())
     });
-    assert_eq!(fs::metadata(&file).unwrap().modified().unwrap(), written);
+    assert_eq!(fs::read_to_string(&file).unwrap(), sentinel);
+
+    // a refused value is reported and not taken
+    ui.session.change_settings(Settings {
+        port: Some(0),
+        ..changed.clone()
+    });
+    let problem = ui.until("the refusal", |e| match e {
+        Event::SettingsProblem(p) => Some(p.clone()),
+        _ => None,
+    });
+    assert!(matches!(problem, crate::Problem::Invalid { .. }));
+    ui.until("the settings after it", |e| {
+        matches!(e, Event::Settings(s) if *s == changed).then_some(())
+    });
 }
 
 #[test]

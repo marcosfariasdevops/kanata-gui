@@ -88,6 +88,9 @@ struct Runner<S, E> {
     journal_stale: bool,
     settings: Slot<Settings>,
     remembered: Slot<State>,
+    /// The port the link goes to: the one the last start used, or the setting at start-up. A change of the setting
+    /// is for the next start.
+    link_port: u16,
 }
 
 pub(crate) fn spawn<S, E>(parts: Parts<S>, input: Sender<Input>, inputs: Receiver<Input>, emit: E)
@@ -107,8 +110,9 @@ where
         journal_lines: parts.journal_lines,
     };
     thread::spawn(move || {
-        let settings = Slot::open(&parts.dirs.config);
+        let settings = Slot::<Settings>::open(&parts.dirs.config);
         let remembered = Slot::open(&parts.dirs.state);
+        let link_port = settings.value().port.unwrap_or(parts.default_port);
         let mut runner = Runner {
             parts,
             input,
@@ -119,6 +123,7 @@ where
             generation: 0,
             polled: Instant::now(),
             journal_stale: true,
+            link_port,
             settings,
             remembered,
         };
@@ -267,6 +272,7 @@ where
             parts.wait,
         );
         let (port, layout) = (self.port(), self.settings.value().layout);
+        self.link_port = port;
         let wanted = self.remembered.value().active_preset.clone();
         let answer = Answer {
             input: self.input.clone(),
@@ -350,7 +356,7 @@ where
         }
         match (self.state.unit.is_up(), self.link.is_some()) {
             (true, false) => {
-                let link = (self.parts.connect)(self.port());
+                let link = (self.parts.connect)(self.link_port);
                 self.adopt(link);
                 self.state.link = Link::Connecting;
             }
