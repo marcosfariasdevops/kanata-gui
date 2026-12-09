@@ -1742,6 +1742,42 @@ msgid "Start the app when you log in, so its tray icon is there."
 msgstr ""
 
 #: crates/core/src/text/message.rs
+msgctxt "@info the desktop lists the shortcut that turns kanata on or off"
+msgid "Turn kanata on or off"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info the desktop lists the shortcut for the next preset"
+msgid "Apply the next preset"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info the desktop lists the shortcut for the previous preset"
+msgid "Apply the previous preset"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the desktop did not register the global shortcuts"
+msgid "The desktop did not register the shortcuts."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the desktop did not answer about the shortcuts"
+msgid "The desktop did not answer."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the desktop has no global shortcuts"
+msgid "This desktop has no global shortcuts."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status the shortcuts could not be set; {detail} says why"
+msgid "The shortcuts could not be set: {detail}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
 msgctxt "@option:check start kanata when the user logs in"
 msgid "Start kanata at login"
 msgstr ""

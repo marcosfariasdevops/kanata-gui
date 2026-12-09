@@ -514,6 +514,23 @@ pub enum Message {
     },
     /// What the desktop's dialog says when it asks whether the app may start at login.
     AutostartReason,
+    // The global shortcuts (#27, ADR 0020).
+    /// What the desktop lists beside the shortcut that turns kanata on or off.
+    ShortcutToggle,
+    /// What it lists beside the shortcut that applies the next preset.
+    ShortcutNextPreset,
+    /// What it lists beside the shortcut that applies the previous preset.
+    ShortcutPreviousPreset,
+    /// The desktop did not register the shortcuts.
+    ShortcutsRefused,
+    /// The desktop did not answer in time.
+    ShortcutsTimedOut,
+    /// The desktop has no global shortcuts.
+    ShortcutsNoPortal,
+    /// The shortcuts could not be set up; the system says why.
+    ShortcutsFailed {
+        detail: String,
+    },
     /// The setting that has kanata's unit start at login.
     StartKanataAtLogin,
     /// Under it: kanata does not depend on the window.
@@ -1713,6 +1730,17 @@ impl Message {
             )
             .with("detail", detail),
             Self::AutostartReason => tr("@info the desktop's own dialog asks if the app may start at login", "Start the app when you log in, so its tray icon is there."),
+            Self::ShortcutToggle => tr("@info the desktop lists the shortcut that turns kanata on or off", "Turn kanata on or off"),
+            Self::ShortcutNextPreset => tr("@info the desktop lists the shortcut for the next preset", "Apply the next preset"),
+            Self::ShortcutPreviousPreset => tr("@info the desktop lists the shortcut for the previous preset", "Apply the previous preset"),
+            Self::ShortcutsRefused => tr("@info:status the desktop did not register the global shortcuts", "The desktop did not register the shortcuts."),
+            Self::ShortcutsTimedOut => tr("@info:status the desktop did not answer about the shortcuts", "The desktop did not answer."),
+            Self::ShortcutsNoPortal => tr("@info:status the desktop has no global shortcuts", "This desktop has no global shortcuts."),
+            Self::ShortcutsFailed { detail } => tr(
+                "@info:status the shortcuts could not be set; {detail} says why",
+                "The shortcuts could not be set: {detail}",
+            )
+            .with("detail", detail),
             Self::StartKanataAtLogin => tr("@option:check start kanata when the user logs in", "Start kanata at login"),
             Self::StartKanataAtLoginHint => tr("@info under the option that starts kanata at login", "kanata runs from its user unit, whether this app is open or not."),
             Self::LoginUnitNoKanata => tr("@info:status kanata cannot start at login while none is found", "The app found no kanata, so there is nothing to start at login."),
