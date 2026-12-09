@@ -18,4 +18,6 @@ while :; do
   echo "apt-get failed or stalled (try $try of 3); trying again" >&2
   try=$((try + 1))
   sleep 10
+  # why: an install the timeout stopped can leave dpkg half-configured, which would fail every later try with "dpkg was interrupted"
+  sudo dpkg --configure -a || true
 done

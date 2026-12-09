@@ -54,7 +54,7 @@ jobs:
         if: ${{ github.event_name == 'push' }}
         run: git merge-base --is-ancestor "$GITHUB_SHA" origin/master || { echo "release tags must point at a commit on master" >&2; exit 1; }
 
-  # why: build and try per entry; the packages go on as an artifact named after the entry, which the reproduce and publish jobs read
+  # why: build and try per entry; the packages go on as an artifact named after the entry, which the compare and publish jobs read
   build:
     needs: plan
     timeout-minutes: 120
