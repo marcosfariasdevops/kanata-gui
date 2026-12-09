@@ -768,6 +768,10 @@ fn child() -> ! {
         kanata_gui_core::text_preset::STARTER,
     )
     .unwrap();
+    // a preset the config's import does not displace as the active one; the steps below save it again
+    Store::open(&world.dirs().config)
+        .and_then(|store| store.save("caps", &Preset::new(LayoutId::Iso)))
+        .expect("the preset is saved");
     let mut window = Window::open(&world);
 
     // start-up: kanata is not there, and the window opens on the checks, since the layout is not picked yet
