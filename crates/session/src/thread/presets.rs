@@ -303,7 +303,10 @@ where
         log::info(&format!("running the draft text of the preset {name}"));
         // Keep saves the draft; a revert leaves the stored text as it was
         self.trial_text = Some((name.clone(), text.clone()));
-        self.switching_from = Some(SwitchFrom(Some(name.clone())));
+        self.switching_from = Some(SwitchFrom {
+            previous: Some(name.clone()),
+            keep_at_once: false,
+        });
         self.start_apply(name.clone(), Loaded::Text(text), Some(name));
         Ok(())
     }
