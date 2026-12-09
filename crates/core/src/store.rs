@@ -194,7 +194,9 @@ pub type Step = fn(Value) -> Result<Value, String>;
 
 /// The steps from schema N to N+1, at index N-1. Changing the model in a way an old reader cannot read bumps `SCHEMA`
 /// and appends a step here, in the same change.
-const STEPS: &[Step] = &[v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7];
+const STEPS: &[Step] = &[
+    v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8,
+];
 
 /// Schema 2 added the tap-hold action and the tap-hold timings (#33), which a document of schema 1 does not have and
 /// needs nothing for: the bump only makes an older app call a file with a tap-hold too new.
@@ -255,6 +257,16 @@ fn v5_to_v6(v: Value) -> Result<Value, String> {
     reason = "a migration step returns a result"
 )]
 fn v6_to_v7(v: Value) -> Result<Value, String> {
+    Ok(v)
+}
+
+/// Schema 8 added the preset's own imported keyboard geometry, `custom_layout` (#46), which a document of schema 7 does not
+/// have and needs nothing for: the bump only makes an older app call a file that has one too new.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "a migration step returns a result"
+)]
+fn v7_to_v8(v: Value) -> Result<Value, String> {
     Ok(v)
 }
 
@@ -352,7 +364,14 @@ fn read_app(path: &Path, steps: &[Step], current: u64) -> Result<Preset, Fail> {
 fn parse_app_with(bytes: &[u8], steps: &[Step], current: u64) -> Result<Preset, Fail> {
     let v: Value = serde_json::from_slice(bytes).map_err(|e| Fail::Invalid(e.to_string()))?;
     let v = migrate_with(v, steps, current)?;
-    serde_json::from_value(v).map_err(|e| Fail::Invalid(e.to_string()))
+    let preset: Preset = serde_json::from_value(v).map_err(|e| Fail::Invalid(e.to_string()))?;
+    // why: a layout the preset carries (#46) is held to the checks of every layout, since the file may have been edited by hand
+    if let Some(layout) = &preset.custom_layout {
+        layout.validate().map_err(|e| {
+            Fail::Invalid(format!("the preset's keyboard layout is not valid: {e}"))
+        })?;
+    }
+    Ok(preset)
 }
 
 /// Reads a text preset through the open file, at most [`text_preset::MAX_BYTES`] of it: a file larger than that is not
@@ -1346,6 +1365,66 @@ mod tests {
             parse_app("newer", newer.as_bytes()),
             Err(Error::TooNew { found: 99, .. })
         ));
+    }
+
+    const V8: &str = include_str!("../tests/fixtures/presets/app-v8-custom-layout.json");
+
+    #[test]
+    fn a_preset_with_its_own_keyboard_reads_and_a_newer_one_is_too_new() {
+        let p = parse_app("v8", V8.as_bytes()).unwrap();
+        assert_eq!(p.schema, SCHEMA);
+        let layout = p.custom_layout.as_ref().unwrap();
+        assert_eq!(layout.name, "Split 2x2");
+        assert_eq!(layout.keys.len(), 4);
+        assert_eq!(
+            parse_app("again", serde_json::to_string(&p).unwrap().as_bytes()).unwrap(),
+            p
+        );
+        // an older preset has none
+        let old = parse_app(
+            "v5",
+            include_bytes!("../tests/fixtures/presets/app-v5-settings.json"),
+        )
+        .unwrap();
+        assert!(old.custom_layout.is_none());
+        let newer = V8.replace("\"schema\": 8", "\"schema\": 99");
+        assert!(matches!(
+            parse_app("newer", newer.as_bytes()),
+            Err(Error::TooNew { found: 99, .. })
+        ));
+    }
+
+    #[test]
+    fn a_preset_whose_keyboard_is_not_a_layout_is_refused_with_the_reason() {
+        let key =
+            |code: u16, x: f32, w: f32| format!(r#"{{"code":{code},"x":{x},"y":0,"w":{w},"h":1}}"#);
+        let with = |keys: &str| {
+            let doc = format!(
+                r#"{{"schema":8,"layout":"ansi","custom_layout":{{"name":"x","keys":[{keys}]}},"layers":[{{"id":0,"name":"base","keys":{{}}}}]}}"#
+            );
+            parse_app("hand-edited", doc.as_bytes())
+        };
+        assert!(with(&key(30, 0.0, 1.0)).is_ok());
+        let cases = [
+            (String::new(), "no keys"),
+            (
+                format!("{},{}", key(30, 0.0, 1.0), key(31, 0.5, 1.0)),
+                "overlap",
+            ),
+            (
+                format!("{},{}", key(30, 0.0, 1.0), key(30, 2.0, 1.0)),
+                "appears twice",
+            ),
+            (key(0, 0.0, 1.0), "no kanata name"),
+            (key(30, 0.0, 0.0), "not positive"),
+        ];
+        for (keys, why) in cases {
+            let Err(Error::Invalid { why: reason, .. }) = with(&keys) else {
+                panic!("{why}: accepted");
+            };
+            assert!(reason.contains(why), "{why}: {reason}");
+            assert!(reason.contains("keyboard layout"), "{reason}");
+        }
     }
 
     #[test]

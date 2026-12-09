@@ -99,6 +99,41 @@ fn the_presets() -> Vec<Message> {
         Message::ImportInclude,
         Message::ExportKind { name: s("work") },
         Message::ExportInStore,
+        Message::GeometryUnreadable {
+            reason: s("expected value"),
+        },
+        Message::GeometryNoKeys,
+        Message::GeometryChooseLayout {
+            available: s("A, B"),
+        },
+        Message::GeometryNoSuchLayout {
+            name: s("C"),
+            available: s("A, B"),
+        },
+        Message::GeometryNameEmpty,
+        Message::GeometryUnassigned {
+            keys: s("#1 \"Q\""),
+        },
+        Message::GeometryDoubled {
+            keys: s("w: #1, #2"),
+        },
+        Message::GeometryNoName {
+            key: s("#1"),
+            code: 0,
+        },
+        Message::GeometryBadSize { key: s("#1") },
+        Message::GeometryOverlap {
+            a: s("#1"),
+            b: s("#2"),
+        },
+        Message::GeometryInvalid { reason: s("x") },
+        Message::GeometryUnwritable {
+            reason: s("denied"),
+        },
+        Message::GeometryNameTaken { name: s("Corne") },
+        Message::GeometryTemplateKeys {
+            keys: s("caps, esc"),
+        },
     ]
 }
 
