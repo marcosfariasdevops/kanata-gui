@@ -1,6 +1,6 @@
 #!/bin/sh
 # Tests of the checks in scripts/check that CI runs without a build: boundary.sh and i18n.sh pass on the tree, and fails, with the right
-# message, on a copy of the tree with one breach injected, one kind at a time. Run it in the dev box:
+# message, on a copy of the tree with one breach injected, one kind at a time; and scripts/release/foreign-matrix.test.sh. Run it in the dev box:
 # sh scripts/dev/box sh scripts/check/scripts.sh
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -205,6 +205,8 @@ expect 'i18n: a message without a context' fail 'a message without a context' i1
 i18n_fresh
 change "$message" 's/tr("@action:button start kanata", "_Start")/tr(CONTEXT, "_Start")/'
 expect 'i18n: a message whose context is not a literal' fail 'takes its context and words as literals' i18n
+
+expect 'release: the foreign-architecture matrix' ok '' sh scripts/release/foreign-matrix.test.sh
 
 [ "$fails" = 0 ] || { echo "$fails script checks failed" >&2; exit 1; }
 echo "script checks passed"
