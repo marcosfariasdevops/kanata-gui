@@ -548,6 +548,19 @@ fn presets_page(window: &mut Window) {
     });
     window.named("the presets page with an imported preset and the name question");
     std::fs::remove_file(&file).unwrap();
+    // a .kbd imported as a text preset (#66)
+    let kbd_stem = format!("kanata-gui-smoke-kbd-{}", std::process::id());
+    let kbd = std::env::temp_dir().join(format!("{kbd_stem}.kbd"));
+    std::fs::write(&kbd, kanata_gui_core::text_preset::STARTER).unwrap();
+    let again = kbd.clone();
+    window.app.session(|session| session.import_preset(again));
+    window.until("the imported config", |e| {
+        matches!(e, Event::PresetImported(name) if *name == kbd_stem).then_some(())
+    });
+    window.until("the imported config listed", |e| {
+        matches!(e, Event::Presets(l) if l.get(&kbd_stem).is_some()).then_some(())
+    });
+    std::fs::remove_file(&kbd).unwrap();
     window.press("keyboard");
 }
 

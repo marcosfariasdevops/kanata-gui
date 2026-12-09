@@ -68,7 +68,7 @@ fn after_byte(bytes: &[u8], from: usize, stop: impl Fn(u8) -> bool) -> usize {
 /// A string runs to the next quote or the end of the line, with no escapes; `r#"…"#` is a raw string; `;;` at the start of
 /// a word begins a comment to the end of the line, and `#|` at the start of a word one to the first `|#` (they do not
 /// nest). Inside a word those marks are plain characters.
-fn words(text: &str) -> Vec<&str> {
+fn words(text: &str) -> impl Iterator<Item = &str> {
     let bytes = text.as_bytes();
     let mut found = Vec::new();
     let mut at = 0;
@@ -93,7 +93,7 @@ fn words(text: &str) -> Vec<&str> {
             found.extend(text.get(start..at));
         }
     }
-    found
+    found.into_iter()
 }
 
 /// What `text` uses that needs a kanata built with `cmd`, each once, in a fixed order. It reads the words as kanata's
@@ -102,7 +102,6 @@ fn words(text: &str) -> Vec<&str> {
 #[must_use]
 pub fn dangers(text: &str) -> Vec<Danger> {
     let mut found: Vec<Danger> = words(text)
-        .into_iter()
         .filter_map(|word| match word {
             "danger-enable-cmd" => Some(Danger::EnableCmd),
             word if CMD_WORDS.contains(&word) => Some(Danger::Cmd),
@@ -112,6 +111,15 @@ pub fn dangers(text: &str) -> Vec<Danger> {
     found.sort_unstable();
     found.dedup();
     found
+}
+
+/// Whether `text` names kanata's `include` anywhere, read as [`dangers`] reads. An `(include other.kbd)` pulls in a file by a
+/// path that is relative to where the config is run, so it would read what the imported file's neighbours are not (#66).
+/// The word anywhere is enough: kanata decides what the text means, and a text that merely has a word of that name is
+/// refused, which the user can fix by renaming it.
+#[must_use]
+pub fn includes(text: &str) -> bool {
+    words(text).any(|word| word == "include")
 }
 
 #[cfg(test)]

@@ -693,7 +693,7 @@ msgid "Preset (*.json)"
 msgstr "Predefinição (*.json)"
 
 #: crates/core/src/text/message.rs
-msgctxt "@item file filter of the export dialog: kanata's config"
+msgctxt "@item file filter of the import and export dialogs: kanata's config"
 msgid "kanata config (*.kbd)"
 msgstr "Configuração do kanata (*.kbd)"
 
@@ -744,6 +744,11 @@ msgctxt "@info:status why a file was not imported; {reason} says why"
 msgid "The file is not a preset this app can read: {reason}"
 msgstr ""
 "O arquivo não é uma predefinição que este aplicativo consiga ler: {reason}"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why a file was not imported"
+msgid "The file includes other files; paste their text into it first."
+msgstr "O arquivo inclui outros arquivos; cole o texto deles nele antes."
 
 #: crates/core/src/text/message.rs
 #, rust-format

@@ -290,6 +290,44 @@ fn the_kanata_without_cmd_refuses_a_text_that_uses_it() {
     }
 }
 
+/// A .kbd imported as a text preset (#66) is kept as it was written, and kanata accepts the stored text: a plain config,
+/// one with `linux-dev` options, and one that uses `cmd` (flagged by the scan; the kanata without `cmd` refuses it). One
+/// with `include` is not imported, so it is never checked.
+#[test]
+fn an_imported_kbd_is_stored_as_written_and_judged_by_kanata() {
+    let dir = Scratch::new("import");
+    let store = Store::open(&dir.0.join("config")).unwrap();
+    let plain = "(defcfg linux-dev /dev/input/event0)\n(defsrc caps)\n(deflayer base esc)\n";
+    let cmd = "(defcfg danger-enable-cmd yes)\n(defsrc a)\n(deflayer base (cmd true))\n";
+    for (file, text, passes) in [("plain.kbd", plain, true), ("cmd.kbd", cmd, false)] {
+        let path = dir.write(file, text);
+        let list = list_after(&store);
+        presets::import(&store, &list, &path, None, "x").unwrap();
+        let name = file.trim_end_matches(".kbd");
+        let stored = presets::open_text(&store, &list_after(&store), name).unwrap();
+        assert_eq!(stored, text);
+        let outcome = check_text(kanata(), &stored).unwrap();
+        assert_eq!(
+            matches!(outcome, CheckOutcome::Valid { .. }),
+            passes,
+            "{name}: {outcome:?}"
+        );
+    }
+    let path = dir.write(
+        "inc.kbd",
+        "(include other.kbd)\n(defsrc a)\n(deflayer base b)\n",
+    );
+    let list = list_after(&store);
+    assert_eq!(
+        presets::import(&store, &list, &path, None, "x"),
+        Err(presets::Refusal::ImportInclude)
+    );
+}
+
+fn list_after(store: &Store) -> presets::List {
+    presets::List::read(store, None, None, false).unwrap()
+}
+
 /// A preset with the layers base and nav on ISO. J (36) is a tap-hold that taps A (30) and holds nav; nav makes K (37) an
 /// X (45).
 fn tap_hold_on_j(variant: TapHoldVariant, hold: Hold) -> Preset {

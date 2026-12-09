@@ -2,13 +2,15 @@
 //!
 //! An app preset exports as JSON (the file the store keeps, with its schema number, ADR 0004) or as the .kbd it generates;
 //! a text preset exports as its .kbd, byte for byte. The format is told by the destination's extension: `.kbd` is a .kbd,
-//! anything else JSON. The .kbd export is one way: it is not a preset again until a text preset is imported (#66). Only
-//! JSON is imported here.
+//! anything else JSON, and so is a file to import: a `.kbd` becomes a text preset (#66, [`parse_kbd`]), anything else is
+//! read as a JSON preset ([`parse`]).
 //!
 //! A file to import is input the app does not control, so it is treated as untrusted ([`parse`], the input of the fuzz
-//! target `import`): it must be a regular file of at most [`MAX_BYTES`], valid JSON of a schema this app reads (an older
+//! target `import`). A JSON file must be a regular file of at most [`MAX_BYTES`], valid JSON of a schema this app reads (an older
 //! one is migrated, a newer one refused, as the store does), and a preset the generator accepts, so that every layer an
-//! action points at exists and every key is on its layout.
+//! action points at exists and every key is on its layout. A .kbd must be text of at most [`MAX_BYTES`] that does not
+//! `include` another file; that is all the app judges of it, and `kanata --check` judges the rest before it can run
+//! ([ADR 0023](../../../docs/adr/0023-text-presets.md)).
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read};
@@ -18,6 +20,7 @@ use std::path::{Path, PathBuf};
 use crate::kbd;
 use crate::preset::Preset;
 use crate::store::{self, check_name};
+use crate::text_preset;
 
 /// The largest file taken as a preset, in bytes. A preset of every key on every layer is a few tens of kilobytes.
 pub const MAX_BYTES: usize = 1 << 20;
@@ -53,6 +56,8 @@ pub enum ImportError {
     TooBig,
     /// Written by a newer app: this schema number.
     TooNew(u64),
+    /// A .kbd that includes another file, which the preset would not keep.
+    Include,
     /// Not a preset this app can use; the reason is short and fit to show.
     Invalid(String),
     /// The file could not be read; the system's message.
@@ -112,6 +117,23 @@ pub fn parse(bytes: &[u8]) -> Result<Preset, ImportError> {
     })?;
     kbd::generate(&preset).map_err(|e| ImportError::Invalid(e.to_string()))?;
     Ok(preset)
+}
+
+/// Checks the bytes of a .kbd to import as a text preset and returns its text. Any input is a text or an error, never a
+/// panic. The text is not parsed: it is data until `kanata --check` accepts it, and `cmd` is flagged where it is run.
+///
+/// # Errors
+/// `TooBig`, `Invalid` for bytes that are not UTF-8 text, or `Include` for a text that has `include`.
+pub fn parse_kbd(bytes: &[u8]) -> Result<String, ImportError> {
+    if bytes.len() > MAX_BYTES {
+        return Err(ImportError::TooBig);
+    }
+    let text = std::str::from_utf8(bytes)
+        .map_err(|_| ImportError::Invalid("it is not text".to_owned()))?;
+    if text_preset::includes(text) {
+        return Err(ImportError::Include);
+    }
+    Ok(text.to_owned())
 }
 
 /// The JSON an export writes: what the store keeps, and a final newline.

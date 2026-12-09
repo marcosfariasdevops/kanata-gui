@@ -354,13 +354,13 @@ Kirigami.ScrollablePage {
         }
     }
 
-    // the JSON file to make a preset of
+    // the JSON file to make an app preset of, or the .kbd to make a text preset of
     Dialogs.FileDialog {
         id: importDialog
 
         title: Words.importTitle
         fileMode: Dialogs.FileDialog.OpenFile
-        nameFilters: [Words.filterPresetFile]
+        nameFilters: [Words.filterPresetFile, Words.filterKbdFile]
         onAccepted: page.presets.importFile(importDialog.selectedFile)
     }
 

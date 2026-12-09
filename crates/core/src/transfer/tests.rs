@@ -204,3 +204,32 @@ fn a_file_of_schema_3_with_one_shots_imports() {
     );
     assert_eq!(parse(&to_json(&v3).unwrap()).unwrap(), v3);
 }
+
+#[test]
+fn a_kbd_is_text_unless_it_includes_a_file() {
+    let plain = "(defsrc caps)\n(deflayer base esc)\n";
+    assert_eq!(parse_kbd(plain.as_bytes()).unwrap(), plain);
+    // cmd is flagged where it runs, not refused here
+    let cmd = "(defcfg danger-enable-cmd yes)\n(defsrc a)\n(deflayer base (cmd true))\n";
+    assert_eq!(parse_kbd(cmd.as_bytes()).unwrap(), cmd);
+    assert_eq!(
+        parse_kbd(b"(include other.kbd)\n(defsrc a)\n"),
+        Err(ImportError::Include)
+    );
+    // as kanata reads it: a comment and a string are not the word
+    let quiet = ";; (include other.kbd)\n#| (include x) |#\n(defalias a (macro \"include\"))\n";
+    assert_eq!(parse_kbd(quiet.as_bytes()).unwrap(), quiet);
+}
+
+#[test]
+fn a_kbd_that_is_not_text_or_is_too_big_is_refused() {
+    assert!(matches!(
+        parse_kbd(&[0xff, 0xfe, b'(']),
+        Err(ImportError::Invalid(_))
+    ));
+    assert_eq!(
+        parse_kbd(&vec![b' '; MAX_BYTES + 1]),
+        Err(ImportError::TooBig)
+    );
+    assert_eq!(parse_kbd(&vec![b' '; MAX_BYTES]).unwrap().len(), MAX_BYTES);
+}

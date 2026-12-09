@@ -155,6 +155,7 @@ pub enum Message {
     ImportInvalid {
         reason: String,
     },
+    ImportInclude,
     ExportKind {
         name: String,
     },
@@ -1169,7 +1170,7 @@ impl Message {
                 "Preset (*.json)",
             ),
             Self::FilterKbdFile => tr(
-                "@item file filter of the export dialog: kanata's config",
+                "@item file filter of the import and export dialogs: kanata's config",
                 "kanata config (*.kbd)",
             ),
             Self::ImportClashTitle => tr(
@@ -1209,6 +1210,10 @@ impl Message {
                 "The file is not a preset this app can read: {reason}",
             )
             .with("reason", reason),
+            Self::ImportInclude => tr(
+                "@info:status why a file was not imported",
+                "The file includes other files; paste their text into it first.",
+            ),
             Self::ExportKind { name } => tr(
                 "@info:status why a preset was not exported; {name} is its name",
                 "{name} is a text preset: it exports only as a .kbd file.",

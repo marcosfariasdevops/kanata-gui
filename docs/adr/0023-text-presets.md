@@ -14,5 +14,11 @@ A text preset is a `.kbd` the user writes ([ADR 0004](0004-config-ownership.md))
 
 ## Consequences
 - The app never interprets a text preset; every judgment of it is kanata's, through `--check`.
-- `(include …)` in a text is resolved by the check as it will be at run time (relative to active.kbd's directory); how an import treats it is #66's. `--check` follows an include, so kanata's diagnostics may show lines of an included file.
+- `(include …)` in a text is resolved by the check as it will be at run time (relative to active.kbd's directory); an import refuses it (amendment below). `--check` follows an include, so kanata's diagnostics may show lines of an included file.
 - A text that uses `cmd` runs only on a kanata that has the feature and after the user confirmed: the question, `--check` and the missing feature are the stops.
+
+## Amendment, 2026-12-09: importing a .kbd (#66)
+- A file whose name ends in `.kbd` is imported as a text preset, as the file's own bytes, named after the file (a name another preset has is asked about, as for a JSON import, #30). Any other file is a JSON preset, as before.
+- It is input the app does not control: it is read as the JSON import reads (a regular file, opened without following a link or blocking, at most 1 MiB and one byte more), must be UTF-8 text, and is saved without being run. It runs only after `kanata --check` accepts it, as every text preset does, and `cmd` is flagged then, as above; the import itself neither checks nor flags, so an imported preset the bundled kanata refuses is listed and its check says why.
+- `(include …)` is **refused**, not inlined or copied alongside. An include's path is relative to where the config runs, which is the state directory, so it would not find the files it found beside the original; inlining would need the app to read the config's language, which it does not (ADR 0003), and copying files would read and keep files the user did not choose. The refusal is a scan for the word `include` as kanata's reader splits words (comments and strings are not the word); a text that has the word for another reason is refused too, and the user can rename it. The message asks to paste the included text into the file.
+- `linux-dev*` options in an imported text need nothing more: a text preset is run by a restart, whatever it holds.
