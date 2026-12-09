@@ -29,3 +29,4 @@ Each record says what was decided and why. A later record that changes one says 
 | [0023](0023-text-presets.md) | A text preset is the user's own config, judged by kanata and shown as text | Accepted |
 | [0024](0024-flatpak-toolchain.md) | The Flatpak builds with the SDK's rust-stable extension | Accepted |
 | [0025](0025-keep-from-any-session.md) | The revert record carries the preset on trial, so any session can Keep it | Accepted |
+| [0026](0026-release-rebuilds-beside-the-build.md) | The release's second builds run beside the first | Accepted |
