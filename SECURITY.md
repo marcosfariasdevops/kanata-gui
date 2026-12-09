@@ -23,7 +23,7 @@ The project is before 1.0. Only the latest release gets security fixes.
 
 ## Verifying a release
 
-Each release attaches `SHA256SUMS`, its signature `SHA256SUMS.sig` and the public key `minisign.pub` (the same key is committed in the repository, in the release directory of `packaging/`). Take the key from the repository, not only from the release, then check the signature and the files:
+Each release attaches `SHA256SUMS`, its signature `SHA256SUMS.sig` and the public key `minisign.pub` (the same key is committed in the repository as `packaging/release/minisign.pub`). Take the key from the repository, not only from the release, then check the signature and the files:
 
 ```sh
 minisign -Vm SHA256SUMS -x SHA256SUMS.sig -p minisign.pub
