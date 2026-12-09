@@ -97,7 +97,13 @@ jobs:
         # the current time once it is held, or cargo would judge them by mtime against that run's newer dep-info (scripts/ci/target.sh).
         # flock -o: the sccache server the first compile starts outlives the step and would otherwise inherit the lock's descriptor and
         # hold it until its idle timeout (10 min), stalling the next cargo step
-        run: flock -o "$TARGET_DIR.lock" sh -c 'git ls-files -z | xargs -0 touch -- && CARGO_TARGET_DIR=/ci-target sh scripts/check/rust.sh shared'
+        # NO_TESTS=1: the tests step below runs the tests, once, under coverage
+        run: flock -o "$TARGET_DIR.lock" sh -c 'git ls-files -z | xargs -0 touch -- && NO_TESTS=1 CARGO_TARGET_DIR=/ci-target sh scripts/check/rust.sh shared'
+      # why: the shared crates' tests, once, under coverage: pass or fail, and the line coverage of crates/core with its floor
+      # (docs/testing.md); then their doctests, which cargo-llvm-cov does not run. The same lock and touch as the rust step
+      - name: tests
+        if: ${{ steps.changes.outputs.run == 'true' && !startsWith(github.event.pull_request.title, 'WIP:') }}
+        run: flock -o "$TARGET_DIR.lock" sh -c 'git ls-files -z | xargs -0 touch -- && CARGO_TARGET_DIR=/ci-target sh scripts/check/coverage.sh'
       # why: the setup helper run for real (scripts/check/setup.sh, ADR 0014): it changes /etc/group, which only a throwaway container run
       # as root may, as this job's is. The rust step's tests do not build the binary itself
       - name: setup
