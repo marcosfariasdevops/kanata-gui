@@ -155,6 +155,9 @@ jobs:
       - name: install
         if: ${{ steps.changes.outputs.run == 'true' }}
         run: sh scripts/check/install.sh
+      - name: flatpak
+        if: ${{ steps.changes.outputs.run == 'true' }}
+        run: sh scripts/check/flatpak.sh
       - name: scripts
         if: ${{ steps.changes.outputs.run == 'true' }}
         run: sh scripts/check/scripts.sh
