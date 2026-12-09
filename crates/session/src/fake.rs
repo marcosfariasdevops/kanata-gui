@@ -374,8 +374,16 @@ impl Drop for PrivateBus {
     }
 }
 
-/// A kanata that accepts a connection, greets it and then holds it open.
+/// A kanata that accepts a connection, greets it, answers a reload as done and a layer request with the first layer, and
+/// holds the connection open.
 pub fn hold(conn: &mut Conn) {
     conn.handshake();
-    conn.hold();
+    while let Some(line) = conn.recv() {
+        if line.contains("Reload") {
+            conn.send("status_ok");
+            conn.send("reload_result_ok");
+        } else if line.contains("RequestCurrentLayerName") {
+            conn.send_raw("{\"CurrentLayerName\":{\"name\":\"base\"}}\n");
+        }
+    }
 }

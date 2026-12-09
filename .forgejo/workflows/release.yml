@@ -1,10 +1,13 @@
 name: release
 
-# A v* tag (scripts/release/tag.sh) checks the tagged commit, builds every package, builds it again apart (reproduce), tries each in a
-# clean container and attaches them to the tag's Forgejo release, and to the GitHub mirror's when VCS_URL is set. Nothing is uploaded
-# unless the check, every try and the second build of the shared package passed.
+# A v* tag (scripts/release/tag.sh) checks the tagged commit, and when RELEASE_ON in packaging/package.env is forgejo builds every
+# package, builds it again apart (reproduce), tries each in a clean container and attaches them to the tag's Forgejo release, and to the
+# GitHub repository's when VCS_URL is set. Nothing is uploaded unless the check, every try and the second build of the shared package
+# passed. When RELEASE_ON is github, .github/workflows/release.yml builds the tag on GitHub's runners with the same scripts, and this
+# workflow runs the check alone (docs/adr/0017-release-builds-on-github.md).
 # A dispatch (workflow_dispatch) is the dry run of all that on the dispatched branch: the same check, builds, reproduce and tries, then
-# the release's files and SHA256SUMS (signed when RELEASE_SIGNING_KEY is set) are made and listed, and nothing is published.
+# the release's files and SHA256SUMS (signed when RELEASE_SIGNING_KEY is set) are made and listed, and nothing is published, whatever
+# RELEASE_ON says.
 on:
   push:
     tags: ['v*']
@@ -21,10 +24,41 @@ env:
   # why: the docker runner's host is shared; a build takes four cores (as the light runner's jobs do)
   CARGO_BUILD_JOBS: '4'
   # why: the <target>-<arch>-<frontend> directories a release publishes, one per entry of the build matrix below
-  RELEASE_TARGETS: fedora-45-x86_64-kde
+  RELEASE_TARGETS: fedora-45-x86_64-kde debian-13-x86_64-kde ubuntu-26.04-x86_64-kde
 
 jobs:
+  # why: whether this forge builds the tag (scripts/release/release-on.sh); a dry run always builds
+  where:
+    runs-on: light
+    timeout-minutes: 10
+    container:
+      # why: ci.yml's check job's image (scripts/ci/image.sh --pin keeps the tag in step)
+      image: localhost/kanata-gui-ci-base:a0d81da12499
+    outputs:
+      build: ${{ steps.where.outputs.build }}
+    steps:
+      - name: checkout
+        # why: the job token goes to git as a header in the environment, never in an argument (readable in /proc/<pid>/cmdline) or in .git/config, so the scripts a run executes do not hold it
+        env:
+          JOB_TOKEN: ${{ github.token }}
+        run: |
+          server='${{ github.server_url }}'
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader
+          GIT_CONFIG_VALUE_0="Authorization: basic $(printf 'ci:%s' "$JOB_TOKEN" | base64 -w0)"
+          export GIT_CONFIG_VALUE_0
+          git init -q .
+          git remote add origin "${server}/${{ github.repository }}.git"
+          git fetch -q --tags origin '+refs/heads/*:refs/remotes/origin/*'
+          git checkout -q --detach '${{ github.sha }}'
+      - name: where
+        id: where
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then build=true; else build=$(sh scripts/release/release-on.sh forgejo); fi
+          [ "$build" = true ] || echo "RELEASE_ON in packaging/package.env is not forgejo: .github/workflows/release.yml builds this tag on GitHub"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
   # why: the tag is on master, but nothing has run the gate on that commit as a whole (see ci.yml); a failing check stops the release.
+  # It runs whatever RELEASE_ON says: on the local runners it costs little, and it is the gate's verdict on a tag GitHub releases.
   # As in ci.yml, the shared crates are checked in the base image and each frontend in its own (check-kde)
   check:
     runs-on: light
@@ -133,7 +167,8 @@ jobs:
   # why: the SBOM needs cargo-cyclonedx, which the CI base image holds (the distro images do not); the files go to the cache volume like
   # the packages, and the upload job publishes them with the packages
   sbom:
-    needs: check
+    needs: [where, check]
+    if: ${{ needs.where.outputs.build == 'true' }}
     runs-on: light
     timeout-minutes: 15
     container:
@@ -167,16 +202,19 @@ jobs:
   # the shared kanata-gui-common (it holds the bundled kanata, so it is built per architecture), which a frontend's try needs; assets.sh
   # publishes each shared file once
   build:
-    needs: [check, check-kde]
+    needs: [where, check, check-kde]
+    if: ${{ needs.where.outputs.build == 'true' }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         # why: a job container is the target distro itself; keep these images in step with scripts/package/image.sh. One entry per
         # target, architecture and frontend, the same in the build, reproduce and try jobs, and its name in RELEASE_TARGETS above:
-        # debian-13 and ubuntu-26.04 (#72) and arch (#73) join here once their packages pass their try
+        # arch (#73) joins here once its packages pass their try
         include:
           - { target: fedora-45, arch: x86_64, frontend: kde, image: 'registry.fedoraproject.org/fedora:45@sha256:cb7fd37191c41f7585538a46eb16ebd54b22196bddc02c9820dbcc837578ffc9' }
+          - { target: debian-13, arch: x86_64, frontend: kde, image: 'docker.io/library/debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2' }
+          - { target: ubuntu-26.04, arch: x86_64, frontend: kde, image: 'docker.io/library/ubuntu:26.04@sha256:2431ef40ba297198424288808116592542a461063c4abe97e2bbe048582b8d49' }
     runs-on: docker
     container:
       image: ${{ matrix.image }}
@@ -232,6 +270,10 @@ jobs:
           # why: the network off for the build, as run.sh's podman run --network=none does locally: a network namespace of its own
           # with only a loopback that is down (the job container is privileged)
           PACKAGE_VENDOR="$VENDOR_DIR" APP_VERSION="$version" unshare --net sh scripts/package/build.sh "$PACKAGE_DIR" "$FRONTEND"
+      # why: a .deb is linted with the network on (lintian is installed here), and a warning fails the job; the other formats have no step here
+      - name: lint
+        run: |
+          if [ "$(sh scripts/package/family.sh)" = deb ]; then sh scripts/package/lint.sh "$PACKAGE_DIR" "$FRONTEND"; fi
 
   # why: the same commit built again, apart from the build job (docs/adr/0016-reproducible-offline-builds.md): a fresh cargo cache, toolchain,
   # vendor directory and target directory, the source cloned to another path, and the network off as in the build job. The packages must be
@@ -246,9 +288,11 @@ jobs:
       matrix:
         # why: a job container is the target distro itself; keep these images in step with scripts/package/image.sh. One entry per
         # target, architecture and frontend, the same in the build, reproduce and try jobs, and its name in RELEASE_TARGETS above:
-        # debian-13 and ubuntu-26.04 (#72) and arch (#73) join here once their packages pass their try
+        # arch (#73) joins here once its packages pass their try
         include:
           - { target: fedora-45, arch: x86_64, frontend: kde, image: 'registry.fedoraproject.org/fedora:45@sha256:cb7fd37191c41f7585538a46eb16ebd54b22196bddc02c9820dbcc837578ffc9' }
+          - { target: debian-13, arch: x86_64, frontend: kde, image: 'docker.io/library/debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2' }
+          - { target: ubuntu-26.04, arch: x86_64, frontend: kde, image: 'docker.io/library/ubuntu:26.04@sha256:2431ef40ba297198424288808116592542a461063c4abe97e2bbe048582b8d49' }
     runs-on: docker
     container:
       image: ${{ matrix.image }}
@@ -307,9 +351,11 @@ jobs:
       matrix:
         # why: a job container is the target distro itself; keep these images in step with scripts/package/image.sh. One entry per
         # target, architecture and frontend, the same in the build, reproduce and try jobs, and its name in RELEASE_TARGETS above:
-        # debian-13 and ubuntu-26.04 (#72) and arch (#73) join here once their packages pass their try
+        # arch (#73) joins here once its packages pass their try
         include:
           - { target: fedora-45, arch: x86_64, frontend: kde, image: 'registry.fedoraproject.org/fedora:45@sha256:cb7fd37191c41f7585538a46eb16ebd54b22196bddc02c9820dbcc837578ffc9' }
+          - { target: debian-13, arch: x86_64, frontend: kde, image: 'docker.io/library/debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2' }
+          - { target: ubuntu-26.04, arch: x86_64, frontend: kde, image: 'docker.io/library/ubuntu:26.04@sha256:2431ef40ba297198424288808116592542a461063c4abe97e2bbe048582b8d49' }
     runs-on: docker
     container:
       image: ${{ matrix.image }}

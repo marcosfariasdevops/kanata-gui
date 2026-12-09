@@ -9,23 +9,30 @@
 //! the call waits for kanata's layer, as a start does ([`crate::activate`]); a unit that fails, or a kanata that does
 //! not answer, is reverted at once.
 //!
-//! Every apply is a restart-class change for now: kanata's live reload, for a change that does not touch the device
-//! options, is #21's.
+//! A change is reload-class when the unit runs, the config it replaces is the app's own generated one with the same
+//! device options as the new one, and kanata was not reloaded from elsewhere since the last apply (ADR 0003, "Reload
+//! or restart"): kanata then reloads the file over its port and the call waits for `ReloadResult`. Anything else is
+//! restart-class, the safe default: a text preset, whose `defcfg` the app does not parse, a changed device option, an
+//! unexpected `ConfigFileReload`, a unit that is not running. A reload kanata refuses, does not answer, or a kanata
+//! that dies after it is reverted at once, like a unit that does not start.
 
 use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::sync::mpsc::RecvTimeoutError;
+use std::time::{Duration, Instant};
 
-use crate::activate::{self, ACTIVE_FILE, Activated, Setup, port_in_use, wait_for_layer};
+use crate::activate::{
+    self, ACTIVE_FILE, Activated, JOURNAL_LINES, Setup, port_in_use, wait_for_layer,
+};
 use crate::check::{self, CheckOutcome};
 use crate::fsutil;
-use crate::kanata::tcp::KanataLink;
+use crate::kanata::tcp::{Command, Event, KanataLink, ReloadOutcome};
 use crate::kbd;
 use crate::preset::Preset;
 use crate::revert::{self, Class, RECORD_FILE, Record, UnitBackup, Waits};
-use crate::service::{Service, Status, Systemd, UinputAccess, UnitSpec};
+use crate::service::{Service, Status, Systemd, UinputAccess, UnitSpec, unit_text};
 use crate::text::{self, Message};
 
 /// The countdown the user is shown before an unanswered change is reverted.
@@ -38,6 +45,12 @@ pub struct Countdown {
     pub ctl: PathBuf,
     /// The countdown shown; a restart-class change's timer is longer ([`Class::timer_length`]).
     pub length: Duration,
+    /// How long a reload, and a revert's, waits on kanata.
+    pub waits: Waits,
+    /// The file named by the last `ConfigFileReload` the app heard since the last apply, if any. kanata reloads only
+    /// the files the app asked for, so any other path means someone moved kanata's current config (ADR 0003): the
+    /// apply restarts instead of reloading.
+    pub last_reload: Option<String>,
 }
 
 /// Why an apply failed.
@@ -100,6 +113,24 @@ impl From<revert::Error> for Error {
     }
 }
 
+mod defcfg;
+
+/// Whether a reload is enough to bring `new` in over `previous`, the text of active.kbd.
+fn reload_is_enough(
+    previous: Option<&str>,
+    new: &str,
+    last_reload: Option<&str>,
+    active: &Path,
+) -> bool {
+    // the app generated the previous config only when it holds the app's own defcfg (kanata allows one); a text
+    // preset's is not read
+    let Some(previous) = previous.filter(|p| p.contains(kbd::DEFCFG)) else {
+        return false;
+    };
+    last_reload.is_none_or(|path| Path::new(path) == active)
+        && defcfg::device_options(previous) == defcfg::device_options(new)
+}
+
 /// The text of `path`, or `None` when there is no file.
 fn previous(path: &Path) -> Result<Option<String>, activate::Error> {
     match fs::read_to_string(path) {
@@ -154,45 +185,56 @@ pub fn apply<S: Systemd, T: Systemd, L: KanataLink>(
     {
         return Err(activate::Error::Check { diagnostics }.into());
     }
-    let unit_path = service.unit_path();
+    let previous_text = previous(&target)?;
+    let by_reload = running
+        && reload_is_enough(
+            previous_text.as_deref(),
+            &config,
+            countdown.last_reload.as_deref(),
+            &target,
+        );
+    let spec = UnitSpec {
+        binary: setup.kanata.clone(),
+        config: target.clone(),
+        port: setup.port,
+    };
+    let (class, unit) = classify(service, &spec, by_reload)?;
     let record = Record {
         active: target.clone(),
-        previous_text: previous(&target)?,
+        previous_text,
         previous_preset: active.map(str::to_owned),
         was_active: running,
-        class: Class::Restart,
+        class,
         port: setup.port,
-        unit: Some(UnitBackup {
-            previous_text: previous(&unit_path)?,
-            path: unit_path,
-        }),
+        unit,
     };
     revert::write(state_dir, &record)?;
     if let Err(e) = staged.commit() {
         undo(state_dir, &record);
         return Err(activate::Error::Io(e).into());
     }
-    let length = Class::Restart.timer_length(countdown.length);
+    let length = class.timer_length(countdown.length);
     if let Err(e) = revert::schedule(systemd, &countdown.ctl, state_dir, length) {
         undo(state_dir, &record);
         return Err(e.into());
     }
     drop(lock);
-    let spec = UnitSpec {
-        binary: setup.kanata.clone(),
-        config: target,
-        port: setup.port,
+    let live = match class {
+        Class::Reload => {
+            let link = connect(setup.port);
+            reload(service, &link, setup.wait, &countdown.waits).map(|answer| (answer, link))
+        }
+        Class::Restart => if running {
+            service.restart(&spec, uinput)
+        } else {
+            service.start(&spec, uinput)
+        }
+        .map_err(activate::Error::from)
+        .and_then(|()| {
+            let link = connect(setup.port);
+            wait_for_layer(service, &link, setup.wait).map(|answer| (answer, link))
+        }),
     };
-    let live = if running {
-        service.restart(&spec, uinput)
-    } else {
-        service.start(&spec, uinput)
-    }
-    .map_err(activate::Error::from)
-    .and_then(|()| {
-        let link = connect(setup.port);
-        wait_for_layer(service, &link, setup.wait).map(|answer| (answer, link))
-    });
     match live {
         Ok(((version, layer), link)) => Ok((
             Activated {
@@ -202,13 +244,99 @@ pub fn apply<S: Systemd, T: Systemd, L: KanataLink>(
             },
             link,
         )),
-        Err(cause) => match revert::revert(state_dir, systemd, &connect, &Waits::default()) {
+        Err(cause) => match revert::revert(state_dir, systemd, &connect, &countdown.waits) {
             Ok(_) => Err(Error::Reverted(cause)),
             Err(revert) => Err(Error::RevertFailed {
                 cause: Box::new(cause),
                 revert: Box::new(revert),
             }),
         },
+    }
+}
+
+/// The class of the change and what it backs up. A reload needs `reload_ok` and a unit file that already says what
+/// `spec` would write: a changed port or binary rewrites the unit and restarts (ADR 0003). A reload leaves the unit file
+/// alone, a restart may rewrite it.
+fn classify<S: Systemd>(
+    service: &Service<S>,
+    spec: &UnitSpec,
+    reload_ok: bool,
+) -> Result<(Class, Option<UnitBackup>), activate::Error> {
+    let path = service.unit_path();
+    let current = previous(&path)?;
+    if reload_ok && current.is_some() && current == unit_text(spec).ok() {
+        return Ok((Class::Reload, None));
+    }
+    let unit = UnitBackup {
+        previous_text: current,
+        path,
+    };
+    Ok((Class::Restart, Some(unit)))
+}
+
+/// Reloads kanata over `link`, which is new: waits for `Hello`, sends `Reload`, waits for `ReloadResult` and then for
+/// the layer kanata runs. A reload kanata refused or did not answer, or a kanata that went away after it, is an error.
+fn reload<S: Systemd>(
+    service: &Service<S>,
+    link: &impl KanataLink,
+    wait: Duration,
+    waits: &Waits,
+) -> Result<(String, String), activate::Error> {
+    let no_answer = || -> Result<activate::Error, activate::Error> {
+        Ok(activate::Error::NoAnswer {
+            status: service.status()?,
+            journal: service.journal_or_reason(JOURNAL_LINES),
+        })
+    };
+    let next = |deadline: Instant| {
+        link.events()
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+    };
+    let deadline = Instant::now() + wait;
+    let version = loop {
+        match next(deadline) {
+            Ok(Event::Connected { version, .. }) => break version,
+            Ok(Event::TooOld { version }) => return Err(activate::Error::TooOld { version }),
+            Ok(_) => {}
+            Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {
+                return Err(no_answer()?);
+            }
+        }
+    };
+    link.send(Command::Reload {
+        timeout: waits.reload,
+    });
+    let deadline = Instant::now() + waits.reload + waits.answer;
+    loop {
+        match next(deadline) {
+            Ok(Event::ReloadDone(ReloadOutcome::Ok)) => break,
+            Ok(Event::ReloadDone(ReloadOutcome::Failed { msg })) => {
+                return Err(activate::Error::ReloadRefused { detail: msg });
+            }
+            Ok(Event::ReloadDone(ReloadOutcome::Unknown)) => {
+                return Err(activate::Error::ReloadRefused {
+                    detail: "no answer to the reload".to_owned(),
+                });
+            }
+            Ok(Event::Disconnected)
+            | Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {
+                return Err(no_answer()?);
+            }
+            Ok(_) => {}
+        }
+    }
+    // kanata may die just after the reload: what it says now is the proof that it runs the new config
+    link.send(Command::RequestCurrentLayerName);
+    let deadline = Instant::now() + wait;
+    loop {
+        match next(deadline) {
+            Ok(Event::CurrentLayerName { name }) => return Ok((version, name)),
+            Ok(Event::Disconnected)
+            | Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {
+                return Err(no_answer()?);
+            }
+            Ok(_) => {}
+        }
     }
 }
 

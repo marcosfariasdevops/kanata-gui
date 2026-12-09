@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use super::*;
 use crate::fsutil::testutil::TempDir;
-use crate::kanata::tcp::fake::Fake;
+use crate::kanata::tcp::fake::{Conn, Fake};
 use crate::kanata::tcp::{TcpLink, Timing};
 use crate::layout::LayoutId;
 use crate::preset::Action;
@@ -33,6 +33,7 @@ struct World {
     dir: TempDir,
     systemd: FakeSystemd,
     tcp: Fake,
+    port: u16,
 }
 
 impl World {
@@ -52,7 +53,12 @@ impl World {
             conn.handshake();
             conn.hold();
         });
-        Self { dir, systemd, tcp }
+        Self {
+            dir,
+            systemd,
+            tcp,
+            port: Fake::unused_addr().port(),
+        }
     }
 
     fn state_dir(&self) -> PathBuf {
@@ -68,16 +74,32 @@ impl World {
     }
 
     fn apply(&self, preset: &Preset, wait: Duration) -> Result<Activated, Error> {
+        self.apply_after(preset, wait, None)
+    }
+
+    /// An apply after kanata was last reloaded from `last_reload`.
+    fn apply_after(
+        &self,
+        preset: &Preset,
+        wait: Duration,
+        last_reload: Option<&str>,
+    ) -> Result<Activated, Error> {
         let setup = Setup {
             kanata: self.dir.path().join("kanata"),
             state_dir: self.state_dir(),
-            port: Fake::unused_addr().port(),
+            port: self.port,
             layout: LayoutId::Ansi,
             wait,
         };
         let countdown = Countdown {
             ctl: PathBuf::from("/usr/libexec/kanata-gui/kanata-gui-ctl"),
             length: COUNTDOWN,
+            waits: Waits {
+                connect: Duration::from_secs(2),
+                reload: Duration::from_secs(1),
+                answer: Duration::from_secs(1),
+            },
+            last_reload: last_reload.map(str::to_owned),
         };
         let addr = self.tcp.addr;
         apply(
@@ -187,6 +209,218 @@ fn a_kanata_that_does_not_answer_is_reverted_at_once() {
         "{e:?}"
     );
     assert_eq!(w.active(), "");
+    assert_eq!(revert::read(&w.state_dir()).unwrap(), None);
+    assert_eq!(w.systemd.timer(REVERT_TIMER), None);
+}
+
+/// A kanata that answers a reload with the fixture `result` and a layer request with `nav`; with `dies` it hangs up
+/// right after the reload.
+fn kanata(result: &'static str, dies: bool) -> Fake {
+    Fake::start(move |conn: &mut Conn| {
+        conn.handshake();
+        while let Some(line) = conn.recv() {
+            if line.contains("Reload") {
+                conn.send("status_ok");
+                conn.send(result);
+                if dies {
+                    return;
+                }
+            } else if line.contains("RequestCurrentLayerName") {
+                conn.send("current_layer_name");
+            }
+        }
+    })
+}
+
+fn other() -> Preset {
+    let mut preset = edited();
+    preset.layers[0].keys.insert(KEY_A + 1, Action::NoOp);
+    preset
+}
+
+fn reloads(w: &World) -> usize {
+    w.tcp
+        .received()
+        .iter()
+        .filter(|l| l.contains("Reload"))
+        .count()
+}
+
+/// A world whose unit runs the app's own config from an apply the user kept, with a kanata that behaves as asked.
+fn running(result: &'static str, dies: bool) -> World {
+    let w = World::new();
+    w.apply(&edited(), WAIT).unwrap();
+    revert::keep(&w.state_dir(), &w.systemd).unwrap();
+    w.systemd.clear_calls();
+    World {
+        tcp: kanata(result, dies),
+        ..w
+    }
+}
+
+#[test]
+fn a_change_to_a_running_unit_is_reloaded_not_restarted() {
+    let w = running("reload_result_ok", false);
+
+    let got = w.apply(&other(), WAIT).unwrap();
+
+    assert_eq!(got.layer, "nav");
+    assert_eq!(w.active(), kbd::generate(&other()).unwrap());
+    let record = revert::read(&w.state_dir()).unwrap().unwrap();
+    assert_eq!(record.class, Class::Reload);
+    assert!(record.unit.is_none());
+    assert_eq!(w.systemd.timer(REVERT_TIMER).unwrap().after, COUNTDOWN);
+    assert_eq!(reloads(&w), 1);
+    assert!(
+        !w.systemd.calls().iter().any(|c| c.contains("restart")),
+        "{:?}",
+        w.systemd.calls()
+    );
+    assert_eq!(
+        revert::keep(&w.state_dir(), &w.systemd).unwrap(),
+        Kept::Kept
+    );
+}
+
+#[test]
+fn the_timer_firing_after_a_reload_puts_the_previous_config_back_by_a_reload() {
+    let w = running("reload_result_ok", false);
+    w.apply(&other(), WAIT).unwrap();
+
+    assert!(w.systemd.fire(REVERT_TIMER).is_some());
+    assert_eq!(w.revert(), revert::Reverted::Reverted);
+
+    assert_eq!(w.active(), kbd::generate(&edited()).unwrap());
+    assert_eq!(reloads(&w), 2);
+    assert_eq!(revert::read(&w.state_dir()).unwrap(), None);
+    assert!(!w.systemd.calls().iter().any(|c| c.contains("restart")));
+}
+
+#[test]
+fn a_reload_kanata_refuses_is_reverted_at_once() {
+    let w = running("reload_result_failed", false);
+
+    let e = w.apply(&other(), WAIT).unwrap_err();
+
+    assert!(
+        matches!(e, Error::Reverted(activate::Error::ReloadRefused { .. })),
+        "{e:?}"
+    );
+    assert_eq!(w.active(), kbd::generate(&edited()).unwrap());
+    assert_eq!(revert::read(&w.state_dir()).unwrap(), None);
+    assert_eq!(w.systemd.timer(REVERT_TIMER), None);
+}
+
+#[test]
+fn a_reload_that_times_out_counts_as_a_failure() {
+    let w = running("reload_result_timeout", false);
+
+    let e = w.apply(&other(), WAIT).unwrap_err();
+
+    assert!(
+        matches!(e, Error::Reverted(activate::Error::ReloadRefused { .. })),
+        "{e:?}"
+    );
+    assert_eq!(w.active(), kbd::generate(&edited()).unwrap());
+    assert_eq!(revert::read(&w.state_dir()).unwrap(), None);
+}
+
+#[test]
+fn a_kanata_that_dies_after_the_reload_is_reverted_at_once() {
+    let w = running("reload_result_ok", true);
+
+    let e = w.apply(&other(), Duration::from_millis(500)).unwrap_err();
+
+    assert!(
+        matches!(e, Error::Reverted(activate::Error::NoAnswer { .. })),
+        "{e:?}"
+    );
+    assert_eq!(w.active(), kbd::generate(&edited()).unwrap());
+    assert_eq!(revert::read(&w.state_dir()).unwrap(), None);
+    assert_eq!(w.systemd.timer(REVERT_TIMER), None);
+}
+
+#[test]
+fn a_changed_port_is_a_restart_that_rewrites_the_unit() {
+    let w = running("reload_result_ok", false);
+    let w = World {
+        port: Fake::unused_addr().port(),
+        ..w
+    };
+
+    w.apply(&other(), WAIT).unwrap();
+
+    let record = revert::read(&w.state_dir()).unwrap().unwrap();
+    assert_eq!(record.class, Class::Restart);
+    assert!(record.unit.is_some());
+    assert_eq!(reloads(&w), 0);
+}
+
+#[test]
+fn a_text_preset_in_place_is_restarted_over() {
+    let w = running("reload_result_ok", false);
+    // the user activated a text preset: the app does not know its defcfg
+    fs::write(
+        w.state_dir().join(ACTIVE_FILE),
+        "(defcfg linux-dev (/dev/input/x))\n(defsrc a)\n(deflayer x a)\n",
+    )
+    .unwrap();
+
+    w.apply(&other(), WAIT).unwrap();
+
+    let record = revert::read(&w.state_dir()).unwrap().unwrap();
+    assert_eq!(record.class, Class::Restart);
+    assert!(w.systemd.calls().iter().any(|c| c.contains("restart")));
+    assert_eq!(reloads(&w), 0);
+}
+
+#[test]
+fn a_reload_from_elsewhere_makes_the_next_apply_a_restart() {
+    let w = running("reload_result_ok", false);
+    let ours = w.state_dir().join(ACTIVE_FILE);
+
+    w.apply_after(&other(), WAIT, Some("/home/user/other.kbd"))
+        .unwrap();
+    assert_eq!(
+        revert::read(&w.state_dir()).unwrap().unwrap().class,
+        Class::Restart
+    );
+    revert::keep(&w.state_dir(), &w.systemd).unwrap();
+
+    // a reload of our own file is the one the app expects
+    w.apply_after(&edited(), WAIT, ours.to_str()).unwrap();
+    assert_eq!(
+        revert::read(&w.state_dir()).unwrap().unwrap().class,
+        Class::Reload
+    );
+}
+
+#[test]
+fn a_changed_device_option_is_a_restart() {
+    let generated = kbd::generate(&edited()).unwrap();
+    let active = Path::new("/state/active.kbd");
+    let with_option = generated.replace("(defcfg", "(defcfg\n  linux-dev (/dev/input/x)");
+    let reload = |new: &str| reload_is_enough(Some(&generated), new, None, active);
+    assert!(reload(&generated));
+    assert!(!reload(&with_option));
+    // an option reload does apply is not one
+    assert!(reload(
+        &generated.replace("(defcfg", "(defcfg\n  log-layer-changes no")
+    ));
+    assert!(!reload_is_enough(None, &generated, None, active));
+}
+
+#[test]
+fn a_unit_that_does_not_start_is_reverted_at_once() {
+    let w = World::new();
+    fs::create_dir_all(w.state_dir()).unwrap();
+    fs::write(w.state_dir().join(ACTIVE_FILE), "old").unwrap();
+    w.systemd.set_crashing(true);
+
+    let e = w.apply(&edited(), WAIT).unwrap_err();
+
+    assert!(matches!(e, Error::Reverted(_)), "{e:?}");
+    assert_eq!(w.active(), "old");
     assert_eq!(revert::read(&w.state_dir()).unwrap(), None);
     assert_eq!(w.systemd.timer(REVERT_TIMER), None);
 }

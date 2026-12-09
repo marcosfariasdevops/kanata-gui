@@ -617,7 +617,9 @@ msgctxt ""
 msgid ""
 "No presets yet. The first start of kanata makes the default one, and New "
 "preset makes another."
-msgstr "Nenhuma predefinição ainda. A primeira inicialização do kanata cria a padrão, e Nova predefinição cria outra."
+msgstr ""
+"Nenhuma predefinição ainda. A primeira inicialização do kanata cria a "
+"padrão, e Nova predefinição cria outra."
 
 #: crates/core/src/text/message.rs
 msgctxt "@item no layer is active"
@@ -917,6 +919,12 @@ msgid ""
 msgstr ""
 "O que escuta na porta do kanata não é um kanata compatível; o kanata foi "
 "parado"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why an apply failed; {detail} is kanata's own message"
+msgid "kanata kept its previous configuration: {detail}"
+msgstr "O kanata manteve a configuração anterior: {detail}"
 
 #: crates/core/src/text/message.rs
 #, rust-format

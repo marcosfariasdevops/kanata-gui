@@ -907,6 +907,12 @@ msgstr ""
 
 #: crates/core/src/text/message.rs
 #, rust-format
+msgctxt "@info:status why an apply failed; {detail} is kanata's own message"
+msgid "kanata kept its previous configuration: {detail}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
 msgctxt ""
 "@info:status why a start failed; {status} is the state of kanata's unit"
 msgid "kanata did not answer on its port (unit: {status})"
