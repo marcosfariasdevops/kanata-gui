@@ -10,7 +10,7 @@ use std::cell::RefCell;
 
 use cxx_qt::{CxxQtThread, Threading};
 use kanata_gui_core::service::Systemd;
-use kanata_gui_session::{Event, Job, Parts, Session};
+use kanata_gui_session::{Event, Instance, Job, Parts, Session};
 
 /// A bridge that takes the session's events; false once its object is gone, which drops it. It queues the event on its
 /// object and returns: it runs while the hub dispatches, so it calls nothing of the hub's.
@@ -28,10 +28,17 @@ struct Hub {
     /// The last keyboard view and the last checks, for a listener that comes later.
     keyboard: Option<Event>,
     checks: Option<Event>,
+    /// The name this launch owns, served once the session starts (ADR 0009).
+    instance: Option<Instance>,
 }
 
 thread_local! {
     static HUB: RefCell<Hub> = RefCell::new(Hub::default());
+}
+
+/// Keeps the single-instance name this launch claimed until the session starts and serves it.
+pub fn keep(instance: Instance) {
+    HUB.with(|hub| hub.borrow_mut().instance = Some(instance));
 }
 
 /// The parts the session starts on; called before the QML is loaded.
@@ -56,6 +63,9 @@ pub fn start<T: Threading + 'static>(object: CxxQtThread<T>) {
         // why: a failed queue means the object is gone, and with it the window
         object.queue(move |_| job()).ok();
     }));
+    if let Some(instance) = HUB.with(|hub| hub.borrow_mut().instance.take()) {
+        session.serve(instance);
+    }
     HUB.with(|hub| hub.borrow_mut().session = Some(session));
 }
 

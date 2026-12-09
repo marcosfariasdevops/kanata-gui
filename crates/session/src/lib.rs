@@ -15,6 +15,7 @@
 /// Fakes for the tests of the session and of a frontend; no release build enables the `fake` feature.
 #[cfg(any(test, feature = "fake"))]
 pub mod fake;
+mod instance;
 mod layout;
 mod parts;
 mod state;
@@ -23,8 +24,11 @@ mod tests;
 mod thread;
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Sender, channel};
+use std::time::Duration;
 
+pub use instance::{Claim, Instance, claim, claim_session};
 /// What a start that worked reports: the preset, kanata's version and its layer.
 pub use kanata_gui_core::activate::Activated;
 pub use kanata_gui_core::first_run::{KanataCheck, LayoutCheck, OtherKanata};
@@ -52,6 +56,8 @@ pub type Job = Box<dyn FnOnce() + Send>;
 /// call that may hang; kanata keeps running, since it is a systemd user unit.
 pub struct Session {
     input: Sender<Input>,
+    /// Set when the session is dropped, so the thread that serves the instance ends and gives the name up.
+    stop: Arc<AtomicBool>,
 }
 
 impl Session {
@@ -72,7 +78,25 @@ impl Session {
             ui(Box::new(move || handler(event)));
         };
         thread::spawn(parts, input.clone(), inputs, emit);
-        Self { input }
+        Self {
+            input,
+            stop: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    /// Serve the [`Instance`] this launch claimed: a second launch's call turns into [`Order::Raise`] with its
+    /// activation token. The name is given up when the session is dropped.
+    pub fn serve(&self, instance: Instance) {
+        let input = self.input.clone();
+        let stop = self.stop.clone();
+        std::thread::spawn(move || {
+            while !stop.load(Ordering::Relaxed) {
+                if let Some(activation) = instance.next(Duration::from_millis(200)) {
+                    // why: the session thread ends with the session, and then no one is left to raise
+                    input.send(Input::Raise(activation.token)).ok();
+                }
+            }
+        });
     }
 
     /// Start kanata on the active preset, or restart it when it runs.
@@ -157,6 +181,7 @@ impl Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
         self.send(Input::Halt);
     }
 }

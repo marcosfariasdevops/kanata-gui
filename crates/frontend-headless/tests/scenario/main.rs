@@ -5,6 +5,7 @@ mod access;
 mod checks;
 mod common;
 mod installation;
+mod instance;
 mod kanata;
 mod keyboard;
 mod settings;

@@ -46,6 +46,8 @@ pub(crate) enum Input {
     /// The window was closed or Quit was chosen.
     Quit,
     QuitConfirmed,
+    /// A second launch asked for the window, with its activation token if it had one.
+    Raise(Option<String>),
     /// Run the setup helper with this verb.
     Setup(Verb),
     /// Run the first-run checks again.
@@ -382,6 +384,20 @@ where
         });
     }
 
+    /// Takes what the look with `generation` found, when it is the last one; `None` keeps what the one before found.
+    fn looked(&mut self, generation: u64, found: Option<(Located, Vec<OtherKanata>)>) {
+        if generation != self.look {
+            return;
+        }
+        self.answered = generation;
+        if let Some((found, others)) = found {
+            let chosen = self.settings.value().kanata.is_some();
+            self.kanata_check = KanataCheck::new(found.clone(), chosen);
+            self.others = others;
+            self.tell_installation(&found);
+        }
+    }
+
     /// Stops and disables another kanata's user unit on its own thread, then looks again.
     fn stop_other(&mut self, unit: String) {
         if self.stopping {
@@ -555,35 +571,20 @@ where
             Input::WindowState(state) => self.remember_window(state),
             Input::Halt => {}
             Input::Quit => self.quit(),
+            Input::Raise(token) => (self.emit)(Event::Window(Order::Raise(token))),
             Input::QuitConfirmed => (self.emit)(Event::Window(Order::Quit { code: 0 })),
             Input::Setup(verb) => self.set_up(verb),
             Input::CheckAgain => self.look_again(),
-            Input::UseBundledKanata => {
-                let settings = Settings {
-                    kanata: None,
-                    ..self.settings.value().clone()
-                };
-                self.change_settings(settings);
-            }
-            Input::PickLayout(layout) => {
-                let settings = Settings {
-                    layout: Some(layout),
-                    ..self.settings.value().clone()
-                };
-                self.change_settings(settings);
-            }
+            Input::UseBundledKanata => self.change_settings(Settings {
+                kanata: None,
+                ..self.settings.value().clone()
+            }),
+            Input::PickLayout(layout) => self.change_settings(Settings {
+                layout: Some(layout),
+                ..self.settings.value().clone()
+            }),
             Input::StopOther(unit) => self.stop_other(unit),
-            Input::Looked(generation, found) => {
-                if generation == self.look {
-                    self.answered = generation;
-                    if let Some((found, others)) = found {
-                        let chosen = self.settings.value().kanata.is_some();
-                        self.kanata_check = KanataCheck::new(found.clone(), chosen);
-                        self.others = others;
-                        self.tell_installation(&found);
-                    }
-                }
-            }
+            Input::Looked(generation, found) => self.looked(generation, found),
             Input::OtherStopped(unit, result) => {
                 self.stopping = false;
                 self.stop_failed = result.err().map(|e| Message::CheckStopFailed {

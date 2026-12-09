@@ -408,6 +408,9 @@ pub enum Order {
     /// [`Order::Show`], when the frontend keeps a window ([`crate::Dirs::window`]). A size of `None` is the frontend's own.
     Restore(WindowState),
     Show,
+    /// A second launch asked for this window: bring it up, with the activation token of the launch when it had one, so a
+    /// Wayland compositor lets it take the focus ([ADR 0009](../../../docs/adr/0009-frontend-identity.md)).
+    Raise(Option<String>),
     /// Ask before quitting, saying why.
     ConfirmQuit(QuitNote),
     /// Quit the app with `code`.
