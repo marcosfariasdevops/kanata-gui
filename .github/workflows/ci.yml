@@ -1,0 +1,193 @@
+name: ci
+
+# The gate on GitHub's runners (docs/adr/0018-ci-on-github.md): the jobs of .forgejo/workflows/ci.yml, in the same images, on every push
+# of a branch that Forgejo's push mirror brings here. CI_ON in packaging/package.env says which forge runs the gate
+# (scripts/ci/ci-on.sh); when it names forgejo, this workflow stops after its where job. scripts/ci/status.sh reads a commit's result.
+on:
+  push:
+    # why: dev and master take only pull requests, whose branches were checked on their own push; tags are release.yml's
+    branches-ignore: [dev, master]
+
+permissions: {}
+
+# why: a newer push of a branch makes the running run's result stale
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # why: the branch a pull request merges into, which the commits, secrets and changes steps compare with
+  BASE_REF: dev
+
+jobs:
+  # why: whether GitHub runs the gate (CI_ON), and the tag of the images, the first 12 hex digits of .forgejo/ci.Containerfile's sha256
+  # as scripts/ci/image.sh makes it
+  where:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      run: ${{ steps.where.outputs.run }}
+      tag: ${{ steps.where.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: where
+        id: where
+        run: |
+          run=$(sh scripts/ci/ci-on.sh github)
+          [ "$run" = true ] || echo "CI_ON in packaging/package.env is not github: .forgejo/workflows/ci.yml runs the gate"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "tag=$(sha256sum .forgejo/ci.Containerfile | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+  # why: the base and kde stages of .forgejo/ci.Containerfile as ghcr.io/<repository>/ci-<stage>:<tag>, built here and pushed once per
+  # tag (the tag changes with the file), so the jobs below pull them as Forgejo's runner takes its own from the host
+  image:
+    needs: where
+    if: ${{ needs.where.outputs.run == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: build
+        env:
+          TAG: ${{ needs.where.outputs.tag }}
+          TOKEN: ${{ github.token }}
+        run: |
+          printf '%s\n' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for stage in base kde; do
+            image=ghcr.io/$GITHUB_REPOSITORY/ci-$stage:$TAG
+            if docker manifest inspect "$image" >/dev/null 2>&1; then echo "$image is there"; continue; fi
+            docker build --target "$stage" -t "$image" -f .forgejo/ci.Containerfile .forgejo
+            docker push "$image"
+          done
+          docker logout ghcr.io
+
+  # why: the shared crates and every check that needs no toolkit, in the base image, as the check job of .forgejo/workflows/ci.yml
+  check:
+    needs: [where, image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ghcr.io/${{ github.repository }}/ci-base:${{ needs.where.outputs.tag }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    env:
+      # why: GitHub's standard runners have four cores; no incremental build, which a fresh checkout redoes anyway
+      CARGO_BUILD_JOBS: '4'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # why: the commits, secrets and changes steps compare the branch with origin/dev
+          fetch-depth: 0
+          persist-credentials: false
+      # why: the job container runs as root over a workspace the runner made, which git refuses as another user's without this
+      - name: safe
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: commits
+        run: sh scripts/check/commits.sh "origin/$BASE_REF..HEAD"
+      - name: secrets
+        run: gitleaks git --no-banner --redact --log-opts="origin/$BASE_REF..HEAD" .
+      - name: lint
+        run: sh scripts/check/lint.sh
+      - name: docs
+        run: sh scripts/check/docs.sh
+      - name: reuse
+        run: sh scripts/check/reuse.sh
+      # why: as on Forgejo, a change to the documentation alone builds nothing (scripts/ci/changes.sh), here against origin/dev
+      - name: changes
+        id: changes
+        run: |
+          if sh scripts/ci/changes.sh shared push "$BASE_REF"; then echo run=true >> "$GITHUB_OUTPUT"; else echo run=false >> "$GITHUB_OUTPUT"; fi
+      - name: submodules
+        if: ${{ steps.changes.outputs.run == 'true' }}
+        run: git submodule update --init --depth 1 third_party/kanata
+      # why: the crates and the build of the last run with the same lockfile and image; nothing here publishes
+      - name: cache
+        if: ${{ steps.changes.outputs.run == 'true' }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: check-${{ needs.where.outputs.tag }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: check-${{ needs.where.outputs.tag }}-
+      - name: rust
+        if: ${{ steps.changes.outputs.run == 'true' }}
+        run: NO_TESTS=1 sh scripts/check/rust.sh shared
+      - name: tests
+        if: ${{ steps.changes.outputs.run == 'true' }}
+        run: sh scripts/check/coverage.sh
+      - name: setup
+        if: ${{ steps.changes.outputs.run == 'true' }}
+        run: |
+          cargo build -q --locked -p kanata-gui-setup
+          sh scripts/check/setup.sh target/debug/kanata-gui-setup
+      - name: boundary
+        if: ${{ steps.changes.outputs.run == 'true' }}
+        run: sh scripts/check/boundary.sh
+      - name: i18n
+        run: sh scripts/check/i18n.sh
+      - name: install
+        if: ${{ steps.changes.outputs.run == 'true' }}
+        run: sh scripts/check/install.sh
+      - name: scripts
+        if: ${{ steps.changes.outputs.run == 'true' }}
+        run: sh scripts/check/scripts.sh
+      - name: deps
+        if: ${{ steps.changes.outputs.run == 'true' }}
+        run: cargo deny --locked check
+
+  # why: the KDE frontend in the kde image, as the kde job of .forgejo/workflows/ci.yml
+  kde:
+    needs: [where, image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ghcr.io/${{ github.repository }}/ci-kde:${{ needs.where.outputs.tag }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    env:
+      CARGO_BUILD_JOBS: '4'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: safe
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: changes
+        id: changes
+        run: |
+          if sh scripts/ci/changes.sh kde push "$BASE_REF"; then echo run=true >> "$GITHUB_OUTPUT"; else echo run=false >> "$GITHUB_OUTPUT"; fi
+      - name: cache
+        if: ${{ steps.changes.outputs.run == 'true' }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: kde-${{ needs.where.outputs.tag }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: kde-${{ needs.where.outputs.tag }}-
+      - name: rust
+        if: ${{ steps.changes.outputs.run == 'true' }}
+        run: sh scripts/check/rust.sh kde
