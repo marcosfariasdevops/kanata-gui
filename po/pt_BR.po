@@ -921,12 +921,12 @@ msgstr "Aplicativo: kanata-gui {version}"
 #: crates/core/src/text/message.rs
 msgctxt "@info a line of the diagnostic report: the app runs in a Flatpak"
 msgid "Runs in: a Flatpak"
-msgstr "Executa em: um Flatpak"
+msgstr "Executando em: um Flatpak"
 
 #: crates/core/src/text/message.rs
 msgctxt "@info a line of the diagnostic report: the app runs in no sandbox"
 msgid "Runs in: no sandbox"
-msgstr "Executa em: sem sandbox"
+msgstr "Executando em: sem sandbox"
 
 #: crates/core/src/text/message.rs
 #, rust-format

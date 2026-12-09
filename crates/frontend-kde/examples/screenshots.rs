@@ -4,6 +4,10 @@
 //! commit draw the same. Run it with `sh scripts/dev/screenshots.sh`.
 //!
 //! cargo run -p kanata-gui-kde --example screenshots -- <output directory>
+#![expect(
+    clippy::expect_used,
+    reason = "a developer's tool, as a test is: a step that cannot be taken stops the run with the step named"
+)]
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -154,26 +158,30 @@ fn child(out: &Path) -> ! {
         next: 0,
         out: out.to_path_buf(),
     };
-    window.until("the first state", |e| {
-        matches!(e, Event::Kanata(s) if s.unit == Unit::NotInstalled)
-    });
+    window.until(
+        "the first state",
+        |e| matches!(e, Event::Kanata(s) if s.unit == Unit::NotInstalled),
+    );
     window.until("the window to show", |e| {
         matches!(e, Event::Window(Order::Show))
     });
 
     // Getting started: the first-run checks
     window.press("checkAgain");
-    window.until("the checks running again", |e| {
-        matches!(e, Event::Checks(c) if c.busy)
-    });
-    window.until("the checks run again", |e| {
-        matches!(e, Event::Checks(c) if !c.busy)
-    });
+    window.until(
+        "the checks running again",
+        |e| matches!(e, Event::Checks(c) if c.busy),
+    );
+    window.until(
+        "the checks run again",
+        |e| matches!(e, Event::Checks(c) if !c.busy),
+    );
     window.shot("getting-started");
     window.press("useThisLayout");
-    window.until("the checks passed", |e| {
-        matches!(e, Event::Checks(c) if c.passed())
-    });
+    window.until(
+        "the checks passed",
+        |e| matches!(e, Event::Checks(c) if c.passed()),
+    );
     window.press("checksContinue");
 
     // the Keyboard page, with a preset that remaps Caps Lock to Esc, running
@@ -188,9 +196,10 @@ fn child(out: &Path) -> ! {
     window.until("kanata running", |e| {
         matches!(e, Event::Kanata(s) if !s.busy && s.unit == Unit::Running && matches!(s.link, Link::Connected { .. }))
     });
-    window.until("the preset's keyboard", |e| {
-        matches!(e, Event::Keyboard(view) if view.layer.is_some())
-    });
+    window.until(
+        "the preset's keyboard",
+        |e| matches!(e, Event::Keyboard(view) if view.layer.is_some()),
+    );
     window.shot("keyboard");
 
     // the key edit panel on a key of the keyboard
@@ -205,13 +214,15 @@ fn child(out: &Path) -> ! {
     }
 
     // the change on trial: the page asks to keep it or lets it revert
-    window.until("the unapplied change", |e| {
-        matches!(e, Event::Changes(c) if c.offers_apply())
-    });
+    window.until(
+        "the unapplied change",
+        |e| matches!(e, Event::Changes(c) if c.offers_apply()),
+    );
     window.press("applyChanges");
-    window.until("the countdown", |e| {
-        matches!(e, Event::Changes(c) if c.offers_keep())
-    });
+    window.until(
+        "the countdown",
+        |e| matches!(e, Event::Changes(c) if c.offers_keep()),
+    );
     window.shot("keep-or-revert");
     window.press("keepChanges");
 
@@ -221,9 +232,10 @@ fn child(out: &Path) -> ! {
     assert!(window.app.shown("templateDialog"));
     window.press("template1");
     let name = text::english(&Template::HomeRowMods.name());
-    window.until("the preset from the template", |e| {
-        matches!(e, Event::Presets(l) if l.get(&name).is_some())
-    });
+    window.until(
+        "the preset from the template",
+        |e| matches!(e, Event::Presets(l) if l.get(&name).is_some()),
+    );
     let end = Instant::now() + WAIT;
     while window.app.shown("templateDialog") {
         assert!(Instant::now() < end, "the dialog stays open");

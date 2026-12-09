@@ -13,4 +13,5 @@ AppStream wants a `<releases>` entry per release in the metainfo: software centr
 ## Consequences
 - A release edits nothing in the metainfo, and the entry cannot name another version than the package.
 - The metainfo carries the current release only, not a history: the release notes are on GitHub, where the entry links.
+- A build of a commit past a tag carries that tag's entry, as its version does: only tagged builds are published, so no released metainfo names another release.
 - A build outside git and without `APP_VERSION` fails as the version script does.
