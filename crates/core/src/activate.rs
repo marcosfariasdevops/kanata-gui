@@ -129,6 +129,8 @@ impl Error {
             Self::Generate(GenerateError::InvalidCapsWordTimeout { .. }) => {
                 Message::CapsWordTimeoutZero
             }
+            Self::Generate(GenerateError::InvalidUnicode { .. }) => Message::UnicodeInvalid,
+            Self::Generate(GenerateError::InvalidMouse { .. }) => Message::MouseTimingInvalid,
             Self::Generate(e) => Message::GenerateFailed {
                 detail: e.to_string(),
             },

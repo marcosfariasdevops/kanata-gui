@@ -6,8 +6,12 @@ use core::pin::Pin;
 
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QString, QStringList};
-use kanata_gui_core::key_edit::{HoldChoice, Kind, MODIFIERS, Panel, variant_message};
-use kanata_gui_core::preset::{MACRO_MAX_DELAY_MS, TapHoldVariant};
+use kanata_gui_core::key_edit::{
+    HoldChoice, Kind, MODIFIERS, Panel, button_message, direction_message, variant_message,
+};
+use kanata_gui_core::preset::{
+    MACRO_MAX_DELAY_MS, MOUSE_MAX_DISTANCE, MouseButton, MouseDirection, TapHoldVariant,
+};
 use kanata_gui_core::text::Message;
 use kanata_gui_session::{Event, KeyboardView};
 
@@ -37,7 +41,11 @@ mod ffi {
         /// `holdModifier` of `modifierNames`, the `tapTimeout` and `holdTimeout` it gets in ms, whether the key has
         /// timings of its own (`ownTimings`), and the words of its fields (`label*`, `resetTimings`). A one-shot (`oneShot`, #34) uses
         /// `holdNames`, `hold`, `wantsHoldModifier` and `holdModifier` for what it gives the next key, and has its
-        /// `oneShotTimeout` in ms.
+        /// `oneShotTimeout` in ms. A Unicode action (`unicodeKind`, #41) has the character typed in (`unicodeText`) and its code
+        /// (`unicodeCode`), what it needs from the application (`unicodeLimitation`) and its label. A mouse button
+        /// (`mouseButtonKind`, #42) has `buttonNames` and the row `button`; a wheel or pointer action (`pointerKind`) has
+        /// `directionNames` and the row `direction`, and the `mouseInterval` in ms and `mouseDistance` it gets, at most
+        /// `maxMouseDistance`; `ownTimings` and `resetTimings` count them too.
         /// A tap-hold also has `priorIdle`, the time in ms typing must have paused for it to be a hold (0 is off; #68), and
         /// `labelPriorIdle`. A tap-dance (`tapDance`, #71) uses the steps of a macro, with no delays (`hasDelays`), and has its
         /// `danceTimeout` in ms; a caps-word (`capsWord`) has `capsToggle` and its `capsTimeout` in ms.
@@ -113,6 +121,24 @@ mod ffi {
         #[qproperty(i32, one_shot_timeout)]
         #[qproperty(QString, label_one_shot_effect)]
         #[qproperty(QString, label_one_shot_timeout)]
+        #[qproperty(bool, unicode_kind)]
+        #[qproperty(QString, unicode_text)]
+        #[qproperty(QString, unicode_code)]
+        #[qproperty(QString, label_unicode)]
+        #[qproperty(QString, unicode_limitation)]
+        #[qproperty(bool, mouse_button_kind)]
+        #[qproperty(bool, pointer_kind)]
+        #[qproperty(QStringList, button_names)]
+        #[qproperty(i32, button)]
+        #[qproperty(QStringList, direction_names)]
+        #[qproperty(i32, direction)]
+        #[qproperty(i32, mouse_interval)]
+        #[qproperty(i32, mouse_distance)]
+        #[qproperty(i32, max_mouse_distance)]
+        #[qproperty(QString, label_mouse_button)]
+        #[qproperty(QString, label_mouse_direction)]
+        #[qproperty(QString, label_mouse_interval)]
+        #[qproperty(QString, label_mouse_distance)]
         type KeyEditor = super::KeyEditorRust;
 
         /// Open the panel on the key with evdev `code`; false when the keyboard view cannot change it.
@@ -178,6 +204,26 @@ mod ffi {
         /// Give the caps-word its own timeout, in ms.
         #[qinvokable]
         fn set_caps_timeout_ms(self: Pin<&mut KeyEditor>, ms: i32);
+
+        /// Type in the Unicode character, as itself or as `U+` and its code.
+        #[qinvokable]
+        fn type_unicode(self: Pin<&mut KeyEditor>, text: &QString);
+
+        /// Choose the mouse button of the row `row` of `buttonNames`.
+        #[qinvokable]
+        fn choose_button(self: Pin<&mut KeyEditor>, row: i32);
+
+        /// Choose the direction of the row `row` of `directionNames`.
+        #[qinvokable]
+        fn choose_direction(self: Pin<&mut KeyEditor>, row: i32);
+
+        /// Give the wheel or pointer action its own interval, in ms.
+        #[qinvokable]
+        fn set_mouse_interval_ms(self: Pin<&mut KeyEditor>, ms: i32);
+
+        /// Give the wheel or pointer action its own distance.
+        #[qinvokable]
+        fn set_mouse_distance_units(self: Pin<&mut KeyEditor>, units: i32);
 
         /// Give the key the preset's or the default timings again.
         #[qinvokable]
@@ -297,6 +343,24 @@ pub struct KeyEditorRust {
     one_shot_timeout: i32,
     label_one_shot_effect: QString,
     label_one_shot_timeout: QString,
+    unicode_kind: bool,
+    unicode_text: QString,
+    unicode_code: QString,
+    label_unicode: QString,
+    unicode_limitation: QString,
+    mouse_button_kind: bool,
+    pointer_kind: bool,
+    button_names: QStringList,
+    button: i32,
+    direction_names: QStringList,
+    direction: i32,
+    mouse_interval: i32,
+    mouse_distance: i32,
+    max_mouse_distance: i32,
+    label_mouse_button: QString,
+    label_mouse_direction: QString,
+    label_mouse_interval: QString,
+    label_mouse_distance: QString,
     /// The view the session sent last; none before the first.
     view: Option<KeyboardView>,
     /// The panel while it is open.
@@ -376,6 +440,30 @@ impl Default for KeyEditorRust {
             one_shot_timeout: 1,
             label_one_shot_effect: words(&Message::LabelOneShotEffect),
             label_one_shot_timeout: words(&Message::LabelOneShotTimeout),
+            unicode_kind: false,
+            unicode_text: QString::default(),
+            unicode_code: QString::default(),
+            label_unicode: words(&Message::LabelUnicodeCharacter),
+            unicode_limitation: words(&Panel::unicode_limitation()),
+            mouse_button_kind: false,
+            pointer_kind: false,
+            button_names: MouseButton::ALL
+                .iter()
+                .map(|button| words(&button_message(*button)))
+                .collect(),
+            button: 0,
+            direction_names: MouseDirection::ALL
+                .iter()
+                .map(|direction| words(&direction_message(*direction)))
+                .collect(),
+            direction: 0,
+            mouse_interval: 1,
+            mouse_distance: 1,
+            max_mouse_distance: i32::from(MOUSE_MAX_DISTANCE),
+            label_mouse_button: words(&Message::LabelMouseButton),
+            label_mouse_direction: words(&Message::LabelMouseDirection),
+            label_mouse_interval: words(&Message::LabelWheelInterval),
+            label_mouse_distance: words(&Message::LabelWheelDistance),
             view: None,
             panel: None,
         }
@@ -396,6 +484,10 @@ const fn key(kind: Kind) -> &'static str {
         Kind::OneShot => "OneShot",
         Kind::TapDance => "TapDance",
         Kind::CapsWord => "CapsWord",
+        Kind::Unicode => "Unicode",
+        Kind::MouseButton => "MouseButton",
+        Kind::MouseWheel => "MouseWheel",
+        Kind::MouseMove => "MouseMove",
         Kind::Disable => "Disable",
         Kind::LayerWhileHeld => "LayerWhileHeld",
         Kind::LayerSwitch => "LayerSwitch",
@@ -511,6 +603,43 @@ impl ffi::KeyEditor {
         self.change(|panel| panel.set_caps_timeout(u16::try_from(ms).ok()));
     }
 
+    fn type_unicode(self: Pin<&mut Self>, text: &QString) {
+        let text = text.to_string();
+        self.change(|panel| {
+            panel.set_unicode_text(&text);
+        });
+    }
+
+    fn choose_button(self: Pin<&mut Self>, at: i32) {
+        self.change(|panel| {
+            if let Some(button) = usize::try_from(at)
+                .ok()
+                .and_then(|at| MouseButton::ALL.get(at))
+            {
+                panel.set_button(*button);
+            }
+        });
+    }
+
+    fn choose_direction(self: Pin<&mut Self>, at: i32) {
+        self.change(|panel| {
+            if let Some(direction) = usize::try_from(at)
+                .ok()
+                .and_then(|at| MouseDirection::ALL.get(at))
+            {
+                panel.set_direction(*direction);
+            }
+        });
+    }
+
+    fn set_mouse_interval_ms(self: Pin<&mut Self>, ms: i32) {
+        self.change(|panel| panel.set_mouse_interval(u16::try_from(ms).ok()));
+    }
+
+    fn set_mouse_distance_units(self: Pin<&mut Self>, units: i32) {
+        self.change(|panel| panel.set_mouse_distance(u16::try_from(units).ok()));
+    }
+
     fn use_preset_timings(self: Pin<&mut Self>) {
         self.change(|panel| {
             panel.set_tap_timeout(None);
@@ -519,6 +648,7 @@ impl ffi::KeyEditor {
             panel.set_one_shot_timeout(None);
             panel.set_dance_timeout(None);
             panel.set_caps_timeout(None);
+            panel.clear_mouse_timings();
         });
     }
 
@@ -666,8 +796,39 @@ impl ffi::KeyEditor {
         self.as_mut().set_reset_note(words(&panel.editor.reset));
         self.as_mut().show_tap_hold(&panel);
         self.as_mut().show_macro(&panel);
+        self.as_mut().show_unicode_and_mouse(&panel);
         self.as_mut().set_can_accept(panel.action().is_some());
         self.set_opened(true);
+    }
+
+    /// Sets the properties of a Unicode action's and a mouse action's fields from `panel`.
+    fn show_unicode_and_mouse(mut self: Pin<&mut Self>, panel: &Panel) {
+        let kind = panel.choice.kind;
+        self.as_mut().set_unicode_kind(kind == Kind::Unicode);
+        self.as_mut()
+            .set_unicode_text(QString::from(panel.unicode_text().as_str()));
+        self.as_mut()
+            .set_unicode_code(QString::from(panel.unicode_code().as_str()));
+        self.as_mut()
+            .set_mouse_button_kind(kind == Kind::MouseButton);
+        self.as_mut().set_pointer_kind(kind.is_pointer());
+        self.as_mut().set_button(row(MouseButton::ALL
+            .iter()
+            .position(|b| *b == panel.choice.button)));
+        self.as_mut().set_direction(row(MouseDirection::ALL
+            .iter()
+            .position(|d| *d == panel.choice.direction)));
+        self.as_mut()
+            .set_mouse_interval(i32::from(panel.mouse_interval()));
+        self.as_mut()
+            .set_mouse_distance(i32::from(panel.mouse_distance()));
+        let (interval, distance) = if kind == Kind::MouseMove {
+            (Message::LabelMoveInterval, Message::LabelMoveDistance)
+        } else {
+            (Message::LabelWheelInterval, Message::LabelWheelDistance)
+        };
+        self.as_mut().set_label_mouse_interval(words(&interval));
+        self.as_mut().set_label_mouse_distance(words(&distance));
     }
 
     /// Sets the properties of a macro's fields from `panel`.

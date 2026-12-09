@@ -10,7 +10,7 @@ use cxx_qt_lib::{
     QByteArray, QHash, QHashPair_i32_QByteArray, QList, QModelIndex, QString, QVariant,
 };
 use kanata_gui_core::text::Message;
-use kanata_gui_session::{Event, KeyboardRow, TapHoldTimings};
+use kanata_gui_session::{Event, KeyboardRow, MouseTimings, TapHoldTimings};
 
 use crate::hub;
 use crate::text::qt;
@@ -54,6 +54,10 @@ mod ffi {
         #[qproperty(i32, tap_timeout)]
         #[qproperty(i32, hold_timeout)]
         #[qproperty(i32, one_shot_timeout)]
+        #[qproperty(i32, wheel_interval)]
+        #[qproperty(i32, wheel_distance)]
+        #[qproperty(i32, move_interval)]
+        #[qproperty(i32, move_distance)]
         #[qproperty(bool, unreadable)]
         #[qproperty(QString, title, cxx_name = "title", READ, CONSTANT)]
         #[qproperty(QString, go_text, cxx_name = "goText", READ, CONSTANT)]
@@ -90,6 +94,36 @@ mod ffi {
             READ,
             CONSTANT
         )]
+        #[qproperty(QString, mouse_title, cxx_name = "mouseTitle", READ, CONSTANT)]
+        #[qproperty(QString, mouse_intro, cxx_name = "mouseIntro", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            wheel_interval_label,
+            cxx_name = "wheelIntervalLabel",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            wheel_distance_label,
+            cxx_name = "wheelDistanceLabel",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            move_interval_label,
+            cxx_name = "moveIntervalLabel",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            move_distance_label,
+            cxx_name = "moveDistanceLabel",
+            READ,
+            CONSTANT
+        )]
         #[qproperty(QString, no_settings, cxx_name = "noSettings", READ, CONSTANT)]
         type PresetSettingsModel = super::PresetSettingsModelRust;
 
@@ -108,6 +142,17 @@ mod ffi {
         /// Set how long a one-shot waits for the next key, in milliseconds.
         #[qinvokable]
         fn change_one_shot_timeout(self: Pin<&mut PresetSettingsModel>, timeout: i32);
+
+        /// Set the interval and the distance of the wheel and the pointer keys that have none of their own, in
+        /// milliseconds and in wheel units or pixels.
+        #[qinvokable]
+        fn change_mouse(
+            self: Pin<&mut PresetSettingsModel>,
+            wheel_interval: i32,
+            wheel_distance: i32,
+            move_interval: i32,
+            move_distance: i32,
+        );
 
         /// Read the machine's keyboards again.
         #[qinvokable]
@@ -162,6 +207,10 @@ pub struct PresetSettingsModelRust {
     tap_timeout: i32,
     hold_timeout: i32,
     one_shot_timeout: i32,
+    wheel_interval: i32,
+    wheel_distance: i32,
+    move_interval: i32,
+    move_distance: i32,
     unreadable: bool,
     title: QString,
     go_text: QString,
@@ -180,6 +229,12 @@ pub struct PresetSettingsModelRust {
     tap_timeout_label: QString,
     hold_timeout_label: QString,
     one_shot_timeout_label: QString,
+    mouse_title: QString,
+    mouse_intro: QString,
+    wheel_interval_label: QString,
+    wheel_distance_label: QString,
+    move_interval_label: QString,
+    move_distance_label: QString,
     no_settings: QString,
     /// The rows the session sent last.
     rows: Vec<KeyboardRow>,
@@ -197,6 +252,10 @@ impl Default for PresetSettingsModelRust {
             tap_timeout: 0,
             hold_timeout: 1,
             one_shot_timeout: 500,
+            wheel_interval: 1,
+            wheel_distance: 1,
+            move_interval: 1,
+            move_distance: 1,
             unreadable: false,
             title: text(&Message::PagePresetSettings),
             go_text: text(&Message::GoPresetSettings),
@@ -215,6 +274,12 @@ impl Default for PresetSettingsModelRust {
             tap_timeout_label: text(&Message::LabelTapTimeout),
             hold_timeout_label: text(&Message::LabelHoldTimeout),
             one_shot_timeout_label: text(&Message::LabelOneShotTimeout),
+            mouse_title: text(&Message::MouseTitle),
+            mouse_intro: text(&Message::MouseIntro),
+            wheel_interval_label: text(&Message::LabelWheelInterval),
+            wheel_distance_label: text(&Message::LabelWheelDistance),
+            move_interval_label: text(&Message::LabelMoveInterval),
+            move_distance_label: text(&Message::LabelMoveDistance),
             no_settings: text(&Message::NoPresetSettings),
             rows: Vec::new(),
             not_connected_note: text(&Message::DeviceNotConnected),
@@ -255,6 +320,29 @@ impl ffi::PresetSettingsModel {
     fn change_one_shot_timeout(self: Pin<&mut Self>, timeout: i32) {
         if let Ok(timeout) = u16::try_from(timeout) {
             hub::with(|session| session.set_one_shot_timeout(timeout));
+        }
+    }
+
+    fn change_mouse(
+        self: Pin<&mut Self>,
+        wheel_interval: i32,
+        wheel_distance: i32,
+        move_interval: i32,
+        move_distance: i32,
+    ) {
+        if let (Ok(wheel_interval), Ok(wheel_distance), Ok(move_interval), Ok(move_distance)) = (
+            u16::try_from(wheel_interval),
+            u16::try_from(wheel_distance),
+            u16::try_from(move_interval),
+            u16::try_from(move_distance),
+        ) {
+            let timings = MouseTimings {
+                wheel_interval,
+                wheel_distance,
+                move_interval,
+                move_distance,
+            };
+            hub::with(|session| session.set_mouse_timings(timings));
         }
     }
 
@@ -349,6 +437,14 @@ impl ffi::PresetSettingsModel {
                 .set_hold_timeout(i32::from(view.tap_hold.hold_timeout));
             self.as_mut()
                 .set_one_shot_timeout(i32::from(view.one_shot_timeout));
+            self.as_mut()
+                .set_wheel_interval(i32::from(view.mouse.wheel_interval));
+            self.as_mut()
+                .set_wheel_distance(i32::from(view.mouse.wheel_distance));
+            self.as_mut()
+                .set_move_interval(i32::from(view.mouse.move_interval));
+            self.as_mut()
+                .set_move_distance(i32::from(view.mouse.move_distance));
             self.as_mut().set_unreadable(view.keyboards_unreadable);
             self.show_rows(&view.keyboards);
         } else {

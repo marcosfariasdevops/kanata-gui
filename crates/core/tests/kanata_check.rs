@@ -13,8 +13,9 @@ use kanata_gui_core::keyboard::{KeyboardView, Mappings};
 use kanata_gui_core::layout::Layout;
 use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::{
-    Action, Hold, Layer, LayerId, MACRO_MAX_DELAY_MS, MACRO_MAX_STEPS, MacroStep, Modifier, Preset,
-    TapHoldTimings, TapHoldVariant,
+    Action, Hold, Layer, LayerId, MACRO_MAX_DELAY_MS, MACRO_MAX_STEPS, MOUSE_MAX_DISTANCE,
+    MacroStep, Modifier, MouseButton, MouseDirection, MouseTimings, Preset, TapHoldTimings,
+    TapHoldVariant,
 };
 use kanata_gui_core::presets;
 use kanata_gui_core::store::Store;
@@ -187,6 +188,10 @@ fn every_action_of_the_key_edit_panel_passes_kanata_check() {
         Kind::OneShot,
         Kind::TapDance,
         Kind::CapsWord,
+        Kind::Unicode,
+        Kind::MouseButton,
+        Kind::MouseWheel,
+        Kind::MouseMove,
         Kind::Disable,
         Kind::LayerWhileHeld,
         Kind::LayerSwitch,
@@ -212,6 +217,9 @@ fn every_action_of_the_key_edit_panel_passes_kanata_check() {
             if kind == Kind::TapDance {
                 assert!(panel.add_key_step() && panel.add_key_step());
             }
+            if kind == Kind::Unicode {
+                assert!(panel.set_unicode_text("U+1F686"));
+            }
             let action = panel.action().unwrap();
             // a reset of a key that has no action yet changes nothing
             assert!(
@@ -233,7 +241,70 @@ fn every_action_of_the_key_edit_panel_passes_kanata_check() {
             );
         }
     }
-    assert_eq!(edits.edited().layers[1].keys.len(), 9);
+    assert_eq!(edits.edited().layers[1].keys.len(), 13);
+}
+
+/// A Unicode character (a letter, a symbol kanata would have to quote, an emoji, the greatest codepoint) and every mouse
+/// action, with the preset's values, with a key's own and with the least and the greatest of each, passes kanata --check
+/// on every layout, and survives JSON.
+#[test]
+fn every_unicode_and_mouse_action_passes_kanata_check() {
+    let mut actions = Vec::new();
+    for codepoint in [
+        0x20, 0x22, 0x28, 0x29, 0x3B, 0xE1, 0x263A, 0x1F686, 0x10_FFFF,
+    ] {
+        actions.push(Action::Unicode { codepoint });
+    }
+    for button in MouseButton::ALL {
+        actions.push(Action::MouseButton { button });
+    }
+    for direction in MouseDirection::ALL {
+        for (interval, distance) in [
+            (None, None),
+            (Some(1), Some(1)),
+            (Some(u16::MAX), Some(MOUSE_MAX_DISTANCE)),
+        ] {
+            actions.push(Action::MouseWheel {
+                direction,
+                interval,
+                distance,
+            });
+            actions.push(Action::MouseMove {
+                direction,
+                interval,
+                distance,
+            });
+        }
+    }
+    for id in LayoutId::ALL {
+        for mouse in [
+            MouseTimings::default(),
+            MouseTimings {
+                wheel_interval: 1,
+                wheel_distance: MOUSE_MAX_DISTANCE,
+                move_interval: u16::MAX,
+                move_distance: 1,
+            },
+        ] {
+            let mut p = Preset::new(id);
+            p.mouse = mouse;
+            let layout = Layout::builtin(id);
+            assert!(layout.keys.len() >= actions.len(), "{id:?}");
+            for (key, action) in layout.keys.iter().zip(&actions) {
+                p.layers[0].keys.insert(key.code, action.clone());
+            }
+            let json = serde_json::to_string(&p).unwrap();
+            assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
+            let text = generate(&p).unwrap();
+            assert!(
+                matches!(
+                    check_text(kanata(), &text).unwrap(),
+                    CheckOutcome::Valid { .. }
+                ),
+                "{id:?} {mouse:?}:\n{text}"
+            );
+        }
+    }
 }
 
 #[test]

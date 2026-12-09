@@ -25,8 +25,8 @@ use crate::devices;
 use crate::keys;
 use crate::layout::Layout;
 use crate::preset::{
-    Action, CAPS_WORD_TIMEOUT, Hold, LayerId, MacroStep, Preset, SCHEMA, TAP_DANCE_TIMEOUT,
-    TapHoldVariant, dance_fits, macro_fits,
+    Action, CAPS_WORD_TIMEOUT, Hold, LayerId, MacroStep, MouseDirection, Preset, SCHEMA,
+    TAP_DANCE_TIMEOUT, TapHoldVariant, dance_fits, macro_fits, mouse_distance_fits, unicode_char,
 };
 use std::collections::{BTreeSet, HashMap};
 use std::fmt;
@@ -116,6 +116,11 @@ pub enum GenerateError {
     InvalidTapDance { layer: LayerId, code: u16 },
     /// A caps-word's timeout is 0 (#71).
     InvalidCapsWordTimeout { layer: LayerId, code: u16 },
+    /// A Unicode action holds a codepoint that is not a character a key may type ([`crate::preset::unicode_char`], #41).
+    InvalidUnicode { layer: LayerId, code: u16 },
+    /// A mouse wheel or pointer action has an interval of 0 or a distance outside 1 to
+    /// [`crate::preset::MOUSE_MAX_DISTANCE`], its own or the preset's (#42).
+    InvalidMouse { layer: LayerId, code: u16 },
 }
 
 impl fmt::Display for GenerateError {
@@ -170,6 +175,16 @@ impl fmt::Display for GenerateError {
                 "the caps-word on key {code} of layer {} has a timeout of 0",
                 layer.0
             ),
+            GenerateError::InvalidUnicode { layer, code } => write!(
+                f,
+                "the Unicode action on key {code} of layer {} holds a codepoint that cannot be typed",
+                layer.0
+            ),
+            GenerateError::InvalidMouse { layer, code } => write!(
+                f,
+                "the mouse action on key {code} of layer {} has an interval of 0 or a distance out of range",
+                layer.0
+            ),
         }
     }
 }
@@ -189,6 +204,8 @@ impl GenerateError {
             GenerateError::InvalidCapsWordTimeout { .. } => {
                 GenerateError::InvalidCapsWordTimeout { layer, code }
             }
+            GenerateError::InvalidUnicode { .. } => GenerateError::InvalidUnicode { layer, code },
+            GenerateError::InvalidMouse { .. } => GenerateError::InvalidMouse { layer, code },
             other => other,
         }
     }
@@ -400,7 +417,7 @@ fn action_text(
         } => tap_hold_text(
             *variant,
             *tap,
-            &hold_text(hold, layers)?,
+            &hold_text(*hold, layers)?,
             (
                 tap_timeout.unwrap_or(timings.tap_timeout),
                 hold_timeout.unwrap_or(timings.hold_timeout),
@@ -410,7 +427,7 @@ fn action_text(
         Action::TapDance { steps, timeout } => tap_dance_text(steps, *timeout)?,
         Action::CapsWord { toggle, timeout } => caps_word_text(*toggle, *timeout)?,
         Action::OneShot { effect, timeout } => {
-            let effect = hold_text(effect, layers)?;
+            let effect = hold_text(*effect, layers)?;
             let timeout = timeout.unwrap_or(preset.one_shot_timeout);
             if timeout == 0 {
                 // the caller says where
@@ -421,16 +438,48 @@ fn action_text(
             }
             format!("(one-shot-press {timeout} {effect})")
         }
+        Action::Unicode { codepoint } => {
+            if unicode_char(*codepoint).is_none() {
+                // the caller says where
+                return Err(GenerateError::InvalidUnicode {
+                    layer: LayerId(0),
+                    code: 0,
+                });
+            }
+            // the hex form, which kanata reads whatever the character is (a space, a parenthesis, a quote)
+            format!("(unicode U+{codepoint:04X})")
+        }
+        Action::MouseButton { button } => button.kanata_name().to_owned(),
+        Action::MouseWheel {
+            direction,
+            interval,
+            distance,
+        } => mouse_text(
+            "mwheel",
+            *direction,
+            interval.unwrap_or(preset.mouse.wheel_interval),
+            distance.unwrap_or(preset.mouse.wheel_distance),
+        )?,
+        Action::MouseMove {
+            direction,
+            interval,
+            distance,
+        } => mouse_text(
+            "movemouse",
+            *direction,
+            interval.unwrap_or(preset.mouse.move_interval),
+            distance.unwrap_or(preset.mouse.move_distance),
+        )?,
     })
 }
 
 /// What a tap-hold holds, or a one-shot applies, as an action: a modifier's key or a layer held.
-fn hold_text(hold: &Hold, layers: &HashMap<LayerId, &str>) -> Result<String, GenerateError> {
+fn hold_text(hold: Hold, layers: &HashMap<LayerId, &str>) -> Result<String, GenerateError> {
     Ok(match hold {
         Hold::Modifier { modifier } => modifier.key_name().to_owned(),
         Hold::Layer { layer: id } => format!(
             "(layer-while-held {})",
-            layers.get(id).ok_or(GenerateError::UnknownLayer(*id))?
+            layers.get(&id).ok_or(GenerateError::UnknownLayer(id))?
         ),
     })
 }
@@ -559,6 +608,26 @@ fn defhands(layout: &Layout) -> String {
     )
 }
 
+/// A `mwheel` or `movemouse` action: `(mwheel-up 50 120)`.
+fn mouse_text(
+    name: &str,
+    direction: MouseDirection,
+    interval: u16,
+    distance: u16,
+) -> Result<String, GenerateError> {
+    if interval == 0 || !mouse_distance_fits(distance) {
+        // the caller says where
+        return Err(GenerateError::InvalidMouse {
+            layer: LayerId(0),
+            code: 0,
+        });
+    }
+    Ok(format!(
+        "({name}-{} {interval} {distance})",
+        direction.kanata_name()
+    ))
+}
+
 /// The `macro` action of `steps`: each step by kanata's name, a delay as its milliseconds.
 fn macro_text(steps: &[MacroStep]) -> Result<String, GenerateError> {
     if !macro_fits(steps) {
@@ -595,7 +664,10 @@ fn macro_text(steps: &[MacroStep]) -> Result<String, GenerateError> {
 mod tests {
     use super::*;
     use crate::layout::{Key, LayoutId};
-    use crate::preset::{Layer, MACRO_MAX_DELAY_MS, MACRO_MAX_STEPS, Modifier, TapHoldTimings};
+    use crate::preset::{
+        Layer, MACRO_MAX_DELAY_MS, MACRO_MAX_STEPS, Modifier, MouseButton, MouseTimings,
+        TapHoldTimings,
+    };
     use std::collections::BTreeMap;
     use std::path::Path;
 
@@ -931,6 +1003,153 @@ mod tests {
         assert_eq!(
             generate_on(&missing, &tiny()).unwrap_err(),
             GenerateError::UnknownLayer(LayerId(7))
+        );
+    }
+
+    #[test]
+    fn a_unicode_action_writes_the_codepoint_in_hex() {
+        let p = preset(vec![layer(
+            0,
+            "b",
+            &[
+                (2, Action::Unicode { codepoint: 0x1F686 }),
+                (3, Action::Unicode { codepoint: 0xE1 }),
+                // the characters a config would have to quote
+                (30, Action::Unicode { codepoint: 0x28 }),
+                (31, Action::Unicode { codepoint: 0x22 }),
+            ],
+        )]);
+        let text = generate_on(&p, &tiny()).unwrap();
+        assert!(text.contains("(unicode U+1F686)"), "{text}");
+        assert!(text.contains("(unicode U+00E1)"), "{text}");
+        assert!(text.contains("(unicode U+0028)"), "{text}");
+        assert!(text.contains("(unicode U+0022)"), "{text}");
+    }
+
+    #[test]
+    fn a_codepoint_that_cannot_be_typed_is_refused_where_it_is() {
+        for codepoint in [0, 0x0A, 0x7F, 0xD800, 0x11_0000] {
+            let p = preset(vec![layer(0, "b", &[(31, Action::Unicode { codepoint })])]);
+            assert_eq!(
+                generate_on(&p, &tiny()).unwrap_err(),
+                GenerateError::InvalidUnicode {
+                    layer: LayerId(0),
+                    code: 31
+                },
+                "{codepoint:#x}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_mouse_actions_write_their_names_and_take_the_presets_values_or_their_own() {
+        let mut p = preset(vec![layer(
+            0,
+            "b",
+            &[
+                (
+                    2,
+                    Action::MouseButton {
+                        button: MouseButton::Left,
+                    },
+                ),
+                (
+                    3,
+                    Action::MouseButton {
+                        button: MouseButton::Back,
+                    },
+                ),
+                (
+                    30,
+                    Action::MouseWheel {
+                        direction: MouseDirection::Up,
+                        interval: None,
+                        distance: None,
+                    },
+                ),
+                (
+                    31,
+                    Action::MouseMove {
+                        direction: MouseDirection::Right,
+                        interval: Some(4),
+                        distance: None,
+                    },
+                ),
+            ],
+        )]);
+        let text = generate_on(&p, &tiny()).unwrap();
+        for want in [
+            "mlft",
+            "mbck",
+            "(mwheel-up 50 120)",
+            "(movemouse-right 4 1)",
+        ] {
+            assert!(text.contains(want), "{want} in {text}");
+        }
+        p.mouse = MouseTimings {
+            wheel_interval: 20,
+            wheel_distance: 240,
+            move_interval: 8,
+            move_distance: 6,
+        };
+        p.layers[0].keys.insert(
+            31,
+            Action::MouseMove {
+                direction: MouseDirection::Down,
+                interval: None,
+                distance: Some(9),
+            },
+        );
+        let text = generate_on(&p, &tiny()).unwrap();
+        assert!(text.contains("(mwheel-up 20 240)"), "{text}");
+        assert!(text.contains("(movemouse-down 8 9)"), "{text}");
+    }
+
+    #[test]
+    fn a_mouse_interval_of_0_or_a_distance_out_of_range_is_refused_where_it_is() {
+        let at = |interval, distance| {
+            let p = preset(vec![layer(
+                0,
+                "b",
+                &[(
+                    31,
+                    Action::MouseWheel {
+                        direction: MouseDirection::Down,
+                        interval,
+                        distance,
+                    },
+                )],
+            )]);
+            generate_on(&p, &tiny())
+        };
+        let refused = GenerateError::InvalidMouse {
+            layer: LayerId(0),
+            code: 31,
+        };
+        assert_eq!(at(Some(0), None).unwrap_err(), refused);
+        assert_eq!(at(None, Some(0)).unwrap_err(), refused);
+        assert_eq!(at(None, Some(30001)).unwrap_err(), refused);
+        assert!(at(Some(1), Some(30000)).is_ok());
+        // the preset's own values count as well
+        let mut p = preset(vec![layer(
+            0,
+            "b",
+            &[(
+                2,
+                Action::MouseMove {
+                    direction: MouseDirection::Up,
+                    interval: None,
+                    distance: None,
+                },
+            )],
+        )]);
+        p.mouse.move_interval = 0;
+        assert_eq!(
+            generate_on(&p, &tiny()).unwrap_err(),
+            GenerateError::InvalidMouse {
+                layer: LayerId(0),
+                code: 2
+            }
         );
     }
 

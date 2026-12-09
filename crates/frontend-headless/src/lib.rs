@@ -9,7 +9,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use kanata_gui_session::{
-    Action, Event, Instance, Job, LayerId, LayoutId, Order, Parts, Session, Settings,
+    Action, Event, Instance, Job, LayerId, LayoutId, MouseTimings, Order, Parts, Session, Settings,
     TapHoldTimings, Template, WindowState,
 };
 
@@ -228,6 +228,11 @@ impl Headless {
     /// The user set how long the preset's one-shots wait for the next key.
     pub fn set_one_shot_timeout(&self, timeout: u16) {
         self.session.set_one_shot_timeout(timeout);
+    }
+
+    /// The user set the interval and the distance of the preset's wheel and pointer keys.
+    pub fn set_mouse_timings(&self, timings: MouseTimings) {
+        self.session.set_mouse_timings(timings);
     }
 
     /// The user asked for the list of keyboards again.

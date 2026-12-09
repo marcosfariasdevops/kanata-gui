@@ -1,6 +1,6 @@
 # 0007: The unit's settings, its lifecycle, and other kanatas
 
-Status: accepted, 2026-12-01; amended by [ADR 0013](0013-desktop-integrations.md): the unit's properties and the search for another kanata are read over `org.freedesktop.systemd1`, not from `systemctl show`.
+Status: accepted, 2026-12-01; amended by [ADR 0013](0013-desktop-integrations.md): the unit's properties and the search for another kanata are read over `org.freedesktop.systemd1`, not from `systemctl show`. Partly superseded by [ADR 0029](0029-a-preset-per-keyboard.md): the unit is a template with an instance per keyboard, its port in a drop-in, and our units are found by the template's prefix.
 
 ## Context
 [ADR 0003](0003-drive-kanata.md) fixes that the app runs kanata as the user unit `kanata-gui-kanata.service` through the `systemctl --user` and `journalctl --user` CLIs, with `Type=notify`, `--no-wait` and `Restart=on-failure`. It leaves open the exact unit text, what happens on each action, and what to do about a kanata that is not ours. The code is `crates/core/src/service` and `crates/core/src/conflict.rs`.

@@ -205,11 +205,11 @@ fn a_file_of_schema_3_with_one_shots_imports() {
     assert_eq!(parse(&to_json(&v3).unwrap()).unwrap(), v3);
 }
 
-/// A file of schema 6 with the tap variants imports as it is, and what the app exports reads back.
+/// A file of schema 7 with the tap variants imports as it is, and what the app exports reads back.
 #[test]
 fn a_file_of_schema_6_with_tap_dances_and_caps_words_imports() {
     let v6 = parse(include_bytes!(
-        "../../tests/fixtures/presets/app-v6-tap-variants.json"
+        "../../tests/fixtures/presets/app-v7-tap-variants.json"
     ))
     .unwrap();
     assert!(
@@ -254,4 +254,17 @@ fn a_kbd_that_is_not_text_or_is_too_big_is_refused() {
         Err(ImportError::TooBig)
     );
     assert_eq!(parse_kbd(vec![b' '; MAX_BYTES]).unwrap().len(), MAX_BYTES);
+}
+
+/// A file of schema 6 with a Unicode and mouse actions imports as it is.
+#[test]
+fn a_file_of_schema_6_with_unicode_and_mouse_actions_imports() {
+    let v6 = parse(include_bytes!(
+        "../../tests/fixtures/presets/app-v6-unicode-mouse.json"
+    ))
+    .unwrap();
+    let keys = &v6.layers[0].keys;
+    assert!(keys.values().any(|a| matches!(a, Action::Unicode { .. })));
+    assert!(keys.values().any(|a| matches!(a, Action::MouseMove { .. })));
+    assert_eq!(parse(&to_json(&v6).unwrap()).unwrap(), v6);
 }

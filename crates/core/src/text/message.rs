@@ -800,6 +800,52 @@ pub enum Message {
     CapsWordToggle,
     /// A caps-word's timeout is 0, which this app does not write (#71).
     CapsWordTimeoutZero,
+    // The Unicode and the mouse actions (#41, #42).
+    /// The action of a key that types one Unicode character: the character, already in words.
+    ActionUnicode {
+        character: String,
+    },
+    /// The action of a key that holds a mouse button: its name, already in words.
+    ActionMouseButton {
+        button: String,
+    },
+    /// The action of a key that scrolls the wheel: the direction, already in words.
+    ActionMouseWheel {
+        direction: String,
+    },
+    /// The action of a key that moves the pointer: the direction, already in words.
+    ActionMouseMove {
+        direction: String,
+    },
+    /// The kinds of action of the Unicode and the mouse, and the words of their fields.
+    KindUnicode,
+    KindMouseButton,
+    KindMouseWheel,
+    KindMouseMove,
+    LabelUnicodeCharacter,
+    /// What a Unicode action needs from the application that gets the character.
+    UnicodeLimitation,
+    LabelMouseButton,
+    LabelMouseDirection,
+    MouseButtonLeft,
+    MouseButtonRight,
+    MouseButtonMiddle,
+    MouseButtonForward,
+    MouseButtonBack,
+    DirectionUp,
+    DirectionDown,
+    DirectionLeft,
+    DirectionRight,
+    LabelWheelInterval,
+    LabelWheelDistance,
+    LabelMoveInterval,
+    LabelMoveDistance,
+    /// A Unicode action's character cannot be typed, which this app does not write.
+    UnicodeInvalid,
+    /// A mouse interval is 0 or a distance is out of range, which this app does not write.
+    MouseTimingInvalid,
+    MouseTitle,
+    MouseIntro,
 }
 
 /// A key that types no text, by what its cap says: the left and right keys of a pair share a cap, and a modifier held
@@ -1905,6 +1951,26 @@ impl Message {
             )
             .with("count", count),
             Self::ActionCapsWord => tr("@item the action of a key: it capitalises the word typed next", "Caps word"),
+            Self::ActionUnicode { character } => tr(
+                "@item the action of a key: it types the character {character}",
+                "Types {character}",
+            )
+            .with("character", character),
+            Self::ActionMouseButton { button } => tr(
+                "@item the action of a key: it presses the mouse button {button}, a button's name",
+                "Mouse: {button}",
+            )
+            .with("button", button),
+            Self::ActionMouseWheel { direction } => tr(
+                "@item the action of a key: it scrolls the mouse wheel; {direction} is up, down, left or right",
+                "Scroll: {direction}",
+            )
+            .with("direction", direction),
+            Self::ActionMouseMove { direction } => tr(
+                "@item the action of a key: it moves the pointer; {direction} is up, down, left or right",
+                "Move pointer: {direction}",
+            )
+            .with("direction", direction),
             Self::KeyRemapped { key, action } => tr(
                 "@info what a screen reader says of a remapped key; {key} is the key, {action} its action",
                 "{key}, remapped to {action}",
@@ -2051,6 +2117,34 @@ impl Message {
             Self::LabelCapsWordTimeout => tr("@label the idle time after which caps word ends, in ms", "Ends after no key for (ms)"),
             Self::CapsWordToggle => tr("@option:check pressing the key again ends caps word", "Pressing it again ends it"),
             Self::CapsWordTimeoutZero => tr("@info:status why a start failed: a caps word timeout is 0", "A caps word needs a timeout of at least 1 ms."),
+            Self::KindUnicode => tr("@item:inlistbox an action: types one Unicode character", "Unicode character"),
+            Self::KindMouseButton => tr("@item:inlistbox an action: presses a mouse button", "Mouse button"),
+            Self::KindMouseWheel => tr("@item:inlistbox an action: scrolls the mouse wheel", "Mouse wheel"),
+            Self::KindMouseMove => tr("@item:inlistbox an action: moves the pointer", "Move the pointer"),
+            Self::LabelUnicodeCharacter => tr("@label:textbox the character a key types, or its code", "Character or code (U+1F686)"),
+            Self::UnicodeLimitation => tr(
+                "@info what a Unicode action needs; it is typed with the Ctrl+Shift+U input method",
+                "kanata types it with the Ctrl+Shift+U input method, which the focused application must support. On Wayland it may not work at all.",
+            ),
+            Self::LabelMouseButton => tr("@label:listbox which mouse button a key presses", "Button"),
+            Self::LabelMouseDirection => tr("@label:listbox the direction of the wheel or the pointer", "Direction"),
+            Self::MouseButtonLeft => tr("@item:inlistbox the left mouse button", "Left button"),
+            Self::MouseButtonRight => tr("@item:inlistbox the right mouse button", "Right button"),
+            Self::MouseButtonMiddle => tr("@item:inlistbox the middle mouse button", "Middle button"),
+            Self::MouseButtonForward => tr("@item:inlistbox the forward mouse button", "Forward button"),
+            Self::MouseButtonBack => tr("@item:inlistbox the back mouse button", "Back button"),
+            Self::DirectionUp => tr("@item:inlistbox a direction", "Up"),
+            Self::DirectionDown => tr("@item:inlistbox a direction", "Down"),
+            Self::DirectionLeft => tr("@item:inlistbox a direction", "Left"),
+            Self::DirectionRight => tr("@item:inlistbox a direction", "Right"),
+            Self::LabelWheelInterval => tr("@label the time between wheel steps, in ms", "Wheel interval (ms)"),
+            Self::LabelWheelDistance => tr("@label how far the wheel goes in each step; 120 is one notch", "Wheel distance (120 is a notch)"),
+            Self::LabelMoveInterval => tr("@label the time between pointer steps, in ms", "Pointer interval (ms)"),
+            Self::LabelMoveDistance => tr("@label how far the pointer goes in each step, in pixels", "Pointer distance (pixels)"),
+            Self::UnicodeInvalid => tr("@info:status why a start failed: a Unicode action holds a character that cannot be typed", "A Unicode action needs a character that can be typed."),
+            Self::MouseTimingInvalid => tr("@info:status why a start failed: a mouse interval or distance is out of range", "A mouse interval is at least 1 ms and a distance is 1 to 30000."),
+            Self::MouseTitle => tr("@title:group the mouse wheel and pointer values of the preset", "Mouse wheel and pointer"),
+            Self::MouseIntro => tr("@info what the mouse values of the preset are for", "Each key that scrolls or moves the pointer uses these unless it has values of its own."),
             Self::KeyboardTextPreset => tr(
                 "@info the active preset is a config written as text",
                 "The active preset is a config written as text, so the keyboard shows no actions.",

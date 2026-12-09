@@ -6,10 +6,10 @@
 //! for an app preset the tabs of its layers (#20), with what each offers. A frontend only draws it: every decision about
 //! what a key or a tab shows is here.
 
-use crate::key_edit::{Choice, Editor, Target};
+use crate::key_edit::{Choice, Editor, Target, button_message, direction_message};
 use crate::keys;
 use crate::layout::{Layout, Rect};
-use crate::preset::{Action, Hold, LayerId, Modifier, Preset};
+use crate::preset::{Action, Hold, LayerId, Modifier, Preset, unicode_char};
 use crate::text::{self, Cap, Message};
 use crate::xkb::Labels;
 use std::collections::BTreeSet;
@@ -230,6 +230,7 @@ fn editor(preset: &Preset, shown: usize) -> Editor {
         preset.tap_hold,
         preset.one_shot_timeout,
     )
+    .with_mouse(preset.mouse)
 }
 
 /// The layer's own action for the key, if it has one other than passthrough.
@@ -357,6 +358,21 @@ fn describe(action: &Action, labels: &Labels, preset: &Preset) -> Option<Message
         Action::CapsWord { .. } => Message::ActionCapsWord,
         Action::OneShot { effect, .. } => Message::ActionOneShot {
             effect: held(effect),
+        },
+        Action::Unicode { codepoint } => Message::ActionUnicode {
+            character: unicode_char(*codepoint).map_or_else(
+                || format!("U+{codepoint:04X}"),
+                |character| character.to_string(),
+            ),
+        },
+        Action::MouseButton { button } => Message::ActionMouseButton {
+            button: words(&button_message(*button)),
+        },
+        Action::MouseWheel { direction, .. } => Message::ActionMouseWheel {
+            direction: words(&direction_message(*direction)),
+        },
+        Action::MouseMove { direction, .. } => Message::ActionMouseMove {
+            direction: words(&direction_message(*direction)),
         },
         Action::TapHold { tap, hold, .. } => Message::ActionTapHold {
             tap: words(&cap(labels, *tap)),

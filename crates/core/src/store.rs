@@ -194,7 +194,7 @@ pub type Step = fn(Value) -> Result<Value, String>;
 
 /// The steps from schema N to N+1, at index N-1. Changing the model in a way an old reader cannot read bumps `SCHEMA`
 /// and appends a step here, in the same change.
-const STEPS: &[Step] = &[v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6];
+const STEPS: &[Step] = &[v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7];
 
 /// Schema 2 added the tap-hold action and the tap-hold timings (#33), which a document of schema 1 does not have and
 /// needs nothing for: the bump only makes an older app call a file with a tap-hold too new.
@@ -237,14 +237,24 @@ fn v4_to_v5(v: Value) -> Result<Value, String> {
     Ok(v)
 }
 
-/// Schema 6 added the opposite-hand tap-holds and a tap-hold's prior-idle time (#68), the tap-dance action and the
-/// caps-word action (#71), which a document of schema 5 does not have and needs nothing for: the bump only makes an
-/// older app call a file that has them too new.
+/// Schema 6 added the Unicode and the mouse actions and the preset's mouse timings (#41, #42), which a document of
+/// schema 5 does not have and needs nothing for: the bump only makes an older app call a file that has them too new.
 #[expect(
     clippy::unnecessary_wraps,
     reason = "a migration step returns a result"
 )]
 fn v5_to_v6(v: Value) -> Result<Value, String> {
+    Ok(v)
+}
+
+/// Schema 7 added the opposite-hand tap-holds and a tap-hold's prior-idle time (#68), the tap-dance action and the
+/// caps-word action (#71), which a document of schema 6 does not have and needs nothing for: the bump only makes an
+/// older app call a file that has them too new.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "a migration step returns a result"
+)]
+fn v6_to_v7(v: Value) -> Result<Value, String> {
     Ok(v)
 }
 
@@ -1254,15 +1264,63 @@ mod tests {
     }
 
     #[test]
-    fn a_preset_with_the_tap_variants_reads_and_a_newer_one_is_too_new() {
+    fn a_preset_with_unicode_and_mouse_actions_reads_and_a_newer_one_is_too_new() {
         let v6 = parse_app(
             "v6",
-            include_bytes!("../tests/fixtures/presets/app-v6-tap-variants.json"),
+            include_bytes!("../tests/fixtures/presets/app-v6-unicode-mouse.json"),
         )
         .unwrap();
         assert_eq!(v6.schema, SCHEMA);
+        assert_eq!(
+            v6.layers[0].keys[&30],
+            Action::Unicode { codepoint: 0x1F686 }
+        );
+        assert!(matches!(
+            v6.layers[0].keys[&31],
+            Action::MouseButton {
+                button: crate::preset::MouseButton::Left
+            }
+        ));
+        assert!(matches!(
+            v6.layers[0].keys[&32],
+            Action::MouseWheel {
+                interval: None,
+                distance: Some(240),
+                ..
+            }
+        ));
         assert!(matches!(
             v6.layers[0].keys[&33],
+            Action::MouseMove {
+                interval: Some(2),
+                distance: None,
+                ..
+            }
+        ));
+        assert_eq!(v6.mouse.wheel_interval, 30);
+        assert_eq!(
+            parse_app("again", serde_json::to_string(&v6).unwrap().as_bytes()).unwrap(),
+            v6
+        );
+
+        let newer = include_str!("../tests/fixtures/presets/app-v6-unicode-mouse.json")
+            .replace("\"schema\": 6", "\"schema\": 99");
+        assert!(matches!(
+            parse_app("newer", newer.as_bytes()),
+            Err(Error::TooNew { found: 99, .. })
+        ));
+    }
+
+    #[test]
+    fn a_preset_with_the_tap_variants_reads_and_a_newer_one_is_too_new() {
+        let v7 = parse_app(
+            "v7",
+            include_bytes!("../tests/fixtures/presets/app-v7-tap-variants.json"),
+        )
+        .unwrap();
+        assert_eq!(v7.schema, SCHEMA);
+        assert!(matches!(
+            v7.layers[0].keys[&33],
             Action::TapHold {
                 variant: crate::preset::TapHoldVariant::TapHoldOppositeHand,
                 prior_idle: Some(150),
@@ -1270,24 +1328,24 @@ mod tests {
             }
         ));
         assert!(matches!(
-            &v6.layers[0].keys[&30],
+            &v7.layers[0].keys[&30],
             Action::TapDance { steps, timeout: Some(250) } if steps.len() == 3
         ));
         assert_eq!(
-            v6.layers[0].keys[&58],
+            v7.layers[0].keys[&58],
             Action::CapsWord {
                 toggle: true,
                 timeout: None
             }
         );
-        assert!(v6.needs_hands());
+        assert!(v7.needs_hands());
         assert_eq!(
-            parse_app("again", serde_json::to_string(&v6).unwrap().as_bytes()).unwrap(),
-            v6
+            parse_app("again", serde_json::to_string(&v7).unwrap().as_bytes()).unwrap(),
+            v7
         );
 
-        let newer = include_str!("../tests/fixtures/presets/app-v6-tap-variants.json")
-            .replace("\"schema\": 6", "\"schema\": 99");
+        let newer = include_str!("../tests/fixtures/presets/app-v7-tap-variants.json")
+            .replace("\"schema\": 7", "\"schema\": 99");
         assert!(matches!(
             parse_app("newer", newer.as_bytes()),
             Err(Error::TooNew { found: 99, .. })

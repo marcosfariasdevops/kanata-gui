@@ -8,6 +8,8 @@
 //! a layer while held, of one of the [`TapHoldVariant`]s, with the preset's timings or its own, and a one-shot (#34): the next
 //! key press gets a modifier or lands on a layer, within the preset's timeout or the key's own. A layer action points at
 //! another layer of the preset, so it is offered only where the preset has one.
+//! A Unicode character (#41) is typed in as the character or its `U+` code, and a mouse action (#42) is a button, or a
+//! direction of the wheel or the pointer with an interval and a distance, the preset's or the key's own.
 //! A macro (#35) is a list of steps the user builds: the output key (with the modifiers held) or a delay is added as a
 //! step, and a step is moved, changed or removed by its place in the list; the limits are the preset module's. A
 //! tap-dance (#71) is built the same way, from keys only and a list of its own, one step for each count of taps; a
@@ -17,9 +19,10 @@
 use crate::keyboard::{KeyboardView, chord, modifier_cap};
 use crate::keys;
 use crate::preset::{
-    Action, CAPS_WORD_TIMEOUT, Hold, LayerId, MACRO_MAX_DELAY_MS, MACRO_MAX_STEPS, MacroStep,
-    Modifier, TAP_DANCE_MAX_STEPS, TAP_DANCE_MIN_STEPS, TAP_DANCE_TIMEOUT, TapHoldTimings,
-    TapHoldVariant, dance_fits, macro_fits,
+    Action, CAPS_WORD_TIMEOUT, Hold, LayerId, MACRO_MAX_DELAY_MS, MACRO_MAX_STEPS,
+    MOUSE_MAX_DISTANCE, MacroStep, Modifier, MouseButton, MouseDirection, MouseTimings,
+    TAP_DANCE_MAX_STEPS, TAP_DANCE_MIN_STEPS, TAP_DANCE_TIMEOUT, TapHoldTimings, TapHoldVariant,
+    dance_fits, macro_fits, parse_codepoint, unicode_char,
 };
 use crate::text::Message;
 use std::collections::BTreeSet;
@@ -53,6 +56,14 @@ pub enum Kind {
     TapDance,
     /// Capitals for the word typed next.
     CapsWord,
+    /// One Unicode character.
+    Unicode,
+    /// A mouse button, held while the key is.
+    MouseButton,
+    /// The mouse wheel, scrolling while the key is held.
+    MouseWheel,
+    /// The pointer, moving while the key is held.
+    MouseMove,
     /// Nothing (`XX`).
     Disable,
     /// Another layer while the key is held.
@@ -75,6 +86,10 @@ impl Kind {
             Self::OneShot => Message::KindOneShot,
             Self::TapDance => Message::KindTapDance,
             Self::CapsWord => Message::KindCapsWord,
+            Self::Unicode => Message::KindUnicode,
+            Self::MouseButton => Message::KindMouseButton,
+            Self::MouseWheel => Message::KindMouseWheel,
+            Self::MouseMove => Message::KindMouseMove,
             Self::Disable => Message::KindDisable,
             Self::LayerWhileHeld => Message::KindLayerWhileHeld,
             Self::LayerSwitch => Message::KindLayerSwitch,
@@ -89,6 +104,12 @@ impl Kind {
             self,
             Self::Key | Self::KeyWithMods | Self::TapHold | Self::Macro | Self::TapDance
         )
+    }
+
+    /// The kind scrolls the wheel or moves the pointer: a direction, an interval and a distance.
+    #[must_use]
+    pub const fn is_pointer(self) -> bool {
+        matches!(self, Self::MouseWheel | Self::MouseMove)
     }
 
     /// The kind takes modifiers held with the output key.
@@ -139,6 +160,29 @@ pub const fn variant_message(variant: TapHoldVariant) -> Message {
     }
 }
 
+/// What the panel calls a mouse button.
+#[must_use]
+pub const fn button_message(button: MouseButton) -> Message {
+    match button {
+        MouseButton::Left => Message::MouseButtonLeft,
+        MouseButton::Right => Message::MouseButtonRight,
+        MouseButton::Middle => Message::MouseButtonMiddle,
+        MouseButton::Forward => Message::MouseButtonForward,
+        MouseButton::Back => Message::MouseButtonBack,
+    }
+}
+
+/// What the panel calls a direction of the wheel or the pointer.
+#[must_use]
+pub const fn direction_message(direction: MouseDirection) -> Message {
+    match direction {
+        MouseDirection::Up => Message::DirectionUp,
+        MouseDirection::Down => Message::DirectionDown,
+        MouseDirection::Left => Message::DirectionLeft,
+        MouseDirection::Right => Message::DirectionRight,
+    }
+}
+
 /// A layer a layer action can point at.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Target {
@@ -162,6 +206,8 @@ pub struct Editor {
     pub timings: TapHoldTimings,
     /// The preset's one-shot timeout, which a key without its own takes.
     pub one_shot_timeout: u16,
+    /// The preset's wheel and pointer values, which a key without its own takes (#42).
+    pub mouse: MouseTimings,
 }
 
 impl Editor {
@@ -181,6 +227,10 @@ impl Editor {
             Kind::OneShot,
             Kind::TapDance,
             Kind::CapsWord,
+            Kind::Unicode,
+            Kind::MouseButton,
+            Kind::MouseWheel,
+            Kind::MouseMove,
             Kind::Disable,
             Kind::LayerWhileHeld,
             Kind::LayerSwitch,
@@ -205,7 +255,15 @@ impl Editor {
             holds,
             timings,
             one_shot_timeout,
+            mouse: MouseTimings::default(),
         }
+    }
+
+    /// The editor with the preset's wheel and pointer values, which the panel shows for a key that has none of its own.
+    #[must_use]
+    pub fn with_mouse(mut self, mouse: MouseTimings) -> Self {
+        self.mouse = mouse;
+        self
     }
 }
 
@@ -243,6 +301,18 @@ pub struct Choice {
     pub caps_toggle: bool,
     /// A caps-word's own timeout; `None` is [`CAPS_WORD_TIMEOUT`].
     pub caps_timeout: Option<u16>,
+    /// A Unicode action's character, by codepoint; `None` before one is typed in, or when what was typed is none.
+    pub codepoint: Option<u32>,
+    /// The mouse button of a button action.
+    pub button: MouseButton,
+    /// The direction of a wheel or a pointer action.
+    pub direction: MouseDirection,
+    /// A wheel action's own interval and distance; `None` is the preset's.
+    pub wheel_interval: Option<u16>,
+    pub wheel_distance: Option<u16>,
+    /// A pointer action's own interval and distance; `None` is the preset's.
+    pub move_interval: Option<u16>,
+    pub move_distance: Option<u16>,
 }
 
 impl Choice {
@@ -267,6 +337,13 @@ impl Choice {
             dance_timeout: None,
             caps_toggle: false,
             caps_timeout: None,
+            codepoint: None,
+            button: MouseButton::Left,
+            direction: MouseDirection::Up,
+            wheel_interval: None,
+            wheel_distance: None,
+            move_interval: None,
+            move_distance: None,
         };
         match action {
             Action::Passthrough => {}
@@ -327,6 +404,10 @@ impl Choice {
                 choice.caps_toggle = *toggle;
                 choice.caps_timeout = *timeout;
             }
+            Action::Unicode { .. }
+            | Action::MouseButton { .. }
+            | Action::MouseWheel { .. }
+            | Action::MouseMove { .. } => choice.of_unicode_or_mouse(action),
             Action::OneShot { effect, timeout } => {
                 choice.kind = Kind::OneShot;
                 choice.one_shot_timeout = *timeout;
@@ -343,6 +424,42 @@ impl Choice {
             }
         }
         choice
+    }
+
+    /// Sets the choice to the Unicode or mouse `action`; any other is left as it is.
+    fn of_unicode_or_mouse(&mut self, action: &Action) {
+        let choice = self;
+        match action {
+            Action::Unicode { codepoint } => {
+                choice.kind = Kind::Unicode;
+                choice.codepoint = Some(*codepoint);
+            }
+            Action::MouseButton { button } => {
+                choice.kind = Kind::MouseButton;
+                choice.button = *button;
+            }
+            Action::MouseWheel {
+                direction,
+                interval,
+                distance,
+            } => {
+                choice.kind = Kind::MouseWheel;
+                choice.direction = *direction;
+                choice.wheel_interval = *interval;
+                choice.wheel_distance = *distance;
+            }
+            Action::MouseMove {
+                direction,
+                interval,
+                distance,
+            } => {
+                choice.kind = Kind::MouseMove;
+                choice.direction = *direction;
+                choice.move_interval = *interval;
+                choice.move_distance = *distance;
+            }
+            _ => {}
+        }
     }
 
     /// What a tap-hold holds or a one-shot applies; `None` for a layer that is not chosen.
@@ -389,6 +506,22 @@ impl Choice {
             Kind::CapsWord => Action::CapsWord {
                 toggle: self.caps_toggle,
                 timeout: self.caps_timeout,
+            },
+            Kind::Unicode => Action::Unicode {
+                codepoint: self.codepoint.filter(|c| unicode_char(*c).is_some())?,
+            },
+            Kind::MouseButton => Action::MouseButton {
+                button: self.button,
+            },
+            Kind::MouseWheel => Action::MouseWheel {
+                direction: self.direction,
+                interval: self.wheel_interval,
+                distance: self.wheel_distance,
+            },
+            Kind::MouseMove => Action::MouseMove {
+                direction: self.direction,
+                interval: self.move_interval,
+                distance: self.move_distance,
             },
             Kind::Disable => Action::NoOp,
             Kind::LayerWhileHeld => Action::LayerWhileHeld { layer: self.layer? },
@@ -563,8 +696,104 @@ impl Panel {
             Kind::OneShot => self.choice.one_shot_timeout.is_some(),
             Kind::TapDance => self.choice.dance_timeout.is_some(),
             Kind::CapsWord => self.choice.caps_timeout.is_some(),
+            Kind::MouseWheel => {
+                self.choice.wheel_interval.is_some() || self.choice.wheel_distance.is_some()
+            }
+            Kind::MouseMove => {
+                self.choice.move_interval.is_some() || self.choice.move_distance.is_some()
+            }
             _ => false,
         }
+    }
+
+    /// Give the wheel or the pointer action its own interval in ms, `None` for the preset's; at least 1.
+    pub fn set_mouse_interval(&mut self, interval: Option<u16>) {
+        let interval = interval.map(|t| t.max(1));
+        match self.choice.kind {
+            Kind::MouseWheel => self.choice.wheel_interval = interval,
+            Kind::MouseMove => self.choice.move_interval = interval,
+            _ => {}
+        }
+    }
+
+    /// Give the wheel or the pointer action its own distance, `None` for the preset's; from 1 to
+    /// [`MOUSE_MAX_DISTANCE`].
+    pub fn set_mouse_distance(&mut self, distance: Option<u16>) {
+        let distance = distance.map(|d| d.clamp(1, MOUSE_MAX_DISTANCE));
+        match self.choice.kind {
+            Kind::MouseWheel => self.choice.wheel_distance = distance,
+            Kind::MouseMove => self.choice.move_distance = distance,
+            _ => {}
+        }
+    }
+
+    /// The interval the wheel or the pointer action gets: its own, else the preset's.
+    #[must_use]
+    pub fn mouse_interval(&self) -> u16 {
+        let (own, preset) = match self.choice.kind {
+            Kind::MouseMove => (self.choice.move_interval, self.editor.mouse.move_interval),
+            _ => (self.choice.wheel_interval, self.editor.mouse.wheel_interval),
+        };
+        own.unwrap_or(preset)
+    }
+
+    /// The distance the wheel or the pointer action gets: its own, else the preset's.
+    #[must_use]
+    pub fn mouse_distance(&self) -> u16 {
+        let (own, preset) = match self.choice.kind {
+            Kind::MouseMove => (self.choice.move_distance, self.editor.mouse.move_distance),
+            _ => (self.choice.wheel_distance, self.editor.mouse.wheel_distance),
+        };
+        own.unwrap_or(preset)
+    }
+
+    /// Give the wheel and the pointer actions the preset's values again.
+    pub fn clear_mouse_timings(&mut self) {
+        self.choice.wheel_interval = None;
+        self.choice.wheel_distance = None;
+        self.choice.move_interval = None;
+        self.choice.move_distance = None;
+    }
+
+    /// Choose the mouse button.
+    pub fn set_button(&mut self, button: MouseButton) {
+        self.choice.button = button;
+    }
+
+    /// Choose the direction of the wheel or the pointer.
+    pub fn set_direction(&mut self, direction: MouseDirection) {
+        self.choice.direction = direction;
+    }
+
+    /// Type in the Unicode character, as the character itself or `U+` and its code. `false`, and no character chosen,
+    /// for text that names none a key may type.
+    pub fn set_unicode_text(&mut self, text: &str) -> bool {
+        self.choice.codepoint = parse_codepoint(text);
+        self.choice.codepoint.is_some()
+    }
+
+    /// The chosen Unicode character as text; empty before one is chosen.
+    #[must_use]
+    pub fn unicode_text(&self) -> String {
+        self.choice
+            .codepoint
+            .and_then(unicode_char)
+            .map_or_else(String::new, String::from)
+    }
+
+    /// The code of the chosen Unicode character, `U+1F686`; empty before one is chosen.
+    #[must_use]
+    pub fn unicode_code(&self) -> String {
+        self.choice
+            .codepoint
+            .filter(|c| unicode_char(*c).is_some())
+            .map_or_else(String::new, |c| format!("U+{c:04X}"))
+    }
+
+    /// What a Unicode action needs from the application that gets the character, for the panel to say.
+    #[must_use]
+    pub fn unicode_limitation() -> Message {
+        Message::UnicodeLimitation
     }
 
     /// The timeout the one-shot gets: its own, else the preset's.
