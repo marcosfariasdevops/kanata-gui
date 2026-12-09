@@ -1,0 +1,26 @@
+# The install layout: every file a package installs, one per line, read by scripts/package/stage.sh and by nothing else, so adding
+# a file is one line here and every package follows (docs/adr/0009-frontend-identity.md, docs/adr/0015-packaging.md).
+#   <package> <mode> <installed path> <source>
+# <package>: frontend (each packaged frontend's NAME-<frontend>) or common (NAME-common, what the frontends share).
+# Both paths may name {NAME}, {PACKAGE}, {APP_ID} and {FRONTEND} (packaging/package.env, scripts/package/frontend.sh), {LICENSES}
+# (the licence directory: /usr/share/doc on Debian and Ubuntu, /usr/share/licenses elsewhere) and {KANATA_DIR}. A source is a path in
+# the repository, or under {TARGET} (cargo's target directory: what the build made) or {GEN} (what stage.sh writes: the catalog and
+# kanata's source offer). A source that ends in / is a directory, whose files are installed under the path, each with <mode>.
+
+# A frontend: its program, and its identity on the desktop, all named by its app id (ADR 0009)
+frontend 755 /usr/bin/{PACKAGE}                                    {TARGET}/release/{PACKAGE}
+frontend 644 /usr/share/applications/{APP_ID}.desktop              packaging/{FRONTEND}/{APP_ID}.desktop
+frontend 644 /usr/share/metainfo/{APP_ID}.metainfo.xml             packaging/{FRONTEND}/{APP_ID}.metainfo.xml
+frontend 644 /usr/share/icons/hicolor/scalable/apps/{APP_ID}.svg   packaging/{FRONTEND}/{APP_ID}.svg
+frontend 644 {LICENSES}/{PACKAGE}/LICENSE                          LICENSE
+
+# What the frontends share: the bundled kanata (ADR 0015), the system files of the uinput setup (ADR 0014; the 60 sorts the rule after
+# systemd's defaults in 50-udev-default.rules and before the seat rules from 70 on), the catalog (ADR 0011) and the licences
+common   755 /usr/libexec/{NAME}/kanata                            {TARGET}/kanata/release/kanata
+common   644 /usr/lib/udev/rules.d/60-{NAME}-uinput.rules          packaging/common/uinput.rules
+common   644 /usr/lib/sysusers.d/{NAME}.conf                       packaging/common/sysusers.conf
+common   644 /usr/lib/modules-load.d/{NAME}.conf                   packaging/common/modules-load.conf
+common   644 /usr/share/{NAME}/locale/                             {GEN}/locale/
+common   644 {LICENSES}/{NAME}-common/LICENSE                      LICENSE
+common   644 {LICENSES}/{NAME}-common/kanata-LICENSE               {KANATA_DIR}/LICENSE
+common   644 {LICENSES}/{NAME}-common/kanata-SOURCE                {GEN}/kanata-SOURCE
