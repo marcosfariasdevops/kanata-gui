@@ -30,3 +30,5 @@ Each record says what was decided and why. A later record that changes one says 
 | [0024](0024-flatpak-toolchain.md) | The Flatpak builds with the SDK's rust-stable extension | Accepted |
 | [0025](0025-keep-from-any-session.md) | The revert record carries the preset on trial, so any session can Keep it | Accepted |
 | [0026](0026-release-rebuilds-beside-the-build.md) | The release's second builds run beside the first | Accepted |
+| [0027](0027-metainfo-release-entry.md) | The metainfo's release entry is written at build time | Accepted |
+| [0028](0028-screenshots-in-the-tree.md) | The screenshots are made by a program and kept in the tree | Accepted |

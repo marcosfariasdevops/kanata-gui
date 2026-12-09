@@ -133,11 +133,21 @@ Kirigami.ApplicationWindow {
         id: presetSettings
     }
 
-    header: KanataHeader {
-        id: header
+    // Kirigami moves the header by the sidebar's width to the left (x = -contentItem.x), as it does its own header, which sits in the
+    // content item; this one is in the window, so the slot takes the move and the header stays at the window's left edge
+    header: Item {
+        id: headerSlot
 
-        kanata: kanata
-        onJournalRequested: journalDialog.open()
+        implicitHeight: header.implicitHeight
+
+        KanataHeader {
+            id: header
+
+            x: -headerSlot.x
+            width: headerSlot.width
+            kanata: kanata
+            onJournalRequested: journalDialog.open()
+        }
     }
 
     globalDrawer: Kirigami.GlobalDrawer {
