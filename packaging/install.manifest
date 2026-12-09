@@ -9,8 +9,8 @@
 
 # A frontend: its program, and its identity on the desktop, all named by its app id (ADR 0009)
 frontend 755 /usr/bin/{PACKAGE}                                    {TARGET}/release/{PACKAGE}
-frontend 644 /usr/share/applications/{APP_ID}.desktop              packaging/{FRONTEND}/{APP_ID}.desktop
-frontend 644 /usr/share/metainfo/{APP_ID}.metainfo.xml             packaging/{FRONTEND}/{APP_ID}.metainfo.xml
+frontend 644 /usr/share/applications/{APP_ID}.desktop              {GEN}/{FRONTEND}/{APP_ID}.desktop
+frontend 644 /usr/share/metainfo/{APP_ID}.metainfo.xml             {GEN}/{FRONTEND}/{APP_ID}.metainfo.xml
 frontend 644 /usr/share/icons/hicolor/scalable/apps/{APP_ID}.svg   packaging/{FRONTEND}/{APP_ID}.svg
 frontend 644 {LICENSES}/{PACKAGE}/LICENSE                          LICENSE
 

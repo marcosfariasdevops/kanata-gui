@@ -1266,3 +1266,27 @@ msgid ""
 "The active preset is a config written as text, so the keyboard shows no "
 "actions."
 msgstr ""
+
+#: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
+msgid "Kanata"
+msgstr ""
+
+#: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
+msgid "Keyboard Remapper"
+msgstr ""
+
+#: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
+msgid "Remap the keyboard with kanata"
+msgstr ""
+
+#: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
+msgid "keyboard;remap;layer;tap-hold;kanata;"
+msgstr ""
+
+#: packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
+msgid ""
+"Keep your keyboard remappings as presets, apply one with a click, and see "
+"which layer is active. The app writes the config, checks it with kanata and "
+"runs kanata in a systemd user unit. A new preset that you do not confirm in "
+"time is reverted."
+msgstr ""

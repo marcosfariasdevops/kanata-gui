@@ -89,6 +89,8 @@ trap 'rm -rf "$gen"' EXIT
 sh scripts/package/kanata.sh offer > "$gen/kanata-SOURCE"
 mkdir -p "$gen/locale"
 sh scripts/package/catalog.sh "$gen/locale" >/dev/null
+# why: the frontend's desktop file and metainfo carry the words of the catalog in every language (#132)
+[ -z "$FRONTEND" ] || sh scripts/package/translate.sh "$FRONTEND" "$gen/$FRONTEND"
 
 # expand <text>: the text with the manifest's names replaced; none of the values holds a |
 expand() {
