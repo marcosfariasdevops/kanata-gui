@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Where xgettext and msgfmt in XML mode find the ITS rules of a polkit policy (scripts/i18n/its/polkit.its); GETTEXTDATADIRS names
+     scripts/i18n for them (scripts/i18n/extract.sh, scripts/package/translate.sh) -->
+<locatingRules>
+  <locatingRule name="polkit" pattern="*.policy">
+    <documentRule localName="policyconfig" target="polkit.its"/>
+  </locatingRule>
+</locatingRules>

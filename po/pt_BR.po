@@ -1378,3 +1378,17 @@ msgstr ""
 "clique e veja qual camada está ativa. O aplicativo escreve a configuração, a "
 "verifica com o kanata e executa o kanata em uma unidade de usuário do "
 "systemd. Uma nova predefinição que você não confirmar a tempo é revertida."
+
+#: packaging/common/dev.marcosfarias.KanataGui.policy
+msgid "Change whether your account can use the keyboards for kanata"
+msgstr "Alterar se a sua conta pode usar os teclados para o kanata"
+
+#: packaging/common/dev.marcosfarias.KanataGui.policy
+msgid ""
+"Authentication is required to add your account to the input and uinput "
+"groups, or to take it out of them. A member of input can read every "
+"keystroke, and a member of uinput can type as a keyboard"
+msgstr ""
+"É necessário se autenticar para adicionar a sua conta aos grupos input e "
+"uinput, ou para tirá-la deles. Um membro de input pode ler cada tecla "
+"digitada, e um membro de uinput pode digitar como um teclado"

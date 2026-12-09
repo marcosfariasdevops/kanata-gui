@@ -1290,3 +1290,14 @@ msgid ""
 "runs kanata in a systemd user unit. A new preset that you do not confirm in "
 "time is reverted."
 msgstr ""
+
+#: packaging/common/dev.marcosfarias.KanataGui.policy
+msgid "Change whether your account can use the keyboards for kanata"
+msgstr ""
+
+#: packaging/common/dev.marcosfarias.KanataGui.policy
+msgid ""
+"Authentication is required to add your account to the input and uinput "
+"groups, or to take it out of them. A member of input can read every "
+"keystroke, and a member of uinput can type as a keyboard"
+msgstr ""
