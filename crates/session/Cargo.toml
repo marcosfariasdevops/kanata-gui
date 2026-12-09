@@ -11,6 +11,8 @@ fake = ["kanata-gui-core/fake"]
 
 [dependencies]
 kanata-gui-core = { path = "../core" }
+# why: the derives of zbus's dictionary structs (the portal's results) expand to serde's; it is in the tree already (core, zbus)
+serde.workspace = true
 # why: the layout sources of ADR 0013 (D-Bus proxies of the desktop and the system); default features, so no tokio
 zbus.workspace = true
 # why: the timeout of a source's read (2 s, ADR 0013); zbus 6 drives its connections on this runtime already, so it adds no crate

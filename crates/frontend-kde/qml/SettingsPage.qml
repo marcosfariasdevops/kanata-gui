@@ -111,6 +111,20 @@ Kirigami.ScrollablePage {
                 Kirigami.FormData.isSection: true
             }
 
+            Controls.Label {
+                id: shortcuts
+
+                Kirigami.FormData.label: page.settings.shortcutsLabel
+                objectName: "shortcuts"
+                Layout.fillWidth: true
+                text: page.settings.shortcuts
+                wrapMode: Text.Wrap
+            }
+
+            Kirigami.Separator {
+                Kirigami.FormData.isSection: true
+            }
+
             ColumnLayout {
                 Layout.fillWidth: true
                 Kirigami.FormData.label: Words.labelPort

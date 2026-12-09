@@ -18,6 +18,7 @@ use kanata_gui_core::text::{self, Message};
 use kanata_gui_core::text_preset::Danger;
 
 use crate::autostart::AutostartState;
+use crate::shortcuts::ShortcutsState;
 
 /// kanata's unit, as the last poll found it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -859,6 +860,8 @@ pub enum Event {
     Autostart(AutostartState),
     /// Whether kanata's unit starts at login: at start-up and after each change (#26).
     UnitAtLogin(LoginUnit),
+    /// What the desktop has of the global shortcuts: at start-up, and when it answers or the user assigns one (#27).
+    Shortcuts(ShortcutsState),
     /// The active preset's changes and the countdown: once at start-up, after the keyboard view, and whenever they
     /// change.
     Changes(Changes),

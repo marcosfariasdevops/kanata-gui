@@ -9,8 +9,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::{
-    AutostartSeam, Chain, GnomeSource, KdeSource, LayoutSource, NotifierSeam, SystemDefaultSource,
-    TIMEOUT, TraySeam, system_seams,
+    AutostartSeam, Chain, GnomeSource, KdeSource, LayoutSource, NotifierSeam, ShortcutsSeam,
+    SystemDefaultSource, TIMEOUT, TraySeam, system_seams,
 };
 use kanata_gui_core::about;
 use kanata_gui_core::apply::{self, RunningConfig};
@@ -173,6 +173,9 @@ pub struct Parts<S> {
     /// Starting the app at login and the channel the portal's answers come on (ADR 0020); `None` for a frontend that
     /// does not offer it.
     pub autostart: Option<AutostartSeam>,
+    /// The global shortcuts and the channel their presses come on (ADR 0020); `None` where the desktop serves none (no
+    /// session bus), and so where there is no tray: only the owner of the background name registers them.
+    pub shortcuts: Option<ShortcutsSeam>,
     /// What an autostarted run is: the frontend's command with `--autostart`.
     pub launch: Launch,
     /// How this run was started: `--autostart` and `--minimized` start with the tray only when there is a tray host.
@@ -230,7 +233,7 @@ impl Parts<DbusSystemd> {
             app_id,
             remembered,
         );
-        let (tray, notifier) = system_seams(&BusAddress::Session, app_id);
+        let (tray, notifier, shortcuts) = system_seams(&BusAddress::Session, app_id);
         Self {
             systemd: DbusSystemd::new(sandbox.clone()),
             sandbox,
@@ -269,6 +272,7 @@ impl Parts<DbusSystemd> {
             tray,
             notifier,
             autostart: Some(autostart),
+            shortcuts,
             launch: Launch {
                 program: launch_program(in_sandbox, frontend),
             },

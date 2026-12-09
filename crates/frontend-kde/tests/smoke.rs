@@ -31,7 +31,8 @@ use kanata_gui_core::text;
 use kanata_gui_kde::App;
 use kanata_gui_session::fake::{World, hold};
 use kanata_gui_session::{
-    Answered, Event, KanataState, Link, Order, QuitNote, Settings, TapHoldTimings, Unit, Verdict,
+    Answered, Event, KanataState, Link, Order, QuitNote, Settings, ShortcutAction, ShortcutsState,
+    TapHoldTimings, Unit, Verdict,
 };
 
 /// Set in the child's environment: run the window.
@@ -680,7 +681,7 @@ fn first_run_import(window: &mut Window) {
 }
 
 /// The settings page: a port set and back to the default, then one another program listens on, refused.
-fn settings_page(window: &mut Window) {
+fn settings_page(window: &mut Window, world: &World) {
     window.press("settings");
     let free = TcpListener::bind("127.0.0.1:0")
         .and_then(|l| l.local_addr())
@@ -691,6 +692,24 @@ fn settings_page(window: &mut Window) {
         matches!(e, Event::Settings(s) if s.port == Some(free)).then_some(())
     });
     window.named("the settings page");
+    // the global shortcuts: one assigned and the others not, then a failure with its reason
+    let assigned = ShortcutsState::Bound(vec![
+        (ShortcutAction::Toggle, "Ctrl+Alt+K".to_owned()),
+        (ShortcutAction::NextPreset, String::new()),
+        (ShortcutAction::PreviousPreset, String::new()),
+    ]);
+    world.shortcuts.change(assigned.clone());
+    window.until("the shortcuts", |e| {
+        matches!(e, Event::Shortcuts(s) if *s == assigned).then_some(())
+    });
+    window.named("the settings page with shortcuts");
+    world
+        .shortcuts
+        .change(ShortcutsState::Failed(text::Message::ShortcutsRefused));
+    window.until("the shortcuts refused", |e| {
+        matches!(e, Event::Shortcuts(ShortcutsState::Failed(_))).then_some(())
+    });
+    window.named("the settings page with the shortcuts refused");
     window.press("useDefaultPort");
     window.until("the default port", |e| {
         matches!(e, Event::Settings(s) if s.port.is_none()).then_some(())
@@ -833,7 +852,7 @@ fn child() -> ! {
     });
     assert!(report.contains("Unit: Failed"), "{report}");
 
-    settings_page(&mut window);
+    settings_page(&mut window, &world);
 
     // the pages of the drawer
     window.press("about");

@@ -30,6 +30,7 @@ use kanata_gui_core::service::{
 };
 use kanata_gui_core::settings::{Problem, Settings, Slot, State, WindowState};
 use kanata_gui_core::setup::{Outcome, Verb};
+use kanata_gui_core::shortcuts;
 use kanata_gui_core::store::{Kind, Loaded, Store};
 use kanata_gui_core::templates::Template;
 use kanata_gui_core::text::{self, Message};
@@ -40,6 +41,7 @@ use crate::autostart::{Autostart, AutostartSeam, AutostartState};
 use crate::layout::{Found, Layout, Source};
 use crate::notify::{Notification, NotificationId, Notifier, NotifierSeam, NotifyEvent};
 use crate::parts::{Find, Parts};
+use crate::shortcuts::{ShortcutAction, ShortcutEvent, Shortcuts, ShortcutsSeam};
 use crate::state::{
     Access, Answered, ApplyError, Changes, Checks, Data, Event, KanataState, LayerText, Link,
     LoginUnit, Notice, Order, QuitNote, Refused, StartError, StopError, Undone, Unit,
@@ -130,6 +132,7 @@ struct Seams {
     tray: Option<Arc<dyn Tray>>,
     notifier: Option<Arc<dyn Notifier>>,
     autostart: Option<Arc<dyn Autostart>>,
+    shortcuts: Option<Arc<dyn Shortcuts>>,
     forwarders: Vec<Forwarder>,
 }
 
@@ -138,6 +141,7 @@ fn forward_seams(
     tray: Option<TraySeam>,
     notifier: Option<NotifierSeam>,
     autostart: Option<AutostartSeam>,
+    shortcuts: Option<ShortcutsSeam>,
     input: &Sender<Input>,
 ) -> Seams {
     let mut forwarders = Vec::new();
@@ -153,10 +157,15 @@ fn forward_seams(
         forwarders.push(forward(seam.events, input, Input::Autostart));
         seam.autostart
     });
+    let shortcuts = shortcuts.map(|seam| {
+        forwarders.push(forward(seam.events, input, Input::Shortcut));
+        seam.shortcuts
+    });
     Seams {
         tray,
         notifier,
         autostart,
+        shortcuts,
         forwarders,
     }
 }
@@ -279,6 +288,8 @@ pub(crate) enum Input {
     SwitchPreset(String),
     /// The tray reported what the user did with the item.
     Tray(TrayEvent),
+    /// The desktop reported a global shortcut pressed, or the state of the shortcuts changed.
+    Shortcut(ShortcutEvent),
     /// The notification server reported what the user did with a notification.
     Notify(NotifyEvent),
     /// The notification for a failure was sent: the id the server gave it, or none when nothing was shown.
@@ -517,6 +528,8 @@ struct Runner<S, E> {
     failures: Failures,
     /// Starting the app at login, when the frontend offers it.
     autostart: Option<Arc<dyn Autostart>>,
+    /// The global shortcuts, when the desktop serves them.
+    shortcuts: Option<Arc<dyn Shortcuts>>,
     /// Whether the window is on screen, for a run that keeps it hidden while a tray host shows the app.
     presence: Presence,
 }
@@ -544,7 +557,7 @@ where
     S: Systemd + Send + Sync + 'static,
     E: Fn(Event) + Send + 'static,
 {
-    let (seam, notes, auto) = (parts.tray, parts.notifier, parts.autostart);
+    let (seam, notes, auto, keys) = (parts.tray, parts.notifier, parts.autostart, parts.shortcuts);
     let parts = Parts {
         systemd: Arc::new(parts.systemd),
         sandbox: parts.sandbox,
@@ -571,10 +584,11 @@ where
         tray: None,
         notifier: None,
         autostart: None,
+        shortcuts: None,
         launch: parts.launch,
         start: parts.start,
     };
-    let seams = forward_seams(seam, notes, auto, &input);
+    let seams = forward_seams(seam, notes, auto, keys, &input);
     thread::spawn(move || {
         let settings = Slot::<Settings>::open(&parts.dirs.config);
         let remembered = Slot::open(&parts.dirs.state);
@@ -647,6 +661,7 @@ where
             notifier: seams.notifier,
             failures: Failures::default(),
             autostart: seams.autostart,
+            shortcuts: seams.shortcuts,
             presence: Presence::Shown,
             notice: None,
             found: None,
@@ -682,6 +697,7 @@ where
         (self.emit)(Event::DefaultPort(self.parts.default_port));
         (self.emit)(Event::Settings(self.settings.value().clone()));
         self.publish_autostart();
+        self.start_shortcuts();
         self.publish_unit_login(None);
         self.read_preset();
         self.read_keyboards();
@@ -758,6 +774,7 @@ where
         self.tray = None;
         self.notifier = None;
         self.autostart = None;
+        self.shortcuts = None;
     }
 
     /// Decides whether the window shows at the start: a run that asked for the tray only keeps it hidden when a tray host
@@ -944,6 +961,41 @@ where
         }
     }
 
+    /// Starts kanata, or stops it when it runs: the tray's run item and the toggle shortcut.
+    fn toggle_run(&mut self) {
+        if self.state.unit.is_up() {
+            self.stop();
+        } else {
+            self.start();
+        }
+    }
+
+    /// Registers the global shortcuts with the desktop, which answers on its own time, and tells the frontend what it has
+    /// so far.
+    fn start_shortcuts(&mut self) {
+        if let Some(shortcuts) = &self.shortcuts {
+            shortcuts.bind(&ShortcutAction::ALL);
+            (self.emit)(Event::Shortcuts(shortcuts.state()));
+        }
+    }
+
+    /// Does what the desktop reported of the global shortcuts.
+    fn shortcut_event(&mut self, event: ShortcutEvent) {
+        match event {
+            ShortcutEvent::Changed(state) => (self.emit)(Event::Shortcuts(state)),
+            ShortcutEvent::Activated(ShortcutAction::Toggle) => self.toggle_run(),
+            ShortcutEvent::Activated(action) => {
+                let list = self.list();
+                let kept = self.remembered.value().kept.clone();
+                let forward = action == ShortcutAction::NextPreset;
+                // why: the tray's way, with no countdown: only the presets the tray offers, so none the user never kept
+                if let Some(name) = shortcuts::step(&list, &kept, forward) {
+                    self.switch_from_shortcut(name);
+                }
+            }
+        }
+    }
+
     /// Tells the user once when the unit enters `failed`, and not again for the failures of the same burst: the ones
     /// systemd's restarts make, with the same reason or after the user dismissed the notification. A different reason
     /// replaces the notification. A failure that the first poll finds is not told when the window shows (it shows the
@@ -1046,8 +1098,7 @@ where
     fn tray_event(&mut self, event: TrayEvent) {
         match event {
             TrayEvent::Activate | TrayEvent::Open => self.raise_window(None),
-            TrayEvent::Toggle if self.state.unit.is_up() => self.stop(),
-            TrayEvent::Toggle => self.start(),
+            TrayEvent::Toggle => self.toggle_run(),
             TrayEvent::Preset(name) => self.handle_presets(Input::SwitchPresetFromTray(name)),
             TrayEvent::Quit => self.quit(),
         }
@@ -1503,6 +1554,7 @@ where
             Input::SetUnitAtLogin(on) => self.set_unit_at_login(on),
             Input::Raise(token) => self.raise_window(token),
             Input::Tray(event) => self.tray_event(event),
+            Input::Shortcut(event) => self.shortcut_event(event),
             Input::Notify(event) => self.notify_event(event),
             Input::Notified(reason, id) => self.notified(reason, id),
             Input::QuitConfirmed => (self.emit)(Event::Window(Order::Quit { code: 0 })),

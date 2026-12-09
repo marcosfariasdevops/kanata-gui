@@ -60,6 +60,21 @@ where
         }
     }
 
+    /// Runs `name` for a global shortcut. A press that cannot be followed (a change on trial, a switch running, a preset
+    /// never kept) is dropped with a line in the log: no refusal reaches the window, so a held key is no flood of notices.
+    pub(super) fn switch_from_shortcut(&mut self, name: String) {
+        if self.locked() {
+            log::info("a shortcut press is dropped: a change is on trial");
+            return;
+        }
+        if let Err(refusal) = self.switch_from_tray(name) {
+            log::info(&format!(
+                "a shortcut press is dropped: {}",
+                text::english(&refusal.message())
+            ));
+        }
+    }
+
     /// Whether the window shows the active preset, the one kanata runs.
     pub(super) fn shows_active(&self) -> bool {
         self.selected.is_none() || self.selected == self.active

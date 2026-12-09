@@ -1853,6 +1853,64 @@ msgstr ""
 "estar lá."
 
 #: crates/core/src/text/message.rs
+msgctxt "@info the desktop lists the shortcut that turns kanata on or off"
+msgid "Turn kanata on or off"
+msgstr "Ligar ou desligar o kanata"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info the desktop lists the shortcut for the next preset"
+msgid "Apply the next preset"
+msgstr "Aplicar a próxima predefinição"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info the desktop lists the shortcut for the previous preset"
+msgid "Apply the previous preset"
+msgstr "Aplicar a predefinição anterior"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the desktop did not register the global shortcuts"
+msgid "The desktop did not register the shortcuts."
+msgstr "A área de trabalho não registrou os atalhos."
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the desktop did not answer about the shortcuts"
+msgid "The desktop did not answer."
+msgstr "A área de trabalho não respondeu."
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the desktop has no global shortcuts"
+msgid "This desktop has no global shortcuts."
+msgstr "Esta área de trabalho não tem atalhos globais."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status the shortcuts could not be set; {detail} says why"
+msgid "The shortcuts could not be set: {detail}"
+msgstr "Não foi possível definir os atalhos: {detail}"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the settings' heading for the global shortcuts"
+msgid "Global shortcuts"
+msgstr "Atalhos globais"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the desktop is asked to register the shortcuts"
+msgid "Waiting for the desktop's answer…"
+msgstr "Aguardando a resposta da área de trabalho…"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info an action and its shortcut; both are values shown as they are"
+msgid "{action}: {trigger}"
+msgstr "{action}: {trigger}"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info an action that has no shortcut yet; {action} is its name"
+msgid "{action}: not assigned"
+msgstr "{action}: não atribuído"
+
+#: crates/core/src/text/message.rs
 msgctxt "@option:check start kanata when the user logs in"
 msgid "Start kanata at login"
 msgstr "Iniciar o kanata ao entrar na sessão"
