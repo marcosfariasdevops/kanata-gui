@@ -35,8 +35,8 @@ RUN dnf install -y --setopt=install_weak_deps=False gettext python3 perl-interpr
 RUN dnf install -y --setopt=install_weak_deps=False libxkbcommon-devel xkeyboard-config && dnf clean all
 # why: the lints of the install layout (scripts/check/install.sh, #58): desktop-file-validate, appstreamcli, and udevadm verify and
 # systemd-sysusers for the udev rule and the sysusers entry of ADR 0014 (systemd-udev brings systemd, which replaces the image's
-# standalone sysusers)
-RUN dnf install -y --setopt=install_weak_deps=False desktop-file-utils appstream systemd-udev && dnf clean all
+# standalone sysusers), and polkit for the DTD its policies are validated against (policyconfig-1.dtd)
+RUN dnf install -y --setopt=install_weak_deps=False desktop-file-utils appstream systemd-udev polkit && dnf clean all
 # why: reuse lints the licensing of every tracked file against REUSE.toml (scripts/check/reuse.sh), pinned since a newer release can
 # change what it reports; cargo deny audits the crates for advisories, licences and sources (deny.toml)
 RUN dnf install -y --setopt=install_weak_deps=False reuse-6.3.0 cargo-deny && dnf clean all
