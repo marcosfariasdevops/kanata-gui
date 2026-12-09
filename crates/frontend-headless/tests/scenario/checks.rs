@@ -158,16 +158,16 @@ fn another_kanata_in_a_user_unit_is_stopped_and_disabled_from_the_page() {
     );
     let mut app = Frontend::start(&world);
     let before = first(&mut app);
-    assert_eq!(before.others.len(), 1);
+    assert_eq!(before.others.found.len(), 1);
     assert_eq!(
-        before.others[0].stop_unit.as_deref(),
+        before.others.found[0].stop_unit.as_deref(),
         Some("kanata.service")
     );
     assert_eq!(before.others_message(), None);
 
     app.ui.stop_other_kanata("kanata.service");
     let after = checks(&mut app, "no other kanata", |c| {
-        !c.busy && c.others.is_empty()
+        !c.busy && c.others.found.is_empty()
     });
     assert_eq!(after.stop_failed, None);
     let calls = world.systemd.calls();
@@ -204,8 +204,8 @@ fn a_system_unit_or_a_root_process_gets_an_explanation_and_the_command() {
     }]);
     let mut app = Frontend::start(&world);
     let checks = first(&mut app);
-    assert_eq!(checks.others.len(), 2);
-    for other in &checks.others {
+    assert_eq!(checks.others.found.len(), 2);
+    for other in &checks.others.found {
         assert_eq!(other.stop_unit, None);
         assert!(
             other
@@ -215,11 +215,11 @@ fn a_system_unit_or_a_root_process_gets_an_explanation_and_the_command() {
         );
     }
     assert!(matches!(
-        checks.others[0].message,
+        checks.others.found[0].message,
         Message::ConflictSystemUnit { .. }
     ));
     assert!(matches!(
-        checks.others[1].message,
+        checks.others.found[1].message,
         Message::ConflictProcessRoot { pid: 99 }
     ));
 }
@@ -235,4 +235,43 @@ fn kanatas_own_config_is_noticed_when_the_checks_run_again() {
     app.ui.check_again();
     let again = checks(&mut app, "the config noticed", |c| c.config.is_some());
     assert_eq!(again.config, Some(dir.join("kanata.kbd")));
+}
+
+#[test]
+fn a_stop_that_fails_says_why_and_the_page_is_not_left_busy() {
+    let world = world();
+    world.systemd.add(
+        Scope::User,
+        "kanata.service",
+        props(
+            "active",
+            "running",
+            "success",
+            77,
+            "enabled",
+            "{ path=/usr/bin/kanata ; argv[]=/usr/bin/kanata ; ignore_errors=no }",
+        ),
+    );
+    let mut app = Frontend::start(&world);
+    first(&mut app);
+    // a unit the checks did not offer is not touched
+    app.ui.stop_other_kanata("other.service");
+    world.systemd.set_unreachable(true);
+    app.ui.stop_other_kanata("kanata.service");
+    let after = checks(&mut app, "the failed stop", |c| {
+        !c.busy && c.stop_failed.is_some()
+    });
+    assert!(matches!(
+        after.stop_failed,
+        Some(Message::CheckStopFailed { ref unit, .. }) if unit == "kanata.service"
+    ));
+    // systemd out of reach: nothing found, and the page says it could not look everywhere
+    assert_eq!(after.others_message(), Some(Message::CheckOthersPartial));
+    assert!(
+        !world
+            .systemd
+            .calls()
+            .iter()
+            .any(|c| c.contains("other.service"))
+    );
 }

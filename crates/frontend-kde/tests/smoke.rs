@@ -298,6 +298,9 @@ fn child() -> ! {
 
     // the checks: run again, the guessed layout kept, then on to the keyboard page
     window.press("checkAgain");
+    window.until("the checks running again", |e| {
+        matches!(e, Event::Checks(c) if c.busy).then_some(())
+    });
     window.until("the checks run again", |e| {
         matches!(e, Event::Checks(c) if !c.busy).then_some(())
     });

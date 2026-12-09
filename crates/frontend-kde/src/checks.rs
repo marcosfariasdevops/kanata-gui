@@ -192,11 +192,15 @@ impl ffi::Checks {
             .set_access_text(text(&checks.access_message()));
         self.as_mut().set_offers_setup(checks.access.offers_setup());
         self.as_mut().set_access_busy(checks.access.busy);
-        self.as_mut().set_others_passed(checks.others.is_empty());
+        if checks.access.busy {
+            // a new run: what the last one said no longer holds
+            self.as_mut().set_setup_result(QString::default());
+        }
+        self.as_mut().set_others_passed(checks.others.passed());
         self.as_mut()
             .set_others_text(optional(checks.others_message().as_ref()));
         let column = |cell: fn(&kanata_gui_session::OtherKanata) -> QString| -> QStringList {
-            checks.others.iter().map(cell).collect()
+            checks.others.found.iter().map(cell).collect()
         };
         self.as_mut()
             .set_other_texts(column(|other| text(&other.message)));

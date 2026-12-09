@@ -2,7 +2,7 @@
 //!
 //! The values come from what other modules found (the kanata binary, [`locate`](crate::kanata::locate); other kanata,
 //! [`conflict`](crate::conflict); the desktop's XKB layout, [`xkb`](crate::xkb)); this module decides whether each one
-//! passes, what the user reads of it and what the page offers (the session words the kanata found, as a start does). The session sequences them and adds the keyboard access.
+//! passes and what the page offers. The session adds the keyboard access, and words the kanata found as a start does. The session sequences them and adds the keyboard access.
 
 use std::path::{Path, PathBuf};
 
@@ -62,10 +62,34 @@ pub struct OtherKanata {
     pub stop_unit: Option<String>,
 }
 
-/// Every other kanata [`conflict::detect`](crate::conflict::detect) found; the check passes when there is none.
+impl OtherKanata {
+    /// Whether it holds the checks back: it surely is a kanata, which the app or the user can stop. One that only may be
+    /// (a unit named for kanata whose command could not be read) is shown and does not.
+    #[must_use]
+    pub const fn blocks(&self) -> bool {
+        self.command.is_some() || self.stop_unit.is_some()
+    }
+}
+
+/// The other kanata found, and whether a place could not be searched, behind which one may hide.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Others {
+    pub found: Vec<OtherKanata>,
+    pub partial: bool,
+}
+
+impl Others {
+    /// Whether the check passes: nothing found holds the checks back.
+    #[must_use]
+    pub fn passed(&self) -> bool {
+        !self.found.iter().any(OtherKanata::blocks)
+    }
+}
+
+/// Every other kanata [`conflict::detect`](crate::conflict::detect) found, and whether it skipped a place.
 #[must_use]
-pub fn others(detection: &Detection) -> Vec<OtherKanata> {
-    detection
+pub fn others(detection: &Detection) -> Others {
+    let found = detection
         .findings
         .iter()
         .map(|finding| match &finding.remedy {
@@ -88,7 +112,11 @@ pub fn others(detection: &Detection) -> Vec<OtherKanata> {
                 stop_unit: None,
             },
         })
-        .collect()
+        .collect();
+    Others {
+        found,
+        partial: !detection.skipped.is_empty(),
+    }
 }
 
 /// The physical layout of the keyboard: the one the user picked, and the guess that stands in until they do.
@@ -258,7 +286,10 @@ mod tests {
             ],
             skipped: Vec::new(),
         };
-        let found = others(&detection);
+        let all = others(&detection);
+        assert!(!all.partial);
+        assert!(!all.passed());
+        let found = &all.found;
         assert_eq!(found[0].stop_unit.as_deref(), Some("kanata.service"));
         assert_eq!(found[0].command, None);
         assert_eq!(found[1].stop_unit, None);
@@ -267,11 +298,24 @@ mod tests {
             Some("sudo systemctl stop kanata.service")
         );
         assert_eq!((&found[2].command, &found[2].stop_unit), (&None, &None));
+        assert!(!found[2].blocks());
+        let possible = Others {
+            found: vec![found[2].clone()],
+            partial: false,
+        };
+        assert!(possible.passed());
         let none = others(&Detection {
             findings: Vec::new(),
             skipped: vec!["processes".into()],
         });
-        assert_eq!(none, Vec::new());
+        assert_eq!(
+            none,
+            Others {
+                found: Vec::new(),
+                partial: true
+            }
+        );
+        assert!(none.passed());
     }
 
     #[test]

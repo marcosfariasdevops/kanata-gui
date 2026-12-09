@@ -809,11 +809,9 @@ msgstr ""
 msgctxt ""
 "@info:status another kanata runs; {unit} is a systemd unit of the user's"
 msgid ""
-"Your service {unit} runs another kanata, or starts one at login. Stop and "
+"Your user unit {unit} runs another kanata, or starts one at login. Stop and "
 "disable it so it does not fight this one for the keyboard."
-msgstr ""
-"Seu serviço {unit} executa outro kanata, ou inicia um ao entrar na sessão. "
-"Pare-o e desative-o para que não dispute o teclado com este."
+msgstr "Sua unidade de usuário {unit} executa outro kanata, ou inicia um ao entrar na sessão. Pare-a e desative-a para que não dispute o teclado com este."
 
 #: crates/core/src/text/message.rs
 msgctxt "@title the page of what kanata needs before it can run"
@@ -901,7 +899,16 @@ msgstr "Esta sessão pode usar os teclados"
 #: crates/core/src/text/message.rs
 msgctxt "@info:status no other kanata runs or starts at login"
 msgid "No other kanata runs"
-msgstr "Nenhum outro kanata em execução"
+msgstr "Nenhum outro kanata em execução nem iniciado ao entrar na sessão"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:status no other kanata was found, but systemd or the process list "
+"could not all be read"
+msgid ""
+"No other kanata found, but some places could not be searched, so one may run "
+"unseen"
+msgstr "Nenhum outro kanata encontrado, mas alguns lugares não puderam ser verificados, então um pode estar em execução sem ser visto"
 
 #: crates/core/src/text/message.rs
 #, rust-format
@@ -922,10 +929,10 @@ msgstr ""
 #: crates/core/src/text/message.rs
 #, rust-format
 msgctxt "@info:status a config of kanata's own exists; {path} is the file"
-msgid "{path}. The app keeps its presets apart and leaves this file as it is."
-msgstr ""
-"{path}. O aplicativo mantém suas predefinições à parte e deixa este arquivo "
-"como está."
+msgid ""
+"Found at {path}. The app keeps its presets apart and leaves this file as it "
+"is."
+msgstr "Encontrada em {path}. O aplicativo mantém suas predefinições à parte e deixa este arquivo como está."
 
 #: crates/core/src/text/message.rs
 #, rust-format

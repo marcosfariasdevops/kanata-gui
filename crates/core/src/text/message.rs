@@ -206,6 +206,8 @@ pub enum Message {
     },
     CheckAccessReady,
     CheckNoOthers,
+    /// No other kanata was found, but a place could not be searched.
+    CheckOthersPartial,
     /// Stopping another kanata's user unit failed; `detail` is systemd's own message.
     CheckStopFailed {
         unit: String,
@@ -427,6 +429,7 @@ impl Message {
             Self::ChecksContinue,
             Self::CheckAccessReady,
             Self::CheckNoOthers,
+            Self::CheckOthersPartial,
             Self::CheckLayoutGuessed,
         ]
     }
@@ -715,7 +718,7 @@ impl Message {
             .with("pid", pid),
             Self::ConflictUserUnit { unit } => tr(
                 "@info:status another kanata runs; {unit} is a systemd unit of the user's",
-                "Your service {unit} runs another kanata, or starts one at login. Stop and disable it so it does not fight this one for the keyboard.",
+                "Your user unit {unit} runs another kanata, or starts one at login. Stop and disable it so it does not fight this one for the keyboard.",
             )
             .with("unit", unit),
             Self::PageChecks => tr("@title the page of what kanata needs before it can run", "Getting started"),
@@ -747,6 +750,10 @@ impl Message {
             .with("version", version),
             Self::CheckAccessReady => tr("@info:status this session can use the keyboards", "This session can use the keyboards"),
             Self::CheckNoOthers => tr("@info:status no other kanata runs or starts at login", "No other kanata runs"),
+            Self::CheckOthersPartial => tr(
+                "@info:status no other kanata was found, but systemd or the process list could not all be read",
+                "No other kanata found, but some places could not be searched, so one may run unseen",
+            ),
             Self::CheckStopFailed { unit, detail } => tr(
                 "@info:status stopping another kanata's unit failed; {unit} is the unit, {detail} systemd's own message",
                 "{unit} could not be stopped: {detail}",
@@ -759,7 +766,7 @@ impl Message {
             ),
             Self::CheckKanataConfig { path } => tr(
                 "@info:status a config of kanata's own exists; {path} is the file",
-                "{path}. The app keeps its presets apart and leaves this file as it is.",
+                "Found at {path}. The app keeps its presets apart and leaves this file as it is.",
             )
             .with("path", path),
             Self::PhysicalLayout(id) => layout_entry(*id),

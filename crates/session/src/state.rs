@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::path::PathBuf;
 
 use kanata_gui_core::activate::{self, Activated};
-use kanata_gui_core::first_run::{KanataCheck, LayoutCheck, OtherKanata};
+use kanata_gui_core::first_run::{KanataCheck, LayoutCheck, Others};
 use kanata_gui_core::kanata::locate::{BundledProblem, Located};
 use kanata_gui_core::keyboard::KeyboardView;
 use kanata_gui_core::sandbox::UinputSetup;
@@ -346,7 +346,7 @@ pub struct Checks {
     pub kanata: KanataCheck,
     pub access: Access,
     /// Every other kanata that would fight the app's for the keyboard.
-    pub others: Vec<OtherKanata>,
+    pub others: Others,
     /// Why the last stop of another kanata's unit failed, until the next one.
     pub stop_failed: Option<Message>,
     pub layout: LayoutCheck,
@@ -358,12 +358,12 @@ pub struct Checks {
 
 impl Checks {
     /// Whether every required check passes, so the main page need not wait: a usable kanata, the keyboard access in this
-    /// session, no other kanata and a picked layout. kanata's own config is only noticed.
+    /// session, no other kanata that surely runs and a picked layout. kanata's own config is only noticed.
     #[must_use]
     pub fn passed(&self) -> bool {
         self.kanata.passed()
             && self.access.uinput == UinputAccess::Ready
-            && self.others.is_empty()
+            && self.others.passed()
             && self.layout.passed()
     }
 
@@ -389,7 +389,11 @@ impl Checks {
     /// What the user reads of the other kanata, when there is none.
     #[must_use]
     pub fn others_message(&self) -> Option<Message> {
-        self.others.is_empty().then_some(Message::CheckNoOthers)
+        match (self.others.found.is_empty(), self.others.partial) {
+            (false, _) => None,
+            (true, false) => Some(Message::CheckNoOthers),
+            (true, true) => Some(Message::CheckOthersPartial),
+        }
     }
 
     /// What the user reads of kanata's own config.

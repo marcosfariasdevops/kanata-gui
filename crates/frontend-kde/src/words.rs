@@ -90,6 +90,13 @@ mod ffi {
         #[qproperty(QString, check_no_others, cxx_name = "checkNoOthers", READ, CONSTANT)]
         #[qproperty(
             QString,
+            check_others_partial,
+            cxx_name = "checkOthersPartial",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
             check_layout_guessed,
             cxx_name = "checkLayoutGuessed",
             READ,
@@ -132,6 +139,7 @@ pub struct WordsRust {
     checks_continue: QString,
     check_access_ready: QString,
     check_no_others: QString,
+    check_others_partial: QString,
     check_layout_guessed: QString,
 }
 
@@ -170,6 +178,7 @@ impl Default for WordsRust {
             checks_continue: say(&Message::ChecksContinue),
             check_access_ready: say(&Message::CheckAccessReady),
             check_no_others: say(&Message::CheckNoOthers),
+            check_others_partial: say(&Message::CheckOthersPartial),
             check_layout_guessed: say(&Message::CheckLayoutGuessed),
         }
     }

@@ -31,7 +31,7 @@ use std::time::Duration;
 pub use instance::{Claim, Instance, claim, claim_session};
 /// What a start that worked reports: the preset, kanata's version and its layer.
 pub use kanata_gui_core::activate::Activated;
-pub use kanata_gui_core::first_run::{KanataCheck, LayoutCheck, OtherKanata};
+pub use kanata_gui_core::first_run::{KanataCheck, LayoutCheck, OtherKanata, Others};
 pub use kanata_gui_core::keyboard::{KeyView, KeyboardView, Neighbours};
 pub use kanata_gui_core::layout::LayoutId;
 pub use kanata_gui_core::sandbox::UinputSetup;

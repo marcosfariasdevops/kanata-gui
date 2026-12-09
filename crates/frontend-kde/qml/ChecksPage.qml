@@ -157,11 +157,11 @@ Kirigami.ScrollablePage {
                             text: other.modelData
                         }
 
-                        Controls.TextField {
+                        Kirigami.SelectableLabel {
                             Layout.fillWidth: true
                             visible: other.command !== ""
-                            readOnly: true
                             font: Kirigami.Theme.fixedWidthFont
+                            wrapMode: Text.WrapAnywhere
                             text: other.command
                         }
 

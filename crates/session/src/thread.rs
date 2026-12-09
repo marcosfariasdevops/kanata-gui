@@ -1,16 +1,15 @@
 //! The session thread and the threads it starts.
 
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use std::path::Path;
-
 use kanata_gui_core::activate::{self, Activated, Setup, activate};
 use kanata_gui_core::conflict::{self, ProcessLister};
-use kanata_gui_core::first_run::{self, KanataCheck, LayoutCheck, OtherKanata};
+use kanata_gui_core::first_run::{self, KanataCheck, LayoutCheck, Others};
 use kanata_gui_core::kanata::locate::Located;
 use kanata_gui_core::kanata::tcp::{self, KanataLink};
 use kanata_gui_core::keyboard::{KeyboardView, Mappings};
@@ -59,7 +58,7 @@ pub(crate) enum Input {
     /// Write the physical layout the user picked to the settings.
     PickLayout(LayoutId),
     /// The checks' look with this generation ended: what it found, or nothing when its thread ended without an answer.
-    Looked(u64, Option<(Located, Vec<OtherKanata>)>),
+    Looked(u64, Option<(Located, Others)>),
     /// The stop of another kanata's unit ended.
     OtherStopped(String, Result<(), SystemdError>),
     /// The session was dropped.
@@ -165,11 +164,11 @@ struct Runner<S, E> {
     access: Access,
     /// What the checks' last look found: the kanata a start would run, and every other kanata.
     kanata_check: KanataCheck,
-    others: Vec<OtherKanata>,
+    others: Others,
     /// Why the last stop of another kanata failed.
     stop_failed: Option<Message>,
     /// kanata's own config, as last looked for.
-    kanata_config: Option<std::path::PathBuf>,
+    kanata_config: Option<PathBuf>,
     /// The generation of the last look, whose answer is the one that counts, and of the last one answered: a look is
     /// under way while they differ.
     look: u64,
@@ -249,7 +248,7 @@ where
                 },
                 chosen: false,
             },
-            others: Vec::new(),
+            others: Others::default(),
             stop_failed: None,
             kanata_config: None,
             look: 0,
@@ -296,7 +295,8 @@ where
         self.watch_layout(true);
         self.publish_keyboard();
         self.read_access();
-        // the first checks are whole before the window shows, so the frontend knows whether its main page waits
+        // the first checks are whole before the window shows, so the frontend knows whether its main page waits; the look
+        // is bounded by the search's timeout per candidate and the bus's own, and nothing is served before the window shows
         self.kanata_config = first_run::kanata_config(&self.parts.dirs.kanata_config);
         let chosen = self.settings.value().kanata.clone();
         let (found, others) = look(
@@ -385,7 +385,7 @@ where
     }
 
     /// Takes what the look with `generation` found, when it is the last one; `None` keeps what the one before found.
-    fn looked(&mut self, generation: u64, found: Option<(Located, Vec<OtherKanata>)>) {
+    fn looked(&mut self, generation: u64, found: Option<(Located, Others)>) {
         if generation != self.look {
             return;
         }
@@ -400,7 +400,13 @@ where
 
     /// Stops and disables another kanata's user unit on its own thread, then looks again.
     fn stop_other(&mut self, unit: String) {
-        if self.stopping {
+        // only a unit the checks offered to stop, and one at a time
+        let offered = self
+            .others
+            .found
+            .iter()
+            .any(|other| other.stop_unit.as_ref() == Some(&unit));
+        if self.stopping || !offered {
             return;
         }
         self.stopping = true;
@@ -574,7 +580,10 @@ where
             Input::Raise(token) => (self.emit)(Event::Window(Order::Raise(token))),
             Input::QuitConfirmed => (self.emit)(Event::Window(Order::Quit { code: 0 })),
             Input::Setup(verb) => self.set_up(verb),
-            Input::CheckAgain => self.look_again(),
+            Input::CheckAgain => {
+                self.stop_failed = None;
+                self.look_again();
+            }
             Input::UseBundledKanata => self.change_settings(Settings {
                 kanata: None,
                 ..self.settings.value().clone()
@@ -895,7 +904,7 @@ fn look<S: Systemd>(
     systemd: &S,
     processes: &(dyn ProcessLister + Send + Sync),
     uid: u32,
-) -> (Located, Vec<OtherKanata>) {
+) -> (Located, Others) {
     let others = first_run::others(&conflict::detect(systemd, processes, uid, &[]));
     (find(chosen), others)
 }
