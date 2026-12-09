@@ -693,6 +693,29 @@ fn the_key_edit_panel_makes_a_unicode_character_and_the_mouse_actions() {
     );
 }
 
+/// Applies the pending changes, keeps them when the countdown offers it, and loads the preset the apply saved.
+fn apply_and_keep(app: &mut Frontend, world: &World, name: &str) -> Preset {
+    app.ui.apply_changes();
+    let applied = app.until("the apply", |e| match e {
+        Event::Applied(r) => Some(r.is_ok()),
+        _ => None,
+    });
+    assert!(applied, "kanata runs the changes");
+    app.until("the countdown", |e| match e {
+        Event::Changes(c) if c.offers_keep() => Some(()),
+        _ => None,
+    });
+    app.ui.keep_changes();
+    app.until("the answer", |e| match e {
+        Event::Answered(Answered::Kept) => Some(()),
+        _ => None,
+    });
+    let Ok(Loaded::App(saved)) = Store::open(&world.dirs().config).unwrap().load(name) else {
+        panic!("the preset is saved as an app preset");
+    };
+    saved
+}
+
 /// An opposite-hand tap-hold (#68), a tap-dance and a caps-word (#71) made in the key edit panel and kept by an apply.
 #[test]
 fn the_key_edit_panel_makes_an_opposite_hand_a_tap_dance_and_a_caps_word() {
@@ -743,24 +766,7 @@ fn the_key_edit_panel_makes_an_opposite_hand_a_tap_dance_and_a_caps_word() {
         p.set_kind(Kind::CapsWord);
         p.set_caps_toggle(true);
     });
-    app.ui.apply_changes();
-    let applied = app.until("the apply", |e| match e {
-        Event::Applied(r) => Some(r.is_ok()),
-        _ => None,
-    });
-    assert!(applied, "kanata runs the changes");
-    app.until("the countdown", |e| match e {
-        Event::Changes(c) if c.offers_keep() => Some(()),
-        _ => None,
-    });
-    app.ui.keep_changes();
-    app.until("the answer", |e| match e {
-        Event::Answered(Answered::Kept) => Some(()),
-        _ => None,
-    });
-    let Ok(Loaded::App(saved)) = Store::open(&world.dirs().config).unwrap().load("variants") else {
-        panic!("the preset is saved as an app preset");
-    };
+    let saved = apply_and_keep(&mut app, &world, "variants");
     assert_eq!(
         saved.layers[0].keys,
         [
