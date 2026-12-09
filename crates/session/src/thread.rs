@@ -34,13 +34,13 @@ use kanata_gui_core::tray::{Facts as TrayFacts, Run as TrayRun, State as TraySta
 use kanata_gui_core::xkb::Names;
 
 use crate::layout::{Found, Layout, Source};
-use crate::notify::{Notification, NotificationId, Notifier, NotifyEvent};
+use crate::notify::{Notification, NotificationId, Notifier, NotifierSeam, NotifyEvent};
 use crate::parts::{Find, Parts};
 use crate::state::{
     Access, Answered, ApplyError, Changes, Checks, Data, Event, KanataState, Link, Notice, Order,
     QuitNote, Refused, StartError, StopError, Undone, Unit,
 };
-use crate::tray::{Tray, TrayEvent};
+use crate::tray::{Tray, TrayEvent, TraySeam};
 
 mod changes;
 mod live;
