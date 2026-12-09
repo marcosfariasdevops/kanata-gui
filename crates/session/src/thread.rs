@@ -239,6 +239,14 @@ impl Drop for WatchHandle {
     }
 }
 
+/// What the preset's settings told the frontend last (#31).
+#[derive(PartialEq)]
+enum SettingsSent {
+    Never,
+    NoPreset,
+    Told(SettingsView),
+}
+
 struct Runner<S, E> {
     parts: Parts<Arc<S>>,
     input: Sender<Input>,
@@ -256,8 +264,7 @@ struct Runner<S, E> {
     keyboard_stale: bool,
     /// The machine's keyboards as last read, `None` when the list could not be read, and the settings sent last (#31).
     keyboards: Option<Vec<String>>,
-    settings_sent: Option<SettingsView>,
-    settings_told: bool,
+    settings_sent: SettingsSent,
     link: Option<LinkHandle>,
     /// The keyboard access as last read.
     access: Access,
@@ -393,8 +400,7 @@ where
             keyboard: None,
             keyboard_stale: true,
             keyboards: None,
-            settings_sent: None,
-            settings_told: false,
+            settings_sent: SettingsSent::Never,
             link: None,
             access,
             kanata_check: KanataCheck::Unusable {
@@ -772,9 +778,11 @@ where
             .edits
             .as_ref()
             .map(|edits| SettingsView::new(edits.edited(), self.keyboards.as_deref()));
-        if !self.settings_told || self.settings_sent != view {
-            self.settings_told = true;
-            self.settings_sent.clone_from(&view);
+        let now = view
+            .clone()
+            .map_or(SettingsSent::NoPreset, SettingsSent::Told);
+        if self.settings_sent != now {
+            self.settings_sent = now;
             (self.emit)(Event::PresetSettings(view.map(Box::new)));
         }
     }
