@@ -3,8 +3,8 @@
 #   no toolkit runs here, so the image itself holds the frontend boundary.
 # - kde: base with Qt and Kirigami, where the KDE frontend's job runs. A new frontend is a stage FROM base.
 # - box: the last stage, built from every frontend's stage, the dev toolbox's; it keeps running everything.
-# scripts/ci/image.sh builds each on the runner's host under the tag .forgejo/workflows/ci.yml names for it
-# (localhost/kanata-gui-ci-<stage>:<n>, the box localhost/kanata-gui-ci:<n>); bump <n> in ci.yml with any change here.
+# scripts/ci/image.sh builds each on the runner's host as localhost/kanata-gui-ci-<stage>:<hash>, the box localhost/kanata-gui-ci:<hash>,
+# <hash> being this file's; after a change here, sh scripts/ci/image.sh --pin writes the new tag into the workflows.
 FROM registry.fedoraproject.org/fedora-toolbox:45 AS base
 # why: a pipe in a RUN fails when any command in it fails, not only the last (hadolint DL4006)
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
