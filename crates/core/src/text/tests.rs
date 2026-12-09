@@ -45,6 +45,12 @@ fn diagnostic() -> Vec<Message> {
 
 /// What the preset list says (#23) beside its fixed words.
 fn the_presets() -> Vec<Message> {
+    let mut all = the_presets_and_their_files();
+    all.extend(the_presets_converted_and_geometry());
+    all
+}
+
+fn the_presets_and_their_files() -> Vec<Message> {
     let s = |text: &str| text.to_owned();
     vec![
         Message::PresetNewName,
@@ -99,6 +105,13 @@ fn the_presets() -> Vec<Message> {
         Message::ImportInclude,
         Message::ExportKind { name: s("work") },
         Message::ExportInStore,
+    ]
+}
+
+/// Converting a text preset (#47) and importing a keyboard geometry (#46).
+fn the_presets_converted_and_geometry() -> Vec<Message> {
+    let s = |text: &str| text.to_owned();
+    vec![
         Message::ConvertQuestion { name: s("work") },
         Message::PresetConverted {
             from: s("work"),

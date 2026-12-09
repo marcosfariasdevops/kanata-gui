@@ -10,14 +10,11 @@ mod actions;
 mod forms;
 mod reason;
 
-use std::collections::HashMap;
-
 use kanata_gui_core::devices;
 use kanata_gui_core::kbd;
 use kanata_gui_core::layout::{Layout, LayoutId};
 use kanata_gui_core::preset::Preset;
 use kanata_parser::cfg::{Cfg, new_from_str};
-use miette::Diagnostic;
 
 pub use reason::{Reason, Refusal};
 
@@ -57,7 +54,7 @@ fn run(text: &str, layout_id: LayoutId) -> Result<Preset, Refusal> {
         // no file is known here, so kanata could only say the include fails
         return Err(Refusal::new(reasons));
     }
-    let cfg = match new_from_str(text, HashMap::new()) {
+    let cfg = match new_from_str(text, std::iter::empty().collect()) {
         Ok(cfg) => cfg,
         Err(report) => {
             forms::push(&mut reasons, Reason::Invalid(message_of(&report)));
