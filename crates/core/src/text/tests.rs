@@ -76,19 +76,6 @@ fn every() -> Vec<Message> {
         Message::StartFailed {
             message: s("job failed"),
         },
-        Message::KanataNotFound,
-        Message::KanataNoTcpServer {
-            path: s("/usr/bin/kanata"),
-        },
-        Message::KanataTooOld {
-            path: s("/usr/bin/kanata"),
-            version: s("1.9.0"),
-            minimum: s("1.12.0"),
-        },
-        Message::KanataBroken {
-            path: s("/usr/bin/kanata"),
-            reason: s("timed out"),
-        },
         Message::StartInterrupted,
         Message::StopInterrupted,
         Message::ConflictPossibleUnit {
@@ -103,8 +90,45 @@ fn every() -> Vec<Message> {
         Message::ConflictProcessOtherUser { pid: 7 },
         Message::Colon { label: s("Layer") },
     ]);
+    all.extend(about_the_kanata_program());
     all.extend(outside_the_window());
     all
+}
+
+/// What the app says of the kanata program it found: why a start cannot use it, and of the one that comes with the app.
+fn about_the_kanata_program() -> Vec<Message> {
+    let s = |text: &str| text.to_owned();
+    vec![
+        Message::KanataNotFound,
+        Message::KanataNoTcpServer {
+            path: s("/usr/bin/kanata"),
+        },
+        Message::KanataTooOld {
+            path: s("/usr/bin/kanata"),
+            version: s("1.9.0"),
+            minimum: s("1.12.0"),
+        },
+        Message::KanataBroken {
+            path: s("/usr/bin/kanata"),
+            reason: s("timed out"),
+        },
+        Message::InstallBroken,
+        Message::KanataInstead {
+            path: s("/usr/bin/kanata"),
+        },
+        Message::BundledMissing {
+            path: s("/usr/libexec/kanata-gui/kanata"),
+        },
+        Message::BundledTooOld {
+            path: s("/usr/libexec/kanata-gui/kanata"),
+            version: s("1.9.0"),
+            minimum: s("1.12.0"),
+        },
+        Message::BundledBroken {
+            path: s("/usr/libexec/kanata-gui/kanata"),
+            reason: s("timed out"),
+        },
+    ]
 }
 
 /// What the app says of where the key labels come from, of the keyboard access, and where it runs in a Flatpak.

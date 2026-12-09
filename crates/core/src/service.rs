@@ -14,12 +14,14 @@ use crate::text::{self, Message};
 
 pub mod dbus;
 pub mod journalctl;
+pub mod timer;
 pub mod uinput;
 pub mod unit;
 
 #[cfg(any(test, feature = "fake"))]
 pub mod fake;
 
+pub use timer::{REVERT_SERVICE, REVERT_TIMER, TransientTimer};
 pub use uinput::{UinputAccess, uinput_access};
 pub use unit::{UNIT_NAME, UnitSpec, default_port, unit_text};
 
@@ -165,6 +167,18 @@ pub trait Systemd {
     /// # Errors
     /// The program's message.
     fn journal(&self, unit: &str, lines: usize) -> Result<Vec<String>, SystemdError>;
+    /// Makes a transient timer and its service in the user manager with one `StartTransientUnit`, and waits for the
+    /// timer's start job.
+    ///
+    /// # Errors
+    /// systemd's message, for example when a unit of the same name is still loaded.
+    fn start_transient_timer(&self, timer: &TransientTimer) -> Result<(), SystemdError>;
+    /// When a user timer fires next, as its `NextElapseUSecMonotonic`: a time on `CLOCK_MONOTONIC`. `None` when the
+    /// timer is not loaded or not waiting.
+    ///
+    /// # Errors
+    /// When systemd cannot be reached.
+    fn next_elapse(&self, timer: &str) -> Result<Option<std::time::Duration>, SystemdError>;
 }
 
 impl<T: Systemd + ?Sized> Systemd for std::sync::Arc<T> {
@@ -197,6 +211,12 @@ impl<T: Systemd + ?Sized> Systemd for std::sync::Arc<T> {
     fn journal(&self, unit: &str, lines: usize) -> Result<Vec<String>, SystemdError> {
         (**self).journal(unit, lines)
     }
+    fn start_transient_timer(&self, timer: &TransientTimer) -> Result<(), SystemdError> {
+        (**self).start_transient_timer(timer)
+    }
+    fn next_elapse(&self, timer: &str) -> Result<Option<std::time::Duration>, SystemdError> {
+        (**self).next_elapse(timer)
+    }
 }
 
 impl<T: Systemd + ?Sized> Systemd for &T {
@@ -228,6 +248,12 @@ impl<T: Systemd + ?Sized> Systemd for &T {
     }
     fn journal(&self, unit: &str, lines: usize) -> Result<Vec<String>, SystemdError> {
         (**self).journal(unit, lines)
+    }
+    fn start_transient_timer(&self, timer: &TransientTimer) -> Result<(), SystemdError> {
+        (**self).start_transient_timer(timer)
+    }
+    fn next_elapse(&self, timer: &str) -> Result<Option<std::time::Duration>, SystemdError> {
+        (**self).next_elapse(timer)
     }
 }
 

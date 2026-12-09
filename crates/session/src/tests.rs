@@ -589,7 +589,7 @@ fn without_a_preset_the_keyboard_is_the_layout_of_the_settings() {
     let mut ui = Ui::start(world.parts());
     assert_eq!(ui.keyboard("the first keyboard", |_| true).keys.len(), 104);
     ui.session.change_settings(Settings {
-        layout: LayoutId::Abnt2,
+        layout: Some(LayoutId::Abnt2),
         ..Settings::default()
     });
     let abnt2 = ui.keyboard("the ABNT2 keyboard", |_| true);

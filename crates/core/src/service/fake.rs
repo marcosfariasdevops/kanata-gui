@@ -1,6 +1,7 @@
 //! A fake systemd that models unit state: loading from files at `daemon-reload` and `NeedDaemonReload` when a
 //! file changed since, start and stop, the failed state, a crashing `Type=notify` unit that is retried until the
-//! start limit (driven by [`FakeSystemd::advance`]), `reset-failed`, the emergency-exit stop, and a journal.
+//! start limit (driven by [`FakeSystemd::advance`]), `reset-failed`, the emergency-exit stop, a journal, and transient
+//! timers on a clock of its own that fire when the test says ([`FakeSystemd::fire`]).
 
 use std::collections::HashMap;
 use std::fs;
@@ -11,9 +12,12 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use super::{
-    Action, Change, ListedUnit, Scope, Systemd, SystemdError, UnitChanges, UnitProperties,
-    is_enabled_state,
+    Action, Change, ListedUnit, Scope, Systemd, SystemdError, TransientTimer, UnitChanges,
+    UnitProperties, is_enabled_state,
 };
+
+/// Where the fake's monotonic clock stands: a machine up for a while.
+const BOOTED: Duration = Duration::from_secs(1000);
 
 /// `StartLimitBurst` in the unit text.
 const BURST: u32 = 5;
@@ -33,6 +37,8 @@ struct Inner {
     fail_reload: bool,
     /// Counts reads, which are no change a watch should announce.
     batches: AtomicU32,
+    /// The transient timers that wait, with when each fires on the fake's clock.
+    timers: HashMap<String, (TransientTimer, Duration)>,
 }
 
 /// How many times the state was written: what a watch waits on.
@@ -229,6 +235,23 @@ impl FakeSystemd {
         inner.crash_count = count;
     }
 
+    /// Where the fake's `CLOCK_MONOTONIC` stands; it does not move.
+    #[must_use]
+    pub fn monotonic(&self) -> Duration {
+        BOOTED
+    }
+
+    /// The transient timer `timer` fires: it is unloaded with its service, as `RemainAfterElapse=false` and
+    /// `CollectMode=inactive-or-failed` make them once the service ran. Returns what the service was to run, for the test
+    /// to run it; `None` when no such timer waits.
+    pub fn fire(&self, timer: &str) -> Option<TransientTimer> {
+        let mut inner = self.inner();
+        let (t, _) = inner.timers.remove(timer)?;
+        inner.units.remove(&(Scope::User, t.timer.clone()));
+        inner.units.remove(&(Scope::User, t.service.clone()));
+        Some(t)
+    }
+
     /// kanata ended by SIGTERM (the emergency exit): systemd counts it as a clean stop.
     ///
     /// # Panics
@@ -324,6 +347,14 @@ impl Systemd for FakeSystemd {
         inner
             .calls
             .push(format!("{} {verb} {unit}", scope_name(scope)));
+        if action == Action::Stop
+            && let Some((t, _)) = inner.timers.remove(unit)
+        {
+            // stopping a waiting transient timer unloads it and its service
+            inner.units.remove(&(Scope::User, t.timer));
+            inner.units.remove(&(Scope::User, t.service));
+            return Ok(());
+        }
         let crashing = inner.crashing;
         inner.next_pid += 1;
         let pid = 1000 + inner.next_pid;
@@ -430,5 +461,47 @@ impl Systemd for FakeSystemd {
         let inner = self.inner();
         let skip = inner.journal.len().saturating_sub(lines);
         Ok(inner.journal[skip..].to_vec())
+    }
+
+    fn start_transient_timer(&self, timer: &TransientTimer) -> Result<(), SystemdError> {
+        self.check_bus()?;
+        let mut inner = self.inner();
+        inner
+            .calls
+            .push(format!("user start-transient {}", timer.timer));
+        for name in [&timer.timer, &timer.service] {
+            if inner.units.contains_key(&(Scope::User, name.clone())) {
+                return Err(SystemdError(format!(
+                    "Unit {name} was already loaded or has a fragment file."
+                )));
+            }
+        }
+        let mut waiting = props("active", "waiting", "success", 0, "transient", "");
+        timer.timer.clone_into(&mut waiting.id);
+        let mut service = props("inactive", "dead", "success", 0, "transient", "");
+        timer.service.clone_into(&mut service.id);
+        inner
+            .units
+            .insert((Scope::User, timer.timer.clone()), waiting);
+        inner
+            .units
+            .insert((Scope::User, timer.service.clone()), service);
+        inner
+            .timers
+            .insert(timer.timer.clone(), (timer.clone(), BOOTED + timer.after));
+        Ok(())
+    }
+
+    fn next_elapse(&self, timer: &str) -> Result<Option<Duration>, SystemdError> {
+        self.check_bus()?;
+        Ok(self.inner().timers.get(timer).map(|(_, at)| *at))
+    }
+}
+
+impl FakeSystemd {
+    /// The transient timer `timer` as it was made, while it waits.
+    #[must_use]
+    pub fn timer(&self, timer: &str) -> Option<TransientTimer> {
+        self.inner().timers.get(timer).map(|(t, _)| t.clone())
     }
 }

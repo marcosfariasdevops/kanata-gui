@@ -2,6 +2,7 @@
 //! (`docs/glossary.md`); `scripts/i18n/extract.sh` reads them from the calls of [`tr`] and [`trn`] here.
 
 use super::{Entry, tr, trn};
+use crate::layout::LayoutId;
 
 /// What a frontend shows, by a typed id: a variant per message, its values as fields.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -123,6 +124,25 @@ pub enum Message {
         path: String,
         reason: String,
     },
+    // The bundled kanata, which the package installs.
+    /// The installation is broken: the bundled kanata cannot be used and nothing else was found.
+    InstallBroken,
+    /// Another kanata is used because the bundled one cannot be.
+    KanataInstead {
+        path: String,
+    },
+    BundledMissing {
+        path: String,
+    },
+    BundledTooOld {
+        path: String,
+        version: String,
+        minimum: String,
+    },
+    BundledBroken {
+        path: String,
+        reason: String,
+    },
     JournalOnHost {
         command: String,
     },
@@ -163,6 +183,44 @@ pub enum Message {
     ConflictProcessOtherUser {
         pid: u32,
     },
+    /// A user unit runs another kanata, which the app can stop and disable.
+    ConflictUserUnit {
+        unit: String,
+    },
+    // The first-run checks (#15).
+    PageChecks,
+    GoChecks,
+    ChecksIntro,
+    LabelAccess,
+    LabelOthers,
+    LabelPhysicalLayout,
+    LabelKanataConfig,
+    UseBundledKanata,
+    SetUpAccess,
+    StopAndDisable,
+    UseThisLayout,
+    CheckAgain,
+    ChecksContinue,
+    CheckKanataReady {
+        version: String,
+    },
+    CheckAccessReady,
+    CheckNoOthers,
+    /// No other kanata was found, but a place could not be searched.
+    CheckOthersPartial,
+    /// Stopping another kanata's user unit failed; `detail` is systemd's own message.
+    CheckStopFailed {
+        unit: String,
+        detail: String,
+    },
+    /// The physical layout was guessed from the desktop's and is not picked yet.
+    CheckLayoutGuessed,
+    /// A config of kanata's own exists at `path`.
+    CheckKanataConfig {
+        path: String,
+    },
+    /// A physical layout, by its name in a list.
+    PhysicalLayout(LayoutId),
     /// The keys are labeled for the system's default layout, since the desktop does not say its own.
     LayoutSystemDefault,
     /// The keys are labeled for the fallback layout, since no source said which layout is active.
@@ -292,6 +350,48 @@ impl Cap {
     }
 }
 
+/// A physical layout's name in a list.
+fn layout_entry(id: LayoutId) -> Entry {
+    match id {
+        LayoutId::Ansi => tr(
+            "@item:inlistbox a physical keyboard layout",
+            "ANSI, full size",
+        ),
+        LayoutId::Iso => tr(
+            "@item:inlistbox a physical keyboard layout",
+            "ISO, full size",
+        ),
+        LayoutId::Abnt2 => tr(
+            "@item:inlistbox a physical keyboard layout",
+            "ABNT2, full size",
+        ),
+        LayoutId::AnsiTkl => tr(
+            "@item:inlistbox a physical keyboard layout",
+            "ANSI, no numpad",
+        ),
+        LayoutId::IsoTkl => tr(
+            "@item:inlistbox a physical keyboard layout",
+            "ISO, no numpad",
+        ),
+        LayoutId::Abnt2Tkl => tr(
+            "@item:inlistbox a physical keyboard layout",
+            "ABNT2, no numpad",
+        ),
+        LayoutId::Ansi60 => tr(
+            "@item:inlistbox a physical keyboard layout",
+            "ANSI, compact, no function row",
+        ),
+        LayoutId::Iso60 => tr(
+            "@item:inlistbox a physical keyboard layout",
+            "ISO, compact, no function row",
+        ),
+        LayoutId::Abnt260 => tr(
+            "@item:inlistbox a physical keyboard layout",
+            "ABNT2, compact, no function row",
+        ),
+    }
+}
+
 impl Message {
     /// The messages that carry no value, which a frontend's page names by variant (the KDE frontend's `Words`).
     #[must_use]
@@ -314,6 +414,23 @@ impl Message {
             Self::GoAbout,
             Self::Quit,
             Self::LabelShownLayer,
+            Self::PageChecks,
+            Self::GoChecks,
+            Self::ChecksIntro,
+            Self::LabelAccess,
+            Self::LabelOthers,
+            Self::LabelPhysicalLayout,
+            Self::LabelKanataConfig,
+            Self::UseBundledKanata,
+            Self::SetUpAccess,
+            Self::StopAndDisable,
+            Self::UseThisLayout,
+            Self::CheckAgain,
+            Self::ChecksContinue,
+            Self::CheckAccessReady,
+            Self::CheckNoOthers,
+            Self::CheckOthersPartial,
+            Self::CheckLayoutGuessed,
         ]
     }
 
@@ -483,6 +600,33 @@ impl Message {
             )
             .with("path", path)
             .with("reason", reason),
+            Self::InstallBroken => tr(
+                "@info:status the package's own kanata cannot be used and no other was found",
+                "The installation is broken: the kanata that comes with the app cannot be used. Reinstall the app's package.",
+            ),
+            Self::KanataInstead { path } => tr(
+                "@info:status a notice; {path} is a file; the kanata that comes with the app cannot be used",
+                "The kanata that comes with the app cannot be used, so the app uses the one at {path}. Reinstall the app's package to use its own.",
+            )
+            .with("path", path),
+            Self::BundledMissing { path } => tr(
+                "@info:status why the kanata that comes with the app cannot be used; {path} is a file",
+                "{path} is missing or cannot be run",
+            )
+            .with("path", path),
+            Self::BundledTooOld { path, version, minimum } => tr(
+                "@info:status why the kanata that comes with the app cannot be used; {path} is a file, the others kanata versions",
+                "{path} is kanata {version}; the app needs {minimum} or newer",
+            )
+            .with("path", path)
+            .with("version", version)
+            .with("minimum", minimum),
+            Self::BundledBroken { path, reason } => tr(
+                "@info:status why the kanata that comes with the app cannot be used; {path} is a file, {reason} the system's own message",
+                "{path} does not run: {reason}",
+            )
+            .with("path", path)
+            .with("reason", reason),
             Self::LayoutSystemDefault => tr(
                 "@info:status where the key labels come from: the desktop does not report its keyboard layout",
                 "Your desktop does not report its keyboard layout, so the keys are labeled with the system's default layout.",
@@ -572,6 +716,60 @@ impl Message {
                 "A kanata (process {pid}) runs as another user. Ending it needs root, and this app never runs as root: run the command in a terminal.",
             )
             .with("pid", pid),
+            Self::ConflictUserUnit { unit } => tr(
+                "@info:status another kanata runs; {unit} is a systemd unit of the user's",
+                "Your user unit {unit} runs another kanata, or starts one at login. Stop and disable it so it does not fight this one for the keyboard.",
+            )
+            .with("unit", unit),
+            Self::PageChecks => tr("@title the page of what kanata needs before it can run", "Getting started"),
+            Self::GoChecks => tr("@action:inmenu go to the page of what kanata needs", "_Getting started"),
+            Self::ChecksIntro => tr(
+                "@info what the page of the checks is for",
+                "kanata needs these before it can remap the keyboard. Each one says what is missing and how to fix it.",
+            ),
+            Self::LabelAccess => tr("@label:state whether kanata can use the keyboards", "Keyboard access"),
+            Self::LabelOthers => tr("@label:state other kanata programs that would fight this one", "Other kanata"),
+            Self::LabelPhysicalLayout => tr("@label:listbox the physical keyboard layout", "_Physical layout"),
+            Self::LabelKanataConfig => tr("@label:state a config of kanata's own, not the app's", "kanata's own config"),
+            Self::UseBundledKanata => tr("@action:button use the kanata the package brings", "Use the _bundled kanata"),
+            Self::SetUpAccess => tr(
+                "@action:button add the user to the input and uinput groups; asks for a password",
+                "_Set up access…",
+            ),
+            Self::StopAndDisable => tr(
+                "@action:button stop another kanata's unit and keep it from starting at login",
+                "Stop and _disable",
+            ),
+            Self::UseThisLayout => tr("@action:button keep the physical layout that was guessed", "_Use this layout"),
+            Self::CheckAgain => tr("@action:button run the checks again", "Check _again"),
+            Self::ChecksContinue => tr("@action:button go on to the main page; the checks passed", "_Continue"),
+            Self::CheckKanataReady { version } => tr(
+                "@info:status kanata can run; {version} is its version",
+                "kanata {version} is ready",
+            )
+            .with("version", version),
+            Self::CheckAccessReady => tr("@info:status this session can use the keyboards", "This session can use the keyboards"),
+            Self::CheckNoOthers => tr("@info:status no other kanata runs or starts at login", "No other kanata runs"),
+            Self::CheckOthersPartial => tr(
+                "@info:status no other kanata was found, but systemd or the process list could not all be read",
+                "No other kanata found, but some places could not be searched, so one may run unseen",
+            ),
+            Self::CheckStopFailed { unit, detail } => tr(
+                "@info:status stopping another kanata's unit failed; {unit} is the unit, {detail} systemd's own message",
+                "{unit} could not be stopped: {detail}",
+            )
+            .with("unit", unit)
+            .with("detail", detail),
+            Self::CheckLayoutGuessed => tr(
+                "@info the physical layout was guessed and is not picked yet",
+                "Guessed from the desktop's keyboard layout. Pick the keyboard you type on.",
+            ),
+            Self::CheckKanataConfig { path } => tr(
+                "@info:status a config of kanata's own exists; {path} is the file",
+                "Found at {path}. The app keeps its presets apart and leaves this file as it is.",
+            )
+            .with("path", path),
+            Self::PhysicalLayout(id) => layout_entry(*id),
             Self::Colon { label } => tr("@item a form label followed by its mark", "{label}:").with("label", label),
             Self::LabelShownLayer => tr("@label:state the layer whose actions the keyboard shows", "Shown layer"),
             Self::Key(cap) => cap.entry(),

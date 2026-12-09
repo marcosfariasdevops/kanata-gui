@@ -46,7 +46,7 @@ done
 
 common=$tmp/stage/$NAME-common
 # why: each loop below lints what it finds, so a manifest that lost a line would pass unchecked without this
-for f in /usr/libexec/$NAME/kanata /usr/libexec/$NAME/$NAME-setup /usr/share/polkit-1/actions/dev.marcosfarias.KanataGui.policy \
+for f in /usr/libexec/$NAME/kanata /usr/libexec/$NAME/$NAME-ctl /usr/libexec/$NAME/$NAME-setup /usr/share/polkit-1/actions/dev.marcosfarias.KanataGui.policy \
   /usr/lib/udev/rules.d/60-$NAME-uinput.rules /usr/lib/sysusers.d/$NAME.conf /usr/lib/modules-load.d/$NAME.conf; do
   [ -f "$common$f" ] || fail "$NAME-common installs no $f"
 done

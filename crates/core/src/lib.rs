@@ -3,6 +3,7 @@
 pub mod activate;
 pub mod check;
 pub mod conflict;
+pub mod first_run;
 pub mod fsutil;
 pub mod kanata;
 pub mod kbd;
@@ -10,6 +11,7 @@ pub mod keyboard;
 pub mod keys;
 pub mod layout;
 pub mod preset;
+pub mod revert;
 pub mod sandbox;
 pub mod service;
 pub mod settings;

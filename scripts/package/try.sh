@@ -95,6 +95,12 @@ want="kanata $(sh scripts/package/kanata.sh version)"
 got=$(cd / && runuser -u tester -- "$kanata" --version)
 [ "$got" = "$want" ] || { echo "$kanata --version prints '$got', not '$want'" >&2; exit 1; }
 echo "$got"
+# why: the revert program (docs/adr/0012-revert-outlives-the-app.md) with no pending record does nothing and needs no bus, which the
+# container has none of; it must run and exit 0
+ctl=/usr/libexec/$NAME/$NAME-ctl
+[ "$(owners "$ctl")" = "$common" ] || { echo "$ctl is not installed by $common" >&2; exit 1; }
+(cd / && runuser -u tester -- "$ctl" revert --state-dir /home/tester/.local/state/$NAME) ||
+  { echo "$ctl revert with no pending record exited $?" >&2; exit 1; }
 [ -n "$PACKAGE" ] || exit 0
 # why: the app finds the bundled kanata itself (#106): --version names the kanata a start would run, which here, with no settings and
 # nothing on PATH, must be the bundled one

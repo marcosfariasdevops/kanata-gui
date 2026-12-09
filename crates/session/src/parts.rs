@@ -10,7 +10,8 @@ use std::time::Duration;
 
 use crate::{Chain, GnomeSource, KdeSource, LayoutSource, SystemDefaultSource, TIMEOUT};
 use kanata_gui_core::about;
-use kanata_gui_core::kanata::locate::{Located, Version, candidates, locate};
+use kanata_gui_core::conflict::{ProcFs, ProcessLister};
+use kanata_gui_core::kanata::locate::{BundledProblem, Located, Version, candidates, locate};
 use kanata_gui_core::kanata::tcp::{KanataLink, TcpLink, Timing};
 use kanata_gui_core::sandbox::{FLATPAK_INFO, Sandbox};
 use kanata_gui_core::service::dbus::DbusSystemd;
@@ -38,6 +39,9 @@ pub struct Dirs {
     pub config: PathBuf,
     /// `$XDG_CONFIG_HOME/systemd/user`: the unit.
     pub units: PathBuf,
+    /// `$XDG_CONFIG_HOME/kanata`: kanata's own config directory, where a config of the user's own may be. In a Flatpak it
+    /// is the sandbox's, which holds none.
+    pub kanata_config: PathBuf,
     /// `$XDG_STATE_HOME/kanata-gui`: active.kbd and `state.toml`.
     pub state: PathBuf,
     /// `$XDG_STATE_HOME/<frontend>`: the frontend's own `state.toml`, its window ([ADR 0009](../../../docs/adr/0009-frontend-identity.md));
@@ -60,6 +64,7 @@ impl Dirs {
         Self {
             config: config.join(about::NAME),
             units: config.join("systemd/user"),
+            kanata_config: config.join("kanata"),
             window: None,
             state: state.join(about::NAME),
         }
@@ -102,6 +107,10 @@ pub struct Parts<S> {
     pub uinput: Arc<dyn Fn() -> UinputAccess + Send + Sync>,
     /// Runs the setup helper and waits for it ([`setup::run`]); called off the UI thread, never in a Flatpak.
     pub setup: Arc<dyn Fn(Verb) -> Outcome + Send + Sync>,
+    /// The running processes, where another kanata may be (#54).
+    pub processes: Arc<dyn ProcessLister + Send + Sync>,
+    /// The user's id, which tells their processes from someone else's.
+    pub uid: u32,
     pub dirs: Dirs,
     /// The active keyboard layout; read on every poll.
     pub layout: Arc<dyn LayoutSource>,
@@ -162,6 +171,8 @@ impl Parts<DbusSystemd> {
             kanata: system_kanata(home),
             uinput: Arc::new(system_uinput),
             setup: Arc::new(setup::run),
+            processes: Arc::new(ProcFs::new(PathBuf::from("/proc"))),
+            uid: uid(&proc_status),
             dirs,
             layout,
             default_port: default_port(uid(&proc_status)),
@@ -217,7 +228,7 @@ fn version_text(frontend: &str, app: &str, located: &Located) -> String {
         } => {
             let line = format!("kanata {version} {}\n", path.display());
             match bundled_problem {
-                Some(problem) => format!("{line}bundled kanata: {problem}\n"),
+                Some(problem) => format!("{line}bundled kanata: {}\n", bundled_text(problem)),
                 None => line,
             }
         }
@@ -234,8 +245,22 @@ fn version_text(frontend: &str, app: &str, located: &Located) -> String {
             path.display()
         ),
         Located::Broken { path, reason } => format!("kanata: {}: {reason}\n", path.display()),
+        Located::BrokenInstall(problem) => format!("bundled kanata: {}\n", bundled_text(problem)),
     };
     format!("{frontend} {app}\n{kanata}")
+}
+
+/// Why the bundled kanata was not used, after its path.
+fn bundled_text(problem: &BundledProblem) -> String {
+    match problem {
+        BundledProblem::Missing { path } => format!("{}: missing", path.display()),
+        BundledProblem::TooOld {
+            path,
+            version,
+            minimum,
+        } => format!("{} {version}: older than {minimum}", path.display()),
+        BundledProblem::Broken { path, reason } => format!("{}: {reason}", path.display()),
+    }
 }
 
 /// The sources of the active layout, in the order of ADR 0013: KDE, GNOME, then the system's default, which a Flatpak has
@@ -325,11 +350,22 @@ mod tests {
             path: "/usr/bin/kanata".into(),
             version: version_of("kanata 1.12.0"),
             tcp_server: true,
-            bundled_problem: Some("the bundled kanata is missing".to_owned()),
+            bundled_problem: Some(BundledProblem::Missing {
+                path: "/b/kanata".into(),
+            }),
         };
         assert_eq!(
             version_text("kanata-gui-kde", "0.1.0", &found),
-            "kanata-gui-kde 0.1.0\nkanata 1.12.0 /usr/bin/kanata\nbundled kanata: the bundled kanata is missing\n"
+            "kanata-gui-kde 0.1.0\nkanata 1.12.0 /usr/bin/kanata\nbundled kanata: /b/kanata: missing\n"
+        );
+        let broken = Located::BrokenInstall(BundledProblem::TooOld {
+            path: "/b/kanata".into(),
+            version: version_of("kanata 1.0.0"),
+            minimum: version_of("kanata 1.12.0"),
+        });
+        assert_eq!(
+            version_text("f", "1", &broken),
+            "f 1\nbundled kanata: /b/kanata 1.0.0: older than 1.12.0\n"
         );
     }
 

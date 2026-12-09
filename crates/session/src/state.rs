@@ -2,8 +2,11 @@
 
 use std::sync::Arc;
 
+use std::path::PathBuf;
+
 use kanata_gui_core::activate::{self, Activated};
-use kanata_gui_core::kanata::locate::Located;
+use kanata_gui_core::first_run::{KanataCheck, LayoutCheck, Others};
+use kanata_gui_core::kanata::locate::{BundledProblem, Located};
 use kanata_gui_core::keyboard::KeyboardView;
 use kanata_gui_core::sandbox::UinputSetup;
 use kanata_gui_core::service::{FailReason, ServiceError, Status, SystemdError, UinputAccess};
@@ -262,6 +265,7 @@ impl StartError {
                 path: path.display().to_string(),
                 reason: reason.clone(),
             },
+            Self::NoKanata(Located::BrokenInstall(problem)) => bundled_message(problem),
             Self::Activate(e) => e.message(),
             Self::Interrupted => Message::StartInterrupted,
         }
@@ -335,6 +339,72 @@ impl Access {
     }
 }
 
+/// The first-run checks (#15): what kanata needs before it can remap the keyboard, each a typed value the page draws.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Checks {
+    /// The kanata binary a start would run.
+    pub kanata: KanataCheck,
+    pub access: Access,
+    /// Every other kanata that would fight the app's for the keyboard.
+    pub others: Others,
+    /// Why the last stop of another kanata's unit failed, until the next one.
+    pub stop_failed: Option<Message>,
+    pub layout: LayoutCheck,
+    /// A config of kanata's own, which the page notices.
+    pub config: Option<PathBuf>,
+    /// The checks run again: the values are the last run's until it ends.
+    pub busy: bool,
+}
+
+impl Checks {
+    /// Whether every required check passes, so the main page need not wait: a usable kanata, the keyboard access in this
+    /// session, no other kanata that surely runs and a picked layout. kanata's own config is only noticed.
+    #[must_use]
+    pub fn passed(&self) -> bool {
+        self.kanata.passed()
+            && self.access.uinput == UinputAccess::Ready
+            && self.others.passed()
+            && self.layout.passed()
+    }
+
+    /// What the user reads of the kanata a start would run: that it is ready, or why not, as a start would say.
+    #[must_use]
+    pub fn kanata_message(&self) -> Message {
+        match &self.kanata {
+            KanataCheck::Ready { version } => Message::CheckKanataReady {
+                version: version.clone(),
+            },
+            KanataCheck::Unusable { located, .. } => {
+                StartError::NoKanata(located.clone()).message()
+            }
+        }
+    }
+
+    /// What the user reads of the keyboard access: as [`Access::message`], and that it is ready once it is.
+    #[must_use]
+    pub fn access_message(&self) -> Message {
+        self.access.message().unwrap_or(Message::CheckAccessReady)
+    }
+
+    /// What the user reads of the other kanata, when there is none.
+    #[must_use]
+    pub fn others_message(&self) -> Option<Message> {
+        match (self.others.found.is_empty(), self.others.partial) {
+            (false, _) => None,
+            (true, false) => Some(Message::CheckNoOthers),
+            (true, true) => Some(Message::CheckOthersPartial),
+        }
+    }
+
+    /// What the user reads of kanata's own config.
+    #[must_use]
+    pub fn config_message(&self) -> Option<Message> {
+        self.config.as_ref().map(|path| Message::CheckKanataConfig {
+            path: path.display().to_string(),
+        })
+    }
+}
+
 /// What the frontend is told to do with its window.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Order {
@@ -342,6 +412,9 @@ pub enum Order {
     /// [`Order::Show`], when the frontend keeps a window ([`crate::Dirs::window`]). A size of `None` is the frontend's own.
     Restore(WindowState),
     Show,
+    /// A second launch asked for this window: bring it up, with the activation token of the launch when it had one, so a
+    /// Wayland compositor lets it take the focus ([ADR 0009](../../../docs/adr/0009-frontend-identity.md)).
+    Raise(Option<String>),
     /// Ask before quitting, saying why.
     ConfirmQuit(QuitNote),
     /// Quit the app with `code`.
@@ -370,11 +443,83 @@ impl QuitNote {
     }
 }
 
+/// Why the bundled kanata cannot be used.
+fn bundled_message(problem: &BundledProblem) -> Message {
+    match problem {
+        BundledProblem::Missing { path } => Message::BundledMissing {
+            path: path.display().to_string(),
+        },
+        BundledProblem::TooOld {
+            path,
+            version,
+            minimum,
+        } => Message::BundledTooOld {
+            path: path.display().to_string(),
+            version: version.to_string(),
+            minimum: minimum.to_string(),
+        },
+        BundledProblem::Broken { path, reason } => Message::BundledBroken {
+            path: path.display().to_string(),
+            reason: reason.clone(),
+        },
+    }
+}
+
+/// How much a notice matters.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Severity {
+    /// Something works, but not as the user installed it.
+    Warning,
+    /// Something cannot work.
+    Error,
+}
+
+/// What the session tells of the kanata program the app found, when it is not the bundled one in good order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Notice {
+    pub severity: Severity,
+    /// What is the matter and what to do about it.
+    pub message: Message,
+    /// Why, in the words of the problem.
+    pub detail: Message,
+}
+
+impl Notice {
+    /// What the user is told of what the search for kanata found; `None` when nothing is the matter, or when it is
+    /// something a start reports by itself (no kanata at all, one too old, one that does not run).
+    #[must_use]
+    pub fn of(found: &Located) -> Option<Self> {
+        match found {
+            Located::BrokenInstall(problem) => Some(Self {
+                severity: Severity::Error,
+                message: Message::InstallBroken,
+                detail: bundled_message(problem),
+            }),
+            Located::Found {
+                path,
+                bundled_problem: Some(problem),
+                ..
+            } => Some(Self {
+                severity: Severity::Warning,
+                message: Message::KanataInstead {
+                    path: path.display().to_string(),
+                },
+                detail: bundled_message(problem),
+            }),
+            _ => None,
+        }
+    }
+}
+
 /// What the session tells the frontend.
 #[derive(Clone, Debug)]
 pub enum Event {
     /// kanata's state, whenever any of it changes.
     Kanata(KanataState),
+    /// What the search for the kanata program found, once it ended (after [`Order::Show`], and again after a change
+    /// of the kanata setting): the notice to show, or `None` when there is none. The first one is always sent; later
+    /// ones only when they differ from the one before.
+    Installation(Option<Notice>),
     /// A start ended: kanata runs the preset, or why not.
     Started(Result<Activated, StartError>),
     /// A stop ended.
@@ -391,6 +536,9 @@ pub enum Event {
     /// The keyboard access: once at start-up, after the keyboard view, when a run of the helper starts, and after it
     /// ends, read anew.
     Access(Access),
+    /// The first-run checks: once at start-up, after the keyboard access and before the window shows, so the frontend
+    /// knows whether its main page waits; then whenever any of them changes.
+    Checks(Box<Checks>),
     /// A run of the helper ended, after the [`Event::Access`] it left; in a Flatpak, at once, with the host's commands.
     SetupEnded {
         verb: Verb,

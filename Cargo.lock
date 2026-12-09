@@ -470,12 +470,20 @@ version = "0.0.0"
 dependencies = [
  "gettext-rs",
  "kanata-gui-setup",
+ "rustix",
  "serde",
  "serde_json",
  "toml",
  "xkbcommon",
  "zbus",
  "zruntime",
+]
+
+[[package]]
+name = "kanata-gui-ctl"
+version = "0.0.0"
+dependencies = [
+ "kanata-gui-core",
 ]
 
 [[package]]
