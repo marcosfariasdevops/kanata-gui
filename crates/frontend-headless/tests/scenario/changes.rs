@@ -185,9 +185,11 @@ fn keep_in_a_restarted_session_saves_what_runs() {
     let running = active(&world);
 
     let mut app = Frontend::start(&world);
-    let c = changes(&mut app, "the countdown the first session left", |c| {
-        c.offers_keep()
-    });
+    let c = changes(
+        &mut app,
+        "the countdown the first session left",
+        Changes::offers_keep,
+    );
     assert!(!c.offers_apply());
     app.ui.keep_changes();
     assert_eq!(answered(&mut app), Answered::Kept);
@@ -222,9 +224,11 @@ fn revert_in_a_restarted_session_restores_the_previous_preset() {
     drop(app);
 
     let mut app = Frontend::start(&world);
-    changes(&mut app, "the countdown the first session left", |c| {
-        c.offers_keep()
-    });
+    changes(
+        &mut app,
+        "the countdown the first session left",
+        Changes::offers_keep,
+    );
     app.ui.revert_changes();
     assert_eq!(answered(&mut app), Answered::Reverted);
     assert_eq!(active(&world), default_config());

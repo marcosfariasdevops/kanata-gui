@@ -1297,7 +1297,10 @@ fn keep_in_a_new_session_saves_the_preset_the_old_one_put_on_trial() {
     assert_eq!(default_capslock(&world), None, "on trial it is not saved");
 
     let mut ui = Ui::start(world.parts());
-    ui.changes("the countdown of the old session", |c| c.offers_keep());
+    ui.changes(
+        "the countdown of the old session",
+        crate::Changes::offers_keep,
+    );
     ui.session.keep_changes();
     let answered = ui.until("the answer", |e| match e {
         Event::Answered(a) => Some(a.clone()),
@@ -1318,7 +1321,10 @@ fn revert_in_a_new_session_restores_what_ran_and_saves_nothing() {
     left_on_trial(&world);
 
     let mut ui = Ui::start(world.parts());
-    ui.changes("the countdown of the old session", |c| c.offers_keep());
+    ui.changes(
+        "the countdown of the old session",
+        crate::Changes::offers_keep,
+    );
     ui.session.revert_changes();
     let answered = ui.until("the answer", |e| match e {
         Event::Answered(a) => Some(a.clone()),
@@ -1342,7 +1348,7 @@ fn keep_refuses_a_trial_it_does_not_understand_and_the_countdown_goes_on() {
     fs::write(&path, text).unwrap();
 
     let mut ui = Ui::start(world.parts());
-    ui.changes("the countdown", |c| c.offers_keep());
+    ui.changes("the countdown", crate::Changes::offers_keep);
     ui.session.keep_changes();
     let answered = ui.until("the answer", |e| match e {
         Event::Answered(a) => Some(a.clone()),
