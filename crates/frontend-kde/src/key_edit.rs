@@ -36,7 +36,7 @@ mod ffi {
         /// one, `holdNames` what it can hold and the row `hold` of the chosen one, `wantsHoldModifier` and the row
         /// `holdModifier` of `modifierNames`, the `tapTimeout` and `holdTimeout` it gets in ms, whether the key has
         /// timings of its own (`ownTimings`), and the words of its fields (`label*`, `resetTimings`). For a macro (`macroKind`):
-        /// `stepNames` the steps in words, the `delay` the next delay step gets and the longest one (`maxDelay`),
+        /// `stepNames` the steps in words and their number (`stepCount`), the `delay` the next delay step gets and the longest one (`maxDelay`),
         /// whether the macro is full (`macroFull`) and a key can be added (`canAddKey`), its limits in words
         /// (`macroLimits`) and the words of its fields.
         #[qobject]
@@ -78,6 +78,7 @@ mod ffi {
         #[qproperty(QString, reset_timings)]
         #[qproperty(bool, macro_kind)]
         #[qproperty(QStringList, step_names)]
+        #[qproperty(i32, step_count)]
         #[qproperty(i32, delay)]
         #[qproperty(i32, max_delay)]
         #[qproperty(bool, macro_full)]
@@ -222,6 +223,7 @@ pub struct KeyEditorRust {
     reset_timings: QString,
     macro_kind: bool,
     step_names: QStringList,
+    step_count: i32,
     delay: i32,
     max_delay: i32,
     macro_full: bool,
@@ -285,6 +287,7 @@ impl Default for KeyEditorRust {
             reset_timings: words(&Message::ResetTimings),
             macro_kind: false,
             step_names: QStringList::default(),
+            step_count: 0,
             delay: 100,
             max_delay: i32::from(MACRO_MAX_DELAY_MS),
             macro_full: false,
@@ -567,6 +570,8 @@ impl ffi::KeyEditor {
             .map_or_else(Vec::new, |view| panel.steps(view));
         self.as_mut()
             .set_macro_kind(panel.choice.kind == Kind::Macro);
+        self.as_mut()
+            .set_step_count(i32::try_from(steps.len()).unwrap_or(i32::MAX));
         self.as_mut()
             .set_step_names(steps.iter().map(words).collect());
         self.as_mut().set_delay(i32::from(panel.choice.delay));

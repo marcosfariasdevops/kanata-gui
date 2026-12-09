@@ -355,9 +355,9 @@ impl Window {
         self.press("macroAddDelay");
         self.named("the macro panel with steps");
         for name in [
-            "macroStepDown0",
-            "macroStepUp1",
             "macroStepChange0",
+            "macroStepUp1",
+            "macroStepDown0",
             "macroStepRemove1",
         ] {
             self.press(name);

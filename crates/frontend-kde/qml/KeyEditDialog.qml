@@ -209,7 +209,7 @@ KirigamiDialogs.Dialog {
                 Kirigami.FormData.labelAlignment: Qt.AlignTop
 
                 Controls.Label {
-                    visible: dialog.editor.stepNames.length === 0
+                    visible: dialog.editor.stepCount === 0
                     text: dialog.editor.noSteps
                 }
 
@@ -226,7 +226,7 @@ KirigamiDialogs.Dialog {
 
                         Controls.Label {
                             Layout.fillWidth: true
-                            text: (step.index + 1) + ". " + step.modelData
+                            text: step.modelData
                             elide: Text.ElideRight
                         }
 
@@ -247,7 +247,7 @@ KirigamiDialogs.Dialog {
                             icon.name: "go-down"
                             text: dialog.editor.moveDown
                             display: Controls.AbstractButton.IconOnly
-                            enabled: step.index < dialog.editor.stepNames.length - 1
+                            enabled: step.index < dialog.editor.stepCount - 1
                             Accessible.name: dialog.editor.moveDown
                             Controls.ToolTip.text: dialog.editor.moveDown
                             Controls.ToolTip.visible: hovered
