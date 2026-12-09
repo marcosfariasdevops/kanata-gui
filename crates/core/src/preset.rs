@@ -342,6 +342,12 @@ impl Preset {
         std::mem::replace(&mut self.process_unmapped_keys, on) != on
     }
 
+    /// Sets how long a one-shot waits for the next press, 0 raised to 1; whether that changed the preset.
+    pub fn set_one_shot_timeout(&mut self, timeout: u16) -> bool {
+        let timeout = timeout.max(1);
+        std::mem::replace(&mut self.one_shot_timeout, timeout) != timeout
+    }
+
     /// Sets the timings every tap-hold takes that has none of its own, a hold timeout of 0 raised to 1; whether that
     /// changed the preset.
     pub fn set_tap_hold(&mut self, timings: TapHoldTimings) -> bool {

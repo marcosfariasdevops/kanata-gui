@@ -528,10 +528,11 @@ fn preset_settings_page(window: &mut Window) {
             tap_timeout: 150,
             hold_timeout: 250,
         });
+        session.set_one_shot_timeout(900);
     });
     window.until("the settings changed", |e| {
         matches!(e, Event::PresetSettings(Some(v))
-            if v.process_unmapped_keys && v.tap_hold.hold_timeout == 250 && v.keyboards.iter().any(|k| k.name == name && k.excluded))
+            if v.process_unmapped_keys && v.tap_hold.hold_timeout == 250 && v.one_shot_timeout == 900 && v.keyboards.iter().any(|k| k.name == name && k.excluded))
         .then_some(())
     });
     window.until("the unapplied change", |e| {

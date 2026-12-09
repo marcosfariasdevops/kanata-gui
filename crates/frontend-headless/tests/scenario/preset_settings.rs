@@ -181,6 +181,23 @@ fn the_tap_hold_timings_are_kept_with_the_preset_and_a_hold_timeout_of_zero_is_r
 }
 
 #[test]
+fn the_one_shot_timeout_is_kept_with_the_preset_and_zero_is_raised() {
+    let world = World::new(hold);
+    let mut app = running(&world);
+    assert_eq!(
+        settings(&mut app, "the settings", |_| true).one_shot_timeout,
+        500
+    );
+    app.ui.set_one_shot_timeout(0);
+    let view = settings(&mut app, "the timeout", |v| v.one_shot_timeout == 1);
+    assert_eq!(view.one_shot_timeout, 1);
+    app.ui.set_one_shot_timeout(750);
+    settings(&mut app, "the timeout", |v| v.one_shot_timeout == 750);
+    apply_and_keep(&mut app, &world);
+    assert_eq!(saved(&world).one_shot_timeout, 750);
+}
+
+#[test]
 fn a_keyboard_whose_name_a_config_cannot_hold_is_listed_and_never_excluded() {
     let world = World::new(hold);
     world

@@ -39,6 +39,10 @@ Kirigami.ScrollablePage {
         function onHoldTimeoutChanged() {
             holdTimeout.value = page.preset.holdTimeout;
         }
+
+        function onOneShotTimeoutChanged() {
+            oneShotTimeout.value = page.preset.oneShotTimeout;
+        }
     }
 
     ColumnLayout {
@@ -182,6 +186,20 @@ Kirigami.ScrollablePage {
                     value: page.preset.holdTimeout
                     enabled: page.changes.editable
                     onValueModified: page.preset.changeTimings(tapTimeout.value, holdTimeout.value)
+                }
+
+                Controls.SpinBox {
+                    id: oneShotTimeout
+
+                    Kirigami.FormData.label: page.preset.oneShotTimeoutLabel
+                    objectName: "oneShotTimeout"
+                    Accessible.name: page.preset.oneShotTimeoutLabel
+                    from: 1
+                    to: 65535
+                    editable: true
+                    value: page.preset.oneShotTimeout
+                    enabled: page.changes.editable
+                    onValueModified: page.preset.changeOneShotTimeout(oneShotTimeout.value)
                 }
             }
 

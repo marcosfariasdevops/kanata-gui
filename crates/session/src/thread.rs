@@ -138,6 +138,8 @@ pub(crate) enum Input {
     ExcludeKeyboard(String, bool),
     /// Set the timings a tap-hold takes that has none of its own.
     SetTapHoldTimings(TapHoldTimings),
+    /// Set how long a one-shot waits for the next press.
+    SetOneShotTimeout(u16),
     /// Read the machine's keyboards again.
     RefreshKeyboards,
     /// Show this preset; true once the user confirmed that the changes go.
@@ -1012,6 +1014,7 @@ where
             | Input::SetUnmappedKeys(_)
             | Input::ExcludeKeyboard(..)
             | Input::SetTapHoldTimings(_)
+            | Input::SetOneShotTimeout(_)
             | Input::Apply
             | Input::Discard
             | Input::Keep

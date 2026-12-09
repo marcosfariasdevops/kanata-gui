@@ -14,6 +14,8 @@ pub struct View {
     pub unmapped_keys_forced: bool,
     /// The timings a tap-hold takes that has none of its own.
     pub tap_hold: TapHoldTimings,
+    /// How long a one-shot waits for the next press, in milliseconds (#34).
+    pub one_shot_timeout: u16,
     /// The keyboards connected now and the ones to leave alone, by name.
     pub keyboards: Vec<Row>,
     /// The list of connected keyboards could not be read; the rows then hold only the ones to leave alone.
@@ -28,6 +30,7 @@ impl View {
             process_unmapped_keys: preset.processes_unmapped_keys(),
             unmapped_keys_forced: preset.needs_unmapped_keys(),
             tap_hold: preset.tap_hold,
+            one_shot_timeout: preset.one_shot_timeout,
             keyboards: devices::rows(connected.unwrap_or_default(), &preset.excluded_devices),
             keyboards_unreadable: connected.is_none(),
         }
@@ -48,6 +51,7 @@ mod tests {
         let view = View::new(&p, Some(&connected));
         assert!(!view.process_unmapped_keys && !view.unmapped_keys_forced);
         assert_eq!(view.tap_hold, TapHoldTimings::default());
+        assert_eq!(view.one_shot_timeout, crate::preset::ONE_SHOT_TIMEOUT);
         assert!(!view.keyboards_unreadable);
         let names: Vec<_> = view.keyboards.iter().map(|r| r.name.as_str()).collect();
         assert_eq!(names, ["Gone kbd", "Here kbd"]);

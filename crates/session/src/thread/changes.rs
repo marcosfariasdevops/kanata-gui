@@ -67,6 +67,9 @@ where
             Input::SetTapHoldTimings(timings) => {
                 self.change_preset_settings(|p| p.set_tap_hold(timings));
             }
+            Input::SetOneShotTimeout(timeout) => {
+                self.change_preset_settings(|p| p.set_one_shot_timeout(timeout));
+            }
             Input::Apply => self.apply(),
             Input::Discard => self.discard(),
             Input::Keep => self.keep(),

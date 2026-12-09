@@ -224,6 +224,11 @@ impl Headless {
         self.session.set_tap_hold_timings(timings);
     }
 
+    /// The user set how long the preset's one-shots wait for the next key.
+    pub fn set_one_shot_timeout(&self, timeout: u16) {
+        self.session.set_one_shot_timeout(timeout);
+    }
+
     /// The user asked for the list of keyboards again.
     pub fn refresh_keyboards(&self) {
         self.session.refresh_keyboards();

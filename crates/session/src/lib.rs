@@ -251,6 +251,12 @@ impl Session {
         self.send(Input::SetTapHoldTimings(timings));
     }
 
+    /// Set how long a one-shot of the active preset waits for the next press, in milliseconds (#31), as
+    /// [`Session::set_unmapped_keys`] does; 0 is raised to 1.
+    pub fn set_one_shot_timeout(&self, timeout: u16) {
+        self.send(Input::SetOneShotTimeout(timeout));
+    }
+
     /// Read the machine's keyboards again, for the list of [`Event::PresetSettings`]; the session reads them once at
     /// start-up.
     pub fn refresh_keyboards(&self) {

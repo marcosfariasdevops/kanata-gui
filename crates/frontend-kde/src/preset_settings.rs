@@ -53,6 +53,7 @@ mod ffi {
         #[qproperty(bool, unmapped_forced)]
         #[qproperty(i32, tap_timeout)]
         #[qproperty(i32, hold_timeout)]
+        #[qproperty(i32, one_shot_timeout)]
         #[qproperty(bool, unreadable)]
         #[qproperty(QString, title, cxx_name = "title", READ, CONSTANT)]
         #[qproperty(QString, go_text, cxx_name = "goText", READ, CONSTANT)]
@@ -82,6 +83,13 @@ mod ffi {
             READ,
             CONSTANT
         )]
+        #[qproperty(
+            QString,
+            one_shot_timeout_label,
+            cxx_name = "oneShotTimeoutLabel",
+            READ,
+            CONSTANT
+        )]
         #[qproperty(QString, no_settings, cxx_name = "noSettings", READ, CONSTANT)]
         type PresetSettingsModel = super::PresetSettingsModelRust;
 
@@ -96,6 +104,10 @@ mod ffi {
         /// Set the timings of the tap-holds that have none of their own, in milliseconds.
         #[qinvokable]
         fn change_timings(self: Pin<&mut PresetSettingsModel>, tap: i32, hold: i32);
+
+        /// Set how long a one-shot waits for the next key, in milliseconds.
+        #[qinvokable]
+        fn change_one_shot_timeout(self: Pin<&mut PresetSettingsModel>, timeout: i32);
 
         /// Read the machine's keyboards again.
         #[qinvokable]
@@ -149,6 +161,7 @@ pub struct PresetSettingsModelRust {
     unmapped_forced: bool,
     tap_timeout: i32,
     hold_timeout: i32,
+    one_shot_timeout: i32,
     unreadable: bool,
     title: QString,
     go_text: QString,
@@ -166,6 +179,7 @@ pub struct PresetSettingsModelRust {
     timings_intro: QString,
     tap_timeout_label: QString,
     hold_timeout_label: QString,
+    one_shot_timeout_label: QString,
     no_settings: QString,
     /// The rows the session sent last.
     rows: Vec<KeyboardRow>,
@@ -182,6 +196,7 @@ impl Default for PresetSettingsModelRust {
             unmapped_forced: false,
             tap_timeout: 0,
             hold_timeout: 1,
+            one_shot_timeout: 500,
             unreadable: false,
             title: text(&Message::PagePresetSettings),
             go_text: text(&Message::GoPresetSettings),
@@ -199,6 +214,7 @@ impl Default for PresetSettingsModelRust {
             timings_intro: text(&Message::TimingsIntro),
             tap_timeout_label: text(&Message::LabelTapTimeout),
             hold_timeout_label: text(&Message::LabelHoldTimeout),
+            one_shot_timeout_label: text(&Message::LabelOneShotTimeout),
             no_settings: text(&Message::NoPresetSettings),
             rows: Vec::new(),
             not_connected_note: text(&Message::DeviceNotConnected),
@@ -233,6 +249,12 @@ impl ffi::PresetSettingsModel {
                 hold_timeout,
             };
             hub::with(|session| session.set_tap_hold_timings(timings));
+        }
+    }
+
+    fn change_one_shot_timeout(self: Pin<&mut Self>, timeout: i32) {
+        if let Ok(timeout) = u16::try_from(timeout) {
+            hub::with(|session| session.set_one_shot_timeout(timeout));
         }
     }
 
@@ -325,6 +347,8 @@ impl ffi::PresetSettingsModel {
                 .set_tap_timeout(i32::from(view.tap_hold.tap_timeout));
             self.as_mut()
                 .set_hold_timeout(i32::from(view.tap_hold.hold_timeout));
+            self.as_mut()
+                .set_one_shot_timeout(i32::from(view.one_shot_timeout));
             self.as_mut().set_unreadable(view.keyboards_unreadable);
             self.show_rows(&view.keyboards);
         } else {
