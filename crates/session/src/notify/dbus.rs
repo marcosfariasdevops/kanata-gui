@@ -149,7 +149,7 @@ impl DbusNotifier {
                 ),
             )
             .await?;
-        reply.body().deserialize::<u32>().map_err(Into::into)
+        reply.body().deserialize::<u32>()
     }
 }
 
@@ -229,10 +229,10 @@ async fn listen(
     while !stop.load(Ordering::Relaxed) {
         let next = poll_fn(|cx| {
             if let Poll::Ready(signal) = Pin::new(&mut actions).poll_next(cx) {
-                return Poll::Ready(signal.map(heard_action));
+                return Poll::Ready(signal.map(|signal| heard_action(&signal)));
             }
             if let Poll::Ready(signal) = Pin::new(&mut closed).poll_next(cx) {
-                return Poll::Ready(signal.map(heard_closed));
+                return Poll::Ready(signal.map(|signal| heard_closed(&signal)));
             }
             Pin::new(&mut nudge)
                 .poll_next(cx)
@@ -256,14 +256,14 @@ async fn listen(
     Ok(())
 }
 
-fn heard_action(signal: ActionInvoked) -> Heard {
+fn heard_action(signal: &ActionInvoked) -> Heard {
     signal.args().map_or(Heard::Nothing, |args| {
         let (id, key) = (args.id, args.action_key);
         Heard::Action(id, key)
     })
 }
 
-fn heard_closed(signal: NotificationClosed) -> Heard {
+fn heard_closed(signal: &NotificationClosed) -> Heard {
     signal
         .args()
         .map_or(Heard::Nothing, |args| Heard::Closed(args.id))

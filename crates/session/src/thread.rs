@@ -112,17 +112,20 @@ fn forward<T: Send + 'static>(
     Forwarder { stop, thread }
 }
 
+/// The desktop's seams the session drives and the threads that hand their events over.
+struct Seams {
+    tray: Option<Arc<dyn Tray>>,
+    notifier: Option<Arc<dyn Notifier>>,
+    forwarders: Vec<Forwarder>,
+}
+
 /// Hands the events of the tray and of the notifier to the session's inputs, and returns the seams with the threads
 /// that do it.
 fn forward_seams(
     tray: Option<TraySeam>,
     notifier: Option<NotifierSeam>,
     input: &Sender<Input>,
-) -> (
-    Option<Arc<dyn Tray>>,
-    Option<Arc<dyn Notifier>>,
-    Vec<Forwarder>,
-) {
+) -> Seams {
     let mut forwarders = Vec::new();
     let tray = tray.map(|seam| {
         forwarders.push(forward(seam.events, input, Input::Tray));
@@ -132,7 +135,11 @@ fn forward_seams(
         forwarders.push(forward(seam.events, input, Input::Notify));
         seam.notifier
     });
-    (tray, notifier, forwarders)
+    Seams {
+        tray,
+        notifier,
+        forwarders,
+    }
 }
 
 /// kanata pushes its layer on connect, but a reconnect may follow a restart: asks, so the answer is the layer now.
@@ -468,7 +475,7 @@ where
         tray: None,
         notifier: None,
     };
-    let (tray, notifier, forwarders) = forward_seams(seam, notes, &input);
+    let seams = forward_seams(seam, notes, &input);
     thread::spawn(move || {
         let settings = Slot::<Settings>::open(&parts.dirs.config);
         let remembered = Slot::open(&parts.dirs.state);
@@ -530,9 +537,9 @@ where
             changes_sent: None,
             orphan_tried: None,
             after_job: AfterJob::Nothing,
-            tray,
+            tray: seams.tray,
             tray_sent: None,
-            notifier,
+            notifier: seams.notifier,
             failures: Failures::default(),
             notice: None,
             found: None,
@@ -541,7 +548,7 @@ where
             window,
         };
         runner.run(&inputs);
-        forwarders.into_iter().for_each(Forwarder::finish);
+        seams.forwarders.into_iter().for_each(Forwarder::finish);
     })
 }
 
