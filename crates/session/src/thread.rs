@@ -125,6 +125,14 @@ fn announce(changes: &dyn UnitChanges, generation: u64, stop: &AtomicBool, input
     }
 }
 
+/// What the session does once the start or stop under way ends.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AfterJob {
+    Nothing,
+    /// A change of the port or the kanata program came meanwhile: kanata restarts, if it runs.
+    Restart,
+}
+
 /// A link's thread; dropping this stops it, and with it the link.
 struct LinkHandle {
     generation: u64,
@@ -200,9 +208,8 @@ struct Runner<S, E> {
     /// The port the link goes to: the one the last start used, or the setting at start-up. A change of the setting
     /// is for the next start.
     link_port: u16,
-    /// A change of the port or the kanata program came while a start or stop was under way: kanata restarts once it ends,
-    /// if it runs.
-    restart_pending: bool,
+    /// What to do once the start or stop under way ends.
+    after_job: AfterJob,
 }
 
 pub(crate) fn spawn<S, E>(parts: Parts<S>, input: Sender<Input>, inputs: Receiver<Input>, emit: E)
@@ -269,7 +276,7 @@ where
             polled: Instant::now(),
             journal_stale: true,
             link_port,
-            restart_pending: false,
+            after_job: AfterJob::Nothing,
             notice: None,
             settings,
             remembered,
@@ -562,7 +569,7 @@ where
     /// Restarts kanata when it runs, so the unit takes the settings; after the start or stop under way, if there is one.
     fn restart_if_up(&mut self) {
         if self.state.busy {
-            self.restart_pending = true;
+            self.after_job = AfterJob::Restart;
         } else if self.state.unit.is_up() {
             self.start();
         }
@@ -570,7 +577,7 @@ where
 
     /// Restarts kanata for a change of the settings that came while a start or stop was under way.
     fn restart_pending_change(&mut self) {
-        if std::mem::take(&mut self.restart_pending) {
+        if std::mem::replace(&mut self.after_job, AfterJob::Nothing) == AfterJob::Restart {
             self.restart_if_up();
         }
     }

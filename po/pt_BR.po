@@ -811,7 +811,9 @@ msgctxt ""
 msgid ""
 "Your user unit {unit} runs another kanata, or starts one at login. Stop and "
 "disable it so it does not fight this one for the keyboard."
-msgstr "Sua unidade de usuário {unit} executa outro kanata, ou inicia um ao entrar na sessão. Pare-a e desative-a para que não dispute o teclado com este."
+msgstr ""
+"Sua unidade de usuário {unit} executa outro kanata, ou inicia um ao entrar "
+"na sessão. Pare-a e desative-a para que não dispute o teclado com este."
 
 #: crates/core/src/text/message.rs
 msgctxt "@title the page of what kanata needs before it can run"
@@ -908,7 +910,9 @@ msgctxt ""
 msgid ""
 "No other kanata found, but some places could not be searched, so one may run "
 "unseen"
-msgstr "Nenhum outro kanata encontrado, mas alguns lugares não puderam ser verificados, então um pode estar em execução sem ser visto"
+msgstr ""
+"Nenhum outro kanata encontrado, mas alguns lugares não puderam ser "
+"verificados, então um pode estar em execução sem ser visto"
 
 #: crates/core/src/text/message.rs
 #, rust-format
@@ -932,7 +936,114 @@ msgctxt "@info:status a config of kanata's own exists; {path} is the file"
 msgid ""
 "Found at {path}. The app keeps its presets apart and leaves this file as it "
 "is."
-msgstr "Encontrada em {path}. O aplicativo mantém suas predefinições à parte e deixa este arquivo como está."
+msgstr ""
+"Encontrada em {path}. O aplicativo mantém suas predefinições à parte e deixa "
+"este arquivo como está."
+
+#: crates/core/src/text/message.rs
+msgctxt "@title the page of the app's settings"
+msgid "Settings"
+msgstr "Configurações"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:inmenu go to the page of the app's settings"
+msgid "_Settings"
+msgstr "_Configurações"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:textbox the TCP port kanata listens on"
+msgid "TCP _port"
+msgstr "_Porta TCP"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button use the TCP port the app picks"
+msgid "Use the _default port"
+msgstr "Usar a porta _padrão"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info under the TCP port; {port} is the port used while none is set"
+msgid ""
+"The app reads kanata's layer through this port, on this computer only. The "
+"default is {port}. kanata restarts when it changes."
+msgstr "O aplicativo lê a camada do kanata por esta porta, só neste computador. A padrão é {port}. O kanata reinicia quando ela muda."
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the kanata program the app runs"
+msgid "kanata program"
+msgstr "Programa kanata"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status no kanata program is chosen, so the bundled one runs"
+msgid "The bundled kanata"
+msgstr "O kanata incluído"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button pick another kanata program in a file chooser"
+msgid "_Choose…"
+msgstr "_Escolher…"
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the file chooser of the kanata program"
+msgid "Choose the kanata program"
+msgstr "Escolher o programa kanata"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a settings file cannot be read; {path} is the file, {reason} "
+"the system's message"
+msgid ""
+"{path} cannot be read: {reason}. The app runs on the default settings and "
+"leaves the file as it is."
+msgstr "{path} não pode ser lido: {reason}. O aplicativo usa as configurações padrão e deixa o arquivo como está."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a settings file is damaged; {path} is the file, {reason} the "
+"parser's message"
+msgid ""
+"{path} is not valid TOML: {reason}. The app runs on the default settings and "
+"leaves the file as it is."
+msgstr "{path} não é TOML válido: {reason}. O aplicativo usa as configurações padrão e deixa o arquivo como está."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status a settings file has no valid version; {path} is the file"
+msgid ""
+"{path} has no valid version. The app runs on the default settings and leaves "
+"the file as it is."
+msgstr "{path} não tem uma versão válida. O aplicativo usa as configurações padrão e deixa o arquivo como está."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a settings file comes from a newer app; {path} is the file, "
+"{found} and {known} versions"
+msgid ""
+"{path} is version {found}, from a newer app; this one knows version {known}. "
+"The app runs on the default settings and leaves the file as it is."
+msgstr "{path} é da versão {found}, de um aplicativo mais novo; este conhece a versão {known}. O aplicativo usa as configurações padrão e deixa o arquivo como está."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a settings file holds a value out of range; {path} is the file, "
+"{reason} what is wrong"
+msgid ""
+"{path} holds an invalid value: {reason}. The app runs on the default "
+"settings and leaves the file as it is."
+msgstr "{path} tem um valor inválido: {reason}. O aplicativo usa as configurações padrão e deixa o arquivo como está."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a settings file could not be saved; {path} is the file, "
+"{reason} the system's message"
+msgid ""
+"{path} cannot be written: {reason}. The change lasts until the app quits."
+msgstr "{path} não pode ser gravado: {reason}. A mudança vale até o aplicativo fechar."
 
 #: crates/core/src/text/message.rs
 #, rust-format

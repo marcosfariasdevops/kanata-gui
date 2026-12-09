@@ -46,31 +46,6 @@ fn every() -> Vec<Message> {
             diagnostics: s("bad config"),
         },
         Message::PortTaken { port: 5829 },
-        Message::PortHint { port: 5829 },
-        Message::SettingsUnreadable {
-            path: s("/home/u/.config/kanata-gui/settings.toml"),
-            reason: s("denied"),
-        },
-        Message::SettingsNotToml {
-            path: s("/home/u/.config/kanata-gui/settings.toml"),
-            reason: s("expected a value"),
-        },
-        Message::SettingsBadVersion {
-            path: s("/home/u/.config/kanata-gui/settings.toml"),
-        },
-        Message::SettingsNewer {
-            path: s("/home/u/.config/kanata-gui/settings.toml"),
-            found: 2,
-            known: 1,
-        },
-        Message::SettingsInvalid {
-            path: s("/home/u/.config/kanata-gui/settings.toml"),
-            reason: s("port 0 is not a port"),
-        },
-        Message::SettingsUnwritable {
-            path: s("/home/u/.config/kanata-gui/settings.toml"),
-            reason: s("denied"),
-        },
         Message::TooOld {
             version: s("1.9.0"),
         },
@@ -116,8 +91,41 @@ fn every() -> Vec<Message> {
         Message::Colon { label: s("Layer") },
     ]);
     all.extend(about_the_kanata_program());
+    all.extend(the_settings());
     all.extend(outside_the_window());
     all
+}
+
+/// What the settings page says: the port, and why a settings file is not trusted or was not written.
+fn the_settings() -> Vec<Message> {
+    let s = |text: &str| text.to_owned();
+    vec![
+        Message::PortHint { port: 5829 },
+        Message::SettingsUnreadable {
+            path: s("/home/u/.config/kanata-gui/settings.toml"),
+            reason: s("denied"),
+        },
+        Message::SettingsNotToml {
+            path: s("/home/u/.config/kanata-gui/settings.toml"),
+            reason: s("expected a value"),
+        },
+        Message::SettingsBadVersion {
+            path: s("/home/u/.config/kanata-gui/settings.toml"),
+        },
+        Message::SettingsNewer {
+            path: s("/home/u/.config/kanata-gui/settings.toml"),
+            found: 2,
+            known: 1,
+        },
+        Message::SettingsInvalid {
+            path: s("/home/u/.config/kanata-gui/settings.toml"),
+            reason: s("port 0 is not a port"),
+        },
+        Message::SettingsUnwritable {
+            path: s("/home/u/.config/kanata-gui/settings.toml"),
+            reason: s("denied"),
+        },
+    ]
 }
 
 /// What the app says of the kanata program it found: why a start cannot use it, and of the one that comes with the app.
