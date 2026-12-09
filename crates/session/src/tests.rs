@@ -4,12 +4,18 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
+use std::fs;
+
+use kanata_gui_core::layout::LayoutId;
+use kanata_gui_core::preset::Preset;
 use kanata_gui_core::service::ServiceError;
 use kanata_gui_core::service::fake::FakeSystemd;
+use kanata_gui_core::store::Store;
 
 use crate::fake::{World, hold};
 use crate::{
-    Event, Job, KanataState, Link, Offer, Order, Parts, QuitNote, Session, StartError, Unit,
+    Event, Job, KanataState, Link, Offer, Order, Parts, QuitNote, Session, Settings, StartError,
+    Unit,
 };
 
 const WAIT: Duration = Duration::from_secs(5);
@@ -97,6 +103,68 @@ fn it_shows_the_window_and_the_state_at_the_start() {
         }
     );
     assert_eq!(ui.order(), Order::Show);
+}
+
+#[test]
+fn a_start_runs_the_remembered_preset_and_remembers_the_one_it_ran() {
+    let world = World::new(hold);
+    let dirs = world.dirs();
+    let store = Store::open(&dirs.config).unwrap();
+    for name in ["default", "work"] {
+        store.save(name, &Preset::new(LayoutId::Ansi)).unwrap();
+    }
+    fs::create_dir_all(&dirs.state).unwrap();
+    let file = dirs.state.join("state.toml");
+    fs::write(&file, "version = 1\nactive_preset = \"work\"\n").unwrap();
+
+    let mut ui = Ui::start(world.parts());
+    ui.session.start_kanata();
+    let started = ui.until("the start's outcome", |e| match e {
+        Event::Started(r) => Some(r.clone()),
+        _ => None,
+    });
+    assert_eq!(started.expect("kanata starts").preset, "work");
+
+    // a preset that is gone falls back, and the one that ran is what is kept
+    fs::remove_file(dirs.config.join("presets/work.json")).unwrap();
+    ui.session.start_kanata();
+    let started = ui.until("the second outcome", |e| match e {
+        Event::Started(r) => Some(r.clone()),
+        _ => None,
+    });
+    assert_eq!(started.expect("kanata restarts").preset, "default");
+    assert_eq!(
+        fs::read_to_string(&file).unwrap(),
+        "version = 1\nactive_preset = \"default\"\n"
+    );
+}
+
+#[test]
+fn a_changed_setting_is_written_once_and_a_repeat_writes_nothing() {
+    let world = World::new(hold);
+    let file = world.dirs().config.join("settings.toml");
+    let mut ui = Ui::start(world.parts());
+    let first = ui.until("the settings", |e| match e {
+        Event::Settings(s) => Some(s.clone()),
+        _ => None,
+    });
+    assert_eq!(first, Settings::default());
+    assert!(!file.exists());
+
+    let changed = Settings {
+        port: Some(23_000),
+        ..Settings::default()
+    };
+    ui.session.change_settings(changed.clone());
+    ui.until("the change", |e| {
+        matches!(e, Event::Settings(s) if *s == changed).then_some(())
+    });
+    let written = fs::metadata(&file).unwrap().modified().unwrap();
+    ui.session.change_settings(changed.clone());
+    ui.until("the repeat", |e| {
+        matches!(e, Event::Settings(s) if *s == changed).then_some(())
+    });
+    assert_eq!(fs::metadata(&file).unwrap().modified().unwrap(), written);
 }
 
 #[test]

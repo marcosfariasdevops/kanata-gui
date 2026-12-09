@@ -9,9 +9,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use kanata_gui_core::about;
-use kanata_gui_core::kanata::locate::{Located, Version, candidates, locate};
+use kanata_gui_core::kanata::locate::{Candidate, Located, Origin, Version, candidates, locate};
 use kanata_gui_core::kanata::tcp::{KanataLink, TcpLink, Timing};
-use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::service::systemctl::Systemctl;
 use kanata_gui_core::service::{UinputAccess, default_port, uinput_access};
 
@@ -21,11 +20,11 @@ pub type Connect = Arc<dyn Fn(u16) -> Box<dyn KanataLink + Send> + Send + Sync>;
 /// Where the app's files are.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Dirs {
-    /// `$XDG_CONFIG_HOME/kanata-gui`: the preset store.
+    /// `$XDG_CONFIG_HOME/kanata-gui`: the preset store and `settings.toml`.
     pub config: PathBuf,
     /// `$XDG_CONFIG_HOME/systemd/user`: the unit.
     pub units: PathBuf,
-    /// `$XDG_STATE_HOME/kanata-gui`: active.kbd.
+    /// `$XDG_STATE_HOME/kanata-gui`: active.kbd and `state.toml`.
     pub state: PathBuf,
 }
 
@@ -55,15 +54,14 @@ pub struct Parts<S> {
     pub systemd: S,
     /// Makes the link to kanata.
     pub connect: Connect,
-    /// Finds the kanata binary to run; called on a start, off the UI thread, since it runs the candidates.
-    pub kanata: Arc<dyn Fn() -> Located + Send + Sync>,
+    /// Finds the kanata binary to run, given the one the settings name, if any; called on a start, off the UI
+    /// thread, since it runs the candidates.
+    pub kanata: Arc<dyn Fn(Option<&Path>) -> Located + Send + Sync>,
     /// Whether this login session can use /dev/uinput; read on a start.
     pub uinput: Arc<dyn Fn() -> UinputAccess + Send + Sync>,
     pub dirs: Dirs,
-    /// The TCP port kanata listens on, on 127.0.0.1.
-    pub port: u16,
-    /// The layout of the default preset, when the store is empty.
-    pub layout: LayoutId,
+    /// The TCP port kanata listens on, on 127.0.0.1, while the settings name none.
+    pub default_port: u16,
     /// How often the unit is polled.
     pub tick: Duration,
     /// How long a start waits for kanata to report its layer.
@@ -81,7 +79,7 @@ pub const JOURNAL_LINES: usize = 10;
 
 impl Parts<Systemctl> {
     /// `systemctl --user`, a real TCP link, the kanata on `PATH` or in `~/.cargo/bin`, the user's XDG directories
-    /// and port, and the ANSI layout for the default preset (the setting is #57's).
+    /// and default port. The port, the binary and the layout come from the settings.
     #[must_use]
     pub fn system() -> Self {
         let home = PathBuf::from(env::var_os("HOME").unwrap_or_default());
@@ -99,14 +97,22 @@ impl Parts<Systemctl> {
                     Timing::default(),
                 ))
             }),
-            kanata: Arc::new(move || {
-                let path = env::var_os("PATH").unwrap_or_default();
-                locate(&candidates(&path, Some(&home)), &Version::minimum())
+            kanata: Arc::new(move |chosen| {
+                let found = match chosen {
+                    Some(path) => vec![Candidate {
+                        origin: Origin::Setting,
+                        path: path.to_owned(),
+                    }],
+                    None => {
+                        let path = env::var_os("PATH").unwrap_or_default();
+                        candidates(&path, Some(&home))
+                    }
+                };
+                locate(&found, &Version::minimum())
             }),
             uinput: Arc::new(system_uinput),
             dirs,
-            port: default_port(uid(&proc_status)),
-            layout: LayoutId::Ansi,
+            default_port: default_port(uid(&proc_status)),
             tick: TICK,
             wait: WAIT,
             journal_lines: JOURNAL_LINES,

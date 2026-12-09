@@ -3,3 +3,4 @@
 
 mod common;
 mod kanata;
+mod settings;
