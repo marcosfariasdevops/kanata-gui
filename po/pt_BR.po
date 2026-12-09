@@ -606,6 +606,96 @@ msgid "Keep or revert the last changes first."
 msgstr "Mantenha ou reverta as últimas alterações primeiro."
 
 #: crates/core/src/text/message.rs
+msgctxt "@action:button choose a file to make a preset of"
+msgid "_Import…"
+msgstr "_Importar…"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button write the preset to a file"
+msgid "E_xport…"
+msgstr "E_xportar…"
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the dialog that picks the file to import"
+msgid "Import preset"
+msgstr "Importar predefinição"
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the dialog that picks where a preset is written"
+msgid "Export preset"
+msgstr "Exportar predefinição"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item file filter of the import and export dialogs: a preset"
+msgid "Preset (*.json)"
+msgstr "Predefinição (*.json)"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item file filter of the export dialog: kanata's config"
+msgid "kanata config (*.kbd)"
+msgstr "Configuração do kanata (*.kbd)"
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the name of an imported preset is already used"
+msgid "Name already used"
+msgstr "Nome já usado"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info an imported preset has another's name; {name} is that name"
+msgid "A preset named {name} already exists. Choose another name:"
+msgstr "Já existe uma predefinição chamada {name}. Escolha outro nome:"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button import the preset under the name typed"
+msgid "_Import"
+msgstr "_Importar"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status a preset was imported; {name} is its name"
+msgid "Imported {name}."
+msgstr "Predefinição {name} importada."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status preset exported; {name} is its name, {path} the file"
+msgid "Exported {name} to {path}."
+msgstr "Predefinição {name} exportada para {path}."
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why a file was not imported"
+msgid "The file is too large to be a preset."
+msgstr "O arquivo é grande demais para ser uma predefinição."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why a file was not imported; {found} is its format"
+msgid "A newer app made this preset (format {found}); it cannot be imported."
+msgstr ""
+"Um aplicativo mais novo fez esta predefinição (formato {found}); ela não "
+"pode ser importada."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why a file was not imported; {reason} says why"
+msgid "The file is not a preset this app can read: {reason}"
+msgstr ""
+"O arquivo não é uma predefinição que este aplicativo consiga ler: {reason}"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why a preset was not exported; {name} is its name"
+msgid "{name} is a text preset: it exports only as a .kbd file."
+msgstr ""
+"{name} é uma predefinição de texto: só pode ser exportada como arquivo .kbd."
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why a preset was not exported"
+msgid "Choose a place outside the presets folder."
+msgstr "Escolha um local fora da pasta das predefinições."
+
+#: crates/core/src/text/message.rs
 msgctxt ""
 "@info the page of the presets while there is none; New preset is the page's "
 "button"
@@ -1640,6 +1730,12 @@ msgstr "Para a camada {layer}"
 
 #: crates/core/src/text/message.rs
 #, rust-format
+msgctxt "@item the action of a key: {tap} when tapped, {hold} when held"
+msgid "{tap} on tap, {hold} on hold"
+msgstr "{tap} no toque, {hold} ao manter pressionada"
+
+#: crates/core/src/text/message.rs
+#, rust-format
 msgctxt ""
 "@info what a screen reader says of a remapped key; {key} is the key, "
 "{action} its action"
@@ -1858,6 +1954,76 @@ msgstr "A tecla faz o que sua capa indica."
 msgctxt "@info what the reset does on a layer other than the base layer"
 msgid "The key does what it does on the base layer."
 msgstr "A tecla faz o que faz na camada base."
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox an action: a key when tapped, another when held"
+msgid "Tap and hold"
+msgstr "Toque e manter pressionada"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox how a tap-hold decides between its tap and its hold"
+msgid "Decides by"
+msgstr "Decide por"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a tap-hold variant: it decides by time alone"
+msgid "Time alone"
+msgstr "Só o tempo"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a tap-hold variant: decides on another key's press"
+msgid "When another key is pressed"
+msgstr "Quando outra tecla é pressionada"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a tap-hold variant: decides on another key's release"
+msgid "When another key is released"
+msgstr "Quando outra tecla é solta"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the key a tap-hold sends when tapped"
+msgid "Tap key"
+msgstr "Tecla do toque"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox what a tap-hold does when held"
+msgid "Hold"
+msgstr "Manter pressionada"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox what a tap-hold does when held: a modifier"
+msgid "A modifier"
+msgstr "Um modificador"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox what a tap-hold does when held: a layer"
+msgid "A layer"
+msgstr "Uma camada"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox the modifier a tap-hold holds"
+msgid "Modifier"
+msgstr "Modificador"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the tap-hold timeout that repeats a tap, in ms"
+msgid "Tap repeat timeout (ms)"
+msgstr "Tempo de repetição do toque (ms)"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the time after which a tap-hold is a hold, in ms"
+msgid "Hold timeout (ms)"
+msgstr "Tempo para manter pressionada (ms)"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button give the tap-hold the preset's timings"
+msgid "Use the preset's timings"
+msgstr "Usar os tempos do preset"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why a start failed: a hold timeout is 0"
+msgid "A tap-hold needs a hold timeout of at least 1 ms."
+msgstr "O tempo de manter pressionada deve ser de pelo menos 1 ms."
 
 #: crates/core/src/text/message.rs
 msgctxt "@info the active preset is a config written as text"

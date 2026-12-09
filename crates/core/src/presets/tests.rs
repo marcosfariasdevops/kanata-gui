@@ -233,3 +233,206 @@ fn every_refusal_has_words() {
         assert_ne!(crate::text::english(&refusal.message()), "");
     }
 }
+
+fn json_file(d: &TempDir, file: &str, preset: &Preset) -> std::path::PathBuf {
+    let path = d.path().join(file);
+    fs::write(&path, crate::transfer::to_json(preset).unwrap()).unwrap();
+    path
+}
+
+fn read_list(s: &Store) -> List {
+    List::read(s, None, None, false).unwrap()
+}
+
+#[test]
+fn an_exported_json_imports_to_an_equal_preset() {
+    let d = TempDir::new();
+    let s = three(&d);
+    let out = d.path().join("out.json");
+    export(&s, "work", &out).unwrap();
+    let other = open_at(&d, "other");
+    assert_eq!(
+        import(&other, &read_list(&other), &out, None, "New preset").unwrap(),
+        Imported::Done("out".to_owned())
+    );
+    assert_eq!(other.load("out").unwrap(), Loaded::App(remapped()));
+}
+
+fn open_at(d: &TempDir, dir: &str) -> Store {
+    Store::open(&d.path().join(dir)).unwrap()
+}
+
+#[test]
+fn a_kbd_export_is_the_generated_config_or_the_text() {
+    let d = TempDir::new();
+    let s = three(&d);
+    let app = d.path().join("work.kbd");
+    export(&s, "work", &app).unwrap();
+    assert_eq!(
+        fs::read_to_string(&app).unwrap(),
+        kbd::generate(&remapped()).unwrap()
+    );
+    let text = d.path().join("text.kbd");
+    export(&s, "text", &text).unwrap();
+    assert_eq!(
+        fs::read_to_string(&text).unwrap(),
+        "(defsrc a)\n(deflayer base b)\n"
+    );
+    // a text preset has no JSON form
+    assert_eq!(
+        export(&s, "text", &d.path().join("text.json")),
+        Err(Refusal::ExportKind("text".to_owned()))
+    );
+    assert!(!d.path().join("text.json").exists());
+    assert_eq!(
+        export(&s, "gone", &d.path().join("gone.json")),
+        Err(Refusal::NotFound("gone".to_owned()))
+    );
+}
+
+#[test]
+fn a_clash_suggests_a_free_name_and_saves_nothing() {
+    let d = TempDir::new();
+    let s = three(&d);
+    let file = json_file(&d, "work.json", &Preset::new(LayoutId::Abnt2));
+    let list = read_list(&s);
+    assert_eq!(
+        import(&s, &list, &file, None, "New preset").unwrap(),
+        Imported::Clash {
+            name: "work".to_owned(),
+            suggested: "work 2".to_owned()
+        }
+    );
+    assert_eq!(s.load("work").unwrap(), Loaded::App(remapped()));
+    // the user's own name is taken
+    assert_eq!(
+        import(&s, &list, &file, Some("text"), "New preset"),
+        Err(Refusal::Taken("text".to_owned()))
+    );
+    assert_eq!(
+        import(&s, &list, &file, Some("work 2"), "New preset").unwrap(),
+        Imported::Done("work 2".to_owned())
+    );
+    assert_eq!(
+        s.load("work 2").unwrap(),
+        Loaded::App(Preset::new(LayoutId::Abnt2))
+    );
+    assert!(matches!(
+        import(&s, &list, &file, Some("a/b"), "New preset"),
+        Err(Refusal::InvalidName(_))
+    ));
+}
+
+#[test]
+fn a_file_with_no_usable_name_is_named_by_the_fallback() {
+    let d = TempDir::new();
+    let s = open(&d);
+    let file = json_file(&d, ".json", &Preset::new(LayoutId::Ansi));
+    assert_eq!(
+        import(&s, &read_list(&s), &file, None, "New preset").unwrap(),
+        Imported::Done("New preset".to_owned())
+    );
+}
+
+#[test]
+fn a_bad_file_is_refused_and_nothing_is_saved() {
+    let d = TempDir::new();
+    let s = three(&d);
+    let list = read_list(&s);
+    let bad = d.path().join("bad.json");
+    fs::write(&bad, "nope").unwrap();
+    assert!(matches!(
+        import(&s, &list, &bad, None, "x"),
+        Err(Refusal::ImportInvalid(_))
+    ));
+    let newer = d.path().join("newer.json");
+    fs::write(&newer, r#"{"schema":99}"#).unwrap();
+    assert_eq!(
+        import(&s, &list, &newer, None, "x"),
+        Err(Refusal::ImportTooNew(99))
+    );
+    let big = d.path().join("big.json");
+    fs::write(&big, vec![b' '; crate::transfer::MAX_BYTES + 1]).unwrap();
+    assert_eq!(
+        import(&s, &list, &big, None, "x"),
+        Err(Refusal::ImportTooBig)
+    );
+    assert!(matches!(
+        import(&s, &list, &d.path().join("none.json"), None, "x"),
+        Err(Refusal::Store(_))
+    ));
+    assert_eq!(s.list().unwrap().len(), 3);
+}
+
+#[test]
+fn a_file_in_the_stores_own_directory_is_not_written() {
+    let d = TempDir::new();
+    let s = three(&d);
+    let inside = s.presets_dir();
+    for dest in [
+        inside.join("copy.json"),
+        inside.join("copy.kbd"),
+        inside.join("work.json"),
+        inside.join("../presets/x.json"),
+    ] {
+        assert_eq!(
+            export(&s, "work", &dest),
+            Err(Refusal::ExportInStore),
+            "{dest:?}"
+        );
+    }
+    // a link to the directory is no way in either
+    let link = d.path().join("link");
+    std::os::unix::fs::symlink(&inside, &link).unwrap();
+    assert_eq!(
+        export(&s, "work", &link.join("sneaky.json")),
+        Err(Refusal::ExportInStore)
+    );
+    assert_eq!(s.list().unwrap().len(), 3);
+    assert_eq!(s.load("work").unwrap(), Loaded::App(remapped()));
+    // a directory beside it is fine
+    export(&s, "work", &d.path().join("ok.json")).unwrap();
+}
+
+#[test]
+fn an_export_replaces_a_link_and_leaves_what_it_pointed_to() {
+    let d = TempDir::new();
+    let s = three(&d);
+    let target = d.path().join("precious.txt");
+    fs::write(&target, "mine").unwrap();
+    let dest = d.path().join("out.json");
+    std::os::unix::fs::symlink(&target, &dest).unwrap();
+    export(&s, "work", &dest).unwrap();
+    assert_eq!(fs::read_to_string(&target).unwrap(), "mine");
+    assert!(
+        !fs::symlink_metadata(&dest)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert!(fs::read_to_string(&dest).unwrap().contains("\"schema\""));
+    // no temp file is left beside it
+    let left: Vec<_> = fs::read_dir(d.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .filter(|n| n.contains(".tmp"))
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+}
+
+#[test]
+fn only_a_preset_the_app_can_read_is_exported() {
+    let d = TempDir::new();
+    let s = three(&d);
+    fs::write(s.presets_dir().join("bad.json"), "nope").unwrap();
+    let list = read_list(&s);
+    assert_eq!(list.may_export("work"), Ok(()));
+    assert_eq!(
+        list.may_export("bad"),
+        Err(Refusal::Unusable("bad".to_owned()))
+    );
+    assert_eq!(
+        list.may_export("gone"),
+        Err(Refusal::NotFound("gone".to_owned()))
+    );
+}

@@ -9,7 +9,7 @@
 use crate::key_edit::{Choice, Editor, Target};
 use crate::keys;
 use crate::layout::{Layout, Rect};
-use crate::preset::{Action, LayerId, Modifier, Preset};
+use crate::preset::{Action, Hold, LayerId, Modifier, Preset};
 use crate::text::{self, Cap, Message};
 use crate::xkb::Labels;
 
@@ -223,7 +223,7 @@ fn editor(preset: &Preset, shown: usize) -> Editor {
             name: layer.name.clone(),
         })
         .collect();
-    Editor::new(shown == 0, targets)
+    Editor::new(shown == 0, targets, preset.tap_hold)
 }
 
 /// The layer's own action for the key, if it has one other than passthrough.
@@ -338,6 +338,15 @@ fn describe(action: &Action, labels: &Labels, preset: &Preset) -> Option<Message
         Action::NoOp => Message::ActionNothing,
         Action::LayerWhileHeld { layer: id } => Message::ActionLayerWhileHeld { layer: layer(*id) },
         Action::LayerSwitch { layer: id } => Message::ActionLayerSwitch { layer: layer(*id) },
+        Action::TapHold { tap, hold, .. } => Message::ActionTapHold {
+            tap: words(&cap(labels, *tap)),
+            hold: match hold {
+                Hold::Modifier { modifier } => words(&Message::Key(modifier_cap(*modifier))),
+                Hold::Layer { layer: id } => {
+                    words(&Message::ActionLayerWhileHeld { layer: layer(*id) })
+                }
+            },
+        },
     })
 }
 

@@ -4,12 +4,13 @@
 //! the user change its [`Choice`] through the panel's methods, and sends [`Panel::action`] to the session as the key's
 //! new action on the shown layer. The panel offers the actions of #10: another key, a key with modifiers, nothing
 //! (`XX`), a layer while held (`layer-while-held`), a switch to a layer (`layer-switch`) and the reset to the default
-//! (the key itself on the base layer, transparent `_` on another). A layer action points at another layer of the preset,
-//! so it is offered only where the preset has one.
+//! (the key itself on the base layer, transparent `_` on another), and a tap-hold (#33): a key when tapped, a modifier or
+//! a layer while held, of one of the [`TapHoldVariant`]s, with the preset's timings or its own. A layer action points at
+//! another layer of the preset, so it is offered only where the preset has one.
 
 use crate::keyboard::{KeyboardView, modifier_cap};
 use crate::keys;
-use crate::preset::{Action, LayerId, Modifier};
+use crate::preset::{Action, Hold, LayerId, Modifier, TapHoldTimings, TapHoldVariant};
 use crate::text::Message;
 use std::collections::BTreeSet;
 
@@ -32,6 +33,8 @@ pub enum Kind {
     Key,
     /// Another key with modifiers held.
     KeyWithMods,
+    /// One key when tapped, a modifier or a layer when held.
+    TapHold,
     /// Nothing (`XX`).
     Disable,
     /// Another layer while the key is held.
@@ -49,6 +52,7 @@ impl Kind {
         match self {
             Self::Key => Message::KindKey,
             Self::KeyWithMods => Message::KindKeyWithMods,
+            Self::TapHold => Message::KindTapHold,
             Self::Disable => Message::KindDisable,
             Self::LayerWhileHeld => Message::KindLayerWhileHeld,
             Self::LayerSwitch => Message::KindLayerSwitch,
@@ -59,13 +63,43 @@ impl Kind {
     /// The kind needs an output key.
     #[must_use]
     pub const fn wants_key(self) -> bool {
-        matches!(self, Self::Key | Self::KeyWithMods)
+        matches!(self, Self::Key | Self::KeyWithMods | Self::TapHold)
     }
 
-    /// The kind needs a layer.
+    /// The kind needs a layer, whatever else it is given (a tap-hold's is its hold's: [`Panel::wants_layer`]).
     #[must_use]
     pub const fn wants_layer(self) -> bool {
         matches!(self, Self::LayerWhileHeld | Self::LayerSwitch)
+    }
+}
+
+/// What a tap-hold does while held, as the panel offers it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HoldChoice {
+    /// A modifier.
+    Modifier,
+    /// A layer, active while the key is held.
+    Layer,
+}
+
+impl HoldChoice {
+    /// What the panel calls the choice.
+    #[must_use]
+    pub const fn message(self) -> Message {
+        match self {
+            Self::Modifier => Message::HoldModifier,
+            Self::Layer => Message::HoldLayer,
+        }
+    }
+}
+
+/// What the panel calls a tap-hold variant.
+#[must_use]
+pub const fn variant_message(variant: TapHoldVariant) -> Message {
+    match variant {
+        TapHoldVariant::TapHold => Message::VariantTapHold,
+        TapHoldVariant::TapHoldPress => Message::VariantTapHoldPress,
+        TapHoldVariant::TapHoldRelease => Message::VariantTapHoldRelease,
     }
 }
 
@@ -86,15 +120,20 @@ pub struct Editor {
     pub targets: Vec<Target>,
     /// What the reset to the default does on the shown layer.
     pub reset: Message,
+    /// What a tap-hold can hold: a modifier, and a layer where there is one to point at.
+    pub holds: Vec<HoldChoice>,
+    /// The preset's tap-hold timings, which a key without its own takes.
+    pub timings: TapHoldTimings,
 }
 
 impl Editor {
     /// The editor of the shown layer, `base` when it is the base layer, with the other layers as targets.
     #[must_use]
-    pub fn new(base: bool, targets: Vec<Target>) -> Self {
+    pub fn new(base: bool, targets: Vec<Target>, timings: TapHoldTimings) -> Self {
         let kinds = [
             Kind::Key,
             Kind::KeyWithMods,
+            Kind::TapHold,
             Kind::Disable,
             Kind::LayerWhileHeld,
             Kind::LayerSwitch,
@@ -103,6 +142,11 @@ impl Editor {
         .into_iter()
         .filter(|kind| !kind.wants_layer() || !targets.is_empty())
         .collect();
+        let holds = if targets.is_empty() {
+            vec![HoldChoice::Modifier]
+        } else {
+            vec![HoldChoice::Modifier, HoldChoice::Layer]
+        };
         Self {
             kinds,
             targets,
@@ -111,6 +155,8 @@ impl Editor {
             } else {
                 Message::ResetLayer
             },
+            holds,
+            timings,
         }
     }
 }
@@ -123,7 +169,16 @@ pub struct Choice {
     /// The output key, by evdev code.
     pub key: Option<u16>,
     pub mods: BTreeSet<Modifier>,
+    /// The layer of a layer action, or of a tap-hold that holds a layer.
     pub layer: Option<LayerId>,
+    /// A tap-hold's variant; its tap key is `key`.
+    pub variant: TapHoldVariant,
+    /// What a tap-hold holds: the modifier `hold_modifier`, or the layer `layer`.
+    pub hold: HoldChoice,
+    pub hold_modifier: Modifier,
+    /// A tap-hold's own timings; `None` is the preset's.
+    pub tap_timeout: Option<u16>,
+    pub hold_timeout: Option<u16>,
 }
 
 impl Choice {
@@ -135,6 +190,11 @@ impl Choice {
             key: None,
             mods: BTreeSet::new(),
             layer: None,
+            variant: TapHoldVariant::TapHold,
+            hold: HoldChoice::Modifier,
+            hold_modifier: Modifier::LeftCtrl,
+            tap_timeout: None,
+            hold_timeout: None,
         };
         match action {
             Action::Passthrough => {}
@@ -156,6 +216,29 @@ impl Choice {
                 choice.kind = Kind::LayerSwitch;
                 choice.layer = Some(*layer);
             }
+            Action::TapHold {
+                variant,
+                tap,
+                hold,
+                tap_timeout,
+                hold_timeout,
+            } => {
+                choice.kind = Kind::TapHold;
+                choice.variant = *variant;
+                choice.key = Some(*tap);
+                choice.tap_timeout = *tap_timeout;
+                choice.hold_timeout = *hold_timeout;
+                match hold {
+                    Hold::Modifier { modifier } => {
+                        choice.hold = HoldChoice::Modifier;
+                        choice.hold_modifier = *modifier;
+                    }
+                    Hold::Layer { layer } => {
+                        choice.hold = HoldChoice::Layer;
+                        choice.layer = Some(*layer);
+                    }
+                }
+            }
         }
         choice
     }
@@ -172,6 +255,18 @@ impl Choice {
                 code: key?,
             },
             Kind::KeyWithMods => return None,
+            Kind::TapHold => Action::TapHold {
+                variant: self.variant,
+                tap: key?,
+                hold: match self.hold {
+                    HoldChoice::Modifier => Hold::Modifier {
+                        modifier: self.hold_modifier,
+                    },
+                    HoldChoice::Layer => Hold::Layer { layer: self.layer? },
+                },
+                tap_timeout: self.tap_timeout,
+                hold_timeout: self.hold_timeout,
+            },
             Kind::Disable => Action::NoOp,
             Kind::LayerWhileHeld => Action::LayerWhileHeld { layer: self.layer? },
             Kind::LayerSwitch => Action::LayerSwitch { layer: self.layer? },
@@ -232,19 +327,79 @@ impl Panel {
         true
     }
 
+    /// Whether the choice points at a layer: a layer kind, or a tap-hold that holds one.
+    #[must_use]
+    pub fn wants_layer(&self) -> bool {
+        self.choice.kind.wants_layer()
+            || (self.choice.kind == Kind::TapHold && self.choice.hold == HoldChoice::Layer)
+    }
+
     /// Choose the kind `kind`, if offered. A layer kind with no layer chosen yet points at the first target.
     pub fn set_kind(&mut self, kind: Kind) {
         if !self.editor.kinds.contains(&kind) {
             return;
         }
         self.choice.kind = kind;
+        self.settle();
+    }
+
+    /// Keeps the choice to what the editor offers: no layer hold without a layer to point at, and a layer that is
+    /// a target, the first one when it is not.
+    fn settle(&mut self) {
+        if !self.editor.holds.contains(&self.choice.hold) {
+            self.choice.hold = HoldChoice::Modifier;
+        }
         let chosen = self
             .choice
             .layer
             .is_some_and(|id| self.editor.targets.iter().any(|t| t.id == id));
-        if kind.wants_layer() && !chosen {
+        if self.wants_layer() && !chosen {
             self.choice.layer = self.editor.targets.first().map(|t| t.id);
         }
+    }
+
+    /// Choose a tap-hold's variant.
+    pub fn set_variant(&mut self, variant: TapHoldVariant) {
+        self.choice.variant = variant;
+    }
+
+    /// Choose what a tap-hold holds, if offered.
+    pub fn set_hold(&mut self, hold: HoldChoice) {
+        if self.editor.holds.contains(&hold) {
+            self.choice.hold = hold;
+            self.settle();
+        }
+    }
+
+    /// Choose the modifier a tap-hold holds.
+    pub fn set_hold_modifier(&mut self, modifier: Modifier) {
+        self.choice.hold_modifier = modifier;
+    }
+
+    /// Give the tap-hold its own tap repeat timeout, `None` for the preset's.
+    pub fn set_tap_timeout(&mut self, timeout: Option<u16>) {
+        self.choice.tap_timeout = timeout;
+    }
+
+    /// Give the tap-hold its own hold timeout, `None` for the preset's; at least 1, which is the least kanata takes.
+    pub fn set_hold_timeout(&mut self, timeout: Option<u16>) {
+        self.choice.hold_timeout = timeout.map(|t| t.max(1));
+    }
+
+    /// The tap repeat timeout the tap-hold gets: its own, else the preset's.
+    #[must_use]
+    pub fn tap_timeout(&self) -> u16 {
+        self.choice
+            .tap_timeout
+            .unwrap_or(self.editor.timings.tap_timeout)
+    }
+
+    /// The hold timeout the tap-hold gets: its own, else the preset's.
+    #[must_use]
+    pub fn hold_timeout(&self) -> u16 {
+        self.choice
+            .hold_timeout
+            .unwrap_or(self.editor.timings.hold_timeout)
     }
 
     /// Pick the output key with evdev `code`, as the on-screen keyboard does. A key kanata has no name for is ignored.
@@ -283,11 +438,8 @@ impl Panel {
     #[must_use]
     pub fn action(&self) -> Option<Action> {
         let action = self.choice.action()?;
-        let target = match &action {
-            Action::LayerWhileHeld { layer } | Action::LayerSwitch { layer } => Some(*layer),
-            _ => None,
-        };
-        target
+        action
+            .target()
             .is_none_or(|id| self.editor.targets.iter().any(|t| t.id == id))
             .then_some(action)
     }

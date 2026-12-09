@@ -90,7 +90,7 @@ fn the_selected_preset_is_shown_and_the_active_one_stays() {
 
     // the keyboard view, the changes and the list come in that order
     app.ui.select_preset("work");
-    // the view shows work's remapped key; it is not run, so its keys are not changed here (switching runs it)
+    // the view shows work's remapped key; it is not run, so its keys are not changed here (#24 switches)
     app.until("work's keyboard", |e| match e {
         Event::Keyboard(view) => view
             .keys
@@ -233,6 +233,142 @@ fn the_list_is_locked_while_a_change_runs_on_trial() {
     list(&mut app, "the list unlocked", |l| !l.locked);
 }
 
+fn imported(app: &mut Frontend) -> String {
+    app.until("an import", |e| match e {
+        Event::PresetImported(name) => Some(name.clone()),
+        _ => None,
+    })
+}
+
+/// A scratch directory for the files the user picks; removed by the test.
+fn files(what: &str) -> std::path::PathBuf {
+    let dir =
+        std::env::temp_dir().join(format!("kanata-gui-scenario-{what}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn a_preset_is_exported_and_imported_back_equal() {
+    let world = World::new(hold);
+    two(&world);
+    let mut app = Frontend::start(&world);
+    list(&mut app, "the list", |l| l.items.len() == 2);
+    let dir = files("roundtrip");
+
+    let json = dir.join("mine.json");
+    app.ui.export_preset("work", &json);
+    app.until("the export", |e| {
+        matches!(e, Event::PresetExported { name, path } if name == "work" && *path == json)
+            .then_some(())
+    });
+    app.ui.import_preset(&json);
+    assert_eq!(imported(&mut app), "mine");
+    let l = list(&mut app, "mine listed", |l| l.get("mine").is_some());
+    assert_eq!(names(&l), ["default", "mine", "work"]);
+    let Loaded::App(got) = store(&world).load("mine").unwrap() else {
+        panic!("an app preset")
+    };
+    let Loaded::App(want) = store(&world).load("work").unwrap() else {
+        panic!("an app preset")
+    };
+    assert_eq!(got, want);
+
+    // the generated config is one way: it is written, and it is not a preset to import
+    let kbd = dir.join("work.kbd");
+    app.ui.export_preset("work", &kbd);
+    app.until("the config export", |e| {
+        matches!(e, Event::PresetExported { path, .. } if *path == kbd).then_some(())
+    });
+    assert!(std::fs::read_to_string(&kbd).unwrap().contains("defsrc"));
+    app.ui.import_preset(&kbd);
+    assert!(matches!(refused(&mut app), PresetRefusal::ImportInvalid(_)));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_name_clash_asks_for_another_name() {
+    let world = World::new(hold);
+    two(&world);
+    let mut app = Frontend::start(&world);
+    list(&mut app, "the list", |l| l.items.len() == 2);
+    let dir = files("clash");
+    let file = dir.join("work.json");
+    app.ui.export_preset("default", &file);
+    app.until("the export", |e| {
+        matches!(e, Event::PresetExported { .. }).then_some(())
+    });
+
+    app.ui.import_preset(&file);
+    let clash = app.until("the clash", |e| match e {
+        Event::ImportClash(c) => Some(c.clone()),
+        _ => None,
+    });
+    assert_eq!(
+        (clash.name.as_str(), clash.suggested.as_str()),
+        ("work", "work 2")
+    );
+    // nothing was saved, and work is as it was
+    let Loaded::App(work) = store(&world).load("work").unwrap() else {
+        panic!("an app preset")
+    };
+    assert!(work.layers[0].keys.contains_key(&KEY_CAPSLOCK));
+    assert_eq!(store(&world).list().unwrap().len(), 2);
+
+    // a name another preset has is refused, a free one imports
+    app.ui.import_preset_as(&clash.path, "default");
+    assert_eq!(
+        refused(&mut app),
+        PresetRefusal::Taken("default".to_owned())
+    );
+    app.ui.import_preset_as(&clash.path, &clash.suggested);
+    assert_eq!(imported(&mut app), "work 2");
+    list(&mut app, "work 2 listed", |l| l.get("work 2").is_some());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_file_that_is_not_a_preset_is_refused() {
+    let world = World::new(hold);
+    two(&world);
+    let mut app = Frontend::start(&world);
+    list(&mut app, "the list", |l| l.items.len() == 2);
+    let dir = files("refused");
+
+    let write = |name: &str, bytes: &[u8]| {
+        let path = dir.join(name);
+        std::fs::write(&path, bytes).unwrap();
+        path
+    };
+    app.ui
+        .import_preset(&write("newer.json", br#"{"schema":99}"#));
+    assert_eq!(refused(&mut app), PresetRefusal::ImportTooNew(99));
+    app.ui.import_preset(&write("broken.json", b"{"));
+    assert!(matches!(refused(&mut app), PresetRefusal::ImportInvalid(_)));
+    app.ui
+        .import_preset(&write("huge.json", &vec![b' '; 2 << 20]));
+    assert_eq!(refused(&mut app), PresetRefusal::ImportTooBig);
+    app.ui.import_preset(&dir.join("missing.json"));
+    assert!(matches!(refused(&mut app), PresetRefusal::Store(_)));
+    assert_eq!(store(&world).list().unwrap().len(), 2);
+
+    // a text preset has no JSON form
+    store(&world)
+        .save_text("notes", "(defsrc a)\n(deflayer base b)\n")
+        .unwrap();
+    app.ui.export_preset("notes", &dir.join("notes.json"));
+    assert_eq!(
+        refused(&mut app),
+        PresetRefusal::ExportKind("notes".to_owned())
+    );
+
+    // a file in the store's own directory would be taken for a preset
+    let inside = world.dirs().config.join("presets").join("copy.json");
+    app.ui.export_preset("work", &inside);
+    assert_eq!(refused(&mut app), PresetRefusal::ExportInStore);
+    assert!(!inside.exists());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
 fn active_kbd(world: &World) -> String {
     fs::read_to_string(world.dirs().state.join(ACTIVE_FILE)).unwrap()
 }

@@ -1,6 +1,8 @@
 pragma ComponentBehavior: Bound
 
+import QtCore
 import QtQuick
+import QtQuick.Dialogs as Dialogs
 import QtQuick.Layouts
 import QtQuick.Controls as Controls
 import org.kde.kirigami as Kirigami
@@ -14,7 +16,30 @@ Kirigami.ScrollablePage {
 
     // the session's list and the answers to the page's commands
     readonly property PresetsModel presets: PresetsModel {
-        onRefused: text => page.tell(text)
+        // the name typed in the question was refused: ask again with it kept
+        onRefused: text => {
+            if (clashDialog.asking) {
+                clashDialog.asking = false;
+                clashDialog.subtitle = text;
+                clashDialog.open();
+                clashField.forceActiveFocus();
+            } else {
+                page.tell(text);
+            }
+        }
+        onTransferred: text => {
+            clashDialog.asking = false;
+            page.tell(text);
+        }
+        onImportClash: (path, suggested, text) => {
+            clashDialog.asking = false;
+            clashDialog.path = path;
+            clashDialog.subtitle = text;
+            clashField.text = suggested;
+            clashDialog.open();
+            clashField.selectAll();
+            clashField.forceActiveFocus();
+        }
         onConfirmSelect: (name, text) => {
             selectDialog.name = name;
             selectDialog.subtitle = text;
@@ -34,6 +59,12 @@ Kirigami.ScrollablePage {
             text: Words.newPreset
             icon.name: "list-add"
             onTriggered: page.presets.create()
+        },
+        Kirigami.Action {
+            objectName: "importPreset"
+            text: Words.importPreset
+            icon.name: "document-import"
+            onTriggered: importDialog.open()
         }
     ]
 
@@ -70,6 +101,8 @@ Kirigami.ScrollablePage {
             required property bool canDelete
             required property bool canApply
             required property string applyWhy
+            required property bool canExport
+            required property bool canExportJson
 
             width: ListView.view.width
             highlighted: row.selected
@@ -157,6 +190,23 @@ Kirigami.ScrollablePage {
                 Controls.ToolButton {
                     display: Controls.AbstractButton.IconOnly
                     action: Kirigami.Action {
+                        text: Words.exportPreset
+                        icon.name: "document-export"
+                        enabled: row.canExport
+                        onTriggered: {
+                            exportDialog.name = row.name;
+                            exportDialog.json = row.canExportJson;
+                            exportDialog.open();
+                        }
+                    }
+                    Controls.ToolTip.text: text
+                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                }
+
+                Controls.ToolButton {
+                    display: Controls.AbstractButton.IconOnly
+                    action: Kirigami.Action {
                         text: Words.renamePreset
                         icon.name: "edit-rename"
                         enabled: row.canRename
@@ -188,6 +238,77 @@ Kirigami.ScrollablePage {
                     Controls.ToolTip.text: text
                     Controls.ToolTip.visible: hovered
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                }
+            }
+        }
+    }
+
+    // the JSON file to make a preset of
+    Dialogs.FileDialog {
+        id: importDialog
+
+        title: Words.importTitle
+        fileMode: Dialogs.FileDialog.OpenFile
+        nameFilters: [Words.filterPresetFile]
+        onAccepted: page.presets.importFile(importDialog.selectedFile)
+    }
+
+    // where to write a preset: JSON for an app preset, or the config it generates; a text preset is only a config
+    Dialogs.FileDialog {
+        id: exportDialog
+
+        // the preset exported, and whether it can be written as JSON
+        property string name: ""
+        property bool json: true
+
+        title: Words.exportTitle
+        fileMode: Dialogs.FileDialog.SaveFile
+        nameFilters: exportDialog.json ? [Words.filterPresetFile, Words.filterKbdFile] : [Words.filterKbdFile]
+        currentFolder: StandardPaths.writableLocation(StandardPaths.DocumentsLocation)
+        // a name that does not end in .json or .kbd takes the extension of the filter, which the bridge adds
+        onAccepted: {
+            const extensions = exportDialog.selectedNameFilter.extensions;
+            const suffix = extensions.length > 0 ? String(extensions[0]).replace(/^[*.]+/, "") : (exportDialog.json ? "json" : "kbd");
+            page.presets.exportTo(exportDialog.name, exportDialog.selectedFile, suffix);
+        }
+    }
+
+    // the name of the file to import is another preset's
+    KirigamiDialogs.PromptDialog {
+        id: clashDialog
+
+        // the file, and whether a name sent is waiting for the session's answer
+        property string path: ""
+        property bool asking: false
+
+        title: Words.importClashTitle
+        standardButtons: KirigamiDialogs.PromptDialog.Cancel
+        customFooterActions: [
+            Kirigami.Action {
+                objectName: "importConfirmed"
+                text: Words.importButton
+                icon.name: "document-import"
+                enabled: clashField.text !== ""
+                onTriggered: {
+                    clashDialog.close();
+                    clashDialog.asking = true;
+                    page.presets.importAs(clashDialog.path, clashField.text);
+                }
+            }
+        ]
+
+        Kirigami.FormLayout {
+            Controls.TextField {
+                id: clashField
+
+                Kirigami.FormData.label: Words.labelPresetName
+                Accessible.name: Words.labelPresetName
+                onAccepted: {
+                    if (text !== "") {
+                        clashDialog.close();
+                        clashDialog.asking = true;
+                        page.presets.importAs(clashDialog.path, text);
+                    }
                 }
             }
         }

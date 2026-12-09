@@ -80,6 +80,26 @@ mod ffi {
         #[qproperty(QString, select_title, cxx_name = "selectTitle", READ, CONSTANT)]
         #[qproperty(QString, select_discard, cxx_name = "selectDiscard", READ, CONSTANT)]
         #[qproperty(QString, presets_empty, cxx_name = "presetsEmpty", READ, CONSTANT)]
+        #[qproperty(QString, import_preset, cxx_name = "importPreset", READ, CONSTANT)]
+        #[qproperty(QString, export_preset, cxx_name = "exportPreset", READ, CONSTANT)]
+        #[qproperty(QString, import_title, cxx_name = "importTitle", READ, CONSTANT)]
+        #[qproperty(QString, export_title, cxx_name = "exportTitle", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            filter_preset_file,
+            cxx_name = "filterPresetFile",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, filter_kbd_file, cxx_name = "filterKbdFile", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            import_clash_title,
+            cxx_name = "importClashTitle",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, import_button, cxx_name = "importButton", READ, CONSTANT)]
         #[qproperty(QString, start, cxx_name = "start", READ, CONSTANT)]
         #[qproperty(QString, restart, cxx_name = "restart", READ, CONSTANT)]
         #[qproperty(QString, stop, cxx_name = "stop", READ, CONSTANT)]
@@ -315,6 +335,14 @@ pub struct WordsRust {
     select_title: QString,
     select_discard: QString,
     presets_empty: QString,
+    import_preset: QString,
+    export_preset: QString,
+    import_title: QString,
+    export_title: QString,
+    filter_preset_file: QString,
+    filter_kbd_file: QString,
+    import_clash_title: QString,
+    import_button: QString,
     start: QString,
     restart: QString,
     stop: QString,
@@ -435,6 +463,14 @@ impl Default for WordsRust {
             select_title: say(&Message::SelectTitle),
             select_discard: say(&Message::SelectDiscard),
             presets_empty: say(&Message::PresetsEmpty),
+            import_preset: say(&Message::ImportPreset),
+            export_preset: say(&Message::ExportPreset),
+            import_title: say(&Message::ImportTitle),
+            export_title: say(&Message::ExportTitle),
+            filter_preset_file: say(&Message::FilterPresetFile),
+            filter_kbd_file: say(&Message::FilterKbdFile),
+            import_clash_title: say(&Message::ImportClashTitle),
+            import_button: say(&Message::ImportButton),
             start: say(&Message::Start),
             restart: say(&Message::Restart),
             stop: say(&Message::Stop),

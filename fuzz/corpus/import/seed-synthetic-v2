@@ -1,0 +1,5 @@
+{
+  "schema": 2,
+  "layout": "iso",
+  "layers": [{ "id": 0, "name": "base", "keys": {} }]
+}

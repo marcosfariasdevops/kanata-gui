@@ -288,6 +288,22 @@ impl Headless {
         self.session.delete_preset(name.to_owned());
     }
 
+    /// The user chose the JSON file `path` to import as a preset.
+    pub fn import_preset(&self, path: &std::path::Path) {
+        self.session.import_preset(path.to_owned());
+    }
+
+    /// The user answered the question of a name clash: import the file as `name`.
+    pub fn import_preset_as(&self, path: &std::path::Path, name: &str) {
+        self.session
+            .import_preset_as(path.to_owned(), name.to_owned());
+    }
+
+    /// The user chose where to write the preset `name`; a `.kbd` path writes its config, any other JSON.
+    pub fn export_preset(&self, name: &str, path: &std::path::Path) {
+        self.session.export_preset(name.to_owned(), path.to_owned());
+    }
+
     /// The user closed the window.
     pub fn close_window(&self) {
         self.session.window_closed();

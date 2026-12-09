@@ -138,6 +138,18 @@ pub fn device_options(text: &str) -> DeviceOptions {
 mod tests {
     use super::*;
 
+    /// `process-unmapped-keys` is no device option: kanata's live reload parses it again (`do_live_reload` replaces the
+    /// layout and the mapped keys), so the app's two `defcfg`s (`kbd::DEFCFG` and `kbd::DEFCFG_PRESS`, #33) differ by
+    /// a value a reload takes and a change from one to the other is no restart.
+    #[test]
+    fn process_unmapped_keys_is_read_on_a_reload_and_is_no_device_option() {
+        assert_eq!(
+            device_options(crate::kbd::DEFCFG),
+            device_options(crate::kbd::DEFCFG_PRESS)
+        );
+        assert!(device_options(crate::kbd::DEFCFG_PRESS).is_empty());
+    }
+
     #[test]
     fn reads_the_device_options_and_only_those() {
         let text = "(defcfg\n  process-unmapped-keys no\n  linux-dev (/dev/input/a /dev/input/b)\n  allow-hardware-repeat no\n  linux-output-device-name \"my kbd\"\n)\n(defsrc a)\n(deflayer x a)";

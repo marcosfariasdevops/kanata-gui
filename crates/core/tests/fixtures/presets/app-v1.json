@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "layout": "iso",
+  "layers": [
+    {
+      "id": 0,
+      "name": "base",
+      "keys": {
+        "30": { "type": "key", "code": 31 },
+        "58": { "type": "layer_while_held", "layer": 1 }
+      }
+    },
+    { "id": 1, "name": "nav", "keys": { "36": { "type": "no_op" } } }
+  ]
+}

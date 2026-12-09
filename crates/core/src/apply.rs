@@ -129,7 +129,7 @@ fn reload_is_enough(
 ) -> bool {
     // only a config the app wrote has a defcfg it parsed (kanata allows one); a text preset's is not read, even when
     // its text holds the app's block
-    let Some(previous) = previous.filter(|p| previous_generated && p.contains(kbd::DEFCFG)) else {
+    let Some(previous) = previous.filter(|p| previous_generated && kbd::is_generated(p)) else {
         return false;
     };
     last_reload.is_none_or(|path| Path::new(path) == active)

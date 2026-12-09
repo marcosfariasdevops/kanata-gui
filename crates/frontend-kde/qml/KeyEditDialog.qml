@@ -111,6 +111,37 @@ KirigamiDialogs.Dialog {
                 wrapMode: Text.Wrap
             }
 
+            // a tap-hold: how it decides, what it holds, and its timings (the tap key is the output key below)
+            Controls.ComboBox {
+                objectName: "tapHoldVariant"
+                visible: dialog.editor.tapHold
+                Kirigami.FormData.label: dialog.editor.labelVariant
+                Accessible.name: dialog.editor.labelVariant
+                model: dialog.editor.variantNames
+                currentIndex: dialog.editor.variant
+                onActivated: row => dialog.editor.chooseVariant(row)
+            }
+
+            Controls.ComboBox {
+                objectName: "tapHoldHold"
+                visible: dialog.editor.tapHold
+                Kirigami.FormData.label: dialog.editor.labelHold
+                Accessible.name: dialog.editor.labelHold
+                model: dialog.editor.holdNames
+                currentIndex: dialog.editor.hold
+                onActivated: row => dialog.editor.chooseHold(row)
+            }
+
+            Controls.ComboBox {
+                objectName: "tapHoldModifier"
+                visible: dialog.editor.tapHold && dialog.editor.wantsHoldModifier
+                Kirigami.FormData.label: dialog.editor.labelHoldModifier
+                Accessible.name: dialog.editor.labelHoldModifier
+                model: dialog.editor.modifierNames
+                currentIndex: dialog.editor.holdModifier
+                onActivated: row => dialog.editor.chooseHoldModifier(row)
+            }
+
             Controls.ComboBox {
                 visible: dialog.editor.wantsLayer
                 Kirigami.FormData.label: Words.labelTargetLayer
@@ -120,9 +151,58 @@ KirigamiDialogs.Dialog {
                 onActivated: row => dialog.editor.chooseTarget(row)
             }
 
+            Controls.SpinBox {
+                id: tapTimeout
+
+                objectName: "tapHoldTapTimeout"
+                visible: dialog.editor.tapHold
+                Kirigami.FormData.label: dialog.editor.labelTapTimeout
+                Accessible.name: dialog.editor.labelTapTimeout
+                editable: true
+                from: 0
+                to: 65535
+                stepSize: 10
+                onValueModified: dialog.editor.setTapTimeoutMs(tapTimeout.value)
+
+                // the user's own value does not break the binding to the panel's
+                Binding {
+                    target: tapTimeout
+                    property: "value"
+                    value: dialog.editor.tapTimeout
+                }
+            }
+
+            Controls.SpinBox {
+                id: holdTimeout
+
+                objectName: "tapHoldHoldTimeout"
+                visible: dialog.editor.tapHold
+                Kirigami.FormData.label: dialog.editor.labelHoldTimeout
+                Accessible.name: dialog.editor.labelHoldTimeout
+                editable: true
+                from: 1
+                to: 65535
+                stepSize: 10
+                onValueModified: dialog.editor.setHoldTimeoutMs(holdTimeout.value)
+
+                Binding {
+                    target: holdTimeout
+                    property: "value"
+                    value: dialog.editor.holdTimeout
+                }
+            }
+
+            Controls.Button {
+                objectName: "tapHoldPresetTimings"
+                visible: dialog.editor.tapHold
+                text: dialog.editor.resetTimings
+                enabled: dialog.editor.ownTimings
+                onClicked: dialog.editor.usePresetTimings()
+            }
+
             RowLayout {
                 visible: dialog.editor.wantsKey
-                Kirigami.FormData.label: Words.labelOutputKey
+                Kirigami.FormData.label: dialog.editor.tapHold ? dialog.editor.labelTapKey : Words.labelOutputKey
 
                 Controls.Label {
                     text: dialog.editor.output
@@ -199,7 +279,7 @@ KirigamiDialogs.Dialog {
             visible: dialog.editor.wantsKey
             keyboard: dialog.keyboard
             plain: true
-            Accessible.name: Words.labelOutputKey
+            Accessible.name: dialog.editor.tapHold ? dialog.editor.labelTapKey : Words.labelOutputKey
             onKeyActivated: key => dialog.editor.pick((key as Keycap)?.code ?? -1)
         }
     }
