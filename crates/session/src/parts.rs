@@ -91,7 +91,7 @@ pub const WAIT: Duration = Duration::from_secs(15);
 pub const JOURNAL_LINES: usize = 10;
 
 impl Parts<Systemctl> {
-    /// `systemctl --user`, a real TCP link, the chosen kanata, the bundled one ([`BUNDLED_KANATA`]) or the one on `PATH` or in `~/.cargo/bin`, the user's XDG directories
+    /// `systemctl --user`, a real TCP link, the chosen kanata, the bundled one (`BUNDLED_KANATA`) or the one on `PATH` or in `~/.cargo/bin`, the user's XDG directories
     /// and default port. The port, the binary and the layout come from the settings.
     #[must_use]
     pub fn system() -> Self {

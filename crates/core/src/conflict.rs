@@ -269,7 +269,7 @@ fn is_kanata_process(p: &Process) -> bool {
 ///
 /// - A service unit that is active, activating or enabled is looked at (one `list-units` and one
 ///   `list-unit-files` per scope, then one `systemctl show` for all candidates). It counts when its `ExecStart`
-///   binary is kanata ([`is_kanata_binary`]); a unit with kanata in its name whose `ExecStart` cannot be read is
+///   binary is kanata (`is_kanata_binary`); a unit with kanata in its name whose `ExecStart` cannot be read is
 ///   reported as possible, with an explanation and no action. A name alone never counts when the binary is known
 ///   not to be kanata.
 /// - A process counts when its `comm` or the name of its `exe` is such a binary. Never reported: zombies,
