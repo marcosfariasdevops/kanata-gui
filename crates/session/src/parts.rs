@@ -14,6 +14,7 @@ use kanata_gui_core::kanata::locate::{Located, Version, candidates, locate};
 use kanata_gui_core::kanata::tcp::{KanataLink, TcpLink, Timing};
 use kanata_gui_core::service::systemctl::Systemctl;
 use kanata_gui_core::service::{UinputAccess, default_port, uinput_access};
+use kanata_gui_core::settings::{Settings, Slot};
 
 /// Where the package installs the bundled kanata ([ADR 0015](../../../docs/adr/0015-packaging.md)). A build for
 /// another prefix, or a Flatpak, sets `KANATA_GUI_BUNDLED_KANATA` when it compiles this crate.
@@ -145,6 +146,51 @@ impl Parts<Systemctl> {
     }
 }
 
+/// What `<frontend> --version` prints: the frontend and the app's version, then the kanata a start would run (the one the
+/// settings name, else the bundled one, else the one on `PATH` or in `~/.cargo/bin`) with its version and path, or why
+/// there is none. It runs the candidates, as a start does; the package's try reads it (`scripts/package/try.sh`).
+#[must_use]
+pub fn version(frontend: &str) -> String {
+    let parts = Parts::system(frontend);
+    let settings = Slot::<Settings>::open(&parts.dirs.config);
+    let located = (parts.kanata)(settings.value().kanata.as_deref());
+    version_text(frontend, about::VERSION, &located)
+}
+
+/// The lines of [`version`], one per line and each ending in a newline: `<frontend> <version>`, then
+/// `kanata <version> <path>` for a usable kanata (and `bundled kanata: <problem>` when the bundled one was passed
+/// over), or `kanata: <problem>`.
+fn version_text(frontend: &str, app: &str, located: &Located) -> String {
+    let kanata = match located {
+        Located::Found {
+            path,
+            version,
+            bundled_problem,
+            ..
+        } => {
+            let line = format!("kanata {version} {}\n", path.display());
+            match bundled_problem {
+                Some(problem) => format!("{line}bundled kanata: {problem}\n"),
+                None => line,
+            }
+        }
+        Located::NotFound { searched } => {
+            let searched: Vec<String> = searched.iter().map(|p| p.display().to_string()).collect();
+            format!("kanata: none found in {}\n", searched.join(", "))
+        }
+        Located::TooOld {
+            path,
+            version,
+            minimum,
+        } => format!(
+            "kanata {version} {}: older than {minimum}\n",
+            path.display()
+        ),
+        Located::Broken { path, reason } => format!("kanata: {}: {reason}\n", path.display()),
+    };
+    format!("{frontend} {app}\n{kanata}")
+}
+
 fn uid(proc_status: &str) -> u32 {
     proc_status
         .lines()
@@ -183,6 +229,66 @@ mod tests {
         assert_eq!(d.window, None);
         let d = d.with_window("kanata-gui-kde");
         assert_eq!(d.window.as_deref(), Some(Path::new("/s/kanata-gui-kde")));
+    }
+
+    fn version_of(text: &str) -> Version {
+        Version::from_output(text).expect("a version")
+    }
+
+    #[test]
+    fn version_names_the_frontend_and_the_located_kanata() {
+        let found = Located::Found {
+            path: BUNDLED_KANATA.into(),
+            version: version_of("kanata 1.12.0"),
+            tcp_server: true,
+            bundled_problem: None,
+        };
+        assert_eq!(
+            version_text("kanata-gui-kde", "0.1.0", &found),
+            format!("kanata-gui-kde 0.1.0\nkanata 1.12.0 {BUNDLED_KANATA}\n")
+        );
+    }
+
+    #[test]
+    fn version_reports_a_passed_over_bundled_kanata() {
+        let found = Located::Found {
+            path: "/usr/bin/kanata".into(),
+            version: version_of("kanata 1.12.0"),
+            tcp_server: true,
+            bundled_problem: Some("the bundled kanata is missing".to_owned()),
+        };
+        assert_eq!(
+            version_text("kanata-gui-kde", "0.1.0", &found),
+            "kanata-gui-kde 0.1.0\nkanata 1.12.0 /usr/bin/kanata\nbundled kanata: the bundled kanata is missing\n"
+        );
+    }
+
+    #[test]
+    fn version_says_why_there_is_no_kanata() {
+        let none = Located::NotFound {
+            searched: vec!["/a/kanata".into(), "/b/kanata".into()],
+        };
+        assert_eq!(
+            version_text("f", "1", &none),
+            "f 1\nkanata: none found in /a/kanata, /b/kanata\n"
+        );
+        let old = Located::TooOld {
+            path: "/a/kanata".into(),
+            version: version_of("kanata 1.0.0"),
+            minimum: version_of("kanata 1.12.0"),
+        };
+        assert_eq!(
+            version_text("f", "1", &old),
+            "f 1\nkanata 1.0.0 /a/kanata: older than 1.12.0\n"
+        );
+        let broken = Located::Broken {
+            path: "/a/kanata".into(),
+            reason: "exit 1".to_owned(),
+        };
+        assert_eq!(
+            version_text("f", "1", &broken),
+            "f 1\nkanata: /a/kanata: exit 1\n"
+        );
     }
 
     #[test]

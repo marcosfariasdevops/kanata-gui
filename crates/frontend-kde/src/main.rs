@@ -28,6 +28,12 @@ fn locale_dir() -> PathBuf {
 }
 
 fn main() {
+    // why: before Qt, which would take the flag for its own: the version and the kanata a start would run, for a terminal and the
+    // package's try (scripts/package/try.sh)
+    if std::env::args().nth(1).as_deref() == Some("--version") {
+        print!("{}", kanata_gui_session::version(env!("CARGO_PKG_NAME")));
+        return;
+    }
     // why: before the first message is shown; the language is the process's and does not change while it runs
     kanata_gui_core::text::init(&locale_dir());
     // why: a QApplication, not a QGuiApplication, so Plasma's platform theme picks the org.kde.desktop style (ADR 0008)

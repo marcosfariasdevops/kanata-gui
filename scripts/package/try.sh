@@ -3,7 +3,7 @@
 # the declared dependencies), NAME-common always and a frontend's (default kde) with it, then checks them: a .deb packs its root
 # directory as 0755, the install leaves the mode of / alone, every file of NAME-common is owned by it alone and the frontend's package
 # holds none in its places (so a second frontend installs beside it), the group uinput of its sysusers entry exists, the bundled kanata runs as an unprivileged user and prints the
-# pinned version (scripts/package/kanata.sh), and the frontend starts offscreen and keeps running for a few seconds without reporting
+# pinned version (scripts/package/kanata.sh), the frontend's --version locates that kanata, and the frontend starts offscreen and keeps running for a few seconds without reporting
 # a missing QML module or library (an undeclared dependency).
 # sh scripts/package/try.sh <dir> [frontend|common]
 set -eu
@@ -96,6 +96,12 @@ got=$(cd / && runuser -u tester -- "$kanata" --version)
 [ "$got" = "$want" ] || { echo "$kanata --version prints '$got', not '$want'" >&2; exit 1; }
 echo "$got"
 [ -n "$PACKAGE" ] || exit 0
+# why: the app finds the bundled kanata itself (#106): --version names the kanata a start would run, which here, with no settings and
+# nothing on PATH, must be the bundled one
+version=$(cd / && runuser -u tester -- env HOME=/home/tester "$PACKAGE" --version)
+echo "$version"
+printf '%s\n' "$version" | head -n 1 | grep -q "^$PACKAGE " || { echo "$PACKAGE --version does not name $PACKAGE" >&2; exit 1; }
+printf '%s\n' "$version" | grep -qxF "$want $kanata" || { echo "$PACKAGE --version does not locate the bundled $kanata" >&2; exit 1; }
 log=$(mktemp)
 code=0
 # why: Qt draws offscreen without a display server. An app whose QML fails to load exits non-zero at once (it must not keep running

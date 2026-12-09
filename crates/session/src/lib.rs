@@ -28,7 +28,7 @@ use std::sync::mpsc::{Sender, channel};
 pub use kanata_gui_core::activate::Activated;
 pub use kanata_gui_core::settings::{Problem, Settings, WindowState};
 pub use layout::{Chain, Found, Layout, LayoutSource, Source};
-pub use parts::{Connect, Dirs, Parts};
+pub use parts::{Connect, Dirs, Parts, version};
 pub use state::{
     Event, KanataState, KanataWords, Link, Offer, Order, QuitNote, StartError, StopError, Unit,
 };
