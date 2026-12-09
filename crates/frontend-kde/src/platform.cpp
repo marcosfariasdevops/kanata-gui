@@ -28,7 +28,7 @@ bool trigger(const QQmlApplicationEngine& engine, const QString& name)
 {
     for (QObject* root : engine.rootObjects()) {
         if (QObject* action = root->findChild<QObject*>(name)) {
-            return QMetaObject::invokeMethod(action, "trigger");
+            return action->property("enabled").toBool() && QMetaObject::invokeMethod(action, "trigger");
         }
     }
     return false;

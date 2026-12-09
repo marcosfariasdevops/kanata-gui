@@ -1,15 +1,17 @@
 //! The smoke test of the KDE frontend: the window's QML, run offscreen on the session's fakes through what a user meets
-//! (kanata not there, running, stopped, the notice of a kanata used in place of the bundled one, a start that fails and a unit that failed with its journal, every physical
-//! layout drawn, the About page, the Quit question), logs no warning but the ones on [`KNOWN`]. The logic is the
-//! session's and the headless scenario's (docs/testing.md); this proves that the QML loads and binds.
+//! (kanata not there, the notice of a kanata used in place of the bundled one, every physical layout drawn, kanata
+//! running and stopped, a start that fails and a unit that failed with its journal, the About page, the Quit question),
+//! logs no warning but the ones on [`KNOWN`]. The logic is the session's and the headless scenario's (docs/testing.md);
+//! this proves that the QML loads and binds.
 //!
 //! It starts itself again as a child with `QT_QPA_PLATFORM=offscreen`, which runs the window on its main thread and
 //! presses the window's actions by their `objectName`; then it reads what Qt logged on the child's stderr, each message
 //! headed by [`MARK`] (`QT_MESSAGE_PATTERN`).
 
 use std::cell::RefCell;
+use std::io::Read as _;
 use std::path::PathBuf;
-use std::process::{Command, ExitCode};
+use std::process::{Command, ExitCode, Stdio};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -28,6 +30,8 @@ const CHILD: &str = "KANATA_GUI_SMOKE_CHILD";
 const MARK: &str = "qt-log";
 /// A guard against a hang, never the rule under test: far longer than a loaded machine needs.
 const WAIT: Duration = Duration::from_secs(60);
+/// The same guard on the whole child, its teardown included.
+const CHILD_WAIT: Duration = Duration::from_secs(180);
 /// How long the window runs after a step, for the bindings, the layouts and the page transitions it starts.
 const SETTLE: Duration = Duration::from_millis(150);
 
@@ -37,7 +41,8 @@ const SETTLE: Duration = Duration::from_millis(150);
 const KNOWN: &[(&[&str], &str)] = &[
     (
         &["QML KeyboardPage: Created graphical object was not placed in the graphics scene."],
-        "Kirigami's PageRow creates a page pushed as a Component with a parent that is not an Item, then places it",
+        "the page is the app's, the warning PageRow's: pageStack.push(component) has Kirigami create the page with a \
+         parent that is not an Item and only then place it, the documented way to push a page",
     ),
     (
         &["QML AboutPage: Created graphical object was not placed in the graphics scene."],
@@ -96,7 +101,7 @@ fn main() -> ExitCode {
 /// Runs the child and fails on a warning it logged that is not on [`KNOWN`].
 fn parent() -> ExitCode {
     let exe = std::env::current_exe().expect("the test's own path");
-    let out = Command::new(exe)
+    let mut child = Command::new(exe)
         .env(CHILD, "1")
         .env("QT_QPA_PLATFORM", "offscreen")
         // why: without it Qt logs to the journal, not stderr, when stderr is not a terminal
@@ -105,16 +110,43 @@ fn parent() -> ExitCode {
             "QT_MESSAGE_PATTERN",
             format!("{MARK} %{{type}}: %{{if-category}}%{{category}}: %{{endif}}%{{message}}"),
         )
-        .output()
+        // why: a developer's own settings would hide warnings or change what is drawn
+        .env_remove("QT_LOGGING_RULES")
+        .env_remove("QT_FATAL_WARNINGS")
+        .env_remove("QT_QPA_PLATFORMTHEME")
+        .env_remove("QT_QUICK_CONTROLS_STYLE")
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
         .expect("the child starts");
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    if !out.status.success() {
-        eprintln!("smoke: the window's run failed ({}):\n{stderr}", out.status);
+    let mut pipe = child.stderr.take().expect("the child's stderr");
+    let reader = std::thread::spawn(move || {
+        let mut text = Vec::new();
+        // why: a read that fails ends what is read; what came before it is still shown
+        pipe.read_to_end(&mut text).ok();
+        String::from_utf8_lossy(&text).into_owned()
+    });
+    let end = Instant::now() + CHILD_WAIT;
+    let status = loop {
+        if let Some(status) = child.try_wait().expect("the child's status") {
+            break Some(status);
+        }
+        if Instant::now() >= end {
+            // why: the child is stopped because it hangs; a kill that fails finds it already gone
+            child.kill().ok();
+            child.wait().ok();
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    let stderr = reader.join().expect("the child's stderr is read");
+    let Some(status) = status.filter(std::process::ExitStatus::success) else {
+        eprintln!("smoke: the window's run failed or hung ({status:?}):\n{stderr}");
         return ExitCode::FAILURE;
-    }
+    };
     let unexpected = unexpected(&stderr);
     if unexpected.is_empty() {
-        println!("smoke: the window ran with no warning of its own");
+        println!("smoke: the window ran ({status}) with no warning of its own");
         return ExitCode::SUCCESS;
     }
     eprintln!(
@@ -230,13 +262,22 @@ impl Window {
 
     /// Triggers the window's action named `name`, as a click does, and lets the window run.
     fn press(&self, name: &str) {
-        assert!(self.app.trigger(name), "the window has no action {name}");
+        assert!(
+            self.app.trigger(name),
+            "the window has no enabled action {name}"
+        );
         self.settle();
     }
 }
 
 /// The window's run: each step waits for the session's event that the QML then shows.
 fn child() -> ! {
+    // a panic on any thread, the session's included, ends the run, so the parent sees it fail
+    let report = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        report(info);
+        std::process::exit(101);
+    }));
     let world = World::new(hold);
     world.systemd.set_journal(&["kanata[1]: error in config"]);
     let mut window = Window::open(&world);

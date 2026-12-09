@@ -1,7 +1,7 @@
 //! The one session of the KDE frontend, and the bridges that hear it (ADR 0008).
 //!
-//! The first bridge QML creates starts the session ([`start`]) on the parts the app gave ([`prepare`]); its closures for the UI thread go through that object's
-//! queue, and there each event goes to every bridge that listens ([`listen`]). A page's bridge is created after the
+//! The first bridge QML creates starts the session ([`start`]) on the parts the app gave ([`prepare`]); its closures for
+//! the UI thread go through that object's queue, and there each event goes to every bridge that listens ([`listen`]). A page's bridge is created after the
 //! session's first events, so the hub keeps the last keyboard view and hands it to a listener that comes later. The hub
 //! lives on the UI thread alone: no lock, and nothing shared between threads.
 
@@ -44,6 +44,10 @@ where
 /// Starts the session, once; every closure it has for the UI thread is queued on `object`'s.
 pub fn start<T: Threading + 'static>(object: CxxQtThread<T>) {
     let Some(starter) = HUB.with(|hub| hub.borrow_mut().starter.take()) else {
+        debug_assert!(
+            HUB.with(|hub| hub.borrow().session.is_some()),
+            "a bridge was created before App::new prepared the session"
+        );
         return;
     };
     let session = starter(Box::new(move |job| {

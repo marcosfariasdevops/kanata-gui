@@ -75,8 +75,8 @@ impl App {
         }
     }
 
-    /// Triggers the action whose `objectName` is `name`, as a click on it would; false when the window has none. A
-    /// disabled action does nothing.
+    /// Triggers the action whose `objectName` is `name`, as a click on it would; false when the window has none or it is
+    /// disabled.
     #[must_use]
     pub fn trigger(&self, name: &str) -> bool {
         self.engine

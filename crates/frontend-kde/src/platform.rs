@@ -27,7 +27,7 @@ pub fn loaded(engine: &QQmlApplicationEngine) -> bool {
     ffi::loaded(engine)
 }
 
-/// Triggers the action whose `objectName` is `name` in the engine's windows; false when there is none.
+/// Triggers the action whose `objectName` is `name` in the engine's windows; false when there is none or it is disabled.
 pub fn trigger(engine: &QQmlApplicationEngine, name: &QString) -> bool {
     ffi::trigger(engine, name)
 }

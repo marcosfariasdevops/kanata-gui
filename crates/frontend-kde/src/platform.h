@@ -7,7 +7,7 @@
 void choose_style(const QQmlApplicationEngine& engine);
 
 // Triggers the first object named `name` (its objectName) under the engine's root objects, an action, as a click on it would;
-// false when there is none.
+// false when there is none or it is disabled.
 bool trigger(const QQmlApplicationEngine& engine, const QString& name);
 
 // Whether the engine made a root object, the window: false when its QML failed to load.
