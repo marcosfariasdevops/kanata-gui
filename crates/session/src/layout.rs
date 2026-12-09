@@ -46,6 +46,19 @@ impl Source {
     }
 }
 
+impl Source {
+    /// Where the labels come from, for the diagnostic report.
+    #[must_use]
+    pub const fn report(self) -> Message {
+        match self {
+            Self::Kde => Message::DiagSourceKde,
+            Self::Gnome => Message::DiagSourceGnome,
+            Self::SystemDefault => Message::DiagSourceSystem,
+            Self::Fallback => Message::DiagSourceFallback,
+        }
+    }
+}
+
 /// A layout a source reported.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Found {

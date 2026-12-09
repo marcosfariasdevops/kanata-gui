@@ -174,7 +174,12 @@ fn parent() -> ExitCode {
 /// does not start with [`MARK`] goes on the message before it, or is a message of its own (output that is not Qt's).
 fn unexpected(stderr: &str) -> Vec<String> {
     let mut messages: Vec<String> = Vec::new();
-    for line in stderr.lines() {
+    // the app's own log (kanata_gui_core::log) shares stderr: a line of its levels is no message of Qt's
+    let own = ["ERROR ", "WARN ", "INFO ", "DEBUG "];
+    for line in stderr
+        .lines()
+        .filter(|line| !own.iter().any(|level| line.starts_with(level)))
+    {
         match messages.last_mut() {
             Some(last) if !line.starts_with(MARK) => {
                 last.push('\n');
@@ -362,6 +367,14 @@ fn child() -> ! {
     }
     window.state("kanata failed", |s| matches!(s.unit, Unit::Failed { .. }));
     window.press("showJournal");
+
+    // the report of a failed kanata, put on the clipboard
+    window.press("copyDiagnostics");
+    let report = window.until("the diagnostic report", |e| match e {
+        Event::Diagnostics(text) => Some(text.clone()),
+        _ => None,
+    });
+    assert!(report.contains("Unit: Failed"), "{report}");
 
     // the pages of the drawer
     window.press("about");
