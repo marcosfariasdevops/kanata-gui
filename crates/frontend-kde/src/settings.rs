@@ -64,10 +64,6 @@ mod ffi {
         /// Run the bundled kanata.
         #[qinvokable]
         fn use_bundled_kanata(self: Pin<&mut Settings>);
-
-        /// The user dismissed the settings problem.
-        #[qinvokable]
-        fn dismiss_problem(self: Pin<&mut Settings>);
     }
 
     impl cxx_qt::Threading for Settings {}
@@ -134,10 +130,6 @@ impl ffi::Settings {
     fn use_bundled_kanata(mut self: Pin<&mut Self>) {
         self.as_mut().set_refused(QString::default());
         hub::with(Session::use_bundled_kanata);
-    }
-
-    fn dismiss_problem(self: Pin<&mut Self>) {
-        self.set_problem(QString::default());
     }
 
     /// Runs on the UI thread: one event of the session's.

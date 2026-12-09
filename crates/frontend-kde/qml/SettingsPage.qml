@@ -34,12 +34,6 @@ Kirigami.ScrollablePage {
             type: Kirigami.MessageType.Warning
             visible: page.settings.problem !== ""
             text: page.settings.problem
-            showCloseButton: true
-            onVisibleChanged: {
-                if (!visible) {
-                    page.settings.dismissProblem();
-                }
-            }
         }
 
         Kirigami.InlineMessage {

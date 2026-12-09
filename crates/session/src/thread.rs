@@ -236,7 +236,7 @@ struct Runner<S, E> {
     /// What the last search for the kanata program found, for the diagnostic report.
     found: Option<Located>,
     /// The port the link goes to: the one the last start used, or the setting at start-up. A change of the setting
-    /// is for the next start.
+    /// restarts kanata when it runs, and with it the link.
     link_port: u16,
     /// What to do once the start or stop under way ends.
     after_job: AfterJob,
