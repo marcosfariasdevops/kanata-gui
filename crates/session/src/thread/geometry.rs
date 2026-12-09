@@ -91,6 +91,9 @@ where
                     name: layout.name,
                 }));
             }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                self.refuse_geometry(&Refusal::NameTaken(layout.name));
+            }
             Err(e) => {
                 let message = Message::GeometryUnwritable {
                     reason: e.to_string(),

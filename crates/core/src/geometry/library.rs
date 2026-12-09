@@ -44,16 +44,23 @@ impl Library {
         }
     }
 
-    /// Saves `layout`, replacing an earlier one of the same id, and returns the id.
+    /// Saves `layout` and returns the id. A layout already saved under the same id is never replaced.
     ///
     /// # Errors
-    /// `InvalidInput` when the name has nothing a file name can hold ([`super::Draft::build`] refuses such a name first); any I/O
+    /// `AlreadyExists` when a file has the id, `InvalidInput` when the name has nothing a file name can hold ([`super::Draft::build`] refuses such a name first); any I/O
     /// error from the write.
     pub fn save(&self, layout: &Layout) -> io::Result<String> {
         let id = slug(&layout.name)
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "the layout has no name"))?;
         let json = serde_json::to_string_pretty(layout).map_err(io::Error::other)?;
         fsutil::ensure_private_dir(&self.dir)?;
+        // why: a name that makes the file name of a layout already saved must not overwrite it
+        if self.file(&id).symlink_metadata().is_ok() {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "a layout with this name is saved",
+            ));
+        }
         fsutil::write_atomic(&self.file(&id), format!("{json}\n").as_bytes())?;
         Ok(id)
     }

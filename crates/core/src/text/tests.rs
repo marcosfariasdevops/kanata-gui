@@ -130,6 +130,10 @@ fn the_presets() -> Vec<Message> {
         Message::GeometryUnwritable {
             reason: s("denied"),
         },
+        Message::GeometryNameTaken { name: s("Corne") },
+        Message::GeometryTemplateKeys {
+            keys: s("caps, esc"),
+        },
     ]
 }
 

@@ -1,0 +1,22 @@
+{
+  "schema": 6,
+  "layout": "ansi",
+  "custom_layout": {
+    "name": "Split 2x2",
+    "keys": [
+      { "code": 30, "x": 0, "y": 0, "w": 1, "h": 1 },
+      { "code": 31, "x": 1, "y": 0, "w": 1, "h": 1 },
+      { "code": 36, "x": 3, "y": 0, "w": 1, "h": 1 },
+      { "code": 37, "x": 4, "y": 0, "w": 1, "h": 1 }
+    ]
+  },
+  "layers": [
+    {
+      "id": 0,
+      "name": "base",
+      "keys": {
+        "30": { "type": "key", "code": 31 }
+      }
+    }
+  ]
+}

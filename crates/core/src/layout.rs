@@ -73,7 +73,7 @@ pub struct Rect {
     pub h: f32,
 }
 
-// why: the sizes of a layout are finite numbers (`Layout::validate` refuses a size that is not positive, which NaN is not), so equality is reflexive and a preset that carries a layout can be `Eq`
+// why: a layout that is read passes `Layout::validate`, which refuses a position or size that is not finite (and a size that is not positive), so no NaN is in one and equality is reflexive; a preset that carries a layout can be `Eq`
 impl Eq for Rect {}
 
 impl Rect {
@@ -155,6 +155,8 @@ pub enum LayoutError {
     NoKanataName(u16),
     /// The keys with these codes share area.
     Overlap(u16, u16),
+    /// The layout has no keys.
+    NoKeys,
 }
 
 impl std::fmt::Display for LayoutError {
@@ -167,6 +169,7 @@ impl std::fmt::Display for LayoutError {
             LayoutError::DuplicateCode(c) => write!(f, "evdev code {c} appears twice"),
             LayoutError::NoKanataName(c) => write!(f, "evdev code {c} has no kanata name"),
             LayoutError::Overlap(a, b) => write!(f, "keys {a} and {b} overlap"),
+            LayoutError::NoKeys => write!(f, "the layout has no keys"),
         }
     }
 }
@@ -194,15 +197,19 @@ impl Layout {
         Ok(layout)
     }
 
-    /// Checks that every rectangle has a positive width and height, no code appears twice, every
+    /// Checks that there is a key, every rectangle has finite numbers and a positive width and height, no code appears twice, every
     /// code has a kanata name, and no two keys overlap (every rectangle of an L-shaped key counts).
     ///
     /// # Errors
     /// The first problem found.
     pub fn validate(&self) -> Result<(), LayoutError> {
+        if self.keys.is_empty() {
+            return Err(LayoutError::NoKeys);
+        }
         let mut seen = HashSet::new();
         for k in &self.keys {
-            if k.rects().any(|r| r.w <= 0.0 || r.h <= 0.0) {
+            let finite = |r: &Rect| [r.x, r.y, r.w, r.h].iter().all(|v| v.is_finite());
+            if k.rects().any(|r| !finite(&r) || r.w <= 0.0 || r.h <= 0.0) {
                 return Err(LayoutError::BadSize(k.code));
             }
             if !seen.insert(k.code) {

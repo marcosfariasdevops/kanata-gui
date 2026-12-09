@@ -248,11 +248,16 @@ fn kle_decals_take_room_but_are_not_keys() {
 
 #[test]
 fn kle_rotation_turns_the_keys_about_the_point_and_drops_the_angle() {
-    // a key whose centre is 1.5 right of the pivot, turned a quarter, has its centre 1.5 below it
+    // a key whose centre is 1.5 right of the pivot, turned a quarter, has its centre 1.5 below it; it is drawn a little
+    // smaller than the key (ROTATED_MARGIN) about that centre
     let json = r#"[[{"r":90,"rx":0,"ry":0,"x":1},"A"]]"#;
     let draft = import(json, None).unwrap();
     let r = draft.keys[0].rect;
-    assert_eq!((r.x, r.y, r.w, r.h), (-1.0, 1.0, 1.0, 1.0));
+    let near = |a: f32, b: f32| (a - b).abs() < 0.002;
+    assert!(
+        near(r.x, -0.99) && near(r.y, 1.01) && near(r.w, 0.98) && near(r.h, 0.98),
+        "{r:?}"
+    );
 }
 
 #[test]
@@ -332,9 +337,17 @@ fn the_library_saves_lists_gets_and_removes() {
             layout: layout.clone()
         }]
     );
-    // saving again replaces
-    assert_eq!(lib.save(&layout).unwrap(), id);
+    // a name that makes the same file is refused, and the saved one stays
+    let err = lib.save(&layout).unwrap_err();
+    assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
+    let mut again = layout.clone();
+    again.name = "my corne".to_owned();
+    assert_eq!(
+        lib.save(&again).unwrap_err().kind(),
+        std::io::ErrorKind::AlreadyExists
+    );
     assert_eq!(lib.list().len(), 1);
+    assert_eq!(lib.get(&id), Some(layout.clone()));
     lib.remove(&id).unwrap();
     lib.remove(&id).unwrap();
     assert_eq!(lib.list(), Vec::<Stored>::new());
@@ -367,6 +380,7 @@ fn every_refusal_reads_as_a_sentence() {
             available: vec!["A".to_owned()],
         },
         Refusal::NameEmpty,
+        Refusal::NameTaken("Corne".to_owned()),
         Refusal::Unassigned(vec!["#1".to_owned()]),
         Refusal::Doubled(vec![(
             "a".to_owned(),
@@ -415,4 +429,66 @@ fn a_preset_carries_its_imported_geometry_and_a_built_in_one_is_unchanged() {
         .and_then(|rest| rest.split(')').next())
         .unwrap();
     assert_eq!(defsrc.split_whitespace().count(), 42, "{config}");
+}
+
+#[test]
+fn a_corne_with_rotated_thumbs_imports_and_the_thumbs_do_not_overlap() {
+    let draft = import(include_str!("fixtures/corne-rotated-kle.json"), None).unwrap();
+    assert_eq!(draft.keys.len(), 42);
+    let layout = draft.build("Corne", &assigned(&draft)).unwrap();
+    assert_eq!(layout.keys.len(), 42);
+    // a key turned 15 degrees is drawn smaller than 1 unit, and its neighbours clear it
+    let space = draft.keys.iter().find(|k| k.legend == "Space").unwrap();
+    assert!(space.rect.w < 0.9 && space.rect.w > 0.7, "{:?}", space.rect);
+    assert!((space.rect.w - space.rect.h).abs() < 2.5e-3);
+    // the left cluster sits under the left half and the right one under the right half
+    let enter = draft.keys.iter().find(|k| k.legend == "Enter").unwrap();
+    assert!(space.rect.x < 6.0 && enter.rect.x > 6.0);
+    assert!(space.rect.y > 3.0 && enter.rect.y > 3.0);
+}
+
+#[test]
+fn a_key_turned_a_quarter_keeps_its_size_and_one_turned_45_degrees_shrinks() {
+    let quarter = import(r#"[[{"r":90,"rx":0,"ry":0,"w":2,"x":1},"A"]]"#, None).unwrap();
+    // a quarter turn of a 2 by 1 key is a 1 by 2 key, which fits as it is, less the margin
+    let r = quarter.keys[0].rect;
+    assert!(
+        (r.w - 0.98).abs() < 0.01 && (r.h - 1.96).abs() < 0.01,
+        "{r:?}"
+    );
+    let eighth = import(r#"[[{"r":45,"rx":0,"ry":0,"x":1},"A"]]"#, None).unwrap();
+    let r = eighth.keys[0].rect;
+    assert!((r.w - 0.693).abs() < 0.01, "{r:?}");
+}
+
+#[test]
+fn a_template_that_needs_keys_the_board_lacks_is_refused_naming_them() {
+    use crate::presets::{self, List, Refusal as PresetRefusal};
+    use crate::store::Store;
+    use crate::templates::Template;
+
+    let dir = TempDir::new();
+    let store = Store::open(&dir.path().join("kanata-gui")).unwrap();
+    let list = List::read(&store, None, None, false).unwrap();
+    let draft = import(CORNE_QMK, None).unwrap();
+    let layout = draft.build("Corne", &assigned(&draft)).unwrap();
+
+    // the Corne has no Caps Lock
+    let refused =
+        presets::create_on_geometry(&store, &list, "caps", &layout, Some(Template::CapsEscCtrl));
+    let Err(PresetRefusal::TemplateNeedsKeys(keys)) = refused else {
+        panic!("not refused: {refused:?}");
+    };
+    assert_eq!(keys, ["caps"]);
+    let said = text::english(&PresetRefusal::TemplateNeedsKeys(keys).message());
+    assert!(said.contains("caps"), "{said}");
+
+    // the home row is all on it
+    let name =
+        presets::create_on_geometry(&store, &list, "home", &layout, Some(Template::HomeRowMods))
+            .unwrap();
+    let crate::store::Loaded::App(preset) = store.load(&name).unwrap() else {
+        panic!("not an app preset");
+    };
+    assert_eq!(preset.geometry(), layout);
 }

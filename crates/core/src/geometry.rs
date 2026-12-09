@@ -50,6 +50,8 @@ pub enum Refusal {
     },
     /// The layout has no name.
     NameEmpty,
+    /// Another saved layout has this name, or one that makes the same file name.
+    NameTaken(String),
     /// These keys (described, in file order) have no code.
     Unassigned(Vec<String>),
     /// These codes (by kanata name) are on more than one key, with the keys.
@@ -81,6 +83,7 @@ impl Refusal {
                 available: available.join(", "),
             },
             Self::NameEmpty => Message::GeometryNameEmpty,
+            Self::NameTaken(name) => Message::GeometryNameTaken { name: name.clone() },
             Self::Unassigned(keys) => Message::GeometryUnassigned {
                 keys: keys.join(", "),
             },

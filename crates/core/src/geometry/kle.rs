@@ -2,8 +2,9 @@
 //! apply to the keys after them. The rules are those of kle-serial: the cursor moves along the row by each key's width, down
 //! one unit at the end of a row, and `r`, `rx` and `ry` rotate the keys that follow about a point.
 //!
-//! The layout format has axis-aligned rectangles only, so a rotated key keeps its size and its centre where the rotation put
-//! it, and loses its angle. Keys of a rotated thumb cluster that then overlap are refused by the checks of [`super::Draft`].
+//! The layout format has axis-aligned rectangles only, so a rotated key keeps its centre where the rotation put it and is
+//! drawn as the largest axis-aligned rectangle of its own proportions that fits inside it, a little smaller still, so that
+//! the neighbours of a rotated thumb cluster do not overlap as squares. It loses its angle.
 
 use super::{Draft, DraftKey, Refusal, rect_from};
 use crate::layout::Rect;
@@ -152,7 +153,12 @@ fn key(cursor: &Cursor, next: &Next, label: &str, w: f64, h: f64) -> DraftKey {
     }
 }
 
-/// The rectangle at `x`, `y` of size `w` by `h` after the cursor's rotation: its centre turns about the rotation point.
+/// How much smaller than the largest fit a rotated key is drawn, so two keys that touch inside the rotation do not overlap
+/// by a rounding.
+const ROTATED_MARGIN: f64 = 0.98;
+
+/// The rectangle at `x`, `y` of size `w` by `h` after the cursor's rotation: its centre turns about the rotation point, and
+/// the rectangle shrinks to what fits inside the turned key.
 fn place(cursor: &Cursor, x: f64, y: f64, w: f64, h: f64) -> Rect {
     if near(cursor.angle, 0.0) {
         return rect_from(x, y, w, h);
@@ -161,5 +167,18 @@ fn place(cursor: &Cursor, x: f64, y: f64, w: f64, h: f64) -> Rect {
     let (dx, dy) = (x + w / 2.0 - cursor.rx, y + h / 2.0 - cursor.ry);
     let cx = cursor.rx + dx * cos - dy * sin;
     let cy = cursor.ry + dx * sin + dy * cos;
+    // whole quarter turns only swap the sides; the rest of the angle is what the corners must clear. The corners of a
+    // rectangle of the turned key's proportions, scaled by `fit` about the centre, lie inside the key.
+    let quarters = (cursor.angle / 90.0).round();
+    let (sin_rest, cos_rest) = (cursor.angle - quarters * 90.0).to_radians().sin_cos();
+    let (sin_rest, cos_rest) = (sin_rest.abs(), cos_rest.abs());
+    let (w, h) = if quarters.rem_euclid(2.0) > 0.5 {
+        (h, w)
+    } else {
+        (w, h)
+    };
+    let fit =
+        (w / (w * cos_rest + h * sin_rest)).min(h / (w * sin_rest + h * cos_rest)) * ROTATED_MARGIN;
+    let (w, h) = (w * fit, h * fit);
     rect_from(cx - w / 2.0, cy - h / 2.0, w, h)
 }

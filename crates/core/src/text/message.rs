@@ -212,6 +212,12 @@ pub enum Message {
     GeometryUnwritable {
         reason: String,
     },
+    GeometryNameTaken {
+        name: String,
+    },
+    GeometryTemplateKeys {
+        keys: String,
+    },
     /// The page of the presets while the store has none.
     PresetsEmpty,
     // The text presets (#29).
@@ -1485,6 +1491,16 @@ impl Message {
             )
             .with("a", a)
             .with("b", b),
+            Self::GeometryNameTaken { name } => tr(
+                "@info:status why a keyboard geometry was not saved; {name} is the name given",
+                "A keyboard named {name} is already saved. Give this one another name.",
+            )
+            .with("name", name),
+            Self::GeometryTemplateKeys { keys } => tr(
+                "@info:status why a preset was not made from a template on an imported keyboard; {keys} lists the kanata names of the keys the keyboard lacks",
+                "The template needs keys this keyboard does not have: {keys}.",
+            )
+            .with("keys", keys),
             Self::GeometryUnwritable { reason } => tr(
                 "@info:status why a keyboard geometry was not saved; {reason} is the system's message",
                 "The keyboard cannot be saved: {reason}.",

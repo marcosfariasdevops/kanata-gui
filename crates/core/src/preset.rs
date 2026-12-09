@@ -9,7 +9,8 @@
 //! of silently losing data. Adding a field to the file format therefore bumps [`SCHEMA`], with a
 //! migration in the store. Schema 2 (#33) added the tap-hold action and the preset's tap-hold timings, schema 3 (#34) the
 //! one-shot action and the preset's one-shot timeout, schema 4 (#35) the macro action, and schema 5 (#31) the preset's
-//! `process-unmapped-keys` setting and its keyboards to leave alone: an older app sees a file of a newer schema as too
+//! `process-unmapped-keys` setting and its keyboards to leave alone, and schema 6 (#46) the preset's own imported keyboard geometry,
+//! `custom_layout`: an older app sees a file of a newer schema as too
 //! new and offers it read-only, where it would otherwise call it invalid.
 
 use crate::devices;
@@ -18,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The schema version `Preset::new` writes.
-pub const SCHEMA: u32 = 5;
+pub const SCHEMA: u32 = 6;
 
 /// The preset's one-shot timeout when it sets none, in milliseconds (kanata's own example value, #34).
 pub const ONE_SHOT_TIMEOUT: u16 = 500;
@@ -433,7 +434,7 @@ mod tests {
             .keys
             .insert(31, Action::LayerSwitch { layer: LayerId(0) });
         let json = serde_json::to_string(&p).unwrap();
-        assert!(json.starts_with(r#"{"schema":5,"layout":"iso","#), "{json}");
+        assert!(json.starts_with(r#"{"schema":6,"layout":"iso","#), "{json}");
         assert!(json.contains(r#""type":"key_with_mods""#), "{json}");
         assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
     }
