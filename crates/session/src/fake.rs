@@ -290,6 +290,7 @@ impl World {
             processes: self.processes.clone(),
             uid: 1000,
             dirs: self.dirs(),
+            home: self.dir.0.clone(),
             layout: self.layout.clone(),
             default_port: Fake::unused_addr().port(),
             tick: Duration::from_millis(10),
