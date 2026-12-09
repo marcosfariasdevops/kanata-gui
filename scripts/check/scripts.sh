@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tests of the checks in scripts/check that CI runs without a build: boundary.sh, i18n.sh, install.sh and scripts/ci/image.sh --check pass on the tree, and fails, with the right
+# Tests of the checks in scripts/check that CI runs without a build: boundary.sh, i18n.sh (the QML, the Blueprint and the Rust), install.sh and scripts/ci/image.sh --check pass on the tree, and fails, with the right
 # message, on a copy of the tree with one breach injected, one kind at a time; and scripts/release/tag.test.sh and scripts/ci/foreign-matrix.test.sh. Run it in the dev box:
 # sh scripts/dev/box sh scripts/check/scripts.sh
 set -eu
@@ -57,7 +57,14 @@ for row in \
   'a socket|pub fn f() { let _ = std::net::TcpStream::connect("x"); }|a socket' \
   'a D-Bus call|pub fn f() { let _ = zbus::blocking::Connection::session(); }|a D-Bus call' \
   'a timer|pub fn f() { let _ = std::time::Instant::now(); }|a timer' \
-  'a sleep|pub fn f() { sleep(d); }|a timer'; do
+  'a sleep|pub fn f() { sleep(d); }|a timer' \
+  'a GLib timeout|pub fn f() { glib::timeout_add_local(d, || glib::ControlFlow::Break); }|a timer' \
+  'a GLib future|pub fn f() { glib::spawn_future_local(async {}); }|a future on the main loop' \
+  'a GIO thread|pub fn f() { gio::spawn_blocking(|| {}); }|a thread; the session owns the threads' \
+  'a GIO subprocess|pub fn f() { let _ = gio::Subprocess::newv(&[], f); }|a spawned process' \
+  'a GIO file|pub fn f() { let _ = gio::File::for_path("x"); }|file I/O' \
+  'a GIO setting|pub fn f() { let _ = gio::Settings::new("x"); }|file I/O' \
+  'a GIO D-Bus connection|pub fn f() { let _ = gio::DBusConnection::for_address_sync(a); }|a D-Bus call'; do
   what=${row%%|*}
   rest=${row#*|}
   line=${rest%|*}
@@ -66,6 +73,10 @@ for row in \
   append "$fe" "$line"
   expect "boundary: $what in a frontend" fail "$text" boundary
 done
+# a gio::File a file chooser hands over is a path, which a frontend passes on
+fresh
+append "$fe" 'pub fn f(file: &gio::File) -> Option<std::path::PathBuf> { file.path() }'
+expect 'boundary: a chosen gio::File in a frontend' ok '' boundary
 # the C++ and the QML of a frontend are read too
 fresh
 printf 'void f() { QThread t; }\n' > "$ws/crates/frontend-kde/src/x.cpp"
@@ -168,6 +179,19 @@ expect 'i18n: a translation call in the QML' fail 'a translation call in QML' i1
 i18n_fresh
 append crates/frontend-kde/qml/Main.qml 'Controls.Label { text: Words.appTitle; icon.name: "view-refresh" }'
 expect 'i18n: a message and an icon name in the QML' ok '' i18n
+blp=crates/frontend-gnome/ui/window.blp
+i18n_fresh
+append "$blp" 'Label { label: "Start now"; }'
+expect 'i18n: a word in a user-visible property of a Blueprint file' fail 'a string in a user-visible property' i18n
+i18n_fresh
+append "$blp" 'Label { label: _("Start"); }'
+expect 'i18n: a translation call in a Blueprint file' fail 'a translation call in Blueprint' i18n
+i18n_fresh
+append "$blp" 'Label { name: "two words"; }'
+expect 'i18n: a string that reads like words in a Blueprint file' fail 'a string that reads like words' i18n
+i18n_fresh
+append "$blp" 'Image { name: "startIcon"; icon-name: "view-refresh-symbolic"; }'
+expect 'i18n: a widget name and an icon name in a Blueprint file' ok '' i18n
 i18n_fresh
 append crates/core/src/lib.rs 'pub fn shown() -> &'"'"'static str { "Hello there my friend" }'
 expect 'i18n: a sentence literal in the Rust' fail 'words for the user outside the text module' i18n
@@ -210,7 +234,7 @@ expect 'i18n: a message whose context is not a literal' fail 'takes its context 
 fl=$tmp/flatpak
 flatpak_check() { FLATPAK_DIR=$fl sh scripts/check/flatpak.sh; }
 manifest=dev.marcosfarias.KanataGui.Kde.yml
-fresh_flatpak() { rm -rf "$fl" && mkdir -p "$fl" && cp packaging/flatpak/$manifest "$fl/"; }
+fresh_flatpak() { rm -rf "$fl" && mkdir -p "$fl" && cp packaging/flatpak/*.yml "$fl/"; }
 fresh_flatpak
 expect 'flatpak: the tree passes' ok 'flatpak: ok' flatpak_check
 fresh_flatpak
@@ -225,6 +249,14 @@ expect 'flatpak: a permission the ADRs ask for, missing' fail 'finish-arg --talk
 fresh_flatpak
 sed -i 's|^separate-locales: false$|separate-locales: true|' "$fl/$manifest"
 expect 'flatpak: locales split off' fail 'separate-locales is not false' flatpak_check
+# the GNOME Flatpak is held to its own list: GNOME's runtime, and no KDE layout source
+gnome_manifest=dev.marcosfarias.KanataGui.Gnome.yml
+fresh_flatpak
+sed -i 's|^  - --share=network$|  - --share=network\n  - --talk-name=org.kde.keyboard|' "$fl/$gnome_manifest"
+expect 'flatpak: the KDE layout source in the GNOME Flatpak' fail 'finish-arg --talk-name=org.kde.keyboard is not in the ADRs' flatpak_check
+fresh_flatpak
+sed -i 's|^runtime: org.gnome.Platform$|runtime: org.kde.Platform|' "$fl/$gnome_manifest"
+expect 'flatpak: the GNOME Flatpak on the KDE runtime' fail 'the runtime is not org.gnome.Platform' flatpak_check
 
 # install.sh: the layout of packaging/install.manifest as it is, then a copy of the manifest with one breach, whose source may be a broken
 # copy of a file in $tmp/files (stage.sh takes the copy from PACKAGE_MANIFEST)
