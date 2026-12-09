@@ -40,13 +40,48 @@ fn comments_and_strings_are_not_read() {
     assert_eq!(dangers(";; (cmd a)\n(defsrc a)"), []);
     assert_eq!(dangers("#| (danger-enable-cmd yes) |# (defsrc a)"), []);
     assert_eq!(dangers("(macro \"cmd\")"), []);
-    assert_eq!(dangers("(macro \"a \\\" cmd\")"), []);
     // a comment ends where it ends: what follows is read
     assert_eq!(dangers(";; a\n(cmd a)"), [Danger::Cmd]);
     assert_eq!(dangers("#| a |#(cmd a)"), [Danger::Cmd]);
-    // an unclosed one reaches the end
+    // an unclosed block comment or string reaches the end
     assert_eq!(dangers("#| (cmd a)"), []);
     assert_eq!(dangers("(macro \"(cmd a)"), []);
+}
+
+#[test]
+fn a_string_has_no_escapes_as_in_kanatas_reader() {
+    // the backslash does not keep the quote in the string: the string is `a \`, and cmd is a word
+    assert_eq!(dangers("(macro \"a \\\" cmd\")"), [Danger::Cmd]);
+    // a string ends at the end of its line, so the next line is read
+    assert_eq!(dangers("(macro \"a\n(cmd b)"), [Danger::Cmd]);
+}
+
+#[test]
+fn a_block_comment_does_not_nest() {
+    assert_eq!(dangers("#| a #| b |# (cmd c) |#"), [Danger::Cmd]);
+    assert_eq!(dangers("#| a #| (cmd b) |# c |#"), []);
+    // `#|#` does not close itself
+    assert_eq!(dangers("#|# (cmd a) |#"), []);
+}
+
+#[test]
+fn a_raw_string_runs_to_its_closing_mark() {
+    assert_eq!(dangers("(macro r#\"(cmd a)\"#)"), []);
+    assert_eq!(dangers("(macro r#\"a \" (cmd b)\"#)"), []);
+    assert_eq!(dangers("(macro r#\"a\"# (cmd b))"), [Danger::Cmd]);
+    // an `r` that does not open a raw string is a word's letter
+    assert_eq!(dangers("(r (cmd a))"), [Danger::Cmd]);
+}
+
+#[test]
+fn comment_marks_inside_a_word_are_plain_characters() {
+    // `a;;` is a word, so the cmd after it is read
+    assert_eq!(dangers("(a;;(cmd x))"), [Danger::Cmd]);
+    assert_eq!(dangers("(a#|(cmd x)|#)"), [Danger::Cmd]);
+    // a single semicolon starts a word
+    assert_eq!(dangers("(; (cmd x))"), [Danger::Cmd]);
+    // a quote ends a word
+    assert_eq!(dangers("(cmd\"x\")"), [Danger::Cmd]);
 }
 
 #[test]
