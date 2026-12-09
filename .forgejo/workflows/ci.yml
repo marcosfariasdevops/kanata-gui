@@ -65,7 +65,10 @@ jobs:
       # required status means GitHub was green; the steps below run when it names forgejo
       - name: where
         id: where
-        run: echo "run=$(sh scripts/ci/ci-on.sh forgejo)" >> "$GITHUB_OUTPUT"
+        # why: assigned before the echo, so a CI_ON that ci-on.sh refuses fails the step instead of skipping every check below
+        run: |
+          run=$(sh scripts/ci/ci-on.sh forgejo)
+          echo "run=$run" >> "$GITHUB_OUTPUT"
       - name: github
         if: ${{ steps.where.outputs.run == 'false' }}
         env:
@@ -205,7 +208,10 @@ jobs:
       # required status means GitHub was green; the steps below run when it names forgejo
       - name: where
         id: where
-        run: echo "run=$(sh scripts/ci/ci-on.sh forgejo)" >> "$GITHUB_OUTPUT"
+        # why: assigned before the echo, so a CI_ON that ci-on.sh refuses fails the step instead of skipping every check below
+        run: |
+          run=$(sh scripts/ci/ci-on.sh forgejo)
+          echo "run=$run" >> "$GITHUB_OUTPUT"
       - name: github
         if: ${{ steps.where.outputs.run == 'false' }}
         env:

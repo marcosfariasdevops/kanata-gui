@@ -1,6 +1,6 @@
 #!/bin/sh
 # Tests of the checks in scripts/check that CI runs without a build: boundary.sh, i18n.sh, install.sh and scripts/ci/image.sh --check pass on the tree, and fails, with the right
-# message, on a copy of the tree with one breach injected, one kind at a time; and scripts/release/foreign-matrix.test.sh, tag.test.sh, release-on.sh and scripts/ci/ci-on.sh. Run it in the dev box:
+# message, on a copy of the tree with one breach injected, one kind at a time; and scripts/release/foreign-matrix.test.sh, tag.test.sh, release-on.sh, scripts/ci/ci-on.sh and scripts/ci/status.sh (against a fake GitHub). Run it in the dev box:
 # sh scripts/dev/box sh scripts/check/scripts.sh
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -327,6 +327,28 @@ printf 'CI_ON=gitlab\n' > "$on/packaging/package.env"
 expect 'ci-on: an unknown CI_ON' fail "is 'gitlab', not github or forgejo" sh "$on/scripts/ci/ci-on.sh" github
 expect 'ci-on: the tree names a forge' ok '' sh scripts/ci/ci-on.sh github
 expect 'status: a commit that is not a hash' fail 'usage' sh scripts/ci/status.sh 'HEAD;x'
+# GitHub's answers to scripts/ci/status.sh, from a curl on PATH that prints $FAKE_RUN for the runs (one ci.yml run and a run of
+# another workflow), a failed job for the jobs and a line for a log; GH_TOKEN keeps gh out
+fake=$tmp/fake-curl
+mkdir -p "$fake"
+cat > "$fake/curl" <<'EOF'
+#!/bin/sh
+for url; do :; done
+case $url in
+  *head_sha=*) printf '{"workflow_runs":[%s,{"path":".github/workflows/release.yml","status":"completed","conclusion":"success","id":9,"run_number":9,"run_attempt":1}]}' "$FAKE_RUN" ;;
+  */logs) echo "the failing line" ;;
+  */jobs\?*) printf '{"jobs":[{"id":5,"html_url":"https://x/job/5","name":"check","conclusion":"failure"},{"id":6,"html_url":"u","name":"kde","conclusion":"success"}]}' ;;
+esac
+EOF
+chmod +x "$fake/curl"
+run() { printf '{"path":".github/workflows/ci.yml","status":"%s","conclusion":%s,"id":7,"run_number":7,"run_attempt":1}' "$1" "$2"; }
+sha=0123456789abcdef0123456789abcdef01234567
+expect 'status: a green run' ok 'success' env PATH="$fake:$PATH" GH_TOKEN=x FAKE_RUN="$(run completed '"success"')" sh scripts/ci/status.sh "$sha"
+expect 'status: a failed run names the job and its log' fail 'the failing line' env PATH="$fake:$PATH" GH_TOKEN=x FAKE_RUN="$(run completed '"failure"')" sh scripts/ci/status.sh "$sha"
+expect 'status: a cancelled run fails' fail 'failure' env PATH="$fake:$PATH" GH_TOKEN=x FAKE_RUN="$(run completed '"cancelled"')" sh scripts/ci/status.sh "$sha"
+expect 'status: a running run is pending' fail 'pending' env PATH="$fake:$PATH" GH_TOKEN=x FAKE_RUN="$(run in_progress null)" sh scripts/ci/status.sh "$sha"
+expect 'status: --wait 0 gives up at once' fail 'pending' env PATH="$fake:$PATH" GH_TOKEN=x FAKE_RUN="$(run queued null)" sh scripts/ci/status.sh --wait 0 "$sha"
+expect 'status: no run of ci.yml is pending' fail 'pending' env PATH="$fake:$PATH" GH_TOKEN=x FAKE_RUN="$(run completed '"success"' | sed 's/ci.yml/other.yml/')" sh scripts/ci/status.sh "$sha"
 
 [ "$fails" = 0 ] || { echo "$fails script checks failed" >&2; exit 1; }
 echo "script checks passed"

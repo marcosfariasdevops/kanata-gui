@@ -20,8 +20,8 @@ env:
   BASE_REF: dev
 
 jobs:
-  # why: whether GitHub runs the gate (CI_ON), and the tag of the images, the first 12 hex digits of .forgejo/ci.Containerfile's sha256
-  # as scripts/ci/image.sh makes it
+  # why: whether GitHub runs the gate (CI_ON), and the images' tag, the first 12 hex digits of .forgejo/ci.Containerfile's
+  # sha256 as scripts/ci/image.sh makes it
   where:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -41,6 +41,8 @@ jobs:
           [ "$run" = true ] || echo "CI_ON in packaging/package.env is not github: .forgejo/workflows/ci.yml runs the gate"
           echo "run=$run" >> "$GITHUB_OUTPUT"
           echo "tag=$(sha256sum .forgejo/ci.Containerfile | cut -c1-12)" >> "$GITHUB_OUTPUT"
+          # why: the images are named after the repository, and an image name must be lowercase
+          [ "$GITHUB_REPOSITORY" = "$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')" ] || { echo "ghcr.io needs a lowercase repository name, not $GITHUB_REPOSITORY" >&2; exit 1; }
 
   # why: the base and kde stages of .forgejo/ci.Containerfile as ghcr.io/<repository>/ci-<stage>:<tag>, built here and pushed once per
   # tag (the tag changes with the file), so the jobs below pull them as Forgejo's runner takes its own from the host

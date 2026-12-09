@@ -14,7 +14,8 @@ wait=
 if [ "${1:-}" = --wait ]; then
   shift
   wait=55
-  case ${1:-} in '' | *[!0-9]*) ;; *) wait=$1; shift ;; esac
+  # why: a short sha can be all digits, so a number is the minutes only when a sha follows it
+  if [ $# -ge 2 ]; then case $1 in '' | *[!0-9]*) ;; *) wait=$1; shift ;; esac; fi
 fi
 [ $# = 1 ] || usage
 sha=$1
@@ -61,7 +62,7 @@ for job in json.load(sys.stdin)["jobs"]:
         printf '%s\n' "$jobs" | while read -r id url name; do
           [ -n "$id" ] || continue
           echo "--- job $name: $url"
-          api "actions/jobs/$id/logs" 2>/dev/null | tail -n 100 || echo "(its log needs a login: open the link)"
+          if log=$(api "actions/jobs/$id/logs" 2>/dev/null); then printf '%s\n' "$log" | tail -n 100; else echo "(its log needs a login: open the link)"; fi
         done
         exit 1
         ;;

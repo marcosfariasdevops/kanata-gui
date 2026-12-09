@@ -14,6 +14,8 @@ The local runners share a weak host with Forgejo, and a pull request's gate comp
 
 ## Consequences
 - A step joins the gate in both workflows.
+- GitHub checks the branch's head as pushed, where Forgejo's own run checked its merge into `dev`: a branch behind a `dev` that moved can pass and still break once merged, so merge `dev` into a branch that is far behind before merging it.
+- A `WIP:` pull request's Forgejo jobs wait for GitHub's run like any other.
 - GitHub allows 60 anonymous requests an hour per address: a few pull requests waiting at once can reach it, and then a wait takes longer (a failed request counts as pending). A token with no scope in `GH_STATUS_TOKEN` lifts it to 5000.
 - With `CI_ON=forgejo`, Forgejo's `kde` job starts after `check` ends instead of beside it.
 - A run on GitHub needs the mirror to have pushed the commit; a mirror that stops (an expired token, ADR 0017) leaves every pull request pending.
