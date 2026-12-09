@@ -29,6 +29,8 @@ RUN dnf install -y --setopt=install_weak_deps=False libxkbcommon-devel xkeyboard
 # systemd-sysusers for the udev rule and the sysusers entry of ADR 0014 (systemd-udev brings systemd, which replaces the image's
 # standalone sysusers)
 RUN dnf install -y --setopt=install_weak_deps=False desktop-file-utils appstream systemd-udev && dnf clean all
+# why: the SBOMs of a release (scripts/release/sbom.sh, run by .forgejo/workflows/release.yml's sbom job in this image)
+RUN dnf install -y --setopt=install_weak_deps=False cargo-cyclonedx && dnf clean all
 
 FROM base AS kde
 # standard:begin rust-kirigami
