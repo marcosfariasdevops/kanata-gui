@@ -95,6 +95,13 @@ jobs:
         # flock -o: the sccache server the first compile starts outlives the step and would otherwise inherit the lock's descriptor and
         # hold it until its idle timeout (10 min), stalling the next cargo step
         run: flock -o "$TARGET_DIR.lock" sh -c 'git ls-files -z | xargs -0 touch -- && CARGO_TARGET_DIR=/ci-target sh scripts/check/rust.sh shared'
+      # why: the setup helper run for real (scripts/check/setup.sh, ADR 0014): it changes /etc/group, which only a throwaway container run
+      # as root may, as this job's is. The rust step's tests do not build the binary itself
+      - name: setup
+        if: ${{ steps.changes.outputs.run == 'true' && !startsWith(github.event.pull_request.title, 'WIP:') }}
+        run: |
+          flock -o "$TARGET_DIR.lock" sh -c 'CARGO_TARGET_DIR=/ci-target cargo build -q --locked -p kanata-gui-setup'
+          sh scripts/check/setup.sh /ci-target/debug/kanata-gui-setup
       # why: the frontend boundary of ADR 0008: no toolkit in the shared crates, no thread, process, file, socket, D-Bus call or timer
       # in a frontend (docs/frontends.md); it reads the manifests and the sources, it builds nothing
       - name: boundary
