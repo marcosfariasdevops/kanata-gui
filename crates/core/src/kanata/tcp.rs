@@ -28,8 +28,8 @@
 
 mod protocol;
 
-#[cfg(test)]
-pub(crate) mod fake;
+#[cfg(any(test, feature = "fake"))]
+pub mod fake;
 #[cfg(test)]
 mod tests;
 
@@ -114,6 +114,16 @@ pub trait KanataLink {
 
     /// The events, oldest first. After [`Event::TooOld`] no more come.
     fn events(&self) -> &Receiver<Event>;
+}
+
+impl<T: KanataLink + ?Sized> KanataLink for Box<T> {
+    fn send(&self, command: Command) {
+        (**self).send(command);
+    }
+
+    fn events(&self) -> &Receiver<Event> {
+        (**self).events()
+    }
 }
 
 /// The timing of a [`TcpLink`]; tests shorten it.

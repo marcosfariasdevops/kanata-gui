@@ -5,6 +5,10 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# why: the fakes of systemd and of kanata's TCP server, for the tests of the session and of the headless frontend; no release build enables it
+fake = []
+
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true

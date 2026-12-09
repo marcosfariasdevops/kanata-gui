@@ -1,0 +1,378 @@
+//! The session thread and the threads it starts.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use kanata_gui_core::activate::{self, Activated, Setup, activate};
+use kanata_gui_core::kanata::locate::Located;
+use kanata_gui_core::kanata::tcp::{self, KanataLink};
+use kanata_gui_core::service::{Service, ServiceError, Status, Systemd, SystemdError};
+use kanata_gui_core::store::Store;
+
+use crate::parts::Parts;
+use crate::state::{Event, KanataState, Link, Order, QuitNote, StartError, StopError, Unit};
+
+/// How often a link's thread looks whether it should stop.
+const LINK_POLL: Duration = Duration::from_millis(50);
+
+type BoxedLink = Box<dyn KanataLink + Send>;
+
+/// What reaches the session thread: the frontend's commands and what the other threads report.
+pub(crate) enum Input {
+    Start,
+    Stop,
+    /// The window was closed or Quit was chosen.
+    Quit,
+    QuitConfirmed,
+    /// The session was dropped.
+    Halt,
+    Started(Result<(Activated, BoxedLink), StartError>),
+    Stopped(Result<(), StopError>),
+    /// An event of the link with this generation.
+    Link(u64, tcp::Event),
+    /// The link with this generation closed its events.
+    LinkEnded(u64),
+}
+
+/// Sends its answer to the session thread, or `fallback` when dropped without one: the thread that holds it
+/// panicked, and the session must not stay busy.
+struct Answer {
+    input: Sender<Input>,
+    fallback: Option<Input>,
+}
+
+impl Answer {
+    fn send(mut self, answer: Input) {
+        self.fallback = None;
+        // why: a failed send means the session was dropped, and nobody is left to tell
+        self.input.send(answer).ok();
+    }
+}
+
+impl Drop for Answer {
+    fn drop(&mut self) {
+        if let Some(fallback) = self.fallback.take() {
+            // why: as in send
+            self.input.send(fallback).ok();
+        }
+    }
+}
+
+/// A link's thread; dropping this stops it, and with it the link.
+struct LinkHandle {
+    generation: u64,
+    stop: Arc<AtomicBool>,
+}
+
+impl Drop for LinkHandle {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+struct Runner<S, E> {
+    parts: Parts<Arc<S>>,
+    input: Sender<Input>,
+    emit: E,
+    state: KanataState,
+    published: Option<KanataState>,
+    link: Option<LinkHandle>,
+    generation: u64,
+    polled: Instant,
+    /// A start or stop ran since the journal was read: a failure now is a new one.
+    journal_stale: bool,
+}
+
+pub(crate) fn spawn<S, E>(parts: Parts<S>, input: Sender<Input>, inputs: Receiver<Input>, emit: E)
+where
+    S: Systemd + Send + Sync + 'static,
+    E: Fn(Event) + Send + 'static,
+{
+    let parts = Parts {
+        systemd: Arc::new(parts.systemd),
+        connect: parts.connect,
+        kanata: parts.kanata,
+        uinput: parts.uinput,
+        dirs: parts.dirs,
+        port: parts.port,
+        layout: parts.layout,
+        tick: parts.tick,
+        wait: parts.wait,
+        journal_lines: parts.journal_lines,
+    };
+    thread::spawn(move || {
+        let mut runner = Runner {
+            parts,
+            input,
+            emit,
+            state: KanataState::default(),
+            published: None,
+            link: None,
+            generation: 0,
+            polled: Instant::now(),
+            journal_stale: true,
+        };
+        runner.run(&inputs);
+    });
+}
+
+impl<S, E> Runner<S, E>
+where
+    S: Systemd + Send + Sync + 'static,
+    E: Fn(Event),
+{
+    fn run(&mut self, inputs: &Receiver<Input>) {
+        self.poll();
+        self.publish();
+        (self.emit)(Event::Window(Order::Show));
+        loop {
+            let left = self.parts.tick.saturating_sub(self.polled.elapsed());
+            match inputs.recv_timeout(left) {
+                Ok(Input::Halt) | Err(RecvTimeoutError::Disconnected) => break,
+                Ok(input) => self.handle(input),
+                Err(RecvTimeoutError::Timeout) => {}
+            }
+            if self.polled.elapsed() >= self.parts.tick {
+                self.poll();
+            }
+            self.publish();
+        }
+    }
+
+    fn service(&self) -> Service<Arc<S>> {
+        Service::new(self.parts.systemd.clone(), self.parts.dirs.units.clone())
+    }
+
+    fn handle(&mut self, input: Input) {
+        match input {
+            Input::Start => self.start(),
+            Input::Stop => self.stop(),
+            Input::Halt => {}
+            Input::Quit => self.quit(),
+            Input::QuitConfirmed => (self.emit)(Event::Window(Order::Quit { code: 0 })),
+            Input::Started(result) => {
+                self.state.busy = false;
+                let result = result.map(|(activated, link)| {
+                    self.adopt(link);
+                    self.state.link = Link::Connected {
+                        version: activated.version.clone(),
+                    };
+                    self.state.layer = Some(activated.layer.clone());
+                    activated
+                });
+                self.poll();
+                self.publish();
+                (self.emit)(Event::Started(result));
+            }
+            Input::Stopped(result) => {
+                self.state.busy = false;
+                self.poll();
+                self.publish();
+                (self.emit)(Event::Stopped(result));
+            }
+            Input::Link(generation, event) => {
+                if self.is_current(generation) {
+                    self.hear(event);
+                }
+            }
+            Input::LinkEnded(generation) => {
+                // the next poll makes a new one if kanata is up
+                if self.is_current(generation) {
+                    self.drop_link();
+                }
+            }
+        }
+    }
+
+    /// Quits at once when kanata surely does not run, and asks first otherwise.
+    fn quit(&mut self) {
+        // the last poll may be a tick old
+        self.poll();
+        self.publish();
+        let order = if !self.state.quit_leaves_kanata() {
+            Order::Quit { code: 0 }
+        } else if self.state.busy || matches!(self.state.unit, Unit::Unknown | Unit::Unreachable(_))
+        {
+            Order::ConfirmQuit(QuitNote::KanataMayKeepRunning)
+        } else {
+            Order::ConfirmQuit(QuitNote::KanataKeepsRunning)
+        };
+        (self.emit)(Event::Window(order));
+    }
+
+    /// Starts kanata on its own thread: the activation waits on systemd and on kanata.
+    fn start(&mut self) {
+        if self.state.busy {
+            return;
+        }
+        self.state.busy = true;
+        self.journal_stale = true;
+        // a restart ends the connection anyway, and the activation makes the link it waits on
+        self.drop_link();
+        let service = self.service();
+        let parts = &self.parts;
+        let (find, uinput, connect) = (
+            parts.kanata.clone(),
+            parts.uinput.clone(),
+            parts.connect.clone(),
+        );
+        let (config, state_dir, port, layout, wait) = (
+            parts.dirs.config.clone(),
+            parts.dirs.state.clone(),
+            parts.port,
+            parts.layout,
+            parts.wait,
+        );
+        let answer = Answer {
+            input: self.input.clone(),
+            fallback: Some(Input::Started(Err(StartError::Interrupted))),
+        };
+        thread::spawn(move || {
+            let result = match find() {
+                Located::Found {
+                    path,
+                    tcp_server: true,
+                    ..
+                } => Store::open(&config)
+                    .map_err(activate::Error::Store)
+                    .and_then(|store| {
+                        let setup = Setup {
+                            kanata: path,
+                            state_dir,
+                            port,
+                            layout,
+                            wait,
+                        };
+                        activate(&store, &service, || connect(port), &setup, None, &uinput())
+                    })
+                    .map_err(|e| StartError::Activate(Arc::new(e))),
+                other => Err(StartError::NoKanata(other)),
+            };
+            answer.send(Input::Started(result));
+        });
+    }
+
+    fn stop(&mut self) {
+        if self.state.busy {
+            return;
+        }
+        self.state.busy = true;
+        self.journal_stale = true;
+        self.drop_link();
+        let service = self.service();
+        let answer = Answer {
+            input: self.input.clone(),
+            fallback: Some(Input::Stopped(Err(StopError::Interrupted))),
+        };
+        thread::spawn(move || {
+            let result = service.stop().map_err(|e| StopError::Service(Arc::new(e)));
+            answer.send(Input::Stopped(result));
+        });
+    }
+
+    /// Reads the unit's state, and makes or drops the link to match it.
+    fn poll(&mut self) {
+        self.polled = Instant::now();
+        let service = self.service();
+        self.state.unit = match service.status() {
+            Ok(status @ Status::Failed { .. }) => {
+                // the journal is read once per failure, not at every poll; a read that failed is tried again
+                let journal = match &self.state.unit {
+                    Unit::Failed { journal, .. } if !self.journal_stale && !journal.is_empty() => {
+                        journal.clone()
+                    }
+                    _ => service
+                        .journal(self.parts.journal_lines)
+                        .unwrap_or_default(),
+                };
+                self.journal_stale = false;
+                Unit::from_status(status, journal)
+            }
+            Ok(status) => Unit::from_status(status, Vec::new()),
+            Err(ServiceError::Systemd(e)) => Unit::Unreachable(e),
+            Err(e) => Unit::Unreachable(SystemdError(e.to_string())),
+        };
+        // a start or stop handles the link itself; systemd out of reach says nothing about kanata
+        if self.state.busy || matches!(self.state.unit, Unit::Unknown | Unit::Unreachable(_)) {
+            return;
+        }
+        match (self.state.unit.is_up(), self.link.is_some()) {
+            (true, false) => {
+                let link = (self.parts.connect)(self.parts.port);
+                self.adopt(link);
+                self.state.link = Link::Connecting;
+            }
+            (false, true) => self.drop_link(),
+            _ => {}
+        }
+    }
+
+    /// Follows `link` on its own thread, as the current link.
+    fn adopt(&mut self, link: BoxedLink) {
+        self.generation += 1;
+        let stop = Arc::new(AtomicBool::new(false));
+        self.link = Some(LinkHandle {
+            generation: self.generation,
+            stop: stop.clone(),
+        });
+        let (generation, input) = (self.generation, self.input.clone());
+        thread::spawn(move || {
+            while !stop.load(Ordering::Relaxed) {
+                match link.events().recv_timeout(LINK_POLL) {
+                    Ok(event) => {
+                        if input.send(Input::Link(generation, event)).is_err() {
+                            break;
+                        }
+                    }
+                    Err(RecvTimeoutError::Timeout) => {}
+                    Err(RecvTimeoutError::Disconnected) => {
+                        // why: a failed send means the session was dropped, and nobody is left to tell
+                        input.send(Input::LinkEnded(generation)).ok();
+                        break;
+                    }
+                }
+            }
+        });
+    }
+
+    fn is_current(&self, generation: u64) -> bool {
+        self.link
+            .as_ref()
+            .is_some_and(|l| l.generation == generation)
+    }
+
+    fn drop_link(&mut self) {
+        self.link = None;
+        self.state.link = Link::Off;
+        self.state.layer = None;
+    }
+
+    fn hear(&mut self, event: tcp::Event) {
+        match event {
+            tcp::Event::Connected { version, .. } => self.state.link = Link::Connected { version },
+            tcp::Event::Disconnected => {
+                self.state.link = Link::Lost;
+                self.state.layer = None;
+            }
+            tcp::Event::TooOld { version } => {
+                self.state.link = Link::Foreign { version };
+                self.state.layer = None;
+            }
+            tcp::Event::LayerChange { name } | tcp::Event::CurrentLayerName { name } => {
+                self.state.layer = Some(name);
+            }
+            _ => {}
+        }
+    }
+
+    /// Sends kanata's state when it changed since it was last sent.
+    fn publish(&mut self) {
+        if self.published.as_ref() != Some(&self.state) {
+            self.published = Some(self.state.clone());
+            (self.emit)(Event::Kanata(self.state.clone()));
+        }
+    }
+}

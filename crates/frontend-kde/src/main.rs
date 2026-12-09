@@ -2,6 +2,8 @@ use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};
 use cxx_qt_lib_extras::QApplication;
 use kanata_gui_core::about;
 
+mod kanata;
+
 /// The KDE frontend's app id: its desktop file, metainfo and icon (ADR 0009).
 const APP_ID: &str = "dev.marcosfarias.KanataGui.Kde";
 const MAIN_QML: &str = "qrc:/qt/qml/dev/marcosfarias/kanatagui/qml/Main.qml";

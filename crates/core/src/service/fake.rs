@@ -2,10 +2,10 @@
 //! file changed since, start and stop, the failed state, a crashing `Type=notify` unit that is retried until the
 //! start limit (driven by [`FakeSystemd::advance`]), `reset-failed`, the emergency-exit stop, and a journal.
 
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use super::{Action, ListedUnit, Scope, Systemd, SystemdError, UnitProperties, is_enabled_state};
 
@@ -29,9 +29,10 @@ struct Inner {
 }
 
 #[derive(Default)]
-pub struct FakeSystemd(RefCell<Inner>);
+pub struct FakeSystemd(Mutex<Inner>);
 
 /// A loaded unit with the given state.
+#[must_use]
 pub fn props(
     active: &str,
     sub: &str,
@@ -71,59 +72,62 @@ fn scope_name(scope: Scope) -> &'static str {
 }
 
 impl FakeSystemd {
+    /// The state; a test that panicked while holding it leaves it as it was.
+    fn inner(&self) -> MutexGuard<'_, Inner> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// A fake whose user units are loaded from the `.service` files in `dir` at `daemon-reload`.
+    #[must_use]
     pub fn with_unit_dir(dir: &std::path::Path) -> Self {
         let fake = Self::default();
-        fake.0.borrow_mut().unit_dir = Some(dir.to_path_buf());
+        fake.inner().unit_dir = Some(dir.to_path_buf());
         fake
     }
 
     /// Adds a unit as if it were loaded already.
     pub fn add(&self, scope: Scope, name: &str, mut p: UnitProperties) {
-        p.id = name.to_owned();
-        self.0
-            .borrow_mut()
-            .units
-            .insert((scope, name.to_owned()), p);
+        name.clone_into(&mut p.id);
+        self.inner().units.insert((scope, name.to_owned()), p);
     }
 
     pub fn calls(&self) -> Vec<String> {
-        self.0.borrow().calls.clone()
+        self.inner().calls.clone()
     }
 
     pub fn clear_calls(&self) {
-        self.0.borrow_mut().calls.clear();
+        self.inner().calls.clear();
     }
 
     /// How many `properties_many` calls were made.
     pub fn batches(&self) -> u32 {
-        self.0.borrow().batches
+        self.inner().batches
     }
 
     /// While set, kanata exits with an error each time it is started.
     pub fn set_crashing(&self, on: bool) {
-        self.0.borrow_mut().crashing = on;
+        self.inner().crashing = on;
     }
 
     pub fn set_journal(&self, lines: &[&str]) {
-        self.0.borrow_mut().journal = lines.iter().map(|s| (*s).to_owned()).collect();
+        self.inner().journal = lines.iter().map(|s| (*s).to_owned()).collect();
     }
 
     /// Makes every call fail as if there were no bus.
     pub fn set_unreachable(&self, on: bool) {
-        self.0.borrow_mut().unreachable = on;
+        self.inner().unreachable = on;
     }
 
     /// The next `daemon-reload` fails once.
     pub fn fail_next_reload(&self) {
-        self.0.borrow_mut().fail_reload = true;
+        self.inner().fail_reload = true;
     }
 
     /// Time passes: every unit waiting in `auto-restart` is started again. While kanata keeps crashing the
     /// attempts count towards the start limit and the unit ends `failed` with `start-limit-hit`; once it no
     /// longer crashes the unit becomes active.
     pub fn advance(&self) {
-        let mut inner = self.0.borrow_mut();
+        let mut inner = self.inner();
         let crashing = inner.crashing;
         inner.next_pid += 1;
         let pid = 1000 + inner.next_pid;
@@ -149,8 +153,11 @@ impl FakeSystemd {
     }
 
     /// kanata ended by SIGTERM (the emergency exit): systemd counts it as a clean stop.
+    ///
+    /// # Panics
+    /// When `unit` is not a loaded user unit.
     pub fn emergency_exit(&self, unit: &str) {
-        let mut inner = self.0.borrow_mut();
+        let mut inner = self.inner();
         let u = inner
             .units
             .get_mut(&(Scope::User, unit.to_owned()))
@@ -162,14 +169,14 @@ impl FakeSystemd {
     }
 
     fn check_bus(&self) -> Result<(), SystemdError> {
-        if self.0.borrow().unreachable {
+        if self.inner().unreachable {
             return Err(SystemdError("no bus".into()));
         }
         Ok(())
     }
 
     fn lookup(&self, scope: Scope, unit: &str) -> UnitProperties {
-        let inner = self.0.borrow();
+        let inner = self.inner();
         let mut p = inner
             .units
             .get(&(scope, unit.to_owned()))
@@ -188,7 +195,7 @@ impl FakeSystemd {
 impl Systemd for FakeSystemd {
     fn daemon_reload(&self, scope: Scope) -> Result<(), SystemdError> {
         self.check_bus()?;
-        let mut inner = self.0.borrow_mut();
+        let mut inner = self.inner();
         inner
             .calls
             .push(format!("{} daemon-reload", scope_name(scope)));
@@ -219,7 +226,7 @@ impl Systemd for FakeSystemd {
 
     fn action(&self, scope: Scope, action: Action, unit: &str) -> Result<(), SystemdError> {
         self.check_bus()?;
-        let mut inner = self.0.borrow_mut();
+        let mut inner = self.inner();
         let verb = match action {
             Action::ResetFailed => "reset-failed".to_owned(),
             other => format!("{other:?}").to_lowercase(),
@@ -305,13 +312,13 @@ impl Systemd for FakeSystemd {
         units: &[String],
     ) -> Result<Vec<UnitProperties>, SystemdError> {
         self.check_bus()?;
-        self.0.borrow_mut().batches += 1;
+        self.inner().batches += 1;
         Ok(units.iter().map(|u| self.lookup(scope, u)).collect())
     }
 
     fn list_services(&self, scope: Scope) -> Result<Vec<ListedUnit>, SystemdError> {
         self.check_bus()?;
-        let inner = self.0.borrow();
+        let inner = self.inner();
         let mut out: Vec<ListedUnit> = inner
             .units
             .iter()
@@ -330,7 +337,7 @@ impl Systemd for FakeSystemd {
     }
 
     fn journal(&self, _unit: &str, lines: usize) -> Result<Vec<String>, SystemdError> {
-        let inner = self.0.borrow();
+        let inner = self.inner();
         let skip = inner.journal.len().saturating_sub(lines);
         Ok(inner.journal[skip..].to_vec())
     }

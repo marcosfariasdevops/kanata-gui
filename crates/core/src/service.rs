@@ -13,8 +13,8 @@ pub mod systemctl;
 pub mod uinput;
 pub mod unit;
 
-#[cfg(test)]
-pub(crate) mod fake;
+#[cfg(any(test, feature = "fake"))]
+pub mod fake;
 
 pub use uinput::{UinputAccess, uinput_access};
 pub use unit::{UNIT_NAME, UnitSpec, default_port, unit_text};
@@ -164,6 +164,31 @@ pub trait Systemd {
     /// # Errors
     /// The program's message.
     fn journal(&self, unit: &str, lines: usize) -> Result<Vec<String>, SystemdError>;
+}
+
+impl<T: Systemd + ?Sized> Systemd for std::sync::Arc<T> {
+    fn daemon_reload(&self, scope: Scope) -> Result<(), SystemdError> {
+        (**self).daemon_reload(scope)
+    }
+    fn action(&self, scope: Scope, action: Action, unit: &str) -> Result<(), SystemdError> {
+        (**self).action(scope, action, unit)
+    }
+    fn properties(&self, scope: Scope, unit: &str) -> Result<UnitProperties, SystemdError> {
+        (**self).properties(scope, unit)
+    }
+    fn properties_many(
+        &self,
+        scope: Scope,
+        units: &[String],
+    ) -> Result<Vec<UnitProperties>, SystemdError> {
+        (**self).properties_many(scope, units)
+    }
+    fn list_services(&self, scope: Scope) -> Result<Vec<ListedUnit>, SystemdError> {
+        (**self).list_services(scope)
+    }
+    fn journal(&self, unit: &str, lines: usize) -> Result<Vec<String>, SystemdError> {
+        (**self).journal(unit, lines)
+    }
 }
 
 impl<T: Systemd + ?Sized> Systemd for &T {
