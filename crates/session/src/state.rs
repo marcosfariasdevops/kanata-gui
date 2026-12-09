@@ -92,6 +92,43 @@ pub struct KanataState {
     pub busy: bool,
 }
 
+/// What the frontend offers for kanata now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Offer {
+    pub start: bool,
+    /// A start restarts kanata, which runs or is about to: the frontend calls it Restart.
+    pub restarts: bool,
+    pub stop: bool,
+}
+
+impl KanataState {
+    /// What a frontend offers in this state.
+    #[must_use]
+    pub const fn offer(&self) -> Offer {
+        let idle = !self.busy;
+        let up = matches!(self.unit, Unit::Running | Unit::Starting | Unit::Stopping);
+        Offer {
+            start: idle,
+            restarts: up,
+            stop: idle && up,
+        }
+    }
+
+    /// Whether quitting now may leave kanata running: it is up, a start or stop runs, or its state is not known.
+    #[must_use]
+    pub const fn quit_leaves_kanata(&self) -> bool {
+        self.busy
+            || matches!(
+                self.unit,
+                Unit::Running
+                    | Unit::Starting
+                    | Unit::Stopping
+                    | Unit::Unknown
+                    | Unit::Unreachable(_)
+            )
+    }
+}
+
 impl Default for KanataState {
     fn default() -> Self {
         Self {
@@ -110,6 +147,8 @@ pub enum StartError {
     NoKanata(Located),
     /// The activation failed; see [`activate::Error`] for what was left as it was.
     Activate(Arc<activate::Error>),
+    /// The start's thread ended without an answer.
+    Interrupted,
 }
 
 impl std::fmt::Display for StartError {
@@ -137,6 +176,29 @@ impl std::fmt::Display for StartError {
                 write!(f, "{} does not run: {reason}", path.display())
             }
             Self::Activate(e) => e.fmt(f),
+            Self::Interrupted => {
+                f.write_str("the start ended without an answer; look at kanata's state")
+            }
+        }
+    }
+}
+
+/// Why a stop failed.
+#[derive(Clone, Debug)]
+pub enum StopError {
+    Service(Arc<ServiceError>),
+    /// The stop's thread ended without an answer.
+    Interrupted,
+}
+
+impl std::fmt::Display for StopError {
+    // why: as for StartError
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Service(e) => e.fmt(f),
+            Self::Interrupted => {
+                f.write_str("the stop ended without an answer; look at kanata's state")
+            }
         }
     }
 }
@@ -158,6 +220,8 @@ pub enum Order {
 pub enum QuitNote {
     /// kanata is a user unit: it keeps remapping the keyboard after the app quits.
     KanataKeepsRunning,
+    /// A start or stop runs, or kanata's state is not known: it may keep running after the app quits.
+    KanataMayKeepRunning,
 }
 
 /// What the session tells the frontend.
@@ -168,6 +232,6 @@ pub enum Event {
     /// A start ended: kanata runs the preset, or why not.
     Started(Result<Activated, StartError>),
     /// A stop ended.
-    Stopped(Result<(), Arc<ServiceError>>),
+    Stopped(Result<(), StopError>),
     Window(Order),
 }

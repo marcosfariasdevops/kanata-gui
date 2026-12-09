@@ -67,7 +67,10 @@ Kirigami.ApplicationWindow {
 
         onShowWindow: root.show()
         onFinished: error => root.lastError = error
-        onConfirmQuit: quitDialog.open()
+        onConfirmQuit: note => {
+            quitDialog.subtitle = note === "keepsRunning" ? "kanata keeps remapping the keyboard after the app quits. Stop it first to get the keyboard back as it was." : "kanata may keep remapping the keyboard after the app quits.";
+            quitDialog.open();
+        }
         onQuit: code => {
             root.quitting = true;
             Qt.exit(code);
@@ -78,7 +81,6 @@ Kirigami.ApplicationWindow {
         id: quitDialog
 
         title: "Quit Kanata?"
-        subtitle: "kanata keeps remapping the keyboard after the app quits. Stop it first to get the keyboard back as it was."
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         onAccepted: kanata.quitConfirmed()
     }
@@ -88,15 +90,15 @@ Kirigami.ApplicationWindow {
 
         actions: [
             Kirigami.Action {
-                text: kanata.unit === "running" ? "Restart" : "Start"
-                icon.name: kanata.unit === "running" ? "view-refresh" : "media-playback-start"
-                enabled: !kanata.busy
+                text: kanata.restarts ? "Restart" : "Start"
+                icon.name: kanata.restarts ? "view-refresh" : "media-playback-start"
+                enabled: kanata.canStart
                 onTriggered: kanata.start()
             },
             Kirigami.Action {
                 text: "Stop"
                 icon.name: "media-playback-stop"
-                enabled: !kanata.busy && (kanata.unit === "running" || kanata.unit === "starting")
+                enabled: kanata.canStop
                 onTriggered: kanata.stop()
             }
         ]

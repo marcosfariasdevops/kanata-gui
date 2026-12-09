@@ -19,7 +19,8 @@ mod ffi {
         /// kanata, as the session reports it. `unit` is `unknown`, `unreachable`, `notInstalled`, `broken`,
         /// `starting`, `running`, `stopping`, `stopped` or `failed`; `failure` and `journal` say why it failed.
         /// `link` is `off`, `connecting`, `connected`, `lost` or `foreign`, with the `version` kanata reported.
-        /// `layer` is the active layer, empty while not connected. `busy`: a start or stop runs.
+        /// `layer` is the active layer, empty while not connected. `busy`: a start or stop runs. `canStart` and
+        /// `canStop` say what to offer; `restarts`: Start restarts kanata, so it is called Restart.
         #[qobject]
         #[qml_element]
         #[qproperty(QString, unit)]
@@ -29,6 +30,9 @@ mod ffi {
         #[qproperty(QString, version)]
         #[qproperty(QString, layer)]
         #[qproperty(bool, busy)]
+        #[qproperty(bool, can_start)]
+        #[qproperty(bool, can_stop)]
+        #[qproperty(bool, restarts)]
         type Kanata = super::KanataRust;
 
         /// A start or a stop ended; `error` is empty when it worked.
@@ -39,9 +43,10 @@ mod ffi {
         #[qsignal]
         fn show_window(self: Pin<&mut Kanata>);
 
-        /// Ask before quitting: kanata keeps running after the app quits.
+        /// Ask before quitting; `note` is `keepsRunning` (kanata keeps running after the app quits) or
+        /// `mayKeepRunning` (a start or stop runs, or kanata's state is not known).
         #[qsignal]
-        fn confirm_quit(self: Pin<&mut Kanata>);
+        fn confirm_quit(self: Pin<&mut Kanata>, note: &QString);
 
         /// Quit the app with `code`.
         #[qsignal]
@@ -66,6 +71,11 @@ mod ffi {
     impl cxx_qt::Initialize for Kanata {}
 }
 
+// why: each bool backs its own Qt property, which QML binds to by name
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each bool backs its own Qt property, which QML binds to by name"
+)]
 #[derive(Default)]
 pub struct KanataRust {
     unit: QString,
@@ -75,6 +85,9 @@ pub struct KanataRust {
     version: QString,
     layer: QString,
     busy: bool,
+    can_start: bool,
+    can_stop: bool,
+    restarts: bool,
     session: Option<Session>,
 }
 
@@ -149,6 +162,10 @@ impl ffi::Kanata {
         self.as_mut().set_version(QString::from(version));
         self.as_mut()
             .set_layer(QString::from(state.layer.as_deref().unwrap_or_default()));
+        let offer = state.offer();
+        self.as_mut().set_can_start(offer.start);
+        self.as_mut().set_can_stop(offer.stop);
+        self.as_mut().set_restarts(offer.restarts);
         self.set_busy(state.busy);
     }
 
@@ -165,8 +182,11 @@ impl ffi::Kanata {
                 self.finished(&QString::from(error.as_str()));
             }
             Event::Window(Order::Show) => self.show_window(),
-            Event::Window(Order::ConfirmQuit(QuitNote::KanataKeepsRunning)) => {
-                self.confirm_quit();
+            Event::Window(Order::ConfirmQuit(note)) => {
+                self.confirm_quit(&QString::from(match note {
+                    QuitNote::KanataKeepsRunning => "keepsRunning",
+                    QuitNote::KanataMayKeepRunning => "mayKeepRunning",
+                }));
             }
             Event::Window(Order::Quit { code }) => self.as_mut().quit(code),
         }

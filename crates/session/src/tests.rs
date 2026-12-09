@@ -16,7 +16,7 @@ use kanata_gui_core::service::fake::{FakeSystemd, props};
 use kanata_gui_core::service::{Scope, ServiceError, UNIT_NAME, UinputAccess};
 
 use crate::{
-    Dirs, Event, Job, KanataState, Link, Order, Parts, QuitNote, Session, StartError, Unit,
+    Dirs, Event, Job, KanataState, Link, Offer, Order, Parts, QuitNote, Session, StartError, Unit,
 };
 
 const WAIT: Duration = Duration::from_secs(5);
@@ -248,6 +248,9 @@ fn a_unit_that_fails_is_reported_with_its_journal() {
     world.systemd.set_journal(&["kanata[1]: error in config"]);
     let mut ui = world.start();
     ui.session.start_kanata();
+    ui.state("waiting to be restarted", |s| {
+        !s.busy && s.unit == Unit::Starting
+    });
     let error = ui.until("the start's outcome", |e| match e {
         Event::Started(r) => Some(r.clone()),
         _ => None,
@@ -259,7 +262,6 @@ fn a_unit_that_fails_is_reported_with_its_journal() {
         &*error,
         kanata_gui_core::activate::Error::Service(ServiceError::StartFailed { .. })
     ));
-    ui.state("waiting to be restarted", |s| s.unit == Unit::Starting);
     // systemd retries until the start limit
     for _ in 0..4 {
         world.systemd.advance();
@@ -320,4 +322,54 @@ fn quit_does_not_ask_when_kanata_does_not_run() {
     assert_eq!(ui.order(), Order::Show);
     ui.session.quit_chosen();
     assert_eq!(ui.order(), Order::Quit { code: 0 });
+}
+
+#[test]
+fn quit_during_a_start_asks_first() {
+    // the fake never answers, so the start stays busy until it gives up
+    let world = World::new(|conn| {
+        conn.hold();
+    });
+    let mut ui = world.start();
+    ui.state("not installed", |s| s.unit == Unit::NotInstalled);
+    ui.session.start_kanata();
+    ui.state("busy", |s| s.busy);
+    ui.session.quit_chosen();
+    let order = ui.until("an order to ask", |e| match e {
+        Event::Window(o @ Order::ConfirmQuit(_)) => Some(o.clone()),
+        _ => None,
+    });
+    assert_eq!(order, Order::ConfirmQuit(QuitNote::KanataMayKeepRunning));
+}
+
+#[test]
+fn the_offer_follows_the_state() {
+    let state = |unit, busy| KanataState {
+        unit,
+        link: Link::Off,
+        layer: None,
+        busy,
+    };
+    let offer = |start, restarts, stop| Offer {
+        start,
+        restarts,
+        stop,
+    };
+    assert_eq!(
+        state(Unit::Stopped, false).offer(),
+        offer(true, false, false)
+    );
+    assert_eq!(
+        state(Unit::NotInstalled, false).offer(),
+        offer(true, false, false)
+    );
+    assert_eq!(state(Unit::Running, false).offer(), offer(true, true, true));
+    assert_eq!(
+        state(Unit::Starting, false).offer(),
+        offer(true, true, true)
+    );
+    assert_eq!(
+        state(Unit::Running, true).offer(),
+        offer(false, true, false)
+    );
 }

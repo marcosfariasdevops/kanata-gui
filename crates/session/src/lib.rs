@@ -19,22 +19,20 @@ mod thread;
 
 use std::sync::Arc;
 use std::sync::mpsc::{Sender, channel};
-use std::thread::JoinHandle;
 
 /// What a start that worked reports: the preset, kanata's version and its layer.
 pub use kanata_gui_core::activate::Activated;
 pub use parts::{Connect, Dirs, Parts};
-pub use state::{Event, KanataState, Link, Order, QuitNote, StartError, Unit};
+pub use state::{Event, KanataState, Link, Offer, Order, QuitNote, StartError, StopError, Unit};
 use thread::Input;
 
 /// A closure for the frontend's UI thread.
 pub type Job = Box<dyn FnOnce() + Send>;
 
-/// The frontend's handle on the session. Dropping it stops the session's threads; kanata keeps running, since it is a
-/// systemd user unit.
+/// The frontend's handle on the session. Dropping it tells the session's threads to end, without waiting for a systemd
+/// call that may hang; kanata keeps running, since it is a systemd user unit.
 pub struct Session {
     input: Sender<Input>,
-    thread: Option<JoinHandle<()>>,
 }
 
 impl Session {
@@ -54,11 +52,8 @@ impl Session {
             let handler = handler.clone();
             ui(Box::new(move || handler(event)));
         };
-        let thread = thread::spawn(parts, input.clone(), inputs, emit);
-        Self {
-            input,
-            thread: Some(thread),
-        }
+        thread::spawn(parts, input.clone(), inputs, emit);
+        Self { input }
     }
 
     /// Start kanata on the active preset, or restart it when it runs.
@@ -95,9 +90,5 @@ impl Session {
 impl Drop for Session {
     fn drop(&mut self) {
         self.send(Input::Halt);
-        if let Some(thread) = self.thread.take() {
-            // why: a panic on the session thread was already reported by the panic hook; there is nothing to add
-            thread.join().ok();
-        }
     }
 }
