@@ -322,6 +322,37 @@ pub enum Message {
     InstancePort {
         port: u16,
     },
+    /// Another instance cannot be shown while the shown one has changes not applied or on trial.
+    InstanceChanges,
+    /// The label of the selector of the instance the window shows.
+    LabelShownInstance,
+    /// What stands between the items of a list in a sentence.
+    ListSeparator,
+    /// A claim's or a release's thread ended without an answer.
+    KeyboardInterrupted,
+    /// The action that starts a keyboard's own kanata again after it failed.
+    InstanceStartAgain,
+    /// A keyboard's own kanata did not start.
+    InstanceStartFailed {
+        detail: String,
+    },
+    /// No port is free for a keyboard's own kanata, from `first` up.
+    NoFreePort {
+        first: u16,
+    },
+    /// The port of a keyboard's own kanata was taken by another program, so it moved to `port`.
+    PortMoved {
+        name: String,
+        port: u16,
+    },
+    /// The port is a keyboard's own kanata's, so the default one cannot take it.
+    PortClaimed {
+        port: u16,
+    },
+    /// The preset runs on a keyboard with a preset of its own, so it cannot be deleted.
+    PresetRunsOnKeyboard {
+        name: String,
+    },
     // The pages and the navigation between them.
     PageKeyboard,
     PageAbout,
@@ -1290,6 +1321,11 @@ impl Message {
             Self::ClaimPending,
             Self::ClaimBusy,
             Self::ClaimTextPreset,
+            Self::InstanceChanges,
+            Self::LabelShownInstance,
+            Self::ListSeparator,
+            Self::KeyboardInterrupted,
+            Self::InstanceStartAgain,
         ]
     }
 
@@ -2489,6 +2525,16 @@ impl Message {
             Self::DeviceClash { name } => tr("@info:status why a start failed: two kanata would read one keyboard; the value is its name", "Two kanata would read {name}, so nothing was started.").with("name", name),
             Self::ClaimFailed { detail } => tr("@info:status a keyboard's own kanata did not start, so the claim was undone", "The keyboard's own kanata did not start, so it runs the default preset again: {detail}").with("detail", detail),
             Self::InstancePort { port } => tr("@info:status the port a keyboard's own kanata listens on", "Port {port}").with("port", port),
+            Self::InstanceChanges => tr("@info:status why the window cannot show another keyboard's preset now", "Apply or discard the changes, or keep or revert the change on trial, first."),
+            Self::LabelShownInstance => tr("@label:listbox which keyboard's preset the window shows", "Keyboard"),
+            Self::ListSeparator => tr("@item:intext what stands between the items of a list in a sentence", ", "),
+            Self::KeyboardInterrupted => tr("@info:status a change of a keyboard's own preset stopped without an answer", "The change of the keyboard's own kanata ended without an answer."),
+            Self::InstanceStartAgain => tr("@action:button start a keyboard's own kanata again after it failed", "Start Again"),
+            Self::InstanceStartFailed { detail } => tr("@info:status a keyboard's own kanata did not start", "Its kanata did not start: {detail}").with("detail", detail),
+            Self::NoFreePort { first } => tr("@info:status no port is free for a keyboard's own kanata; the value is a port number", "No port from {first} to 32767 is free for the keyboard's own kanata.").with("first", first),
+            Self::PortMoved { name, port } => tr("@info:status a keyboard's own kanata moved to another port; the values are its name and the port", "Another program took the port of {name}'s kanata, so it listens on {port} now.").with("name", name).with("port", port),
+            Self::PortClaimed { port } => tr("@info:status the default port cannot be one a keyboard's own kanata has", "Port {port} is the port of a keyboard's own kanata.").with("port", port),
+            Self::PresetRunsOnKeyboard { name } => tr("@info:status a preset a keyboard runs cannot be deleted; the value is its name", "{name} runs on a keyboard with a preset of its own.").with("name", name),
         }
     }
 }

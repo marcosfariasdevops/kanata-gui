@@ -465,6 +465,13 @@ mod ffi {
         #[qproperty(QString, claim_keyboard, cxx_name = "claimKeyboard", READ, CONSTANT)]
         #[qproperty(
             QString,
+            instance_default,
+            cxx_name = "instanceDefault",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
             label_keyboard_preset,
             cxx_name = "labelKeyboardPreset",
             READ,
@@ -483,6 +490,35 @@ mod ffi {
             QString,
             claim_text_preset,
             cxx_name = "claimTextPreset",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            instance_changes,
+            cxx_name = "instanceChanges",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            label_shown_instance,
+            cxx_name = "labelShownInstance",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, list_separator, cxx_name = "listSeparator", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            keyboard_interrupted,
+            cxx_name = "keyboardInterrupted",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            instance_start_again,
+            cxx_name = "instanceStartAgain",
             READ,
             CONSTANT
         )]
@@ -646,11 +682,17 @@ pub struct WordsRust {
     claims_title: QString,
     claims_intro: QString,
     claim_keyboard: QString,
+    instance_default: QString,
     label_keyboard_preset: QString,
     text_preset_claimed: QString,
     claim_pending: QString,
     claim_busy: QString,
     claim_text_preset: QString,
+    instance_changes: QString,
+    label_shown_instance: QString,
+    list_separator: QString,
+    keyboard_interrupted: QString,
+    instance_start_again: QString,
 }
 
 impl Default for WordsRust {
@@ -816,11 +858,17 @@ impl Default for WordsRust {
             claims_title: say(&Message::ClaimsTitle),
             claims_intro: say(&Message::ClaimsIntro),
             claim_keyboard: say(&Message::ClaimKeyboard),
+            instance_default: say(&Message::InstanceDefault),
             label_keyboard_preset: say(&Message::LabelKeyboardPreset),
             text_preset_claimed: say(&Message::TextPresetClaimed),
             claim_pending: say(&Message::ClaimPending),
             claim_busy: say(&Message::ClaimBusy),
             claim_text_preset: say(&Message::ClaimTextPreset),
+            instance_changes: say(&Message::InstanceChanges),
+            label_shown_instance: say(&Message::LabelShownInstance),
+            list_separator: say(&Message::ListSeparator),
+            keyboard_interrupted: say(&Message::KeyboardInterrupted),
+            instance_start_again: say(&Message::InstanceStartAgain),
         }
     }
 }

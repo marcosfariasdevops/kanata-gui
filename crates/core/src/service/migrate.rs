@@ -89,8 +89,18 @@ pub fn migrate<S: Systemd, T: Systemd>(
     if up(&old.active_state) {
         systemd.action(Scope::User, Action::Stop, LEGACY_UNIT_NAME)?;
     }
-    if active && new_config.exists() && service.status()? != Status::Running {
-        service.start(spec, uinput)?;
+    if active
+        && new_config.exists()
+        && service.status()? != Status::Running
+        && let Err(e) = service.start(spec, uinput)
+    {
+        // the old unit is started again rather than leave both stopped; the next start of the session moves it again
+        if up(&old.active_state)
+            && let Err(again) = systemd.action(Scope::User, Action::Start, LEGACY_UNIT_NAME)
+        {
+            crate::log::error(&format!("the old unit did not start again: {again}"));
+        }
+        return Err(e);
     }
     if is_enabled_state(&old.unit_file_state) {
         systemd.action(Scope::User, Action::Disable, LEGACY_UNIT_NAME)?;
@@ -200,6 +210,27 @@ mod tests {
             migrate(&service, &rig.fake, &rig.spec(), &UinputAccess::Ready).unwrap(),
             Migration::NotNeeded
         );
+    }
+
+    #[test]
+    fn a_failed_start_of_the_instance_starts_the_old_unit_again() {
+        let rig = Rig::new("failed-start");
+        rig.old_unit(true, true);
+        rig.fake.set_crashing(true);
+        let service = rig.service();
+        assert!(migrate(&service, &rig.fake, &rig.spec(), &UinputAccess::Ready).is_err());
+        let calls = rig.fake.calls();
+        let stop = calls
+            .iter()
+            .position(|c| c == "user stop kanata-gui-kanata.service");
+        let again = calls
+            .iter()
+            .rposition(|c| c == "user start kanata-gui-kanata.service");
+        assert_ne!(stop, None, "{calls:?}");
+        assert!(again > stop, "{calls:?}");
+        // the old unit stays, so the next start moves it again
+        assert!(rig.dir.join("units").join(LEGACY_UNIT_NAME).exists());
+        assert!(rig.dir.join("state").join(ACTIVE_FILE).exists());
     }
 
     #[test]
