@@ -9,6 +9,9 @@
 //! the window on its main thread and presses the window's actions by their `objectName`; then it reads what Qt logged on
 //! the child's stderr, each message headed by [`MARK`] (`QT_MESSAGE_PATTERN`).
 
+// why: the helpers below fail the test the way a #[test] does (clippy holds unwrap, expect and panic to that)
+#![cfg(test)]
+
 use std::cell::RefCell;
 use std::io::Read as _;
 use std::path::PathBuf;

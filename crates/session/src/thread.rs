@@ -916,18 +916,17 @@ where
         let (generation, input) = (self.generation, self.input.clone());
         thread::spawn(move || {
             while !stop.load(Ordering::Relaxed) {
-                match link.events().recv_timeout(LINK_POLL) {
-                    Ok(event) => {
-                        if input.send(Input::Link(generation, event)).is_err() {
-                            break;
-                        }
-                    }
-                    Err(RecvTimeoutError::Timeout) => {}
+                let go_on = match link.events().recv_timeout(LINK_POLL) {
+                    Ok(event) => input.send(Input::Link(generation, event)).is_ok(),
+                    Err(RecvTimeoutError::Timeout) => true,
                     Err(RecvTimeoutError::Disconnected) => {
                         // why: a failed send means the session was dropped, and nobody is left to tell
                         input.send(Input::LinkEnded(generation)).ok();
-                        break;
+                        false
                     }
+                };
+                if !go_on {
+                    break;
                 }
             }
         });
