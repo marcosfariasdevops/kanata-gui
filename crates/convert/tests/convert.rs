@@ -288,7 +288,7 @@ fn a_text_with_options_passes_check_and_behaves_the_same_in_the_simulator() {
     let before = simulate("opts-text", WITH_OPTIONS, script);
     let after = simulate("opts-app", &generated, script);
     assert_eq!(before, after, "{generated}");
-    assert!(!before.is_empty());
+    assert_ne!(before, [] as [String; 0]);
 }
 
 #[test]
