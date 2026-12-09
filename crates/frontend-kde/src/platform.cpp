@@ -228,3 +228,9 @@ bool loaded(const QQmlApplicationEngine& engine)
 {
     return !engine.rootObjects().isEmpty();
 }
+
+bool grab(const QQmlApplicationEngine& engine, const QString& path)
+{
+    QQuickWindow* window = window_of(engine);
+    return window != nullptr && window->grabWindow().save(path, "PNG");
+}
