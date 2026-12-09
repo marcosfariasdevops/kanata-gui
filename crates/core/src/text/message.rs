@@ -123,11 +123,45 @@ pub enum Message {
         path: String,
         reason: String,
     },
+    // The bundled kanata, which the package installs.
+    /// The installation is broken: the bundled kanata cannot be used and nothing else was found.
+    InstallBroken,
+    /// Another kanata is used because the bundled one cannot be.
+    KanataInstead {
+        path: String,
+    },
+    BundledMissing {
+        path: String,
+    },
+    BundledTooOld {
+        path: String,
+        version: String,
+        minimum: String,
+    },
+    BundledBroken {
+        path: String,
+        reason: String,
+    },
     JournalOnHost {
         command: String,
     },
     SetupOnHost {
         commands: String,
+    },
+    // The keyboard access (ADR 0014): what the setup asks for, and how a run of the helper ended.
+    /// The account is not in the groups: what the setup does, said plainly.
+    AccessNeeded,
+    /// The account is in the groups, but this session started before that.
+    AccessNeedsRelogin,
+    SetupAdded,
+    SetupRemoved,
+    SetupDismissed,
+    SetupNotAuthorized,
+    SetupNotInstalled,
+    SetupNoGroup,
+    /// The helper or pkexec failed; `detail` is what it printed.
+    SetupFailed {
+        detail: String,
     },
     StartInterrupted,
     StopInterrupted,
@@ -468,6 +502,33 @@ impl Message {
             )
             .with("path", path)
             .with("reason", reason),
+            Self::InstallBroken => tr(
+                "@info:status the package's own kanata cannot be used and no other was found",
+                "The installation is broken: the kanata that comes with the app cannot be used. Reinstall the app's package.",
+            ),
+            Self::KanataInstead { path } => tr(
+                "@info:status a notice; {path} is a file; the kanata that comes with the app cannot be used",
+                "The kanata that comes with the app cannot be used, so the app uses the one at {path}. Reinstall the app's package to use its own.",
+            )
+            .with("path", path),
+            Self::BundledMissing { path } => tr(
+                "@info:status why the kanata that comes with the app cannot be used; {path} is a file",
+                "{path} is missing or cannot be run",
+            )
+            .with("path", path),
+            Self::BundledTooOld { path, version, minimum } => tr(
+                "@info:status why the kanata that comes with the app cannot be used; {path} is a file, the others kanata versions",
+                "{path} is kanata {version}; the app needs {minimum} or newer",
+            )
+            .with("path", path)
+            .with("version", version)
+            .with("minimum", minimum),
+            Self::BundledBroken { path, reason } => tr(
+                "@info:status why the kanata that comes with the app cannot be used; {path} is a file, {reason} the system's own message",
+                "{path} does not run: {reason}",
+            )
+            .with("path", path)
+            .with("reason", reason),
             Self::LayoutSystemDefault => tr(
                 "@info:status where the key labels come from: the desktop does not report its keyboard layout",
                 "Your desktop does not report its keyboard layout, so the keys are labeled with the system's default layout.",
@@ -486,6 +547,43 @@ impl Message {
                 "A Flatpak cannot set up keyboard access. Run these commands on the host, then log out and back in:\n{commands}",
             )
             .with("commands", commands),
+            Self::AccessNeeded => tr(
+                "@info what the keyboard access is, before the user asks for it",
+                "kanata needs your account in the input and uinput groups. A member of input can read every keystroke, and a member of uinput can type as a keyboard. Setting this up asks for an administrator's password",
+            ),
+            Self::AccessNeedsRelogin => tr(
+                "@info:status the user is in the groups, but the session predates it",
+                "Your account is in the input and uinput groups. Log out and back in for this session to use them",
+            ),
+            Self::SetupAdded => tr(
+                "@info:status the setup added the user to the groups",
+                "Your account is in the input and uinput groups now. Log out and back in, then start kanata",
+            ),
+            Self::SetupRemoved => tr(
+                "@info:status the setup took the user out of the groups",
+                "Your account is out of the input and uinput groups. This session keeps them until you log out",
+            ),
+            Self::SetupDismissed => tr(
+                "@info:status the user closed the password prompt of the setup",
+                "The authentication was dismissed; nothing was changed",
+            ),
+            Self::SetupNotAuthorized => tr(
+                "@info:status the system did not allow the setup",
+                "The setup was not authorized; nothing was changed",
+            ),
+            Self::SetupNotInstalled => tr(
+                "@info:status the setup's helper or pkexec is not installed",
+                "The setup needs pkexec and the package kanata-gui-common, which are not installed",
+            ),
+            Self::SetupNoGroup => tr(
+                "@info:status a group the setup needs does not exist",
+                "The uinput or input group does not exist; reinstall the package kanata-gui-common. Nothing was changed",
+            ),
+            Self::SetupFailed { detail } => tr(
+                "@info:status the setup failed; {detail} is what the helper printed, in English",
+                "The setup failed: {detail}",
+            )
+            .with("detail", detail),
             Self::StartInterrupted => tr(
                 "@info:status why a start failed",
                 "The start ended without an answer; look at kanata's state",

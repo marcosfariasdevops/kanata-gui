@@ -11,7 +11,7 @@ use std::fmt::Write as _;
 use std::future::{Future, poll_fn};
 use std::path::PathBuf;
 use std::pin::Pin;
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
@@ -19,7 +19,10 @@ use zbus::export::futures_core::Stream;
 use zbus::{Connection, OwnedObjectPath};
 
 use super::journalctl;
-use super::{Action, ListedUnit, Scope, Systemd, SystemdError, UnitProperties, is_enabled_state};
+use super::{
+    Action, Change, ListedUnit, Scope, Systemd, SystemdError, UnitChanges, UnitProperties,
+    is_enabled_state,
+};
 use crate::sandbox::Sandbox;
 use crate::text::{self, Message};
 
@@ -124,9 +127,20 @@ impl UnitWatch {
     /// is read again with [`Systemd::properties`]: the announcement can carry only a name, as `ExecStart` does.
     #[must_use]
     pub fn wait(&self, timeout: Duration) -> bool {
-        let came = self.changes.recv_timeout(timeout).is_ok();
-        while self.changes.try_recv().is_ok() {}
-        came
+        self.next(timeout) == Change::Changed
+    }
+
+    /// Like [`UnitWatch::wait`], and says when the watch is over.
+    #[must_use]
+    pub fn next(&self, timeout: Duration) -> Change {
+        match self.changes.recv_timeout(timeout) {
+            Ok(()) => {
+                while self.changes.try_recv().is_ok() {}
+                Change::Changed
+            }
+            Err(RecvTimeoutError::Timeout) => Change::Quiet,
+            Err(RecvTimeoutError::Disconnected) => Change::Ended,
+        }
     }
 }
 
@@ -322,7 +336,22 @@ fn exec_text(commands: &[proxy::ExecCommand]) -> String {
     out
 }
 
+impl UnitChanges for UnitWatch {
+    fn wait(&self, timeout: Duration) -> Change {
+        self.next(timeout)
+    }
+}
+
 impl Systemd for DbusSystemd {
+    fn watch_unit(
+        &self,
+        scope: Scope,
+        unit: &str,
+    ) -> Result<Option<Box<dyn UnitChanges>>, SystemdError> {
+        self.watch(scope, unit)
+            .map(|watch| Some(Box::new(watch) as Box<dyn UnitChanges>))
+    }
+
     fn daemon_reload(&self, scope: Scope) -> Result<(), SystemdError> {
         self.with_manager(scope, |_, m| async move { m.reload().await })
     }

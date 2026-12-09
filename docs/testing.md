@@ -80,13 +80,23 @@ sh scripts/package/smoke.sh fedora-45 x86_64 common
 
 `run.sh` makes the target's build image (`.forgejo/package-build.Containerfile`: the pinned distro image with what `scripts/package/deps.sh` lists), vendors the crates of the workspace's and kanata's lockfiles into a cache volume (the only step with the network), then builds with `podman run --network=none` ([ADR 0016](adr/0016-reproducible-offline-builds.md)). kanata is built from `third_party/kanata` and installed at `/usr/libexec/kanata-gui/kanata`; `smoke.sh` checks that it prints the pinned version. `sh scripts/package/repro.sh <target> [arch] [frontend|common]` builds a clone of `HEAD` twice apart and compares the packages (`scripts/package/compare.sh`: the common package must be identical, a frontend's difference is printed, #103), with diffoscope's report per package in `dist/repro/` when they differ.
 
-What each package installs is `packaging/install.manifest`, one line per file, and `scripts/package/stage.sh` is the one script that reads it: adding a file to a package is a line there. A frontend's package holds its program and, named by its app id ([ADR 0009](adr/0009-frontend-identity.md)), the desktop file, metainfo and SVG icon in `packaging/<frontend>/`; `kanata-gui-common` holds the bundled kanata with its licence and source offer, the catalog, and the udev rule, sysusers entry and modules-load entry of [ADR 0014](adr/0014-privileged-setup.md) in `packaging/common/`. `scripts/check/install.sh` stages the layout without a build (`stage.sh --placeholders`: each program an empty file) and lints it: `desktop-file-validate`, `appstreamcli validate-tree`, `udevadm verify` and `systemd-sysusers`; CI runs it in the `check` job. To see the layout, or to stage a release build of your own into a prefix:
+What each package installs is `packaging/install.manifest`, one line per file, and `scripts/package/stage.sh` is the one script that reads it: adding a file to a package is a line there. A frontend's package holds its program and, named by its app id ([ADR 0009](adr/0009-frontend-identity.md)), the desktop file, metainfo and SVG icon in `packaging/<frontend>/`; `kanata-gui-common` holds the bundled kanata with its licence and source offer, the catalog, and from [ADR 0014](adr/0014-privileged-setup.md) the setup helper (`crates/setup`) with its polkit policy, the udev rule, the sysusers entry and the modules-load entry, in `packaging/common/`. `scripts/check/install.sh` stages the layout without a build (`stage.sh --placeholders`: each program an empty file) and lints it: `desktop-file-validate`, `appstreamcli validate-tree`, `udevadm verify`, `systemd-sysusers`, and `xmllint` with what ADR 0014 asks of the polkit action (`auth_admin` for every caller, every time); CI runs it in the `check` job. To see the layout, or to stage a release build of your own into a prefix:
 
 ```sh
 sh scripts/dev/box sh scripts/check/install.sh
 sh scripts/dev/box sh scripts/package/stage.sh --placeholders target/stage
-sh scripts/dev/box sh -c 'cargo build --release -p kanata-gui-kde && cargo build --release --locked --manifest-path third_party/kanata/Cargo.toml --target-dir target/kanata'
+sh scripts/dev/box sh -c 'cargo build --release -p kanata-gui-kde -p kanata-gui-setup && cargo build --release --locked --manifest-path third_party/kanata/Cargo.toml --target-dir target/kanata'
 sh scripts/dev/box sh scripts/package/stage.sh --built target target/stage
 ```
 
 `smoke.sh` (through `scripts/package/try.sh`) also checks that the install created the group `uinput`: rpm and pacman's hook do it from the sysusers entry, and the .deb has a postinst that runs `systemd-sysusers`, as dpkg has no such hook.
+
+## The setup helper
+`kanata-gui-setup` runs as root, so every decision it takes is a function of `crates/setup/src/lib.rs`, tested there on texts and values passed in, and its crate doc says which test holds each item of ADR 0014's threat model. `scripts/check/setup.sh` runs the binary for real: it changes `/etc/group`, so it runs only as root in a throwaway container, which CI's `check` job is. It checks that every refused call exits with its code and changes nothing, that no `PATH` is searched, that `add` twice gives the same groups and that `remove` takes the user out of both and leaves the groups. On the host, after a build in the box:
+
+```sh
+sh scripts/dev/box cargo build -p kanata-gui-setup
+podman run --rm --security-opt label=disable -v "$PWD:/src:ro" -w /src localhost/kanata-gui-ci-base:<n> sh scripts/check/setup.sh target/debug/kanata-gui-setup
+```
+
+`<n>` is the image tag in `.forgejo/workflows/ci.yml`. The app never starts pkexec in a test: the session runs the helper through `Parts::setup`, which the fakes replace.

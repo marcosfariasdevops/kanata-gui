@@ -15,6 +15,7 @@ use kanata_gui_core::kanata::tcp::{KanataLink, TcpLink, Timing};
 use kanata_gui_core::sandbox::{FLATPAK_INFO, Sandbox};
 use kanata_gui_core::service::dbus::DbusSystemd;
 use kanata_gui_core::service::{UinputAccess, default_port, uinput_access};
+use kanata_gui_core::setup::{self, Outcome, Verb};
 
 /// Where the package installs the bundled kanata ([ADR 0015](../../../docs/adr/0015-packaging.md)). A build for
 /// another prefix, or a Flatpak, sets `KANATA_GUI_BUNDLED_KANATA` when it compiles this crate.
@@ -96,23 +97,29 @@ pub struct Parts<S> {
     /// Finds the kanata binary to run, given the one the settings name, if any; called on a start, off the UI
     /// thread, since it runs the candidates.
     pub kanata: Find,
-    /// Whether this login session can use /dev/uinput; read on a start.
+    /// Whether this login session can use /dev/uinput; read at start-up, on a start and after a run of the setup helper.
     pub uinput: Arc<dyn Fn() -> UinputAccess + Send + Sync>,
+    /// Runs the setup helper and waits for it ([`setup::run`]); called off the UI thread, never in a Flatpak.
+    pub setup: Arc<dyn Fn(Verb) -> Outcome + Send + Sync>,
     pub dirs: Dirs,
     /// The active keyboard layout; read on every poll.
     pub layout: Arc<dyn LayoutSource>,
     /// The TCP port kanata listens on, on 127.0.0.1, while the settings name none.
     pub default_port: u16,
-    /// How often the unit is polled.
+    /// How often the layout is asked for and a link that ended is made again.
     pub tick: Duration,
+    /// How often the unit is read while the watch on it says nothing, and the clock when there is no watch.
+    pub safety: Duration,
     /// How long a start waits for kanata to report its layer.
     pub wait: Duration,
     /// How many journal lines a failed unit carries.
     pub journal_lines: usize,
 }
 
-/// The poll of a real session.
+/// The tick of a real session.
 pub const TICK: Duration = Duration::from_secs(1);
+/// How often a real session reads the unit although nothing was announced.
+pub const SAFETY: Duration = Duration::from_secs(30);
 /// How long a real start waits for kanata.
 pub const WAIT: Duration = Duration::from_secs(15);
 /// The journal lines a real failed unit carries.
@@ -161,10 +168,12 @@ impl Parts<DbusSystemd> {
                 locate(&found, &Version::minimum())
             }),
             uinput: Arc::new(system_uinput),
+            setup: Arc::new(setup::run),
             dirs,
             layout,
             default_port: default_port(uid(&proc_status)),
             tick: TICK,
+            safety: SAFETY,
             wait: WAIT,
             journal_lines: JOURNAL_LINES,
         }

@@ -3,7 +3,8 @@
 //!
 //! A frontend starts one [`Session`] and then only talks to it: it sends commands (the methods of [`Session`]) and
 //! is handed typed [`Event`]s on its UI thread. The session owns its threads:
-//! - the session thread, which holds the state, polls the unit every [`Parts::tick`] and decides what the window does;
+//! - the session thread, which holds the state, follows the unit through systemd's announcements (and reads it every
+//!   [`Parts::safety`] regardless), asks the layout every [`Parts::tick`] and decides what the window does;
 //! - one thread per start or stop of kanata, since both block on systemd and the start also on kanata's answer;
 //! - one thread per TCP link, which hands the link's events to the session thread. A link is made while the unit is
 //!   running or starting, and dropped when it is not.
@@ -27,14 +28,18 @@ use std::sync::mpsc::{Sender, channel};
 /// What a start that worked reports: the preset, kanata's version and its layer.
 pub use kanata_gui_core::activate::Activated;
 pub use kanata_gui_core::keyboard::{KeyView, KeyboardView, Neighbours};
+pub use kanata_gui_core::sandbox::UinputSetup;
+pub use kanata_gui_core::service::UinputAccess;
 pub use kanata_gui_core::settings::{Problem, Settings, WindowState};
+pub use kanata_gui_core::setup::{Outcome as SetupOutcome, Verb};
 pub use layout::{
     Chain, Found, GnomeSource, KdeSource, Layout, LayoutSource, Source, SystemDefaultSource,
     TIMEOUT,
 };
 pub use parts::{Connect, Dirs, Parts};
 pub use state::{
-    Event, KanataState, KanataWords, Link, Offer, Order, QuitNote, StartError, StopError, Unit,
+    Access, Event, KanataState, KanataWords, Link, Notice, Offer, Order, QuitNote, Severity,
+    StartError, StopError, Unit,
 };
 use thread::Input;
 
@@ -76,6 +81,20 @@ impl Session {
     /// Stop kanata.
     pub fn stop_kanata(&self) {
         self.send(Input::Stop);
+    }
+
+    /// Ask for the keyboard access: the setup helper adds the user to the `input` and `uinput` groups, behind an
+    /// administrator's password ([ADR 0014](../../../docs/adr/0014-privileged-setup.md)). The session runs it, never the
+    /// frontend; it ends with [`Event::Access`] and [`Event::SetupEnded`]. In a Flatpak nothing runs, and the outcome
+    /// carries the commands for the host. Ignored while a run is under way.
+    pub fn set_up_access(&self) {
+        self.send(Input::Setup(Verb::Add));
+    }
+
+    /// Take the user out of the `input` and `uinput` groups, as [`Session::set_up_access`] puts them in; the groups
+    /// stay, and this session keeps them until the user logs out.
+    pub fn remove_access(&self) {
+        self.send(Input::Setup(Verb::Remove));
     }
 
     /// Make `settings` the settings. They are written when they differ from the current ones, and not at all to a
