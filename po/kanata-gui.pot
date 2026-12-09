@@ -1103,6 +1103,111 @@ msgid ""
 msgstr ""
 
 #: crates/core/src/text/message.rs
+msgctxt "@title the page of the app's settings"
+msgid "Settings"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:inmenu go to the page of the app's settings"
+msgid "_Settings"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:textbox the TCP port kanata listens on"
+msgid "TCP _port"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button use the TCP port the app picks"
+msgid "Use the _default port"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info under the TCP port; {port} is the port used while none is set"
+msgid ""
+"The app reads kanata's layer through this port, on this computer only. The "
+"default is {port}. kanata restarts when it changes."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the kanata program the app runs"
+msgid "kanata program"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status no kanata program is chosen, so the bundled one runs"
+msgid "The bundled kanata"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button pick another kanata program in a file chooser"
+msgid "_Choose…"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the file chooser of the kanata program"
+msgid "Choose the kanata program"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a settings file cannot be read; {path} is the file, {reason} "
+"the system's message"
+msgid ""
+"{path} cannot be read: {reason}. The app runs on the default settings and "
+"leaves the file as it is."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a settings file is damaged; {path} is the file, {reason} the "
+"parser's message"
+msgid ""
+"{path} is not valid TOML: {reason}. The app runs on the default settings and "
+"leaves the file as it is."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status a settings file has no valid version; {path} is the file"
+msgid ""
+"{path} has no valid version. The app runs on the default settings and leaves "
+"the file as it is."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a settings file comes from a newer app; {path} is the file, "
+"{found} and {known} versions"
+msgid ""
+"{path} is version {found}, from a newer app; this one knows version {known}. "
+"The app runs on the default settings and leaves the file as it is."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a settings file holds a value out of range; {path} is the file, "
+"{reason} what is wrong"
+msgid ""
+"{path} holds an invalid value: {reason}. The app runs on the default "
+"settings and leaves the file as it is."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a settings file could not be saved; {path} is the file, "
+"{reason} the system's message"
+msgid ""
+"{path} cannot be written: {reason}. The change lasts until the app quits."
+msgstr ""
+
+#: crates/core/src/text/message.rs
 #, rust-format
 msgctxt "@item a form label followed by its mark"
 msgid "{label}:"

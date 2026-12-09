@@ -177,6 +177,16 @@ impl Headless {
         self.session.change_settings(settings);
     }
 
+    /// The user set the port kanata listens on, or went back to the default.
+    pub fn set_port(&self, port: Option<u16>) {
+        self.session.set_port(port);
+    }
+
+    /// The user chose the kanata program at `path`.
+    pub fn choose_kanata(&self, path: &std::path::Path) {
+        self.session.choose_kanata(path.to_owned());
+    }
+
     /// The user asked to copy the diagnostic report.
     pub fn copy_diagnostics(&self) {
         self.session.diagnostics();

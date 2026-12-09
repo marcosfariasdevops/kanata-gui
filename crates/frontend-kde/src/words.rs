@@ -123,6 +123,32 @@ mod ffi {
             READ,
             CONSTANT
         )]
+        #[qproperty(QString, page_settings, cxx_name = "pageSettings", READ, CONSTANT)]
+        #[qproperty(QString, go_settings, cxx_name = "goSettings", READ, CONSTANT)]
+        #[qproperty(QString, label_port, cxx_name = "labelPort", READ, CONSTANT)]
+        #[qproperty(QString, use_default_port, cxx_name = "useDefaultPort", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            label_kanata_program,
+            cxx_name = "labelKanataProgram",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            bundled_kanata_chosen,
+            cxx_name = "bundledKanataChosen",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, choose_kanata, cxx_name = "chooseKanata", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            choose_kanata_title,
+            cxx_name = "chooseKanataTitle",
+            READ,
+            CONSTANT
+        )]
         type Words = super::WordsRust;
     }
 }
@@ -171,6 +197,14 @@ pub struct WordsRust {
     check_no_others: QString,
     check_others_partial: QString,
     check_layout_guessed: QString,
+    page_settings: QString,
+    go_settings: QString,
+    label_port: QString,
+    use_default_port: QString,
+    label_kanata_program: QString,
+    bundled_kanata_chosen: QString,
+    choose_kanata: QString,
+    choose_kanata_title: QString,
 }
 
 impl Default for WordsRust {
@@ -219,6 +253,14 @@ impl Default for WordsRust {
             check_no_others: say(&Message::CheckNoOthers),
             check_others_partial: say(&Message::CheckOthersPartial),
             check_layout_guessed: say(&Message::CheckLayoutGuessed),
+            page_settings: say(&Message::PageSettings),
+            go_settings: say(&Message::GoSettings),
+            label_port: say(&Message::LabelPort),
+            use_default_port: say(&Message::UseDefaultPort),
+            label_kanata_program: say(&Message::LabelKanataProgram),
+            bundled_kanata_chosen: say(&Message::BundledKanataChosen),
+            choose_kanata: say(&Message::ChooseKanata),
+            choose_kanata_title: say(&Message::ChooseKanataTitle),
         }
     }
 }

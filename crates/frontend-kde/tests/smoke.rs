@@ -1,9 +1,9 @@
 //! The smoke test of the KDE frontend: the window's QML, run offscreen on the session's fakes through what a user meets
 //! (kanata not there, the notice of a kanata used in place of the bundled one, the first-run checks with the layout picked
 //! there, every physical layout drawn, kanata running and stopped, a start that fails and a unit that failed with its
-//! journal, the About page, the Quit question), logs no warning but the ones on [`KNOWN`], and quits through
-//! [`App::exec`] as `main` does, with exit code 0. The logic is the session's and the headless scenario's
-//! (docs/testing.md); this proves that the QML loads and binds.
+//! journal, the settings page with a port set, put back and refused, the About page, the Quit question), logs no warning
+//! but the ones on [`KNOWN`], and quits through [`App::exec`] as `main` does, with exit code 0. The logic is the
+//! session's and the headless scenario's (docs/testing.md); this proves that the QML loads and binds.
 //!
 //! It starts itself again as a child with `QT_QPA_PLATFORM=offscreen` and a desktop's threaded render loop, which runs
 //! the window on its main thread and presses the window's actions by their `objectName`; then it reads what Qt logged on
@@ -14,6 +14,7 @@
 
 use std::cell::RefCell;
 use std::io::Read as _;
+use std::net::TcpListener;
 use std::path::PathBuf;
 use std::process::{Command, ExitCode, Stdio};
 use std::rc::Rc;
@@ -58,6 +59,10 @@ const KNOWN: &[(&[&str], &str)] = &[
     ),
     (
         &["QML ChecksPage: Created graphical object was not placed in the graphics scene."],
+        "as the Keyboard page: PageRow's",
+    ),
+    (
+        &["QML SettingsPage: Created graphical object was not placed in the graphics scene."],
         "as the Keyboard page: PageRow's",
     ),
     (
@@ -290,6 +295,30 @@ impl Window {
     }
 }
 
+/// The settings page: a port set and back to the default, then one another program listens on, refused.
+fn settings_page(window: &mut Window) {
+    window.press("settings");
+    let free = TcpListener::bind("127.0.0.1:0")
+        .and_then(|l| l.local_addr())
+        .expect("a free port")
+        .port();
+    window.app.session(|session| session.set_port(Some(free)));
+    window.until("the port set", |e| {
+        matches!(e, Event::Settings(s) if s.port == Some(free)).then_some(())
+    });
+    window.press("useDefaultPort");
+    window.until("the default port", |e| {
+        matches!(e, Event::Settings(s) if s.port.is_none()).then_some(())
+    });
+    let taken = TcpListener::bind("127.0.0.1:0").expect("a port to hold");
+    let port = taken.local_addr().expect("its address").port();
+    window.app.session(|session| session.set_port(Some(port)));
+    window.until("the refusal", |e| {
+        matches!(e, Event::SettingsRefused(_)).then_some(())
+    });
+    drop(taken);
+}
+
 /// The Setup page: the undo's question, confirmed with the presets kept; our unit and the groups go.
 fn undo_the_setup(window: &mut Window) {
     window.press("setup");
@@ -395,6 +424,8 @@ fn child() -> ! {
         _ => None,
     });
     assert!(report.contains("Unit: Failed"), "{report}");
+
+    settings_page(&mut window);
 
     // the pages of the drawer
     window.press("about");

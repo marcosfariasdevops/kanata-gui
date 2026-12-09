@@ -32,8 +32,8 @@ use kanata_gui_core::xkb::Names;
 use crate::layout::{Found, Layout, Source};
 use crate::parts::{Find, Parts};
 use crate::state::{
-    Access, Checks, Data, Event, KanataState, Link, Notice, Order, QuitNote, StartError, StopError,
-    Undone, Unit,
+    Access, Checks, Data, Event, KanataState, Link, Notice, Order, QuitNote, Refused, StartError,
+    StopError, Undone, Unit,
 };
 
 /// What the search for the kanata program found, in words for the diagnostic report.
@@ -84,6 +84,10 @@ pub(crate) enum Input {
     StopOther(String),
     /// Write the physical layout the user picked to the settings.
     PickLayout(LayoutId),
+    /// Set the port kanata listens on; `None` is the default.
+    SetPort(Option<u16>),
+    /// Run the kanata program at this path.
+    ChooseKanata(PathBuf),
     /// The checks' look with this generation ended: what it found, or nothing when its thread ended without an answer.
     Looked(u64, Option<(Located, Others)>),
     /// The stop of another kanata's unit ended.
@@ -147,6 +151,14 @@ fn announce(changes: &dyn UnitChanges, generation: u64, stop: &AtomicBool, input
             }
         }
     }
+}
+
+/// What the session does once the start or stop under way ends.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AfterJob {
+    Nothing,
+    /// A change of the port or the kanata program came meanwhile: kanata restarts, if it runs.
+    Restart,
 }
 
 /// A link's thread; dropping this stops it, and with it the link.
@@ -224,8 +236,10 @@ struct Runner<S, E> {
     /// What the last search for the kanata program found, for the diagnostic report.
     found: Option<Located>,
     /// The port the link goes to: the one the last start used, or the setting at start-up. A change of the setting
-    /// is for the next start.
+    /// restarts kanata when it runs, and with it the link.
     link_port: u16,
+    /// What to do once the start or stop under way ends.
+    after_job: AfterJob,
 }
 
 pub(crate) fn spawn<S, E>(parts: Parts<S>, input: Sender<Input>, inputs: Receiver<Input>, emit: E)
@@ -293,6 +307,7 @@ where
             polled: Instant::now(),
             journal_stale: true,
             link_port,
+            after_job: AfterJob::Nothing,
             notice: None,
             found: None,
             settings,
@@ -323,6 +338,7 @@ where
         {
             self.settings_problem(problem.clone());
         }
+        (self.emit)(Event::DefaultPort(self.parts.default_port));
         (self.emit)(Event::Settings(self.settings.value().clone()));
         self.read_preset();
         self.watch_layout(true);
@@ -567,8 +583,19 @@ where
         }
     }
 
+    /// Makes `settings` the settings, unless the port they name is one another program listens on. A new port or kanata
+    /// program restarts a kanata that runs, so the unit is rewritten with it; a new program is looked at again.
     fn change_settings(&mut self, settings: Settings) {
         let new_kanata = settings.kanata != self.settings.value().kanata;
+        let port = settings.port.unwrap_or(self.parts.default_port);
+        let new_port = port != self.port();
+        // the kanata that runs holds the port it was started on, so going back to it is not a conflict
+        let ours = self.state.unit.is_up() && port == self.link_port;
+        if new_port && !ours && activate::port_in_use(port) {
+            (self.emit)(Event::SettingsRefused(Refused::PortTaken(port)));
+            (self.emit)(Event::Settings(self.settings.value().clone()));
+            return;
+        }
         if let Err(problem) = self.settings.set(settings) {
             self.settings_problem(problem);
         }
@@ -576,6 +603,38 @@ where
         self.read_preset();
         if new_kanata {
             self.look_again();
+        }
+        if new_port || new_kanata {
+            self.restart_if_up();
+        }
+    }
+
+    /// One setting changed, the others kept.
+    fn change_one(&mut self, input: Input) {
+        let mut settings = self.settings.value().clone();
+        match input {
+            Input::UseBundledKanata => settings.kanata = None,
+            Input::PickLayout(layout) => settings.layout = Some(layout),
+            Input::SetPort(port) => settings.port = port,
+            Input::ChooseKanata(path) => settings.kanata = Some(path),
+            _ => return,
+        }
+        self.change_settings(settings);
+    }
+
+    /// Restarts kanata when it runs, so the unit takes the settings; after the start or stop under way, if there is one.
+    fn restart_if_up(&mut self) {
+        if self.state.busy {
+            self.after_job = AfterJob::Restart;
+        } else if self.state.unit.is_up() {
+            self.start();
+        }
+    }
+
+    /// Restarts kanata for a change of the settings that came while a start or stop was under way.
+    fn restart_pending_change(&mut self) {
+        if std::mem::replace(&mut self.after_job, AfterJob::Nothing) == AfterJob::Restart {
+            self.restart_if_up();
         }
     }
 
@@ -664,14 +723,10 @@ where
                 self.stop_failed = None;
                 self.look_again();
             }
-            Input::UseBundledKanata => self.change_settings(Settings {
-                kanata: None,
-                ..self.settings.value().clone()
-            }),
-            Input::PickLayout(layout) => self.change_settings(Settings {
-                layout: Some(layout),
-                ..self.settings.value().clone()
-            }),
+            Input::UseBundledKanata
+            | Input::PickLayout(_)
+            | Input::SetPort(_)
+            | Input::ChooseKanata(_) => self.change_one(input),
             Input::StopOther(unit) => self.stop_other(unit),
             Input::Looked(generation, found) => self.looked(generation, found),
             Input::OtherStopped(unit, result) => self.other_stopped(unit, result),
@@ -701,6 +756,7 @@ where
                 self.poll();
                 self.publish();
                 (self.emit)(Event::Started(result));
+                self.restart_pending_change();
             }
             Input::Stopped(result) => {
                 match &result {
@@ -711,6 +767,7 @@ where
                 self.poll();
                 self.publish();
                 (self.emit)(Event::Stopped(result));
+                self.restart_pending_change();
             }
             Input::Link(generation, event) => {
                 if self.is_current(generation) {

@@ -563,6 +563,23 @@ impl Notice {
     }
 }
 
+/// Why a change of the settings was refused.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Refused {
+    /// Another program listens on this port; kanata could not.
+    PortTaken(u16),
+}
+
+impl Refused {
+    /// What the user reads (ADR 0011).
+    #[must_use]
+    pub const fn message(&self) -> Message {
+        match self {
+            Self::PortTaken(port) => Message::PortTaken { port: *port },
+        }
+    }
+}
+
 /// What the session tells the frontend.
 #[derive(Clone, Debug)]
 pub enum Event {
@@ -582,6 +599,11 @@ pub enum Event {
     /// A settings or state file cannot be trusted, or could not be written; the file's path is in the problem. Sent
     /// at start-up for a file that cannot be trusted, and after a change or a start whose write failed.
     SettingsProblem(Problem),
+    /// The port kanata listens on while the settings name none: once at start-up, before the first settings.
+    DefaultPort(u16),
+    /// A change of the settings was refused, and the settings stay as they were; the [`Event::Settings`] after it says
+    /// them again.
+    SettingsRefused(Refused),
     /// The active keyboard layout and what its keys type: once at start-up, after the settings, and whenever the
     /// source's answer changes. The source is [`crate::Source::Fallback`] when none answered.
     Layout(Box<crate::Layout>),
