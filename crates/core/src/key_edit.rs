@@ -5,8 +5,8 @@
 //! new action on the shown layer. The panel offers the actions of #10: another key, a key with modifiers, nothing
 //! (`XX`), a layer while held (`layer-while-held`), a switch to a layer (`layer-switch`) and the reset to the default
 //! (the key itself on the base layer, transparent `_` on another), and a tap-hold (#33): a key when tapped, a modifier or
-//! a layer while held, of one of the [`TapHoldVariant`]s, with the preset's timings or its own, and a one-shot (#34): the next key press gets a modifier or lands on a layer, within
-//! the preset's timeout or the key's own. A layer action points at
+//! a layer while held, of one of the [`TapHoldVariant`]s, with the preset's timings or its own, and a one-shot (#34): the next
+//! key press gets a modifier or lands on a layer, within the preset's timeout or the key's own. A layer action points at
 //! another layer of the preset, so it is offered only where the preset has one.
 
 use crate::keyboard::{KeyboardView, modifier_cap};
@@ -429,6 +429,18 @@ impl Panel {
     /// Give the one-shot its own timeout, `None` for the preset's; at least 1.
     pub fn set_one_shot_timeout(&mut self, timeout: Option<u16>) {
         self.choice.one_shot_timeout = timeout.map(|t| t.max(1));
+    }
+
+    /// Whether the key has timings of its own where its kind has any: a tap-hold's tap or hold timeout, a one-shot's timeout.
+    #[must_use]
+    pub fn has_own_timings(&self) -> bool {
+        match self.choice.kind {
+            Kind::TapHold => {
+                self.choice.tap_timeout.is_some() || self.choice.hold_timeout.is_some()
+            }
+            Kind::OneShot => self.choice.one_shot_timeout.is_some(),
+            _ => false,
+        }
     }
 
     /// The timeout the one-shot gets: its own, else the preset's.

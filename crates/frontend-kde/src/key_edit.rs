@@ -498,11 +498,7 @@ impl ffi::KeyEditor {
             .set_tap_timeout(i32::from(panel.tap_timeout()));
         self.as_mut()
             .set_hold_timeout(i32::from(panel.hold_timeout()));
-        self.as_mut().set_own_timings(
-            panel.choice.tap_timeout.is_some()
-                || panel.choice.hold_timeout.is_some()
-                || panel.choice.one_shot_timeout.is_some(),
-        );
+        self.as_mut().set_own_timings(panel.has_own_timings());
     }
 
     /// Runs on the UI thread: the view the session sent. An open panel follows it, or closes when its key or layer is

@@ -372,3 +372,23 @@ fn the_panel_shows_the_one_shot_timeout_of_the_preset() {
     panel.set_kind(Kind::OneShot);
     assert_eq!(panel.one_shot_timeout(), 750);
 }
+
+#[test]
+fn own_timings_are_those_of_the_kind_only() {
+    let (p, _) = preset();
+    let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    assert!(!panel.has_own_timings());
+    // a one-shot's timeout does not count for a tap-hold, nor a tap-hold's for a one-shot
+    panel.set_kind(Kind::OneShot);
+    panel.set_one_shot_timeout(Some(300));
+    assert!(panel.has_own_timings());
+    panel.set_kind(Kind::TapHold);
+    assert!(!panel.has_own_timings());
+    panel.set_hold_timeout(Some(300));
+    assert!(panel.has_own_timings());
+    panel.set_kind(Kind::OneShot);
+    panel.set_one_shot_timeout(None);
+    assert!(!panel.has_own_timings());
+    panel.set_kind(Kind::Key);
+    assert!(!panel.has_own_timings());
+}
