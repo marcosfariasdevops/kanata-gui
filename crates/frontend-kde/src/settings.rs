@@ -234,11 +234,8 @@ impl ffi::Settings {
             Event::Autostart(state) => self.hear_autostart(state),
             Event::UnitAtLogin(unit) => {
                 self.as_mut().set_kanata_at_login(unit.enabled);
-                self.as_mut().set_kanata_login_note(
-                    unit.note
-                        .as_ref()
-                        .map_or_else(QString::default, |note| text(note)),
-                );
+                self.as_mut()
+                    .set_kanata_login_note(unit.note.as_ref().map_or_else(QString::default, text));
                 self.shown();
             }
             Event::SettingsRefused(refused) => {

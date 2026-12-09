@@ -4,7 +4,7 @@
 //! Natively the app owns the XDG autostart file `$XDG_CONFIG_HOME/autostart/<app id>.desktop`: it is written to turn the
 //! setting on and removed to turn it off, and a file the user edited (`Hidden=true`) reads as off. The file's `Exec` is
 //! the frontend's own command with `--autostart` ([`Launch`]). In a Flatpak the Background portal does the same, which is
-//! the session's ([`crate`] has no bus). What the start and the close do is decided here, from the flags of the run and
+//! the session's, since this crate has no bus. What the start and the close do is decided here, from the flags of the run and
 //! whether a tray host exists ([`start_window`], [`on_close`]), so they are tested with no desktop.
 
 use std::fs;
