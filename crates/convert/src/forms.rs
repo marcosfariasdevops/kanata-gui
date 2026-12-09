@@ -4,11 +4,13 @@
 use kanata_gui_core::defcfg_options::{DefcfgOptions, DetectMode, RawOption, RepeatRate};
 use kanata_parser::cfg::sexpr::{self, SExpr};
 
+use crate::hands::{self, Hands};
 use crate::reason::Reason;
 
 /// The forms whose meaning the model can hold: what they say is read from the compiled config, not from the form.
-const KNOWN: [&str; 7] = [
+const KNOWN: [&str; 8] = [
     "defcfg",
+    "defhands",
     "defsrc",
     "deflayer",
     "deflayermap",
@@ -31,6 +33,8 @@ pub struct Scan {
     pub defcfg: DefcfgOptions,
     /// The text has an `include`, which no file can satisfy here: the second pass would only fail on it.
     pub includes: bool,
+    /// What the text says about the opposite-hand tap-holds (`hands.rs`).
+    pub hands: Hands,
 }
 
 /// The reasons of the top-level forms and the options of `text`.
@@ -43,6 +47,7 @@ pub fn scan(text: &str) -> Result<Scan, String> {
         reasons: Vec::new(),
         defcfg: DefcfgOptions::default(),
         includes: false,
+        hands: hands::read(&tops),
     };
     for top in &tops {
         let Some((SExpr::Atom(head), rest)) = top.t.split_first() else {

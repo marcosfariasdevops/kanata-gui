@@ -80,8 +80,7 @@ fn a_text_preset_within_the_model_becomes_a_new_app_preset_and_stays() {
 #[test]
 fn a_text_preset_outside_the_model_is_refused_with_every_reason_and_nothing_is_saved() {
     let world = World::new(hold);
-    let text =
-        "(defcfg concurrent-tap-hold yes)\n(defsrc a)\n(deflayer base (tap-dance 200 (a b)))\n";
+    let text = "(defcfg concurrent-tap-hold yes)\n(defsrc a)\n(deflayer base (tap-dance-eager 200 (a b)))\n";
     let mut app = start(&world);
     store(&world).save_text("blocked", text).unwrap();
 
@@ -98,7 +97,7 @@ fn a_text_preset_outside_the_model_is_refused_with_every_reason_and_nothing_is_s
                 option: "concurrent-tap-hold".to_owned()
             },
             Message::ConvertAction {
-                what: "tap-dance".to_owned(),
+                what: "tap-dance-eager".to_owned(),
                 layer: "base".to_owned(),
                 key: "a".to_owned(),
             },

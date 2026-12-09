@@ -12,7 +12,7 @@ use kanata_gui_core::check::{CheckOutcome, check_text};
 use kanata_gui_core::defcfg_options::RawOption;
 use kanata_gui_core::kbd::generate;
 use kanata_gui_core::layout::LayoutId;
-use kanata_gui_core::preset::{Action, Hold, LayerId, MacroStep, Modifier, TapHoldVariant};
+use kanata_gui_core::preset::{Action, Hold, LayerId, MacroStep, Modifier, Preset, TapHoldVariant};
 
 const KANATA: &str = "/usr/local/bin/kanata";
 /// Upstream's input simulator, built from the same tag beside kanata (containers/ci.Containerfile).
@@ -128,6 +128,7 @@ fn a_text_within_the_model_becomes_the_model_s_actions() {
             },
             tap_timeout: None,
             hold_timeout: None,
+            prior_idle: None,
         })
     );
     assert_eq!(
@@ -243,6 +244,7 @@ fn a_timing_that_is_not_the_default_stays_on_the_key() {
             },
             tap_timeout: Some(150),
             hold_timeout: Some(250),
+            prior_idle: None,
         })
     );
     assert_eq!(
@@ -355,10 +357,10 @@ fn a_text_kanata_does_not_accept_is_refused_with_its_message() {
 
 #[test]
 fn an_action_the_model_lacks_is_refused_with_its_layer_and_key() {
-    let tap_dance = "(defsrc a)\n(deflayer base (tap-dance 200 (a b)))\n";
+    let tap_dance = "(defsrc a)\n(deflayer base (tap-dance-eager 200 (a b)))\n";
     assert_eq!(
         action_reason(&refused(tap_dance), "base", "a").as_deref(),
-        Some("tap-dance")
+        Some("tap-dance-eager")
     );
     let fork = "(defsrc a s)\n(deflayer base s (fork a b (lsft rsft)))\n";
     assert_eq!(
@@ -373,7 +375,7 @@ fn an_action_the_model_lacks_is_refused_with_its_layer_and_key() {
 
 #[test]
 fn every_construct_that_blocks_is_named_not_only_the_first() {
-    let text = "(defcfg danger-enable-cmd yes)\n(defsrc a s d)\n(deflayer base (tap-dance 200 (a b)) (fork a b (lsft rsft)) d)\n(defoverrides (a) (b))\n";
+    let text = "(defcfg danger-enable-cmd yes)\n(defsrc a s d)\n(deflayer base (tap-dance-eager 200 (a b)) (fork a b (lsft rsft)) d)\n(defoverrides (a) (b))\n";
     let reasons = refused(text);
     assert!(reasons.contains(&Reason::Option("danger-enable-cmd".to_owned())));
     assert!(reasons.contains(&Reason::Form("defoverrides".to_owned())));
@@ -409,4 +411,184 @@ fn a_transparent_key_needs_the_delegation_the_generator_writes_after_a_layer_swi
     // with no layer-switch a transparent key falls to the base layer either way
     let held = "(defsrc a b)\n(deflayer base (layer-while-held two) b)\n(deflayer two _ b)\n";
     assert!(convert(held, LayoutId::Iso).is_ok());
+}
+
+/// A preset of one key, `f`, with `action`, as the app writes it.
+fn one_key(action: Action) -> Preset {
+    let mut preset = Preset::new(LayoutId::Iso);
+    preset.layers[0].keys.insert(33, action);
+    preset
+}
+
+fn tap_hold(
+    variant: TapHoldVariant,
+    timings: (Option<u16>, Option<u16>),
+    idle: Option<u16>,
+) -> Action {
+    Action::TapHold {
+        variant,
+        tap: 30,
+        hold: Hold::Modifier {
+            modifier: Modifier::LeftShift,
+        },
+        tap_timeout: timings.0,
+        hold_timeout: timings.1,
+        prior_idle: idle,
+    }
+}
+
+/// Every tap-hold variant with prior-idle, tap-dance and caps-word, the way the generator writes them, come back as the
+/// action they were made from.
+#[test]
+fn what_the_generator_writes_converts_back_to_the_same_action() {
+    let actions = [
+        tap_hold(TapHoldVariant::TapHold, (None, None), None),
+        tap_hold(
+            TapHoldVariant::TapHoldPress,
+            (Some(120), Some(300)),
+            Some(150),
+        ),
+        tap_hold(TapHoldVariant::TapHoldRelease, (None, Some(250)), Some(1)),
+        tap_hold(
+            TapHoldVariant::TapHoldOppositeHand,
+            (None, Some(250)),
+            Some(100),
+        ),
+        tap_hold(
+            TapHoldVariant::TapHoldOppositeHandRelease,
+            (Some(0), None),
+            None,
+        ),
+        Action::TapDance {
+            steps: vec![
+                MacroStep::Key { code: 48 },
+                MacroStep::KeyWithMods {
+                    mods: BTreeSet::from([Modifier::LeftShift]),
+                    code: 46,
+                },
+            ],
+            timeout: None,
+        },
+        Action::TapDance {
+            steps: vec![MacroStep::Key { code: 48 }; 3],
+            timeout: Some(350),
+        },
+        Action::CapsWord {
+            toggle: false,
+            timeout: None,
+        },
+        Action::CapsWord {
+            toggle: true,
+            timeout: Some(900),
+        },
+    ];
+    for action in actions {
+        let preset = one_key(action.clone());
+        let text = generate(&preset).unwrap();
+        let back = convert(&text, LayoutId::Iso).unwrap_or_else(|r| panic!("{r:?}\n{text}"));
+        assert_eq!(back.layers[0].keys, preset.layers[0].keys, "{text}");
+        match check_text(Path::new(KANATA), &generate(&back).unwrap()).unwrap() {
+            CheckOutcome::Valid { .. } => {}
+            other @ CheckOutcome::Invalid { .. } => panic!("{other:?}\n{text}"),
+        }
+    }
+}
+
+#[test]
+fn a_tap_dance_in_a_text_behaves_the_same_once_converted() {
+    let text = "(defsrc f)\n(deflayer base (tap-dance 200 (a (tap-dance 1 (b)))))\n";
+    assert!(
+        convert(text, LayoutId::Iso).is_err(),
+        "a nested action is not a step"
+    );
+    let text = "(defsrc f)\n(deflayer base (tap-dance 250 (a S-b c)))\n";
+    let preset = convert(text, LayoutId::Iso).unwrap();
+    let generated = generate(&preset).unwrap();
+    for (name, script) in [
+        ("one", "d:f t:20 u:f t:400"),
+        ("two", "d:f t:20 u:f t:20 d:f t:20 u:f t:400"),
+        (
+            "three",
+            "d:f t:20 u:f t:20 d:f t:20 u:f t:20 d:f t:20 u:f t:400",
+        ),
+    ] {
+        let before = simulate(&format!("dance-text-{name}"), text, script);
+        let after = simulate(&format!("dance-app-{name}"), &generated, script);
+        assert_eq!(before, after, "{name}\n{generated}");
+        assert!(!before.is_empty(), "{name}");
+    }
+}
+
+#[test]
+fn a_tap_hold_with_prior_idle_behaves_the_same_once_converted() {
+    let text = "(defsrc f a)\n(deflayer base (tap-hold-release 200 200 a lsft (require-prior-idle 150)) b)\n";
+    let preset = convert(text, LayoutId::Iso).unwrap();
+    assert_eq!(
+        preset.layers[0].keys.get(&33),
+        Some(&tap_hold(
+            TapHoldVariant::TapHoldRelease,
+            (None, None),
+            Some(150)
+        ))
+    );
+    let generated = generate(&preset).unwrap();
+    for (name, script) in [
+        ("tap", "d:f t:50 u:f t:300"),
+        ("hold", "d:f t:400 u:f t:50"),
+        (
+            "fast",
+            "d:a t:20 u:a t:20 d:f t:20 d:a t:20 u:a t:20 u:f t:300",
+        ),
+        ("roll", "d:f t:20 d:a t:20 u:a t:20 u:f t:300"),
+    ] {
+        let before = simulate(&format!("idle-text-{name}"), text, script);
+        let after = simulate(&format!("idle-app-{name}"), &generated, script);
+        assert_eq!(before, after, "{name}\n{generated}");
+    }
+}
+
+#[test]
+fn the_opposite_hand_forms_come_with_their_defhands_and_nothing_else_of_kanatas() {
+    let own = generate(&one_key(tap_hold(
+        TapHoldVariant::TapHoldOppositeHand,
+        (None, None),
+        None,
+    )))
+    .unwrap();
+    assert!(convert(&own, LayoutId::Iso).is_ok());
+    // another split of the keys is not the layout's
+    let other = own.replace("(left esc ", "(left ");
+    assert_ne!(other, own);
+    let reasons = refused(&other);
+    assert!(
+        reasons
+            .iter()
+            .any(|r| matches!(r, Reason::Form(form) if form.contains("defhands"))),
+        "{reasons:?}"
+    );
+    // an option the model has no place for
+    let tuned = own.replace(
+        "(tap-hold-opposite-hand 200 a lsft",
+        "(tap-hold-opposite-hand 200 a lsft (same-hand hold)",
+    );
+    assert_ne!(tuned, own);
+    let reasons = refused(&tuned);
+    assert!(
+        action_reason(&reasons, "base", "f").is_some(),
+        "{reasons:?}"
+    );
+}
+
+#[test]
+fn a_tap_dance_that_the_model_lacks_and_a_caps_word_with_its_own_keys_are_refused() {
+    let eager = refused("(defsrc f)\n(deflayer base (tap-dance-eager 200 (a b)))\n");
+    assert_eq!(
+        action_reason(&eager, "base", "f").as_deref(),
+        Some("tap-dance-eager")
+    );
+    let custom = refused("(defsrc f)\n(deflayer base (caps-word-custom 2000 (a b) (c)))\n");
+    assert_eq!(
+        action_reason(&custom, "base", "f").as_deref(),
+        Some("caps-word-custom")
+    );
 }

@@ -8,6 +8,7 @@
 
 mod actions;
 mod forms;
+mod hands;
 mod reason;
 
 use kanata_gui_core::devices;
@@ -64,7 +65,16 @@ fn run(text: &str, layout_id: LayoutId) -> Result<Preset, Refusal> {
     let mut preset = Preset::new(layout_id);
     preset.defcfg = scan.defcfg;
     settings(&cfg, &mut preset, &mut reasons);
-    actions::read(&cfg, &Layout::builtin(layout_id), &mut preset, &mut reasons);
+    actions::read(
+        &cfg,
+        &Layout::builtin(layout_id),
+        &scan.hands.variants,
+        &mut preset,
+        &mut reasons,
+    );
+    if preset.needs_hands() {
+        check_hands(&scan.hands, &preset, &mut reasons);
+    }
     if let Err(e) = kbd::generate(&preset) {
         forms::push(&mut reasons, Reason::Invalid(e.to_string()));
     }
@@ -72,6 +82,21 @@ fn run(text: &str, layout_id: LayoutId) -> Result<Preset, Refusal> {
         Ok(preset)
     } else {
         Err(Refusal::new(reasons))
+    }
+}
+
+/// The opposite-hand tap-holds go by the `defhands` the generator writes from the layout, so the text's own must say the
+/// same.
+fn check_hands(hands: &hands::Hands, preset: &Preset, reasons: &mut Vec<Reason>) {
+    let own = kbd::generate(preset)
+        .ok()
+        .and_then(|text| kanata_parser::cfg::sexpr::parse(&text, "preset").ok())
+        .and_then(|tops| hands::split(&tops));
+    if own != hands.split {
+        forms::push(
+            reasons,
+            Reason::Form("a defhands other than the keyboard layout's".to_owned()),
+        );
     }
 }
 

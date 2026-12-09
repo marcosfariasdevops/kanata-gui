@@ -785,7 +785,11 @@ fn convert_text_preset(window: &mut Window) {
     // a text with an action the model lacks: the session says why, and the dialog shows it
     let stem = format!("kanata-gui-smoke-blocked-{}", std::process::id());
     let file = std::env::temp_dir().join(format!("{stem}.kbd"));
-    std::fs::write(&file, "(defsrc a)\n(deflayer base (tap-dance 200 (a b)))\n").unwrap();
+    std::fs::write(
+        &file,
+        "(defsrc a)\n(deflayer base (tap-dance-eager 200 (a b)))\n",
+    )
+    .unwrap();
     let again = file.clone();
     window.app.session(|session| session.import_preset(again));
     window.until("the blocked text imported", |e| {

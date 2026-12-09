@@ -6,15 +6,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use kanata_gui_core::keys;
 use kanata_gui_core::layout::Layout;
 use kanata_gui_core::preset::{
-    self as model, Hold, Layer, LayerId, Modifier, MouseButton, MouseDirection, MouseTimings,
-    ONE_SHOT_TIMEOUT, Preset, TapHoldTimings, TapHoldVariant,
+    self as model, CAPS_WORD_TIMEOUT, Hold, Layer, LayerId, Modifier, MouseButton, MouseDirection,
+    MouseTimings, ONE_SHOT_TIMEOUT, Preset, TAP_DANCE_TIMEOUT, TapHoldTimings, TapHoldVariant,
 };
 use kanata_keyberon::action::{
-    Action, HoldTapAction, HoldTapConfig, OneShot, OneShotEndConfig, SequenceEvent,
+    Action, HoldTapAction, HoldTapConfig, OneShot, OneShotEndConfig, SequenceEvent, TapDance,
+    TapDanceConfig,
 };
 use kanata_keyberon::key_code::KeyCode;
-use kanata_parser::cfg::Cfg;
-use kanata_parser::custom_action::{Btn, CustomAction, MWheelDirection, MoveDirection};
+use kanata_parser::cfg::{Cfg, new_from_str};
+use kanata_parser::custom_action::{
+    Btn, CapsWordCfg, CapsWordRepressBehaviour, CustomAction, MWheelDirection, MoveDirection,
+};
 use kanata_parser::keys::OsCode;
 
 use crate::forms::push;
@@ -33,7 +36,13 @@ type Mapped = Result<Option<model::Action>, String>;
 
 /// The layers of `cfg` as the preset's layers, and the reasons it cannot be: a key outside the layout, an action the model
 /// lacks.
-pub fn read(cfg: &Cfg, layout: &Layout, preset: &mut Preset, reasons: &mut Vec<Reason>) {
+pub fn read(
+    cfg: &Cfg,
+    layout: &Layout,
+    hands: &BTreeMap<(String, u16), TapHoldVariant>,
+    preset: &mut Preset,
+    reasons: &mut Vec<Reason>,
+) {
     let compiled = cfg.layout.b();
     let mut listed: Vec<u16> = cfg
         .mapped_keys
@@ -76,7 +85,8 @@ pub fn read(cfg: &Cfg, layout: &Layout, preset: &mut Preset, reasons: &mut Vec<R
             let Some(action) = rows[0].get(usize::from(code)) else {
                 continue;
             };
-            match action_of(action, code, n == 0, &context) {
+            let hand = hands.get(&(name.clone(), code)).copied();
+            match action_of(action, code, (n == 0, hand), &context) {
                 Ok(Some(mapped)) => {
                     keys.insert(code, mapped);
                 }
@@ -112,7 +122,7 @@ fn key_name(code: u16) -> String {
 fn action_of<'a>(
     action: &Action<'a, &'a CustomAction>,
     code: u16,
-    base: bool,
+    (base, hand): (bool, Option<TapHoldVariant>),
     context: &Context,
 ) -> Mapped {
     Ok(Some(match action {
@@ -141,7 +151,8 @@ fn action_of<'a>(
         Action::DefaultLayer(n) => model::Action::LayerSwitch {
             layer: layer_id(*n)?,
         },
-        Action::HoldTap(tap_hold) => tap_hold_of(tap_hold)?,
+        Action::HoldTap(tap_hold) => tap_hold_of(tap_hold, hand)?,
+        Action::TapDance(dance) => tap_dance_of(dance)?,
         Action::OneShot(one_shot) => one_shot_of(one_shot)?,
         Action::Sequence { events } => macro_of(events)?,
         Action::Custom(custom) => custom_of(custom)?,
@@ -209,25 +220,26 @@ fn hold_of<'a>(action: &Action<'a, &'a CustomAction>, what: &str) -> Result<Hold
 
 fn tap_hold_of<'a>(
     tap_hold: &HoldTapAction<'a, &'a CustomAction>,
+    hand: Option<TapHoldVariant>,
 ) -> Result<model::Action, String> {
-    let variant = match &tap_hold.config {
-        HoldTapConfig::Default => TapHoldVariant::TapHold,
-        HoldTapConfig::HoldOnOtherKeyPress => TapHoldVariant::TapHoldPress,
-        HoldTapConfig::PermissiveHold => TapHoldVariant::TapHoldRelease,
+    let variant = match (&tap_hold.config, hand) {
+        (HoldTapConfig::Default, _) => TapHoldVariant::TapHold,
+        (HoldTapConfig::HoldOnOtherKeyPress, _) => TapHoldVariant::TapHoldPress,
+        (HoldTapConfig::PermissiveHold, _) => TapHoldVariant::TapHoldRelease,
+        // the opposite-hand forms compile to a handler of kanata's own, which `hands.rs` found in the text
+        (HoldTapConfig::Custom(_), Some(variant)) => variant,
         _ => {
-            return Err(
-                "a tap-hold variant other than tap-hold, tap-hold-press and tap-hold-release"
-                    .to_owned(),
-            );
+            return Err("a tap-hold variant the app has no setting for".to_owned());
         }
     };
-    if tap_hold.timeout_action != tap_hold.hold
-        || tap_hold.on_press_reset_timeout_to.is_some()
-        || tap_hold.require_prior_idle.is_some()
-    {
-        return Err(
-            "a tap-hold with a timeout action, a reset or a prior-idle requirement".to_owned(),
-        );
+    // the timeout acts as the hold, but for the opposite-hand forms, whose default is the tap
+    let on_timeout = if variant.needs_hands() {
+        &tap_hold.tap
+    } else {
+        &tap_hold.hold
+    };
+    if tap_hold.timeout_action != *on_timeout || tap_hold.on_press_reset_timeout_to.is_some() {
+        return Err("a tap-hold with a timeout action or a reset".to_owned());
     }
     let Action::KeyCode(tap) = tap_hold.tap else {
         return Err("a tap-hold whose tap is not a plain key".to_owned());
@@ -240,7 +252,60 @@ fn tap_hold_of<'a>(
         tap_timeout: (tap_hold.tap_hold_interval != defaults.tap_timeout)
             .then_some(tap_hold.tap_hold_interval),
         hold_timeout: (tap_hold.timeout != defaults.hold_timeout).then_some(tap_hold.timeout),
+        prior_idle: tap_hold.require_prior_idle,
     })
+}
+
+/// A tap-dance: a key or a key with modifiers for each count of taps, and the time between taps.
+fn tap_dance_of<'a>(dance: &TapDance<'a, &'a CustomAction>) -> Result<model::Action, String> {
+    if dance.config != TapDanceConfig::Lazy {
+        return Err("tap-dance-eager".to_owned());
+    }
+    let mut steps = Vec::new();
+    for step in dance.actions {
+        steps.push(match step {
+            Action::KeyCode(kc) => model::MacroStep::Key {
+                code: key_code(*kc)?,
+            },
+            Action::MultipleKeyCodes(kcs) => match chord(kcs)? {
+                model::Action::KeyWithMods { mods, code } => {
+                    model::MacroStep::KeyWithMods { mods, code }
+                }
+                _ => return Err("a tap-dance step of several keys".to_owned()),
+            },
+            _ => return Err("a tap-dance step that is not a key".to_owned()),
+        });
+    }
+    if !model::dance_fits(&steps) {
+        return Err(format!(
+            "a tap-dance of fewer than {} or more than {} steps",
+            model::TAP_DANCE_MIN_STEPS,
+            model::TAP_DANCE_MAX_STEPS
+        ));
+    }
+    Ok(model::Action::TapDance {
+        steps,
+        timeout: (dance.timeout != TAP_DANCE_TIMEOUT).then_some(dance.timeout),
+    })
+}
+
+/// Whether a caps-word has the keys kanata's own `caps-word` has, which is all the model writes: asked of the parser, so
+/// its lists are not copied here.
+fn caps_word_is_plain(cfg: &CapsWordCfg) -> bool {
+    let plain = new_from_str(
+        "(defsrc a)\n(deflayer base (caps-word 1))\n",
+        std::iter::empty().collect(),
+    );
+    let Ok(plain) = plain else { return false };
+    let compiled = plain.layout.b();
+    let Some(Action::Custom(CustomAction::CapsWord(own))) = compiled
+        .layers
+        .first()
+        .and_then(|rows| rows[0].get(usize::from(OsCode::KEY_A.as_u16())))
+    else {
+        return false;
+    };
+    own.keys_to_capitalize == cfg.keys_to_capitalize && own.keys_nonterminal == cfg.keys_nonterminal
 }
 
 fn one_shot_of<'a>(one_shot: &OneShot<'a, &'a CustomAction>) -> Result<model::Action, String> {
@@ -325,6 +390,10 @@ fn custom_of(custom: &CustomAction) -> Result<model::Action, String> {
                 .map(|_| model::Action::Unicode { codepoint })
                 .ok_or_else(|| "a unicode action of a control character".to_owned())
         }
+        CustomAction::CapsWord(cfg) if caps_word_is_plain(cfg) => Ok(model::Action::CapsWord {
+            toggle: cfg.repress_behaviour == CapsWordRepressBehaviour::Toggle,
+            timeout: (cfg.timeout != CAPS_WORD_TIMEOUT).then_some(cfg.timeout),
+        }),
         CustomAction::Mouse(button) => Ok(model::Action::MouseButton {
             button: match button {
                 Btn::Left => MouseButton::Left,
@@ -415,7 +484,7 @@ const fn custom_word(custom: &CustomAction) -> &'static str {
         | CustomAction::DynamicMacroRecordStop(_)
         | CustomAction::DynamicMacroPlay(_) => "dynamic-macro",
         CustomAction::SendArbitraryCode(_) => "arbitrary-code",
-        CustomAction::CapsWord(_) => "caps-word",
+        CustomAction::CapsWord(_) => "caps-word-custom",
         CustomAction::SetMouse { .. } => "setmouse",
         CustomAction::Unmodded { .. } => "unmod",
         CustomAction::Unshifted { .. } => "unshift",
@@ -444,7 +513,7 @@ fn describe<'a>(action: &Action<'a, &'a CustomAction>) -> String {
         Action::OneShot(_) | Action::OneShotIgnoreEventsTicks(_) => {
             "a one-shot other than one-shot-press"
         }
-        Action::TapDance(_) => "tap-dance",
+        Action::TapDance(_) => "a tap-dance",
         Action::Chords(_) => "a chord (defchords)",
         Action::Repeat => "rpt",
         Action::Fork(_) => "fork",
