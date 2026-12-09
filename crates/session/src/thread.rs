@@ -34,14 +34,14 @@ use kanata_gui_core::text::{self, Message};
 use kanata_gui_core::tray::{Facts as TrayFacts, Run as TrayRun, State as TrayState};
 use kanata_gui_core::xkb::Names;
 
-use crate::autostart::{Autostart, AutostartState};
+use crate::autostart::{Autostart, AutostartSeam, AutostartState};
 use crate::layout::{Found, Layout, Source};
 use crate::parts::{Find, Parts};
 use crate::state::{
     Access, Answered, ApplyError, Changes, Checks, Data, Event, KanataState, Link, LoginUnit,
     Notice, Order, QuitNote, Refused, StartError, StopError, Undone, Unit,
 };
-use crate::tray::{Tray, TrayEvent};
+use crate::tray::{Tray, TrayEvent, TraySeam};
 
 mod changes;
 mod live;
@@ -400,17 +400,10 @@ struct Runner<S, E> {
     autostart: Option<Arc<dyn Autostart>>,
 }
 
-pub(crate) fn spawn<S, E>(
-    parts: Parts<S>,
-    input: Sender<Input>,
-    inputs: Receiver<Input>,
-    emit: E,
-) -> thread::JoinHandle<()>
-where
-    S: Systemd + Send + Sync + 'static,
-    E: Fn(Event) + Send + 'static,
-{
-    let (seam, auto) = (parts.tray, parts.autostart);
+/// The parts with the systemd shared, and the seams taken out of them: the session thread holds their handles, and a
+/// forwarder hands over each one's events.
+fn take_seams<S>(parts: Parts<S>) -> (Parts<Arc<S>>, Option<TraySeam>, Option<AutostartSeam>) {
+    let (tray, autostart) = (parts.tray, parts.autostart);
     let parts = Parts {
         systemd: Arc::new(parts.systemd),
         sandbox: parts.sandbox,
@@ -436,6 +429,20 @@ where
         launch: parts.launch,
         start: parts.start,
     };
+    (parts, tray, autostart)
+}
+
+pub(crate) fn spawn<S, E>(
+    parts: Parts<S>,
+    input: Sender<Input>,
+    inputs: Receiver<Input>,
+    emit: E,
+) -> thread::JoinHandle<()>
+where
+    S: Systemd + Send + Sync + 'static,
+    E: Fn(Event) + Send + 'static,
+{
+    let (parts, seam, auto) = take_seams(parts);
     let mut forwarders = Vec::new();
     let tray = seam.map(|seam| {
         forwarders.push(forward(seam.events, &input, Input::Tray));
