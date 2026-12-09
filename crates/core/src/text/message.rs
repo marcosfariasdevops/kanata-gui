@@ -25,6 +25,37 @@ pub enum Message {
     QuitButton,
     QuitKeepsRunning,
     QuitMayKeepRunning,
+    /// The Quit question while the preset has changes that are not applied.
+    QuitUnapplied,
+    // Changing a preset and applying it with a revert countdown (#65, ADR 0012).
+    /// The preset has changes kanata does not run yet.
+    ChangesUnapplied,
+    ApplyChanges,
+    DiscardChanges,
+    KeepChanges,
+    RevertChanges,
+    /// The question while a change runs on trial, `count` seconds before it is reverted.
+    KeepQuestion {
+        count: u32,
+    },
+    /// kanata's way out when the keyboard no longer works.
+    EmergencyExit,
+    /// The change was reverted: by Revert, or by the countdown.
+    ChangesReverted,
+    /// Keep found a revert under way.
+    ChangesReverting,
+    KeyDisable,
+    KeyReset,
+    ApplyPending,
+    ApplyReverted {
+        detail: String,
+    },
+    ApplyRevertFailed {
+        detail: String,
+    },
+    KeepFailed {
+        detail: String,
+    },
     /// The button that shows the journal's last lines of a failed unit.
     ShowJournal,
     // The pages and the navigation between them.
@@ -450,6 +481,18 @@ impl Message {
     pub fn fixed() -> Vec<Self> {
         vec![
             Self::AppTitle,
+            Self::QuitUnapplied,
+            Self::ChangesUnapplied,
+            Self::ApplyChanges,
+            Self::DiscardChanges,
+            Self::KeepChanges,
+            Self::RevertChanges,
+            Self::EmergencyExit,
+            Self::ChangesReverted,
+            Self::ChangesReverting,
+            Self::KeyDisable,
+            Self::KeyReset,
+            Self::ApplyPending,
             Self::Start,
             Self::Restart,
             Self::Stop,
@@ -530,6 +573,48 @@ impl Message {
                 "@info the app quits and kanata may keep running",
                 "kanata may keep remapping the keyboard after the app quits.",
             ),
+            Self::QuitUnapplied => tr(
+                "@info the app quits while the preset has changes that are not applied",
+                "The changes that are not applied are lost when the app quits.",
+            ),
+            Self::ChangesUnapplied => tr("@info:status the preset has changes kanata does not run yet", "The preset has changes that are not applied."),
+            Self::ApplyChanges => tr("@action:button make kanata run the changed preset", "_Apply"),
+            Self::DiscardChanges => tr("@action:button drop the changes that are not applied", "_Discard"),
+            Self::KeepChanges => tr("@action:button keep the change kanata runs on trial", "_Keep"),
+            Self::RevertChanges => tr("@action:button go back to the config that ran before the change", "_Revert"),
+            Self::KeepQuestion { count } => trn(
+                "@info the question while a change runs on trial; {count} is the number of seconds left",
+                "Keep these changes? Reverting in {count} second.",
+                "Keep these changes? Reverting in {count} seconds.",
+                *count,
+            ),
+            Self::EmergencyExit => tr(
+                "@info kanata's way out when the keyboard does not work; the key names are the physical keys",
+                "If the keyboard does not work, press Left Ctrl, Space and Esc together: kanata stops.",
+            ),
+            Self::ChangesReverted => tr("@info:status the change was taken back", "The changes were reverted."),
+            Self::ChangesReverting => tr("@info:status Keep came too late", "The changes are being reverted."),
+            Self::KeyDisable => tr("@action:inmenu make the key do nothing", "_Disable key"),
+            Self::KeyReset => tr("@action:inmenu the key does what its cap says again", "_Reset key"),
+            Self::ApplyPending => tr(
+                "@info:status why an apply was refused",
+                "Keep or revert the last changes before applying again.",
+            ),
+            Self::ApplyReverted { detail } => tr(
+                "@info:status kanata did not run the changes; {detail} says why",
+                "kanata did not run the changes, so they were reverted: {detail}",
+            )
+            .with("detail", detail),
+            Self::ApplyRevertFailed { detail } => tr(
+                "@info:status the revert countdown failed; {detail} is the system's own message",
+                "The revert failed: {detail}",
+            )
+            .with("detail", detail),
+            Self::KeepFailed { detail } => tr(
+                "@info:status the changes could not be kept; {detail} is the system's own message",
+                "The changes could not be kept: {detail}",
+            )
+            .with("detail", detail),
             Self::NoLayer => tr("@item no layer is active", "—"),
             Self::LayerName { name } => tr("@item the active layer, named by the user's config", "{name}").with("name", name),
             Self::CopyDiagnostics => tr("@action:inmenu copy the diagnostic report to the clipboard", "Copy _diagnostics"),

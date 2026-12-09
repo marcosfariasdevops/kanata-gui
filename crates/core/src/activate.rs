@@ -240,12 +240,12 @@ pub fn write_active(kanata: &Path, state_dir: &Path, text: &str) -> Result<PathB
 }
 
 /// Whether anything accepts a connection on `127.0.0.1:<port>`.
-fn port_in_use(port: u16) -> bool {
+pub(crate) fn port_in_use(port: u16) -> bool {
     TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port)), PROBE_TIMEOUT).is_ok()
 }
 
 /// Waits for a `Connected` and then a layer; returns the version and the layer.
-fn wait_for_layer<S: Systemd>(
+pub(crate) fn wait_for_layer<S: Systemd>(
     service: &Service<S>,
     link: &dyn KanataLink,
     wait: Duration,
