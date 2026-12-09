@@ -149,13 +149,8 @@ where
     /// work, since nobody answers a countdown there; Keep follows the apply at once (`SwitchFrom::keep_at_once`).
     fn switch_from_tray(&mut self, name: String) -> Result<(), Refusal> {
         let list = self.list();
-        let offered = list.active() == Some(name.as_str())
-            || self
-                .remembered
-                .value()
-                .kept
-                .iter()
-                .any(|kept| *kept == name);
+        let offered =
+            list.active() == Some(name.as_str()) || self.remembered.value().kept.contains(&name);
         if !offered {
             // why: the tray cannot show the countdown, so a preset the user never kept is not one it can run
             return Err(Refusal::Unusable(name));

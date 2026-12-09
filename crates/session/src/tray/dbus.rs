@@ -195,8 +195,7 @@ struct Item(Arc<Shared>);
 // have to take as `&self` and, for the arguments they ignore, as names the specification gives
 #[expect(
     clippy::unused_self,
-    clippy::used_underscore_binding,
-    reason = "the bodies of an interface's methods need no state, and the macro uses the names of the arguments"
+    reason = "the bodies of an interface's methods need no state"
 )]
 #[interface(name = "org.kde.StatusNotifierItem")]
 impl Item {
@@ -273,17 +272,24 @@ impl Item {
         OwnedObjectPath::try_from(MENU_PATH).unwrap_or_default()
     }
 
-    fn activate(&self, _x: i32, _y: i32) {
+    fn activate(&self, x: i32, y: i32) {
+        let _ = (x, y);
         self.0.send(TrayEvent::Activate);
     }
 
     // why: the menu is the desktop's own, which it shows from the Menu property; the item has nothing else to do
-    fn context_menu(&self, _x: i32, _y: i32) {}
+    fn context_menu(&self, x: i32, y: i32) {
+        let _ = (x, y);
+    }
 
     // why: a middle click has no meaning here, and a scroll none either
-    fn secondary_activate(&self, _x: i32, _y: i32) {}
+    fn secondary_activate(&self, x: i32, y: i32) {
+        let _ = (x, y);
+    }
 
-    fn scroll(&self, _delta: i32, _orientation: &str) {}
+    fn scroll(&self, delta: i32, orientation: &str) {
+        let _ = (delta, orientation);
+    }
 }
 
 impl Item {
@@ -341,8 +347,7 @@ type Layout = (i32, HashMap<String, OwnedVariant>, Vec<OwnedVariant>);
 
 #[expect(
     clippy::unused_self,
-    clippy::used_underscore_binding,
-    reason = "the bodies of an interface's methods need no state, and the macro uses the names of the arguments"
+    reason = "the bodies of an interface's methods need no state"
 )]
 #[interface(name = "com.canonical.dbusmenu")]
 impl Menu {
@@ -446,7 +451,8 @@ impl Menu {
     }
 
     // why: the lines are always current: nothing is built when a menu is about to show
-    fn about_to_show(&self, _id: i32) -> bool {
+    fn about_to_show(&self, id: i32) -> bool {
+        let _ = id;
         false
     }
 
