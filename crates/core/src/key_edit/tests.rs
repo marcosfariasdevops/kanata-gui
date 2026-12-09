@@ -208,7 +208,7 @@ fn layer_actions_are_offered_only_with_another_layer() {
             .editor
             .kinds
             .len(),
-        13
+        15
     );
 }
 
