@@ -15,6 +15,9 @@ RUN dnf install -y --setopt=install_weak_deps=False rust cargo clippy rustfmt gc
 RUN git clone -q --depth 1 --branch v1.12.0 https://github.com/jtroo/kanata /tmp/kanata \
  && CARGO_HOME=/tmp/cargo cargo install -q --locked --root /usr/local --path /tmp/kanata \
  && rm -rf /tmp/kanata /tmp/cargo /usr/local/.crates.toml /usr/local/.crates2.json
+# why: the text catalog's tools (xgettext, msgfmt, msgmerge, msgfilter: scripts/i18n and scripts/check/i18n.sh, ADR 0011), Python for
+# the check, and Portuguese's locale so the pt_BR test can setlocale; gettext-rs reads the catalog through glibc's own libintl
+RUN dnf install -y --setopt=install_weak_deps=False gettext python3 perl-interpreter glibc-langpack-pt && dnf clean all
 
 FROM base AS kde
 # standard:begin rust-kirigami
