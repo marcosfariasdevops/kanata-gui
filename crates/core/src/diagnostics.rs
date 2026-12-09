@@ -89,8 +89,11 @@ pub fn report(facts: &Facts, home: Option<&Path>) -> String {
                 .as_ref()
                 .map(|p| p.display().to_string()),
         ),
-        layout: serde_json::to_string(&facts.settings.layout)
-            .map_or_else(|_| String::new(), |name| name.trim_matches('"').to_owned()),
+        layout: setting(facts.settings.layout.and_then(|layout| {
+            serde_json::to_string(&layout)
+                .ok()
+                .map(|name| name.trim_matches('"').to_owned())
+        })),
     }));
     lines.push(say(&Message::DiagLayoutSource {
         source: say(&facts.layout_source),
@@ -137,6 +140,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
+    use crate::layout::LayoutId;
 
     fn failed() -> Facts {
         Facts {
@@ -174,7 +178,7 @@ mod tests {
              Layer: —\n\
              Keyboard access: ready\n\
              Active preset: main\n\
-             Settings: port default, kanata default, keyboard layout ansi\n\
+             Settings: port default, kanata default, keyboard layout default\n\
              Key labels from: KDE\n\
              Last 2 journal lines\n\
              kanata[1]: cannot open ~/.config/kanata-gui/active.kbd\n\
@@ -196,7 +200,7 @@ mod tests {
             settings: Settings {
                 port: Some(6000),
                 kanata: Some(PathBuf::from("/opt/kanata")),
-                ..Settings::default()
+                layout: Some(LayoutId::Ansi),
             },
             ..failed()
         };
