@@ -320,8 +320,26 @@ impl<S: Systemd> Kit<S> {
         let orphans = self.orphans();
         for id in &orphans {
             log::info(&format!("taking out the instance {id}, which has no claim"));
-            if let Err(e) = self.service(*id).remove_instance() {
-                log::error(&format!("the instance {id} was not taken out: {e}"));
+            let service = self.service(*id);
+            if let Err(e) = service.remove_instance() {
+                // systemd may not know an instance whose template is gone: its files go all the same
+                log::warn(&format!("the instance {id} was not taken out: {e}"));
+                let dropin = service.dropin_path();
+                let removed = remove_file(&dropin).and_then(|()| match dropin.parent() {
+                    Some(dir) => fs::remove_dir(dir).or_else(|e| {
+                        if e.kind() == io::ErrorKind::NotFound {
+                            Ok(())
+                        } else {
+                            Err(e)
+                        }
+                    }),
+                    None => Ok(()),
+                });
+                if let Err(e) = removed {
+                    log::error(&format!(
+                        "the drop-in of the instance {id} was not deleted: {e}"
+                    ));
+                }
             }
             if let Err(e) = remove_file(&self.state_dir.join(active_file(*id))) {
                 log::error(&format!(
@@ -872,7 +890,7 @@ where
                 claim,
                 preset,
                 result,
-            } => self.claimed(claim, preset, result),
+            } => self.claimed(&claim, preset, result),
             KeyboardsDone::Released { claim, out, result } => {
                 // an instance that is not out may still run: the claim stays, so that a release can be tried again
                 if out {
@@ -912,7 +930,7 @@ where
     }
 
     /// A claim ended: the keyboard runs its own kanata, or it is released and why is told.
-    fn claimed(&mut self, claim: Claim, preset: Option<String>, result: Result<(), ClaimFailure>) {
+    fn claimed(&mut self, claim: &Claim, preset: Option<String>, result: Result<(), ClaimFailure>) {
         match result {
             Ok(()) => {
                 log::info(&format!("{:?} runs a kanata of its own", claim.name));
