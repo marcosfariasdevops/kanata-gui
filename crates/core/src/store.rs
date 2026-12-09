@@ -269,10 +269,24 @@ fn migrate_with(mut v: Value, steps: &[Step], current: u64) -> Result<Value, Fai
     Ok(v)
 }
 
+/// Parses the bytes of an app preset file named `name` and migrates them to the current schema, as [`Store::load`]
+/// does with the file: the input the fuzz target `preset` (`fuzz/fuzz_targets`) feeds it.
+///
+/// # Errors
+/// `TooNew` for a newer schema, `Invalid` with the parser's or migration's message.
+pub fn parse_app(name: &str, bytes: &[u8]) -> Result<Preset, Error> {
+    parse_app_with(bytes, STEPS, u64::from(SCHEMA)).map_err(|f| f.into_error(name))
+}
+
 /// Reads an app preset file and migrates it to `current`.
 fn read_app(path: &Path, steps: &[Step], current: u64) -> Result<Preset, Fail> {
     let bytes = fs::read(path).map_err(Fail::Io)?;
-    let v: Value = serde_json::from_slice(&bytes).map_err(|e| Fail::Invalid(e.to_string()))?;
+    parse_app_with(&bytes, steps, current)
+}
+
+/// Parses an app preset's bytes and migrates them to `current`.
+fn parse_app_with(bytes: &[u8], steps: &[Step], current: u64) -> Result<Preset, Fail> {
+    let v: Value = serde_json::from_slice(bytes).map_err(|e| Fail::Invalid(e.to_string()))?;
     let v = migrate_with(v, steps, current)?;
     serde_json::from_value(v).map_err(|e| Fail::Invalid(e.to_string()))
 }
