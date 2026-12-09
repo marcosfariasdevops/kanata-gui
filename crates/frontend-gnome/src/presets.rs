@@ -144,7 +144,7 @@ impl PresetsPage {
     /// The actions of a row's menu, each taking the preset's name.
     fn add_row_actions(&self) {
         let group = gio::SimpleActionGroup::new();
-        let actions: [(&str, fn(&Self, String)); 4] = [
+        let actions: [(&str, RowAction<Self>); 4] = [
             ("duplicate", |_, name| {
                 hub::with(|session| session.duplicate_preset(name));
             }),
@@ -642,3 +642,6 @@ fn filter(message: &Message, suffix: &str) -> gtk::FileFilter {
     filter.add_suffix(suffix);
     filter
 }
+
+/// What an action of a row's menu does, given the page and the preset's name.
+type RowAction<T> = fn(&T, String);

@@ -38,10 +38,14 @@ mod imp {
     use std::cell::{Cell, RefCell};
     use std::rc::Rc;
 
+    use adw::prelude::*;
     use adw::subclass::prelude::*;
     use gtk::glib;
 
     use super::Cap;
+
+    /// What a press on a key does, given its code.
+    pub type Activated = Rc<dyn Fn(u16)>;
 
     #[derive(Default)]
     pub struct KeyboardBoard {
@@ -51,7 +55,7 @@ mod imp {
         /// The caps alone, as keys to pick: no action, no remapped or transparent look.
         pub plain: Cell<bool>,
         /// What a click, Enter or Space on a key does, with the key's evdev code.
-        pub activated: RefCell<Option<Rc<dyn Fn(u16)>>>,
+        pub activated: RefCell<Option<Activated>>,
     }
 
     #[glib::object_subclass]

@@ -271,10 +271,7 @@ impl Window {
 
         imp.kanata_label
             .set_label(&text::plain(&Message::LabelKanata));
-        imp.busy
-            .update_property(&[gtk::accessible::Property::Label(&text::plain(
-                &Message::LabelWorking,
-            ))]);
+        widgets::label(&*imp.busy, &text::plain(&Message::LabelWorking));
         imp.stop_content.set_label(&text::show(&Message::Stop));
         imp.start
             .connect_clicked(|_| hub::with(Session::start_kanata));
@@ -580,13 +577,6 @@ pub fn of(widget: &impl IsA<gtk::Widget>) -> Option<Window> {
 pub fn toast(widget: &impl IsA<gtk::Widget>, words: &str) {
     if let Some(window) = of(widget) {
         window.toast(words);
-    }
-}
-
-/// Says `words`, about something that failed, until the user dismisses them, in the window `widget` is in.
-pub fn alert(widget: &impl IsA<gtk::Widget>, words: &str) {
-    if let Some(window) = of(widget) {
-        window.alert(words);
     }
 }
 

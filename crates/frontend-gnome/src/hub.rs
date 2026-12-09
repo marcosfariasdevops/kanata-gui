@@ -1,6 +1,6 @@
 //! The one session of the GNOME frontend, and the window that hears it (ADR 0008, ADR 0031).
 //!
-//! The session runs every closure it has for the UI thread through GLib's default main context
+//! The session runs every closure it has for the UI thread through `GLib`'s default main context
 //! (`glib::MainContext::invoke`), so each event reaches [`dispatch`] on the main thread, in the order the session made them,
 //! and goes to the window, then to the listeners a test added. The hub lives on that thread alone: no lock, and nothing
 //! shared between threads.

@@ -293,9 +293,9 @@ impl PresetSettingsPage {
     /// The commands of the other options and the raw list.
     fn connect_options(&self) {
         let imp = self.imp();
-        let switches: [(&adw::SwitchRow, fn(&mut DefcfgOptions, bool)); 3] = [
+        let switches: [(&adw::SwitchRow, SetOption); 3] = [
             (&*imp.continue_no_devs, |o, on| {
-                o.continue_if_no_devs_found = on
+                o.continue_if_no_devs_found = on;
             }),
             (&*imp.block_unmapped, |o, on| o.block_unmapped_keys = on),
             (&*imp.hardware_repeat, |o, on| o.drop_hardware_repeat = !on),
@@ -611,3 +611,6 @@ impl PresetSettingsPage {
         self.show_checks();
     }
 }
+
+/// Sets one of the options a switch holds.
+type SetOption = fn(&mut DefcfgOptions, bool);

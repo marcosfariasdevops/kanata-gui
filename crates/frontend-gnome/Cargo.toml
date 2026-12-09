@@ -21,6 +21,7 @@ glib-build-tools.workspace = true
 # why: the smoke test runs GTK on the process's main thread and starts itself again as a child under Xvfb, so it has its own main
 [[test]]
 name = "smoke"
+path = "tests/smoke/main.rs"
 harness = false
 
 [lints]

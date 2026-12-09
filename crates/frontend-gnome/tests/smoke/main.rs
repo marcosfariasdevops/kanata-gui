@@ -9,7 +9,7 @@
 //!
 //! It starts itself again as a child under `xvfb-run`, with GDK's X11 backend and GSK's cairo renderer, so no GPU and no
 //! Wayland compositor are needed, and GTK's test accessibility backend; the child runs the window on its main thread and
-//! presses its widgets by their names. Then the parent reads what GLib logged on the child's stderr.
+//! presses its widgets by their names. Then the parent reads what `GLib` logged on the child's stderr.
 
 // why: the helpers below fail the test the way a #[test] does (clippy holds unwrap, expect and panic to that)
 #![cfg(test)]
@@ -46,7 +46,7 @@ const CHILD_WAIT: Duration = Duration::from_secs(240);
 /// How long the window runs after a step, for the bindings and the page transitions it starts.
 const SETTLE: Duration = Duration::from_millis(150);
 
-/// What GLib logs that is not the app's, each as the parts a message holds and why it is not ours. Any other warning or
+/// What `GLib` logs that is not the app's, each as the parts a message holds and why it is not ours. Any other warning or
 /// critical fails the test.
 const KNOWN: &[(&[&str], &str)] = &[];
 
@@ -125,7 +125,7 @@ fn parent() -> ExitCode {
     ExitCode::FAILURE
 }
 
-/// The warnings and criticals GLib logged in `stderr` (`<domain>-WARNING **` and `<domain>-CRITICAL **`, its default form)
+/// The warnings and criticals `GLib` logged in `stderr` (`<domain>-WARNING **` and `<domain>-CRITICAL **`, its default form)
 /// that are not on [`KNOWN`].
 fn unexpected(stderr: &str) -> Vec<String> {
     stderr
@@ -180,7 +180,7 @@ impl Window {
     }
 
     /// Runs the window until an event `wanted` takes, after the one the last call found.
-    pub fn until<T>(&mut self, what: &str, wanted: impl Fn(&Event) -> Option<T>) -> T {
+    pub(crate) fn until<T>(&mut self, what: &str, wanted: impl Fn(&Event) -> Option<T>) -> T {
         let end = Instant::now() + WAIT;
         loop {
             loop {
@@ -200,11 +200,15 @@ impl Window {
     }
 
     /// The last event `wanted` takes among those seen so far, which may have come long before the page that shows it.
-    pub fn last<T>(&self, wanted: impl Fn(&Event) -> Option<T>) -> Option<T> {
+    pub(crate) fn last<T>(&self, wanted: impl Fn(&Event) -> Option<T>) -> Option<T> {
         self.seen.borrow().iter().rev().find_map(wanted)
     }
 
-    pub fn state(&mut self, what: &str, wanted: impl Fn(&KanataState) -> bool) -> KanataState {
+    pub(crate) fn state(
+        &mut self,
+        what: &str,
+        wanted: impl Fn(&KanataState) -> bool,
+    ) -> KanataState {
         self.until(what, |event| match event {
             Event::Kanata(state) if !state.busy && wanted(state) => Some(state.clone()),
             _ => None,
@@ -212,7 +216,7 @@ impl Window {
     }
 
     /// Runs the window for [`SETTLE`].
-    pub fn settle(&self) {
+    pub(crate) fn settle(&self) {
         let end = Instant::now() + SETTLE;
         while Instant::now() < end {
             self.app.process_events();
@@ -221,7 +225,7 @@ impl Window {
     }
 
     /// Runs the window until `done` holds, failing after [`WAIT`].
-    pub fn wait_for(&self, what: &str, done: impl Fn(&App) -> bool) {
+    pub(crate) fn wait_for(&self, what: &str, done: impl Fn(&App) -> bool) {
         let end = Instant::now() + WAIT;
         while !done(&self.app) {
             assert!(Instant::now() < end, "{what} within {WAIT:?}");
@@ -230,7 +234,7 @@ impl Window {
     }
 
     /// Fails on a control on screen that a screen reader would find without a name (#39).
-    pub fn named(&self, at: &str) {
+    pub(crate) fn named(&self, at: &str) {
         let unnamed = self.app.unnamed_controls();
         assert!(
             unnamed.is_empty(),
@@ -239,7 +243,7 @@ impl Window {
     }
 
     /// Presses the widget or the action named `name`, as a click does, and lets the window run.
-    pub fn press(&self, name: &str) {
+    pub(crate) fn press(&self, name: &str) {
         assert!(
             self.app.trigger(name),
             "the window has no enabled widget or action {name}"
@@ -248,7 +252,7 @@ impl Window {
     }
 
     /// Answers the question on screen with `response`, and lets the window run.
-    pub fn answer(&self, response: &str) {
+    pub(crate) fn answer(&self, response: &str) {
         assert!(
             self.app.answer(response),
             "no question on screen answers {response}"
@@ -257,13 +261,13 @@ impl Window {
     }
 
     /// Types `text` into the field named `name`, and lets the window run.
-    pub fn type_into(&self, name: &str, text: &str) {
+    pub(crate) fn type_into(&self, name: &str, text: &str) {
         assert!(self.app.type_text(name, text), "no field {name} on screen");
         self.settle();
     }
 
     /// Closes the dialogs on screen, and lets the window run.
-    pub fn close_dialogs(&self) {
+    pub(crate) fn close_dialogs(&self) {
         assert!(self.app.close_dialogs() > 0, "no dialog to close");
         self.settle();
     }

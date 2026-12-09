@@ -16,7 +16,9 @@ pub fn name(widget: &impl IsA<gtk::Widget>, words: &str) {
 
 /// Gives `widget` `words` as its name for a screen reader.
 pub fn label(widget: &impl IsA<gtk::Widget>, words: &str) {
-    widget.update_property(&[gtk::accessible::Property::Label(words)]);
+    widget
+        .upcast_ref::<gtk::Widget>()
+        .update_property(&[gtk::accessible::Property::Label(words)]);
 }
 
 /// A question before a change: `heading`, `body` under it, Cancel and the response `id` with the button `label` (the

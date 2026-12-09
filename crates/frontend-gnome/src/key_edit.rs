@@ -462,13 +462,10 @@ impl KeyEditDialog {
             row.add_prefix(&check);
             let dialog = self.downgrade();
             check.connect_toggled(move |_| {
-                if let Some(dialog) = dialog.upgrade() {
-                    dialog.change(|panel| {
-                        if let Some(modifier) = MODIFIERS.get(at) {
-                            panel.toggle(*modifier);
-                        }
-                    });
-                }
+                let (Some(dialog), Some(modifier)) = (dialog.upgrade(), MODIFIERS.get(at)) else {
+                    return;
+                };
+                dialog.change(|panel| panel.toggle(*modifier));
             });
             imp.modifiers_group.add(&row);
             checks.push(check);
@@ -707,14 +704,8 @@ impl KeyEditDialog {
                     .activatable_widget(&check)
                     .build();
                 row.add_prefix(&check);
-                let dialog = self.downgrade();
-                check.connect_toggled(move |check| {
-                    if check.is_active()
-                        && let Some(dialog) = dialog.upgrade()
-                    {
-                        dialog.change(|panel| panel.set_kind(kind));
-                    }
-                });
+                let change = changer(self, move |panel| panel.set_kind(kind));
+                check.connect_toggled(move |check| when_active(check, &change));
                 imp.kinds_group.add(&row);
                 kinds.push((kind, check, row));
             }
@@ -912,14 +903,9 @@ impl KeyEditDialog {
                 .activatable(true)
                 .build();
             row.set_widget_name(&format!("macroStepSelect{at}"));
-            let dialog = self.downgrade();
-            row.connect_activated(move |_| {
-                if let Some(dialog) = dialog.upgrade() {
-                    dialog.change(|panel| {
-                        panel.select_step(at);
-                    });
-                }
-            });
+            row.connect_activated(changer(self, move |panel| {
+                panel.select_step(at);
+            }));
             for (name, icon, tip, sensitive, act) in step_buttons(at, last) {
                 let button = gtk::Button::builder()
                     .icon_name(icon)
@@ -929,12 +915,7 @@ impl KeyEditDialog {
                     .build();
                 button.set_widget_name(&format!("{name}{at}"));
                 widgets::name(&button, &text::plain(&tip));
-                let dialog = self.downgrade();
-                button.connect_clicked(move |_| {
-                    if let Some(dialog) = dialog.upgrade() {
-                        dialog.change(|panel| act(panel, at));
-                    }
-                });
+                button.connect_clicked(changer(self, move |panel| act(panel, at)));
                 row.add_suffix(&button);
             }
             imp.steps_group.add(&row);
@@ -976,5 +957,25 @@ impl KeyEditDialog {
         imp.press_note.set_visible(wants_key);
         imp.picker.set_visible(wants_key);
         widgets::label(&*imp.picker, &label);
+    }
+}
+
+/// Runs `change` when `check` is the one now chosen.
+fn when_active(check: &gtk::CheckButton, change: &impl Fn(&gtk::CheckButton)) {
+    if check.is_active() {
+        change(check);
+    }
+}
+
+/// A handler that makes `change` to the panel of `dialog`, while the dialog is still there.
+fn changer<W>(
+    dialog: &KeyEditDialog,
+    change: impl Fn(&mut Panel) + 'static,
+) -> impl Fn(&W) + 'static {
+    let dialog = dialog.downgrade();
+    move |_| {
+        if let Some(dialog) = dialog.upgrade() {
+            dialog.change(&change);
+        }
     }
 }

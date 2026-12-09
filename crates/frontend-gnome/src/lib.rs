@@ -29,7 +29,7 @@ pub const APP_ID: &str = "dev.marcosfarias.KanataGui.Gnome";
 /// The application with its window. The session starts on the parts [`App::new`] was given and says when the window
 /// shows.
 pub struct App {
-    app: adw::Application,
+    application: adw::Application,
     window: window::Window,
     /// Keeps the application running while its window is hidden; it ends when the session says to quit.
     _hold: gio::ApplicationHoldGuard,
@@ -61,7 +61,7 @@ impl App {
         let hold = app.hold();
         hub::start(parts, &window);
         Ok(Self {
-            app,
+            application: app,
             window,
             _hold: hold,
         })
@@ -74,7 +74,7 @@ impl App {
         let code = if let Some(code) = hub::exit_code() {
             code
         } else {
-            let ran = self.app.run_with_args::<&str>(&[]);
+            let ran = self.application.run_with_args::<&str>(&[]);
             hub::exit_code().unwrap_or_else(|| i32::from(ran))
         };
         self.window.destroy();
@@ -96,7 +96,7 @@ impl App {
         if let Some((group, action)) = name.split_once('.') {
             return match group {
                 "win" => activate(&self.window, action),
-                "app" => activate(&self.app, action),
+                "app" => activate(&self.application, action),
                 _ => false,
             };
         }
