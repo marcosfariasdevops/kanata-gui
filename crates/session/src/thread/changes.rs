@@ -23,6 +23,14 @@ use kanata_gui_core::text::Message;
 
 use super::{Answer, BoxedLink, Input, Runner};
 
+/// What Keep saves.
+enum Save {
+    /// The edited app preset.
+    App(String, Preset),
+    /// The draft of a text preset that ran on trial.
+    Text(String, String),
+}
+
 /// How long before a record whose timer was lost, and whose revert here failed, is reverted again.
 const ORPHAN_RETRY: Duration = Duration::from_secs(60);
 use crate::state::{Answered, ApplyError, Event, Link};
@@ -289,6 +297,7 @@ where
             log::error(&format!("apply failed: {}", e.0));
             self.switching_from = None;
             self.before_trial = None;
+            self.trial_text = None;
         }
         self.follow_countdown();
         self.poll();
@@ -305,11 +314,14 @@ where
         if !self.changes.offers_keep() {
             return;
         }
-        // a switch has no changes to save (the preset on trial is the stored one), and a text preset has no edits
-        let saved = if self.switching_from.is_some() {
+        // a switch has no changes to save (the preset on trial is the stored one); the draft of a text preset on trial is
+        // saved, as an app preset's edits are, and a revert leaves the stored text as it was
+        let saved = if let Some((name, text)) = self.trial_text.clone() {
+            Some(Save::Text(name, text))
+        } else if self.switching_from.is_some() {
             None
         } else if let Some(edits) = &self.edits {
-            Some((edits.name().to_owned(), edits.edited().clone()))
+            Some(Save::App(edits.name().to_owned(), edits.edited().clone()))
         } else {
             return;
         };
@@ -324,8 +336,12 @@ where
             let answered = match revert::keep(&state_dir, &*systemd) {
                 Ok(Kept::Kept) => match &saved {
                     None => Answered::Kept,
-                    Some((name, preset)) => {
-                        match Store::open(&config).and_then(|s| s.save(name, preset)) {
+                    Some(save) => {
+                        let result = Store::open(&config).and_then(|s| match &save {
+                            Save::App(name, preset) => s.save(name, preset),
+                            Save::Text(name, text) => s.save_text(name, text),
+                        });
+                        match result {
                             Ok(()) => Answered::Kept,
                             Err(e) => Answered::KeptUnsaved(Message::KeepFailed {
                                 detail: e.to_string(),
@@ -412,6 +428,7 @@ where
             Answered::Kept | Answered::KeptUnsaved(_) => {
                 self.switching_from = None;
                 self.before_trial = None;
+                self.trial_text = None;
                 // the preset that runs was confirmed: the tray offers it from now on (ADR 0022)
                 if let Some(name) = self.remembered.value().active_preset.clone() {
                     self.mark_kept(&name);
@@ -450,6 +467,7 @@ where
     /// A change on trial was reverted, by Revert, by the timer or because its record vanished: what kanata runs is what
     /// it ran before, and after a switch the preset that was active is the active one again.
     fn trial_reverted(&mut self) {
+        self.trial_text = None;
         if let Some((preset, kind)) = self.before_trial.take() {
             self.running_preset = preset;
             self.running_kind = kind;

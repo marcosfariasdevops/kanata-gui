@@ -5,7 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -38,8 +38,8 @@ use kanata_gui_core::xkb::Names;
 use crate::layout::{Found, Layout, Source};
 use crate::parts::{Find, Parts};
 use crate::state::{
-    Access, Answered, ApplyError, Changes, Checks, Data, Event, KanataState, Link, Notice, Order,
-    QuitNote, Refused, StartError, StopError, Undone, Unit,
+    Access, Answered, ApplyError, Changes, Checks, Data, Event, KanataState, LayerText, Link,
+    Notice, Order, QuitNote, Refused, StartError, StopError, Undone, Unit,
 };
 use crate::tray::{Tray, TrayEvent, TraySeam};
 
@@ -204,6 +204,20 @@ pub(crate) enum Input {
     ImportPreset(PathBuf, Option<String>),
     /// Write the preset to this file.
     ExportPreset(String, PathBuf),
+    /// Make a text preset.
+    CreateTextPreset,
+    /// Open the text of this text preset.
+    OpenText(String),
+    /// Check this text for this text preset.
+    CheckText(String, String),
+    /// Save this text as this text preset's.
+    SaveText(String, String),
+    /// Run this text as the active text preset's.
+    RunText(String, String),
+    /// The user confirmed the question about a text that uses `cmd`: run the stored preset.
+    SwitchPresetConfirmed(String),
+    /// The same, for this draft of the active text preset.
+    RunTextConfirmed(String, String),
     Apply,
     Discard,
     Keep,
@@ -275,6 +289,8 @@ enum AfterJob {
 struct LinkHandle {
     generation: u64,
     stop: Arc<AtomicBool>,
+    /// Commands for the link's own thread to send, which owns the link.
+    ask: Sender<tcp::Command>,
 }
 
 impl Drop for LinkHandle {
@@ -321,6 +337,10 @@ struct Runner<S, E> {
     /// The machine's keyboards as last read, `None` when the list could not be read, and the settings sent last (#31).
     keyboards: Option<Vec<String>>,
     settings_sent: SettingsSent,
+    /// The source text of kanata's active layer, as the link last answered; shown only while kanata runs a text preset.
+    layer_text: Option<LayerText>,
+    /// The layer text sent last.
+    layer_text_sent: Option<LayerText>,
     link: Option<LinkHandle>,
     /// The keyboard access as last read.
     access: Access,
@@ -381,6 +401,8 @@ struct Runner<S, E> {
     /// While a switch of the active preset is on trial: the preset that was active (none when there was none), which a
     /// revert puts back and Keep has nothing to save for.
     switching_from: Option<SwitchFrom>,
+    /// While the draft of a text preset runs on trial: its preset's name and the text, which Keep saves and a revert drops.
+    trial_text: Option<(String, String)>,
     /// While a change is on trial: what `running_preset` and `running_kind` were before it, which a revert puts back.
     before_trial: Option<(Option<String>, Option<Kind>)>,
     /// The kind of that preset, when this session ran it: what wrote active.kbd. None while kanata runs what an earlier
@@ -405,11 +427,8 @@ struct Runner<S, E> {
     tray_sent: Option<kanata_gui_core::tray::State>,
 }
 
-// why: the one place that builds the runner, a field per piece of state; splitting it would only move the list
-#[expect(
-    clippy::too_many_lines,
-    reason = "one initializer per field of the runner"
-)]
+// why: the runner's fields are set one per line, and each new field of the session is one more
+#[expect(clippy::too_many_lines, reason = "one line per field of the runner")]
 pub(crate) fn spawn<S, E>(
     parts: Parts<S>,
     input: Sender<Input>,
@@ -468,6 +487,8 @@ where
             keyboard_stale: true,
             keyboards: None,
             settings_sent: SettingsSent::Never,
+            layer_text: None,
+            layer_text_sent: None,
             link: None,
             access,
             kanata_check: KanataCheck::Unusable {
@@ -499,6 +520,7 @@ where
             presets_sent: None,
             running_preset: None,
             switching_from: None,
+            trial_text: None,
             before_trial: None,
             running_kind: None,
             trial_kind: None,
@@ -1074,6 +1096,8 @@ where
             .in_sandbox(self.parts.sandbox.clone())
     }
 
+    // why: one arm per input; the presets' arms are already forwarded to `handle_presets`
+    #[expect(clippy::too_many_lines, reason = "one arm per input")]
     fn handle(&mut self, input: Input) {
         match input {
             Input::Start => self.start(),
@@ -1167,7 +1191,14 @@ where
             | Input::SwitchPreset(_)
             | Input::SwitchPresetFromTray(_)
             | Input::ImportPreset(..)
-            | Input::ExportPreset(..)) => self.handle_presets(input),
+            | Input::ExportPreset(..)
+            | Input::CreateTextPreset
+            | Input::OpenText(_)
+            | Input::CheckText(..)
+            | Input::SaveText(..)
+            | Input::RunText(..)
+            | Input::SwitchPresetConfirmed(_)
+            | Input::RunTextConfirmed(..)) => self.handle_presets(input),
             Input::LinkEnded(generation) => {
                 // the next poll makes a new one if kanata is up
                 if self.is_current(generation) {
@@ -1498,13 +1529,18 @@ where
     fn adopt(&mut self, link: BoxedLink) {
         self.generation += 1;
         let stop = Arc::new(AtomicBool::new(false));
+        let (ask, asked) = channel();
         self.link = Some(LinkHandle {
             generation: self.generation,
             stop: stop.clone(),
+            ask,
         });
         let (generation, input) = (self.generation, self.input.clone());
         thread::spawn(move || {
             while !stop.load(Ordering::Relaxed) {
+                while let Ok(command) = asked.try_recv() {
+                    link.send(command);
+                }
                 let go_on = match link.events().recv_timeout(LINK_POLL) {
                     Ok(event) => {
                         ask_layer_on_connect(&link, &event);
@@ -1534,21 +1570,58 @@ where
         self.link = None;
         self.state.link = Link::Off;
         self.state.layer = None;
+        self.layer_text = None;
+    }
+
+    /// Asks kanata for the source of its active layer, while it runs a text preset: that is what the keyboard page shows
+    /// of one, since the app does not read a text preset's layers (#29).
+    fn ask_layer_text(&self) {
+        if self.running_kind == Some(Kind::Text)
+            && let Some(link) = &self.link
+        {
+            // why: a failed send means the link's thread ended, and with it the link
+            link.ask.send(tcp::Command::RequestCurrentLayerInfo).ok();
+        }
+    }
+
+    /// Sends the layer's text when it differs from the one sent last; none unless kanata runs a text preset.
+    fn publish_layer_text(&mut self) {
+        let shown = if self.running_kind == Some(Kind::Text) {
+            self.layer_text.clone()
+        } else {
+            None
+        };
+        if shown != self.layer_text_sent {
+            self.layer_text_sent.clone_from(&shown);
+            (self.emit)(Event::LayerText(shown));
+        }
     }
 
     fn hear(&mut self, event: tcp::Event) {
         match event {
-            tcp::Event::Connected { version, .. } => self.state.link = Link::Connected { version },
+            tcp::Event::Connected { version, .. } => {
+                self.state.link = Link::Connected { version };
+                self.ask_layer_text();
+            }
             tcp::Event::Disconnected => {
                 self.state.link = Link::Lost;
                 self.state.layer = None;
+                self.layer_text = None;
             }
             tcp::Event::TooOld { version } => {
                 self.state.link = Link::Foreign { version };
                 self.state.layer = None;
+                self.layer_text = None;
             }
             tcp::Event::LayerChange { name } | tcp::Event::CurrentLayerName { name } => {
                 self.state.layer = Some(name);
+                self.ask_layer_text();
+            }
+            tcp::Event::CurrentLayerInfo { name, cfg_text } => {
+                self.layer_text = Some(LayerText {
+                    layer: name,
+                    text: cfg_text,
+                });
             }
             tcp::Event::ConfigFileReload { path } => {
                 log::info(&format!("kanata reloaded {path}"));
@@ -1560,6 +1633,7 @@ where
 
     /// Sends kanata's state when it changed since it was last sent.
     fn publish(&mut self) {
+        self.publish_layer_text();
         if self.published.as_ref() != Some(&self.state) {
             if self.published.as_ref().map(|p| &p.unit) != Some(&self.state.unit) {
                 log::info(&format!(

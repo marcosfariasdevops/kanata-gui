@@ -523,6 +523,10 @@ pub fn hold(conn: &mut Conn) {
             conn.send("reload_result_ok");
         } else if line.contains("RequestCurrentLayerName") {
             conn.send_raw("{\"CurrentLayerName\":{\"name\":\"base\"}}\n");
+        } else if line.contains("RequestCurrentLayerInfo") {
+            conn.send_raw(
+                "{\"CurrentLayerInfo\":{\"name\":\"base\",\"cfg_text\":\"(deflayer base\\n  a\\n)\"}}\n",
+            );
         }
     }
 }

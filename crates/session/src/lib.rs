@@ -54,15 +54,17 @@ pub use kanata_gui_core::service::UinputAccess;
 pub use kanata_gui_core::settings::{Problem, Settings, WindowState};
 pub use kanata_gui_core::setup::{Outcome as SetupOutcome, Verb};
 pub use kanata_gui_core::templates::Template;
+pub use kanata_gui_core::text_preset::Danger;
 pub use layout::{
     Chain, Found, GnomeSource, KdeSource, Layout, LayoutSource, Source, SystemDefaultSource,
     TIMEOUT,
 };
 pub use parts::{Connect, Dirs, Parts, version};
 pub use state::{
-    Access, Answered, ApplyError, Changes, Checks, Data, Event, ImportClash, KanataState,
-    KanataWords, Link, Notice, Offer, Order, QuitNote, Refused, SelectNote, Severity, StartError,
-    StopError, Undone, Unit,
+    Access, Answered, ApplyError, Changes, Checks, DangerAsk, Data, Event, ImportClash,
+    KanataState, KanataWords, LayerText, Link, Notice, Offer, Order, QuitNote, Refused, SelectNote,
+    Severity, StartError, StopError, TextChecked, TextOpened, TextWarned, Undone, Unit, Verdict,
+    danger_message,
 };
 use thread::Input;
 pub use tray::{BACKGROUND, DbusTray, Tray, TrayEvent, TraySeam};
@@ -337,7 +339,8 @@ impl Session {
     /// [`Session::revert_changes`]. The active preset moves when the preset runs, and goes back on a revert. Ends with
     /// [`Event::Applied`], the countdown in [`Event::Changes`] and [`Event::Presets`]. Refused with
     /// [`Event::PresetRefused`] while a change is on trial, when the shown preset has changes that are not applied
-    /// ([`PresetRefusal::Unapplied`]) and for a preset the app cannot read; the active preset is a no-op.
+    /// ([`PresetRefusal::Unapplied`]) and for a preset the app cannot read; the active preset is a no-op. A text preset that uses `cmd` is asked about first when kanata is the user's own
+    /// ([`Event::ConfirmDanger`], answered by [`Session::switch_preset_confirmed`]).
     pub fn switch_preset(&self, name: String) {
         self.send(Input::SwitchPreset(name));
     }
@@ -389,6 +392,53 @@ impl Session {
     /// Ends with [`Event::PresetExported`] or [`Event::PresetRefused`].
     pub fn export_preset(&self, name: String, path: PathBuf) {
         self.send(Input::ExportPreset(name, path));
+    }
+
+    /// Make a new text preset (#29), a config the user writes: it starts with one layer that passes a key through. Its name
+    /// is the next free one of "New text preset", "New text preset 2"... Ends with [`Event::Presets`].
+    pub fn create_text_preset(&self) {
+        self.send(Input::CreateTextPreset);
+    }
+
+    /// Open the text of the text preset `name` in the editor. Ends with [`Event::TextOpened`], or [`Event::PresetRefused`]
+    /// for a preset that has no text, or a text too large.
+    pub fn open_text(&self, name: String) {
+        self.send(Input::OpenText(name));
+    }
+
+    /// Ask what `kanata --check` says of `text`, the draft of the preset `name`: nothing is saved or run, and the text is
+    /// only read by kanata's check, on a file staged where the unit reads its config from. Ends with
+    /// [`Event::TextChecked`], which also flags a text that uses `cmd`, which the bundled kanata is built without.
+    pub fn check_text(&self, name: String, text: String) {
+        self.send(Input::CheckText(name, text));
+    }
+
+    /// Save `text` as the text of the preset `name`, whether kanata accepts it or not. Refused with
+    /// [`Event::PresetRefused`] while a change runs on trial. Ends with [`Event::TextSaved`] and [`Event::Presets`].
+    pub fn save_text(&self, name: String, text: String) {
+        self.send(Input::SaveText(name, text));
+    }
+
+    /// Run the draft `text` as the text of the active text preset `name`: kanata checks it first, and one it refuses ends with
+    /// [`Event::TextChecked`] with nothing run. Otherwise it runs by a restart, on trial behind the revert countdown like a
+    /// switch ([`Session::switch_preset`]): answer with [`Session::keep_changes`], which saves the draft as the preset's
+    /// text, or [`Session::revert_changes`], which leaves the stored text as it was. A text that uses `cmd` is flagged by
+    /// [`Event::TextWarned`] on the bundled kanata, which refuses it, and asked about by [`Event::ConfirmDanger`] on a
+    /// kanata of the user's own, which may run it; nothing runs until [`Session::run_text_confirmed`]. Ends with
+    /// [`Event::Applied`] and the countdown in [`Event::Changes`]; refused as [`Session::switch_preset`] is, and for a
+    /// preset that is not the active one.
+    pub fn run_text(&self, name: String, text: String) {
+        self.send(Input::RunText(name, text));
+    }
+
+    /// The user confirmed [`Event::ConfirmDanger`] for a switch: run the preset `name`.
+    pub fn switch_preset_confirmed(&self, name: String) {
+        self.send(Input::SwitchPresetConfirmed(name));
+    }
+
+    /// The user confirmed [`Event::ConfirmDanger`] for a run: run `text` as the active text preset `name`.
+    pub fn run_text_confirmed(&self, name: String, text: String) {
+        self.send(Input::RunTextConfirmed(name, text));
     }
 
     /// The user closed the window.

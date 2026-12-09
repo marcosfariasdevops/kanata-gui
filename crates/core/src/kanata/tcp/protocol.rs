@@ -10,6 +10,7 @@ pub enum ClientMessage {
     Hello {},
     RequestLayerNames {},
     RequestCurrentLayerName {},
+    RequestCurrentLayerInfo {},
     ChangeLayer { new: String },
     Reload { wait: bool, timeout_ms: u64 },
 }
@@ -40,6 +41,10 @@ pub enum ServerMessage {
     },
     CurrentLayerName {
         name: String,
+    },
+    CurrentLayerInfo {
+        name: String,
+        cfg_text: String,
     },
     ConfigFileReload {
         new: String,

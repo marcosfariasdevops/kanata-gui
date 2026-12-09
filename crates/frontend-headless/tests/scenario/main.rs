@@ -16,6 +16,7 @@ mod keyboard;
 mod preset_settings;
 mod presets;
 mod settings;
+mod text_presets;
 mod tray;
 mod undo;
 mod window;
