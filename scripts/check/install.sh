@@ -113,7 +113,7 @@ policy=$common/usr/share/polkit-1/actions/dev.marcosfarias.KanataGui.policy
   fail "the policy holds no action dev.marcosfarias.KanataGui.setup, which the app asks pkexec for"
 # why: polkit picks a translated element by the locale's name, pt_BR, not the BCP 47 tag msgfmt writes (scripts/package/translate.sh)
 for e in description message; do
-  [ -n "$(xpath "$policy" "normalize-space(//action[@id='dev.marcosfarias.KanataGui.setup']/$e[@xml:lang='pt_BR'])")" ] ||
+  [ -n "$(xpath "$policy" "normalize-space(//action[@id='dev.marcosfarias.KanataGui.setup']/${e}[@xml:lang='pt_BR'])")" ] ||
     fail "the action dev.marcosfarias.KanataGui.setup has no $e in pt_BR from the catalog"
 done
 setup=$(xpath "$policy" "normalize-space(//action[@id='dev.marcosfarias.KanataGui.setup']/annotate[@key='org.freedesktop.policykit.exec.path'])")
