@@ -7,7 +7,7 @@ The gate is `scripts/check/rust.sh`, run by CI in the dev box's image; run it wi
 | Logic: parsing the tool's output or config, the model, decisions | A unit test (`#[cfg(test)] mod tests`) | next to the code in `crates/core` |
 | Calling the tool (a command, D-Bus, a socket) | A test against a fake that behaves like the tool, behind a trait `core` owns | `crates/core` |
 | A bridge | Nothing beyond `core`'s tests while it only converts and forwards; if it holds logic, move the logic to `core` | |
-| The UI | Run the app in the box and look; `qmllint` catches type and import errors | `crates/app/qml` |
+| The UI | Run the app in the box and look; `qmllint` catches type and import errors | `crates/frontend-kde/qml` |
 
 No mocking libraries: write a fake that behaves like the real thing.
 

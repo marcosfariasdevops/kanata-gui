@@ -18,7 +18,7 @@ jobs:
     container:
       # why: also the dev toolbox's image (scripts/dev/box); built on the runner's host by scripts/ci/image.sh. Bump the tag with
       # any change to .forgejo/ci.Containerfile
-      image: localhost/kanata-gui-ci:2
+      image: localhost/kanata-gui-ci:3
     env:
       # standard:begin rust-env
       # why: the runner's cache volume keeps the registry and the build between jobs; one target dir per repo

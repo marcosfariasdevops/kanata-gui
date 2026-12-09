@@ -12,9 +12,11 @@ pub mod preset;
 pub mod service;
 pub mod store;
 
-/// The app's identity, shared by the window, the desktop file and the settings.
+/// The app's identity, the same in every frontend; each frontend adds its own app id (ADR 0009).
 pub mod about {
     pub const NAME: &str = "kanata-gui";
     pub const TITLE: &str = "Kanata";
-    pub const APP_ID: &str = "dev.marcosfarias.KanataGui";
+    pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+    /// The prefix of every frontend's app id, and alone the name of what they share on the bus and in polkit.
+    pub const ID_PREFIX: &str = "dev.marcosfarias.KanataGui";
 }
