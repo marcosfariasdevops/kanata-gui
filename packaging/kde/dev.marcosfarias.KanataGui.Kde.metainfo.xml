@@ -15,6 +15,28 @@
       checks it with kanata and runs kanata in a systemd user unit. A new preset that you do not confirm in time is reverted.
     </p>
   </description>
+  <screenshots>
+    <screenshot type="default">
+      <caption>The keyboard view of a running preset</caption>
+      <image>https://raw.githubusercontent.com/marcosfariasdevops/kanata-gui/master/docs/screenshots/keyboard.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Editing what a key does</caption>
+      <image>https://raw.githubusercontent.com/marcosfariasdevops/kanata-gui/master/docs/screenshots/key-edit.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>A change on trial, kept or reverted</caption>
+      <image>https://raw.githubusercontent.com/marcosfariasdevops/kanata-gui/master/docs/screenshots/keep-or-revert.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The presets</caption>
+      <image>https://raw.githubusercontent.com/marcosfariasdevops/kanata-gui/master/docs/screenshots/presets.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The first-run checks</caption>
+      <image>https://raw.githubusercontent.com/marcosfariasdevops/kanata-gui/master/docs/screenshots/getting-started.png</image>
+    </screenshot>
+  </screenshots>
   <url type="homepage">https://marcosfarias.dev/projects/kanata-gui</url>
   <launchable type="desktop-id">dev.marcosfarias.KanataGui.Kde.desktop</launchable>
   <provides>

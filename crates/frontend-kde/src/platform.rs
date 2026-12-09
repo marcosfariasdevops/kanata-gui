@@ -22,6 +22,7 @@ mod ffi {
         fn press_key(engine: &QQmlApplicationEngine, key: i32) -> bool;
         fn focused(engine: &QQmlApplicationEngine) -> QString;
         fn shown(engine: &QQmlApplicationEngine, name: &QString) -> bool;
+        fn grab(engine: &QQmlApplicationEngine, path: &QString) -> bool;
     }
 }
 
@@ -73,4 +74,9 @@ pub fn shown(engine: &QQmlApplicationEngine, name: &QString) -> bool {
 /// Triggers the action whose `objectName` is `name` in the engine's windows; false when there is none or it is disabled.
 pub fn trigger(engine: &QQmlApplicationEngine, name: &QString) -> bool {
     ffi::trigger(engine, name)
+}
+
+/// Writes what the window shows to the PNG `path`; false when there is no window or the file is not written.
+pub fn grab(engine: &QQmlApplicationEngine, path: &QString) -> bool {
+    ffi::grab(engine, path)
 }

@@ -89,6 +89,9 @@ sh scripts/dev/box cargo fmt --manifest-path $M
 sh scripts/dev/box cargo clippy --manifest-path $M --locked --target-dir target/fixtures -- -D warnings -W clippy::pedantic
 ```
 
+## Screenshots
+`sh scripts/dev/box sh scripts/dev/screenshots.sh` takes the main pages' screenshots into `docs/screenshots/` ([ADR 0028](adr/0028-screenshots-in-the-tree.md)): `crates/frontend-kde/examples/screenshots.rs` runs the window offscreen on the session's fakes, as the smoke test does, with a fixed language, scale and style, and writes Getting started, the Keyboard page, the key edit panel, the keep-or-revert prompt and the Presets page as PNG files. The metainfo's `<screenshots>` point at these files on `master`. Run it again and commit the files when a page's look changes.
+
 ## Packages
 The packaging scripts ([scripts](../scripts/README.md), [ADR 0015](adr/0015-packaging.md)) run on the host with podman, not in the box. Build a target's packages, a frontend's with `kanata-gui-common` or `common` alone, into `dist/`, then install and run them in a bare container of the same distro:
 
