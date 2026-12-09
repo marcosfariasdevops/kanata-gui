@@ -17,6 +17,8 @@ pub mod about {
     pub const NAME: &str = "kanata-gui";
     pub const TITLE: &str = "Kanata";
     pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+    /// An SPDX expression; the text is `LICENSE` at the root of the repo.
+    pub const LICENSE: &str = env!("CARGO_PKG_LICENSE");
     /// The prefix of every frontend's app id, and alone the name of what they share on the bus and in polkit.
     pub const ID_PREFIX: &str = "dev.marcosfarias.KanataGui";
 }
