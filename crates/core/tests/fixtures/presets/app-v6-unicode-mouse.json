@@ -1,0 +1,22 @@
+{
+  "schema": 6,
+  "layout": "iso",
+  "layers": [
+    {
+      "id": 0,
+      "name": "base",
+      "keys": {
+        "30": { "type": "unicode", "codepoint": 128646 },
+        "31": { "type": "mouse_button", "button": "left" },
+        "32": { "type": "mouse_wheel", "direction": "up", "distance": 240 },
+        "33": { "type": "mouse_move", "direction": "right", "interval": 2 }
+      }
+    }
+  ],
+  "mouse": {
+    "wheel_interval": 30,
+    "wheel_distance": 120,
+    "move_interval": 1,
+    "move_distance": 4
+  }
+}

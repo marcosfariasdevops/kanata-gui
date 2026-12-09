@@ -2068,6 +2068,36 @@ msgstr "{effect} na próxima tecla"
 
 #: crates/core/src/text/message.rs
 #, rust-format
+msgctxt "@item the action of a key: it types the character {character}"
+msgid "Types {character}"
+msgstr "Digita {character}"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@item the action of a key: it presses the mouse button {button}, a button's "
+"name"
+msgid "Mouse: {button}"
+msgstr "Mouse: {button}"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@item the action of a key: it scrolls the mouse wheel; {direction} is up, "
+"down, left or right"
+msgid "Scroll: {direction}"
+msgstr "Rolar: {direction}"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@item the action of a key: it moves the pointer; {direction} is up, down, "
+"left or right"
+msgid "Move pointer: {direction}"
+msgstr "Mover o ponteiro: {direction}"
+
+#: crates/core/src/text/message.rs
+#, rust-format
 msgctxt ""
 "@info what a screen reader says of a remapped key; {key} is the key, "
 "{action} its action"
@@ -2513,6 +2543,140 @@ msgstr "Espera a próxima tecla (ms)"
 msgctxt "@info:status why a start failed: a one-shot timeout is 0"
 msgid "A one-shot needs a timeout of at least 1 ms."
 msgstr "O tempo de espera deve ser de pelo menos 1 ms."
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox an action: types one Unicode character"
+msgid "Unicode character"
+msgstr "Caractere Unicode"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox an action: presses a mouse button"
+msgid "Mouse button"
+msgstr "Botão do mouse"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox an action: scrolls the mouse wheel"
+msgid "Mouse wheel"
+msgstr "Roda do mouse"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox an action: moves the pointer"
+msgid "Move the pointer"
+msgstr "Mover o ponteiro"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:textbox the character a key types, or its code"
+msgid "Character or code (U+1F686)"
+msgstr "Caractere ou código (U+1F686)"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info what a Unicode action needs; it is typed with the Ctrl+Shift+U input "
+"method"
+msgid ""
+"kanata types it with the Ctrl+Shift+U input method, which the focused "
+"application must support. On Wayland it may not work at all."
+msgstr "kanata o digita pelo método de entrada Ctrl+Shift+U, que o aplicativo em foco precisa aceitar. No Wayland pode não funcionar."
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox which mouse button a key presses"
+msgid "Button"
+msgstr "Botão"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox the direction of the wheel or the pointer"
+msgid "Direction"
+msgstr "Direção"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the left mouse button"
+msgid "Left button"
+msgstr "Botão esquerdo"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the right mouse button"
+msgid "Right button"
+msgstr "Botão direito"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the middle mouse button"
+msgid "Middle button"
+msgstr "Botão do meio"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the forward mouse button"
+msgid "Forward button"
+msgstr "Botão avançar"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the back mouse button"
+msgid "Back button"
+msgstr "Botão voltar"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a direction"
+msgid "Up"
+msgstr "Para cima"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a direction"
+msgid "Down"
+msgstr "Para baixo"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a direction"
+msgid "Left"
+msgstr "Para a esquerda"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a direction"
+msgid "Right"
+msgstr "Para a direita"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the time between wheel steps, in ms"
+msgid "Wheel interval (ms)"
+msgstr "Intervalo da roda (ms)"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label how far the wheel goes in each step; 120 is one notch"
+msgid "Wheel distance (120 is a notch)"
+msgstr "Distância da roda (120 é um passo)"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the time between pointer steps, in ms"
+msgid "Pointer interval (ms)"
+msgstr "Intervalo do ponteiro (ms)"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label how far the pointer goes in each step, in pixels"
+msgid "Pointer distance (pixels)"
+msgstr "Distância do ponteiro (pixels)"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:status why a start failed: a Unicode action holds a character that "
+"cannot be typed"
+msgid "A Unicode action needs a character that can be typed."
+msgstr "Uma ação Unicode precisa de um caractere que possa ser digitado."
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:status why a start failed: a mouse interval or distance is out of range"
+msgid "A mouse interval is at least 1 ms and a distance is 1 to 30000."
+msgstr "O intervalo do mouse deve ser de pelo menos 1 ms e a distância de 1 a 30000."
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:group the mouse wheel and pointer values of the preset"
+msgid "Mouse wheel and pointer"
+msgstr "Roda do mouse e ponteiro"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the mouse values of the preset are for"
+msgid ""
+"Each key that scrolls or moves the pointer uses these unless it has values "
+"of its own."
+msgstr "Cada tecla que rola ou move o ponteiro usa estes valores, salvo se tiver os seus."
 
 #: crates/core/src/text/message.rs
 msgctxt "@info the active preset is a config written as text"

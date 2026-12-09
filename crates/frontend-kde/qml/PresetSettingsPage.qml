@@ -43,6 +43,22 @@ Kirigami.ScrollablePage {
         function onOneShotTimeoutChanged() {
             oneShotTimeout.value = page.preset.oneShotTimeout;
         }
+
+        function onWheelIntervalChanged() {
+            wheelInterval.value = page.preset.wheelInterval;
+        }
+
+        function onWheelDistanceChanged() {
+            wheelDistance.value = page.preset.wheelDistance;
+        }
+
+        function onMoveIntervalChanged() {
+            moveInterval.value = page.preset.moveInterval;
+        }
+
+        function onMoveDistanceChanged() {
+            moveDistance.value = page.preset.moveDistance;
+        }
     }
 
     ColumnLayout {
@@ -200,6 +216,74 @@ Kirigami.ScrollablePage {
                     value: page.preset.oneShotTimeout
                     enabled: page.changes.editable
                     onValueModified: page.preset.changeOneShotTimeout(oneShotTimeout.value)
+                }
+
+                Kirigami.Separator {
+                    Kirigami.FormData.isSection: true
+                    Kirigami.FormData.label: page.preset.mouseTitle
+                }
+
+                Controls.Label {
+                    Layout.fillWidth: true
+                    text: page.preset.mouseIntro
+                    wrapMode: Text.Wrap
+                    font: Kirigami.Theme.smallFont
+                }
+
+                Controls.SpinBox {
+                    id: wheelInterval
+
+                    Kirigami.FormData.label: page.preset.wheelIntervalLabel
+                    objectName: "wheelInterval"
+                    Accessible.name: page.preset.wheelIntervalLabel
+                    from: 1
+                    to: 65535
+                    editable: true
+                    value: page.preset.wheelInterval
+                    enabled: page.changes.editable
+                    onValueModified: page.preset.changeMouse(wheelInterval.value, wheelDistance.value, moveInterval.value, moveDistance.value)
+                }
+
+                Controls.SpinBox {
+                    id: wheelDistance
+
+                    Kirigami.FormData.label: page.preset.wheelDistanceLabel
+                    objectName: "wheelDistance"
+                    Accessible.name: page.preset.wheelDistanceLabel
+                    from: 1
+                    to: 30000
+                    editable: true
+                    value: page.preset.wheelDistance
+                    enabled: page.changes.editable
+                    onValueModified: page.preset.changeMouse(wheelInterval.value, wheelDistance.value, moveInterval.value, moveDistance.value)
+                }
+
+                Controls.SpinBox {
+                    id: moveInterval
+
+                    Kirigami.FormData.label: page.preset.moveIntervalLabel
+                    objectName: "moveInterval"
+                    Accessible.name: page.preset.moveIntervalLabel
+                    from: 1
+                    to: 65535
+                    editable: true
+                    value: page.preset.moveInterval
+                    enabled: page.changes.editable
+                    onValueModified: page.preset.changeMouse(wheelInterval.value, wheelDistance.value, moveInterval.value, moveDistance.value)
+                }
+
+                Controls.SpinBox {
+                    id: moveDistance
+
+                    Kirigami.FormData.label: page.preset.moveDistanceLabel
+                    objectName: "moveDistance"
+                    Accessible.name: page.preset.moveDistanceLabel
+                    from: 1
+                    to: 30000
+                    editable: true
+                    value: page.preset.moveDistance
+                    enabled: page.changes.editable
+                    onValueModified: page.preset.changeMouse(wheelInterval.value, wheelDistance.value, moveInterval.value, moveDistance.value)
                 }
             }
 

@@ -71,6 +71,9 @@ where
             Input::SetOneShotTimeout(timeout) => {
                 self.change_preset_settings(|p| p.set_one_shot_timeout(timeout));
             }
+            Input::SetMouseTimings(timings) => {
+                self.change_preset_settings(|p| p.set_mouse(timings));
+            }
             Input::Apply => self.apply(),
             Input::Discard => self.discard(),
             Input::Keep => self.keep(),
