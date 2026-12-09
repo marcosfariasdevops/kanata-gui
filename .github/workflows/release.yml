@@ -92,7 +92,7 @@ jobs:
         run: git submodule update --init --depth 1 third_party/kanata
       # why: run.sh and smoke.sh drive podman, which GitHub's Ubuntu images carry; installed if an image ever drops it
       - name: podman
-        run: command -v podman >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq podman; }
+        run: command -v podman >/dev/null || sh scripts/ci/apt.sh podman
       # why: the build image, the fetch (the one step with the network) and the build with the network off, into dist/
       # (docs/adr/0016-reproducible-offline-builds.md)
       - name: build
@@ -124,7 +124,8 @@ jobs:
   # another cache volume and target directory, on a runner of its own. The shared package must be byte for byte the build job's; a
   # frontend's difference is printed (#103)
   reproduce:
-    needs: build
+    # why: the second build needs only the source, so it runs beside the first instead of after it; the compare job judges the two (#240)
+    needs: plan
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -158,11 +159,7 @@ jobs:
         run: git submodule update --init --depth 1 third_party/kanata
       # why: run.sh and smoke.sh drive podman, which GitHub's Ubuntu images carry; installed if an image ever drops it
       - name: podman
-        run: command -v podman >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq podman; }
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          name: ${{ matrix.target }}-${{ matrix.arch }}-${{ matrix.frontend }}
-          path: ${{ runner.temp }}/first
+        run: command -v podman >/dev/null || sh scripts/ci/apt.sh podman
       # why: as scripts/package/repro.sh builds its second side: a clone of HEAD with its tags, its submodule from the checkout's
       - name: rebuild
         run: |
@@ -172,10 +169,41 @@ jobs:
           git -C "$again/src" config submodule.third_party/kanata.url "$PWD/third_party/kanata"
           git -C "$again/src" -c protocol.file.allow=always submodule -q update --init third_party/kanata
           cd "$again/src"
-          PACKAGE_DIST=$again/dist PACKAGE_VOLUME=kanata-gui-again PACKAGE_SRC=/build/elsewhere/kanata-gui \
+          PACKAGE_DIST=$again/out/dist PACKAGE_VOLUME=kanata-gui-again PACKAGE_SRC=/build/elsewhere/kanata-gui \
             PACKAGE_TARGET=/cache/elsewhere/target sh scripts/package/run.sh "$TARGET" "$ARCH" "$FRONTEND"
+      # why: the second build's packages, for the compare job only; the publish job downloads them too and leaves them out (assets.sh
+      # takes the targets of RELEASE_TARGETS alone)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: again-${{ matrix.target }}-${{ matrix.arch }}-${{ matrix.frontend }}
+          path: ${{ runner.temp }}/again/out
+          if-no-files-found: error
+          retention-days: 1
+
+  # why: each target's two builds, compared (scripts/package/compare.sh); a target whose shared package differs fails the job, and so the
+  # release. One job for every target: the comparison is checksums, a few seconds each
+  compare:
+    needs: [build, reproduce]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          path: ${{ runner.temp }}/packages
       - name: compare
-        run: sh scripts/package/compare.sh "$RUNNER_TEMP/first/dist" "$RUNNER_TEMP/again/dist"
+        run: |
+          fails=0
+          for t in $RELEASE_TARGETS; do
+            case $t in flatpak-*) continue ;; esac
+            echo "== $t"
+            sh scripts/package/compare.sh "$RUNNER_TEMP/packages/$t/dist" "$RUNNER_TEMP/packages/again-$t/dist" || fails=$((fails + 1))
+          done
+          [ "$fails" = 0 ] || { echo "$fails target(s) differ between their two builds" >&2; exit 1; }
 
   # why: the Flatpak of each frontend and architecture (docs/adr/0015-packaging.md), on a runner of its architecture: flatpak-builder fetches
   # the sources (the crates of packaging/flatpak/cargo-sources.json among them) and builds with no network (docs/adr/0016-reproducible-offline-builds.md).
@@ -209,10 +237,10 @@ jobs:
       # why: flatpak and its builder from the runner's distro; the user namespaces its sandbox needs are restricted on Ubuntu 24.04 until this is set
       - name: tools
         run: |
-          sudo apt-get update -qq
           # why: the runner's distro packages, not pinned: the build record (scripts/package/flatpak.sh) prints their versions and those of the
-          # runtime, SDK and extension, which is where a difference between two builds is looked for (flatpak-compare.sh)
-          sudo apt-get install -y -qq flatpak flatpak-builder dbus-user-session
+          # runtime, SDK and extension, which is where a difference between two builds is looked for (flatpak-compare.sh). Through
+          # scripts/ci/apt.sh, which bounds a stalled mirror (#241)
+          sh scripts/ci/apt.sh flatpak flatpak-builder dbus-user-session
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
       - name: build
@@ -237,7 +265,8 @@ jobs:
   # byte for byte the first build's, the frontend's program is printed (#103). It does not run the try: the first build's job did, and this
   # job's only question is whether a second build gives the same files
   flatpak-reproduce:
-    needs: flatpak
+    # why: beside the first build, as the packages' reproduce job (#240); flatpak-compare judges the two
+    needs: plan
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -261,15 +290,10 @@ jobs:
         run: git submodule update --init --depth 1 third_party/kanata
       - name: tools
         run: |
-          sudo apt-get update -qq
           # why: as in the flatpak job, unpinned, and the record names their versions
-          sudo apt-get install -y -qq flatpak flatpak-builder ostree
+          sh scripts/ci/apt.sh flatpak flatpak-builder
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          name: flatpak-${{ matrix.arch }}-${{ matrix.frontend }}
-          path: ${{ runner.temp }}/first
       # why: as the packages' second build: a clone of HEAD with its tags, its submodule from the checkout's
       - name: rebuild
         run: |
@@ -280,8 +304,46 @@ jobs:
           git -C "$again/src" -c protocol.file.allow=always submodule -q update --init third_party/kanata
           cd "$again/src"
           FLATPAK_STATE=$again/state sh scripts/package/flatpak.sh --bundle "$FRONTEND"
+          mkdir -p "$again/out" && mv "$again/src/dist" "$again/out/dist"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: again-flatpak-${{ matrix.arch }}-${{ matrix.frontend }}
+          path: ${{ runner.temp }}/again/out
+          if-no-files-found: error
+          retention-days: 1
+
+  # why: the two Flatpak builds of each architecture, compared (scripts/package/flatpak-compare.sh, which needs flatpak and ostree) on a
+  # runner of that architecture, as they were built
+  flatpak-compare:
+    needs: [flatpak, flatpak-reproduce]
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, frontend: kde, runner: ubuntu-24.04 }
+          - { arch: aarch64, frontend: kde, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    env:
+      FRONTEND: ${{ matrix.frontend }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: tools
+        run: sh scripts/ci/apt.sh flatpak ostree
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: flatpak-${{ matrix.arch }}-${{ matrix.frontend }}
+          path: ${{ runner.temp }}/first
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: again-flatpak-${{ matrix.arch }}-${{ matrix.frontend }}
+          path: ${{ runner.temp }}/again
       - name: compare
-        run: sh scripts/package/flatpak-compare.sh "$RUNNER_TEMP"/first/dist/*.flatpak "$RUNNER_TEMP"/again/src/dist/*.flatpak "$FRONTEND"
+        run: sh scripts/package/flatpak-compare.sh "$RUNNER_TEMP"/first/dist/*.flatpak "$RUNNER_TEMP"/again/dist/*.flatpak "$FRONTEND"
 
   # why: the SBOMs need cargo-cyclonedx, which Fedora packages (as the CI base image has it, containers/ci.Containerfile)
   sbom:
@@ -321,7 +383,7 @@ jobs:
   # RELEASE_SIGNING_KEY is unset, signs with a key made for the run. Its token can only read
   dry-run:
     if: ${{ github.event_name == 'workflow_dispatch' }}
-    needs: [build, reproduce, flatpak, flatpak-reproduce, sbom]
+    needs: [build, compare, flatpak, flatpak-compare, sbom]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -376,7 +438,7 @@ jobs:
   # job whose token can write: it makes the tag's release as a draft, attaches the files and publishes it (scripts/release/github.sh)
   publish:
     if: ${{ github.event_name == 'push' }}
-    needs: [build, reproduce, flatpak, flatpak-reproduce, sbom]
+    needs: [build, compare, flatpak, flatpak-compare, sbom]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
