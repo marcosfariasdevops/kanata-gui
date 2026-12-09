@@ -141,6 +141,10 @@ impl FakePortal {
     }
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "the arguments of an interface's methods are owned by the bus's signature"
+)]
 #[interface(name = "org.freedesktop.portal.GlobalShortcuts")]
 impl FakePortal {
     fn create_session(
