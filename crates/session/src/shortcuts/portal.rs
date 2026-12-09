@@ -545,9 +545,15 @@ impl Shortcuts for PortalShortcuts {
 
     fn bind(&self, actions: &[ShortcutAction]) {
         let mut helper = self.helper.lock().unwrap_or_else(PoisonError::into_inner);
-        if helper
-            .as_ref()
-            .is_some_and(|running| !running.is_finished())
+        // why: a helper that settled on a failure ends at once, so asking again does not wait for it to be seen finished
+        let over = matches!(
+            self.state(),
+            ShortcutsState::Failed(_) | ShortcutsState::Unavailable(_)
+        );
+        if !over
+            && helper
+                .as_ref()
+                .is_some_and(|running| !running.is_finished())
         {
             return;
         }

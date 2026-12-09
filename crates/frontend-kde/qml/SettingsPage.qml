@@ -114,9 +114,9 @@ Kirigami.ScrollablePage {
             Controls.Label {
                 id: shortcuts
 
+                Kirigami.FormData.label: page.settings.shortcutsLabel
                 objectName: "shortcuts"
                 Layout.fillWidth: true
-                Kirigami.FormData.label: page.settings.shortcutsLabel
                 text: page.settings.shortcuts
                 wrapMode: Text.Wrap
             }
