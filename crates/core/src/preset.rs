@@ -878,11 +878,13 @@ mod tests {
             }
         );
         assert!(p.mouse.fits());
-        assert!(!MouseTimings {
-            move_interval: 0,
-            ..MouseTimings::default()
-        }
-        .fits());
+        assert!(
+            !MouseTimings {
+                move_interval: 0,
+                ..MouseTimings::default()
+            }
+            .fits()
+        );
         assert!(!mouse_distance_fits(0));
         assert!(mouse_distance_fits(1) && mouse_distance_fits(MOUSE_MAX_DISTANCE));
         assert!(!mouse_distance_fits(MOUSE_MAX_DISTANCE + 1));

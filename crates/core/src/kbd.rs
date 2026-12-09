@@ -25,8 +25,8 @@ use crate::devices;
 use crate::keys;
 use crate::layout::Layout;
 use crate::preset::{
-    Action, Hold, LayerId, MacroStep, MouseDirection, Preset, SCHEMA, macro_fits, mouse_distance_fits,
-    unicode_char,
+    Action, Hold, LayerId, MacroStep, MouseDirection, Preset, SCHEMA, macro_fits,
+    mouse_distance_fits, unicode_char,
 };
 use std::collections::{BTreeSet, HashMap};
 use std::fmt;
@@ -517,8 +517,8 @@ mod tests {
     use super::*;
     use crate::layout::{Key, LayoutId};
     use crate::preset::{
-        Layer, MACRO_MAX_DELAY_MS, MACRO_MAX_STEPS, Modifier, MouseButton, MouseTimings, TapHoldTimings,
-        TapHoldVariant,
+        Layer, MACRO_MAX_DELAY_MS, MACRO_MAX_STEPS, Modifier, MouseButton, MouseTimings,
+        TapHoldTimings, TapHoldVariant,
     };
     use std::collections::BTreeMap;
     use std::path::Path;
@@ -879,11 +879,7 @@ mod tests {
     #[test]
     fn a_codepoint_that_cannot_be_typed_is_refused_where_it_is() {
         for codepoint in [0, 0x0A, 0x7F, 0xD800, 0x11_0000] {
-            let p = preset(vec![layer(
-                0,
-                "b",
-                &[(31, Action::Unicode { codepoint })],
-            )]);
+            let p = preset(vec![layer(0, "b", &[(31, Action::Unicode { codepoint })])]);
             assert_eq!(
                 generate_on(&p, &tiny()).unwrap_err(),
                 GenerateError::InvalidUnicode {
@@ -932,7 +928,12 @@ mod tests {
             ],
         )]);
         let text = generate_on(&p, &tiny()).unwrap();
-        for want in ["mlft", "mbck", "(mwheel-up 50 120)", "(movemouse-right 4 1)"] {
+        for want in [
+            "mlft",
+            "mbck",
+            "(mwheel-up 50 120)",
+            "(movemouse-right 4 1)",
+        ] {
             assert!(text.contains(want), "{want} in {text}");
         }
         p.mouse = MouseTimings {

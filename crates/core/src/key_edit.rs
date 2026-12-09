@@ -16,9 +16,9 @@
 use crate::keyboard::{KeyboardView, chord, modifier_cap};
 use crate::keys;
 use crate::preset::{
-    Action, Hold, LayerId, MACRO_MAX_DELAY_MS, MACRO_MAX_STEPS, MOUSE_MAX_DISTANCE, MacroStep, Modifier,
-    MouseButton, MouseDirection, MouseTimings, TapHoldTimings, TapHoldVariant, macro_fits, parse_codepoint,
-    unicode_char,
+    Action, Hold, LayerId, MACRO_MAX_DELAY_MS, MACRO_MAX_STEPS, MOUSE_MAX_DISTANCE, MacroStep,
+    Modifier, MouseButton, MouseDirection, MouseTimings, TapHoldTimings, TapHoldVariant,
+    macro_fits, parse_codepoint, unicode_char,
 };
 use crate::text::Message;
 use std::collections::BTreeSet;

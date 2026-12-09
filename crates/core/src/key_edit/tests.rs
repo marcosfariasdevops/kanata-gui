@@ -558,7 +558,10 @@ fn a_unicode_action_needs_a_character_a_key_may_type() {
     panel.set_kind(Kind::Unicode);
     assert!(!panel.choice.kind.wants_key());
     assert_eq!(panel.action(), None, "no character yet");
-    assert_eq!((panel.unicode_text(), panel.unicode_code()), (String::new(), String::new()));
+    assert_eq!(
+        (panel.unicode_text(), panel.unicode_code()),
+        (String::new(), String::new())
+    );
     assert!(panel.set_unicode_text("🚆"));
     assert_eq!(panel.action(), Some(Action::Unicode { codepoint: 0x1F686 }));
     assert_eq!(
