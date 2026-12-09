@@ -346,6 +346,10 @@ fn child() -> ! {
     )
     .unwrap();
     let mut window = Window::open(&world);
+    // why: a page or dialog that fades keeps the old one on screen for a while; the steps check what is shown at once
+    gtk::Settings::default()
+        .expect("GTK's settings once the window is open")
+        .set_gtk_enable_animations(false);
 
     // start-up: kanata is not there, and the window opens on the checks, since the layout is not picked yet
     window.state("the first state", |s| s.unit == Unit::NotInstalled);

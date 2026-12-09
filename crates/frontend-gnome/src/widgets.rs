@@ -12,6 +12,13 @@ use crate::text;
 pub fn name(widget: &impl IsA<gtk::Widget>, words: &str) {
     widget.set_tooltip_text(Some(words));
     label(widget, words);
+    // why: a menu button's own toggle inside it is the control a screen reader lands on, and GTK does not pass the name on
+    if let Some(toggle) = widget
+        .dynamic_cast_ref::<gtk::MenuButton>()
+        .and_then(WidgetExt::first_child)
+    {
+        label(&toggle, words);
+    }
 }
 
 /// Gives `widget` `words` as its name for a screen reader.
@@ -196,6 +203,12 @@ fn named(widget: &gtk::Widget) -> bool {
         {
             return true;
         }
+        // why: a toast's close button is libadwaita's own, with its own words as the tooltip, not this app's control
+        if current.type_().name() == "AdwToastWidget"
+            && widget.tooltip_text().is_some_and(|tip| !tip.is_empty())
+        {
+            return true;
+        }
         parent = current.parent();
     }
     false
@@ -208,11 +221,18 @@ pub fn unnamed_controls() -> Vec<String> {
         .filter(|widget| CONTROLS.contains(&gtk::prelude::AccessibleExt::accessible_role(*widget)))
         .filter(|widget| !named(widget))
         .map(|widget| {
+            let mut parents = Vec::new();
+            let mut parent = widget.parent();
+            while let Some(current) = parent {
+                parents.push(current.type_().name());
+                parent = current.parent();
+            }
             format!(
-                "{} {:?} {:?}",
+                "{} {:?} {:?} in {}",
                 widget.type_().name(),
                 widget.widget_name().as_str(),
-                gtk::prelude::AccessibleExt::accessible_role(widget)
+                gtk::prelude::AccessibleExt::accessible_role(widget),
+                parents.join(" < ")
             )
         })
         .collect()
