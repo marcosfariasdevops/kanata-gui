@@ -1,0 +1,72 @@
+name: Bug report
+description: Kanata GUI does something wrong, or does not start.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. If kanata itself misbehaves (a config it accepts remaps wrongly, `kanata` on the command line fails the same way), report it to [kanata](https://github.com/jtroo/kanata/issues) instead. A security problem goes through [private vulnerability reporting](https://github.com/marcosfariasdevops/kanata-gui/security/advisories/new), not here.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what the app did instead. A screenshot helps for anything you see.
+      placeholder: |
+        1. Click a key on the Keyboard page
+        2. Change its action and apply
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Kanata GUI version
+      description: From the package (`rpm -q kanata-gui-kde`, `dpkg -s kanata-gui-kde`, `pacman -Q kanata-gui-kde`).
+      placeholder: 0.1.0-alpha.1
+    validations:
+      required: true
+  - type: dropdown
+    id: package
+    attributes:
+      label: Installed from
+      options:
+        - Fedora package (.rpm)
+        - Debian or Ubuntu package (.deb)
+        - Arch package (.pkg.tar.zst)
+        - Flatpak
+        - Built from source
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Distro and desktop
+      placeholder: Fedora 45, KDE Plasma 6.6
+    validations:
+      required: true
+  - type: input
+    id: kanata
+    attributes:
+      label: kanata version
+      description: The bundled one is `/usr/libexec/kanata-gui/kanata --version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: setup
+    attributes:
+      label: Did the first-run checks pass?
+      description: The Checks page shows the uinput and input group setup. A group change needs a new login.
+      options:
+        - All passed
+        - Some failed
+        - I don't know
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        Start the app from a terminal with `kanata-gui-kde`, reproduce the problem and paste what it prints. For a problem with kanata not starting, add `journalctl --user -u kanata-gui-kanata`. Check it first: it can show what you typed.
+      render: text

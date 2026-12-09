@@ -15,7 +15,7 @@
       checks it with kanata and runs kanata in a systemd user unit. A new preset that you do not confirm in time is reverted.
     </p>
   </description>
-  <url type="homepage">https://marcosfarias.dev/projects/kanata-gui/</url>
+  <url type="homepage">https://marcosfarias.dev/projects/kanata-gui</url>
   <launchable type="desktop-id">dev.marcosfarias.KanataGui.Kde.desktop</launchable>
   <provides>
     <binary>kanata-gui-kde</binary>
