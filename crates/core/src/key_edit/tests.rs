@@ -67,6 +67,16 @@ fn every_action(nav: LayerId) -> Vec<Action> {
                 MacroStep::Delay { ms: 250 },
             ],
         },
+        Action::OneShot {
+            effect: Hold::Modifier {
+                modifier: Modifier::LeftShift,
+            },
+            timeout: None,
+        },
+        Action::OneShot {
+            effect: Hold::Layer { layer: nav },
+            timeout: Some(900),
+        },
         Action::Passthrough,
     ]
 }
@@ -126,6 +136,7 @@ fn layer_actions_are_offered_only_with_another_layer() {
             Kind::KeyWithMods,
             Kind::TapHold,
             Kind::Macro,
+            Kind::OneShot,
             Kind::Disable,
             Kind::Reset
         ]
@@ -139,7 +150,7 @@ fn layer_actions_are_offered_only_with_another_layer() {
             .editor
             .kinds
             .len(),
-        8
+        9
     );
 }
 
@@ -421,4 +432,79 @@ fn a_macro_stops_at_its_limits() {
             delay: 5000
         }
     );
+}
+
+#[test]
+fn a_one_shot_needs_only_what_it_applies() {
+    let (p, nav) = preset();
+    let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    panel.set_kind(Kind::OneShot);
+    assert!(!panel.choice.kind.wants_key());
+    // the first modifier, with the preset's timeout
+    assert_eq!(
+        panel.action(),
+        Some(Action::OneShot {
+            effect: Hold::Modifier {
+                modifier: Modifier::LeftCtrl
+            },
+            timeout: None,
+        })
+    );
+    assert!(!panel.wants_layer());
+    panel.set_hold_modifier(Modifier::RightShift);
+    panel.set_one_shot_timeout(Some(0));
+    assert_eq!(panel.one_shot_timeout(), 1, "kanata takes no timeout of 0");
+    // a layer is the first other layer
+    panel.set_hold(HoldChoice::Layer);
+    assert!(panel.wants_layer());
+    assert_eq!(
+        panel.action(),
+        Some(Action::OneShot {
+            effect: Hold::Layer { layer: nav },
+            timeout: Some(1),
+        })
+    );
+    // back to the preset's timeout
+    panel.set_one_shot_timeout(None);
+    assert_eq!(panel.one_shot_timeout(), 500);
+    // the edit of an existing one-shot opens on it
+    let mut p = p;
+    let action = panel.action().unwrap();
+    p.layers[0].keys.insert(KEY_A, action.clone());
+    let opened = Panel::open(&view(&p, None), KEY_A).unwrap();
+    assert_eq!(opened.choice.kind, Kind::OneShot);
+    assert_eq!(opened.action(), Some(action));
+    // and the key goes back to its default
+    let mut opened = opened;
+    opened.set_kind(Kind::Reset);
+    assert_eq!(opened.action(), Some(Action::Passthrough));
+}
+
+#[test]
+fn the_panel_shows_the_one_shot_timeout_of_the_preset() {
+    let mut p = Preset::new(LayoutId::Ansi);
+    p.one_shot_timeout = 750;
+    let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    panel.set_kind(Kind::OneShot);
+    assert_eq!(panel.one_shot_timeout(), 750);
+}
+
+#[test]
+fn own_timings_are_those_of_the_kind_only() {
+    let (p, _) = preset();
+    let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    assert!(!panel.has_own_timings());
+    // a one-shot's timeout does not count for a tap-hold, nor a tap-hold's for a one-shot
+    panel.set_kind(Kind::OneShot);
+    panel.set_one_shot_timeout(Some(300));
+    assert!(panel.has_own_timings());
+    panel.set_kind(Kind::TapHold);
+    assert!(!panel.has_own_timings());
+    panel.set_hold_timeout(Some(300));
+    assert!(panel.has_own_timings());
+    panel.set_kind(Kind::OneShot);
+    panel.set_one_shot_timeout(None);
+    assert!(!panel.has_own_timings());
+    panel.set_kind(Kind::Key);
+    assert!(!panel.has_own_timings());
 }

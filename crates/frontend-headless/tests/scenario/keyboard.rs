@@ -406,6 +406,93 @@ fn the_key_edit_panel_makes_changes_and_removes_a_tap_hold() {
     assert!(saved.layers[1].keys.is_empty());
 }
 
+/// A one-shot (#34) made, changed and removed in the key edit panel, and kept by an apply.
+#[test]
+fn the_key_edit_panel_makes_changes_and_removes_a_one_shot() {
+    const KEY_F: u16 = 33;
+    const KEY_J: u16 = 36;
+    let world = World::new(hold);
+    Store::open(&world.dirs().config)
+        .unwrap()
+        .save("oneshot", &Preset::new(LayoutId::Ansi))
+        .unwrap();
+    let mut app = Frontend::start(&world);
+    let first = keyboard(&mut app, "the preset", |v| v.editor.is_some());
+    // a modifier can be given without another layer to point at, a layer cannot
+    let panel = Panel::open(&first, KEY_F).unwrap();
+    assert!(panel.editor.kinds.contains(&Kind::OneShot));
+    assert_eq!(panel.editor.holds, [HoldChoice::Modifier]);
+    assert_eq!(panel.editor.one_shot_timeout, 500);
+    app.ui.start_kanata();
+    app.until("the start", |e| match e {
+        Event::Started(r) => Some(r.is_ok()).filter(|ok| *ok),
+        _ => None,
+    });
+    app.ui.add_layer("nav");
+    let nav_view = keyboard(&mut app, "nav shown", |v| v.layer.as_deref() == Some("nav"));
+    let base = nav_view.layers[0].id;
+    app.ui.show_layer(base);
+    let v = keyboard(&mut app, "base shown", |v| {
+        v.layer.as_deref() == Some("base")
+    });
+
+    // F gives Shift to the next key, J the nav layer, within a timeout of its own
+    let v = edit(&mut app, &v, KEY_F, |p| {
+        p.set_kind(Kind::OneShot);
+        p.set_hold_modifier(Modifier::LeftShift);
+    });
+    let f = v.keys.iter().find(|k| k.code == KEY_F).unwrap();
+    assert!(f.remapped && f.action.is_some(), "the cap shows the action");
+    let v = edit(&mut app, &v, KEY_J, |p| {
+        p.set_kind(Kind::OneShot);
+        p.set_hold(HoldChoice::Layer);
+        p.set_one_shot_timeout(Some(1200));
+    });
+    // F waits for the next key with a timeout of its own as well
+    let v = edit(&mut app, &v, KEY_F, |p| {
+        assert_eq!(
+            p.choice.kind,
+            Kind::OneShot,
+            "the panel opens on the one-shot"
+        );
+        p.set_one_shot_timeout(Some(250));
+    });
+    // J is a plain key again
+    edit(&mut app, &v, KEY_J, |p| p.set_kind(Kind::Reset));
+    app.ui.apply_changes();
+    let applied = app.until("the apply", |e| match e {
+        Event::Applied(r) => Some(r.is_ok()),
+        _ => None,
+    });
+    assert!(applied, "kanata runs the changes");
+    app.until("the countdown", |e| match e {
+        Event::Changes(c) if c.offers_keep() => Some(()),
+        _ => None,
+    });
+    app.ui.keep_changes();
+    app.until("the answer", |e| match e {
+        Event::Answered(Answered::Kept) => Some(()),
+        _ => None,
+    });
+    let Ok(Loaded::App(saved)) = Store::open(&world.dirs().config).unwrap().load("oneshot") else {
+        panic!("the preset is saved as an app preset");
+    };
+    assert_eq!(
+        saved.layers[0].keys,
+        [(
+            KEY_F,
+            Action::OneShot {
+                effect: Hold::Modifier {
+                    modifier: Modifier::LeftShift
+                },
+                timeout: Some(250),
+            }
+        )]
+        .into()
+    );
+    assert!(saved.layers[1].keys.is_empty());
+}
+
 /// A macro (#35) built, changed (a step moved, one replaced, one removed) and kept by an apply.
 #[test]
 fn the_key_edit_panel_builds_changes_and_keeps_a_macro() {

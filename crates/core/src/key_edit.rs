@@ -5,10 +5,11 @@
 //! new action on the shown layer. The panel offers the actions of #10: another key, a key with modifiers, nothing
 //! (`XX`), a layer while held (`layer-while-held`), a switch to a layer (`layer-switch`) and the reset to the default
 //! (the key itself on the base layer, transparent `_` on another), and a tap-hold (#33): a key when tapped, a modifier or
-//! a layer while held, of one of the [`TapHoldVariant`]s, with the preset's timings or its own. A layer action points at
-//! another layer of the preset, so it is offered only where the preset has one. A macro (#35) is a list of steps the
-//! user builds: the output key (with the modifiers held) or a delay is added as a step, and a step is moved, changed or
-//! removed by its place in the list; the limits are the preset module's ([`MACRO_MAX_STEPS`], [`MACRO_MAX_DELAY_MS`]).
+//! a layer while held, of one of the [`TapHoldVariant`]s, with the preset's timings or its own, and a one-shot (#34): the next
+//! key press gets a modifier or lands on a layer, within the preset's timeout or the key's own. A layer action points at
+//! another layer of the preset, so it is offered only where the preset has one.
+//! A macro (#35) is a list of steps the user builds: the output key (with the modifiers held) or a delay is added as a
+//! step, and a step is moved, changed or removed by its place in the list; the limits are the preset module's.
 
 use crate::keyboard::{KeyboardView, chord, modifier_cap};
 use crate::keys;
@@ -42,6 +43,8 @@ pub enum Kind {
     TapHold,
     /// A list of keys and delays, each tapped in turn.
     Macro,
+    /// The next key press gets a modifier, or lands on a layer.
+    OneShot,
     /// Nothing (`XX`).
     Disable,
     /// Another layer while the key is held.
@@ -61,6 +64,7 @@ impl Kind {
             Self::KeyWithMods => Message::KindKeyWithMods,
             Self::TapHold => Message::KindTapHold,
             Self::Macro => Message::KindMacro,
+            Self::OneShot => Message::KindOneShot,
             Self::Disable => Message::KindDisable,
             Self::LayerWhileHeld => Message::KindLayerWhileHeld,
             Self::LayerSwitch => Message::KindLayerSwitch,
@@ -144,17 +148,25 @@ pub struct Editor {
     pub holds: Vec<HoldChoice>,
     /// The preset's tap-hold timings, which a key without its own takes.
     pub timings: TapHoldTimings,
+    /// The preset's one-shot timeout, which a key without its own takes.
+    pub one_shot_timeout: u16,
 }
 
 impl Editor {
     /// The editor of the shown layer, `base` when it is the base layer, with the other layers as targets.
     #[must_use]
-    pub fn new(base: bool, targets: Vec<Target>, timings: TapHoldTimings) -> Self {
+    pub fn new(
+        base: bool,
+        targets: Vec<Target>,
+        timings: TapHoldTimings,
+        one_shot_timeout: u16,
+    ) -> Self {
         let kinds = [
             Kind::Key,
             Kind::KeyWithMods,
             Kind::TapHold,
             Kind::Macro,
+            Kind::OneShot,
             Kind::Disable,
             Kind::LayerWhileHeld,
             Kind::LayerSwitch,
@@ -178,6 +190,7 @@ impl Editor {
             },
             holds,
             timings,
+            one_shot_timeout,
         }
     }
 }
@@ -204,6 +217,8 @@ pub struct Choice {
     pub steps: Vec<MacroStep>,
     /// The delay the next delay step gets, in ms.
     pub delay: u16,
+    /// A one-shot's own timeout; `None` is the preset's. What it applies is `hold`, `hold_modifier` and `layer`.
+    pub one_shot_timeout: Option<u16>,
 }
 
 impl Choice {
@@ -222,6 +237,7 @@ impl Choice {
             hold_timeout: None,
             steps: Vec::new(),
             delay: DEFAULT_DELAY_MS,
+            one_shot_timeout: None,
         };
         match action {
             Action::Passthrough => {}
@@ -270,8 +286,32 @@ impl Choice {
                     }
                 }
             }
+            Action::OneShot { effect, timeout } => {
+                choice.kind = Kind::OneShot;
+                choice.one_shot_timeout = *timeout;
+                match effect {
+                    Hold::Modifier { modifier } => {
+                        choice.hold = HoldChoice::Modifier;
+                        choice.hold_modifier = *modifier;
+                    }
+                    Hold::Layer { layer } => {
+                        choice.hold = HoldChoice::Layer;
+                        choice.layer = Some(*layer);
+                    }
+                }
+            }
         }
         choice
+    }
+
+    /// What a tap-hold holds or a one-shot applies; `None` for a layer that is not chosen.
+    fn held(&self) -> Option<Hold> {
+        Some(match self.hold {
+            HoldChoice::Modifier => Hold::Modifier {
+                modifier: self.hold_modifier,
+            },
+            HoldChoice::Layer => Hold::Layer { layer: self.layer? },
+        })
     }
 
     /// The action the choice gives; `None` while it misses what its kind needs: an output key kanata names, a
@@ -289,18 +329,17 @@ impl Choice {
             Kind::TapHold => Action::TapHold {
                 variant: self.variant,
                 tap: key?,
-                hold: match self.hold {
-                    HoldChoice::Modifier => Hold::Modifier {
-                        modifier: self.hold_modifier,
-                    },
-                    HoldChoice::Layer => Hold::Layer { layer: self.layer? },
-                },
+                hold: self.held()?,
                 tap_timeout: self.tap_timeout,
                 hold_timeout: self.hold_timeout,
             },
             Kind::Macro => macro_fits(&self.steps).then(|| Action::Macro {
                 steps: self.steps.clone(),
             })?,
+            Kind::OneShot => Action::OneShot {
+                effect: self.held()?,
+                timeout: self.one_shot_timeout,
+            },
             Kind::Disable => Action::NoOp,
             Kind::LayerWhileHeld => Action::LayerWhileHeld { layer: self.layer? },
             Kind::LayerSwitch => Action::LayerSwitch { layer: self.layer? },
@@ -365,7 +404,8 @@ impl Panel {
     #[must_use]
     pub fn wants_layer(&self) -> bool {
         self.choice.kind.wants_layer()
-            || (self.choice.kind == Kind::TapHold && self.choice.hold == HoldChoice::Layer)
+            || (matches!(self.choice.kind, Kind::TapHold | Kind::OneShot)
+                && self.choice.hold == HoldChoice::Layer)
     }
 
     /// Choose the kind `kind`, if offered. A layer kind with no layer chosen yet points at the first target.
@@ -418,6 +458,31 @@ impl Panel {
     /// Give the tap-hold its own hold timeout, `None` for the preset's; at least 1, which is the least kanata takes.
     pub fn set_hold_timeout(&mut self, timeout: Option<u16>) {
         self.choice.hold_timeout = timeout.map(|t| t.max(1));
+    }
+
+    /// Give the one-shot its own timeout, `None` for the preset's; at least 1.
+    pub fn set_one_shot_timeout(&mut self, timeout: Option<u16>) {
+        self.choice.one_shot_timeout = timeout.map(|t| t.max(1));
+    }
+
+    /// Whether the key has timings of its own where its kind has any: a tap-hold's tap or hold timeout, a one-shot's timeout.
+    #[must_use]
+    pub fn has_own_timings(&self) -> bool {
+        match self.choice.kind {
+            Kind::TapHold => {
+                self.choice.tap_timeout.is_some() || self.choice.hold_timeout.is_some()
+            }
+            Kind::OneShot => self.choice.one_shot_timeout.is_some(),
+            _ => false,
+        }
+    }
+
+    /// The timeout the one-shot gets: its own, else the preset's.
+    #[must_use]
+    pub fn one_shot_timeout(&self) -> u16 {
+        self.choice
+            .one_shot_timeout
+            .unwrap_or(self.editor.one_shot_timeout)
     }
 
     /// The tap repeat timeout the tap-hold gets: its own, else the preset's.

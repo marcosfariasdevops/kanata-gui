@@ -7,16 +7,20 @@
 //!
 //! Every type here refuses unknown fields, so a file written by a newer app fails to load instead
 //! of silently losing data. Adding a field to the file format therefore bumps [`SCHEMA`], with a
-//! migration in the store. Schema 2 (#33) added the tap-hold action and the preset's tap-hold timings, schema 3 (#35) the
-//! macro action: an older app sees a file of a newer schema as too new and offers it read-only, where it would otherwise
-//! call it invalid.
+//! migration in the store. Schema 2 (#33) added the tap-hold action and the preset's tap-hold timings: an older app sees
+//! a file of schema 2 as too new and offers it read-only, where it would otherwise call it invalid. Schema 3 (#34) added the
+//! one-shot action and the preset's one-shot timeout, the same way.
+//! Schema 4 (#35) added the macro action, the same way.
 
 use crate::layout::LayoutId;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The schema version `Preset::new` writes.
-pub const SCHEMA: u32 = 3;
+pub const SCHEMA: u32 = 4;
+
+/// The preset's one-shot timeout when it sets none, in milliseconds (kanata's own example value, #34).
+pub const ONE_SHOT_TIMEOUT: u16 = 500;
 
 /// A layer's identity: stable across renames, so actions that point at a layer survive one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -128,6 +132,19 @@ pub enum Hold {
     Layer { layer: LayerId },
 }
 
+fn default_one_shot_timeout() -> u16 {
+    ONE_SHOT_TIMEOUT
+}
+
+// why: serde's skip_serializing_if passes a reference
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if passes a reference"
+)]
+fn is_default_one_shot_timeout(timeout: &u16) -> bool {
+    *timeout == ONE_SHOT_TIMEOUT
+}
+
 /// The timings of every tap-hold of a preset, in milliseconds, which a key may override (#33). The preset's settings
 /// page (#31) is where the user sets them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -224,6 +241,13 @@ pub enum Action {
     },
     /// The steps in order, each tapped (`macro`, #35).
     Macro { steps: Vec<MacroStep> },
+    /// The next key press gets a modifier, or lands on a layer, without holding anything (#34, kanata's
+    /// `one-shot-press`). A timeout of `None` is the preset's [`Preset::one_shot_timeout`].
+    OneShot {
+        effect: Hold,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        timeout: Option<u16>,
+    },
 }
 
 impl Action {
@@ -235,6 +259,10 @@ impl Action {
             | Action::LayerSwitch { layer }
             | Action::TapHold {
                 hold: Hold::Layer { layer },
+                ..
+            }
+            | Action::OneShot {
+                effect: Hold::Layer { layer },
                 ..
             } => Some(*layer),
             _ => None,
@@ -268,6 +296,13 @@ pub struct Preset {
     /// The timings of the tap-holds (#33); left out of the file while they are the defaults.
     #[serde(default, skip_serializing_if = "TapHoldTimings::is_default")]
     pub tap_hold: TapHoldTimings,
+    /// How long a one-shot key waits for the next press, in milliseconds, which a key may override (#34); left out of
+    /// the file while it is the default. At least 1.
+    #[serde(
+        default = "default_one_shot_timeout",
+        skip_serializing_if = "is_default_one_shot_timeout"
+    )]
+    pub one_shot_timeout: u16,
 }
 
 impl Preset {
@@ -283,6 +318,7 @@ impl Preset {
                 keys: BTreeMap::new(),
             }],
             tap_hold: TapHoldTimings::default(),
+            one_shot_timeout: ONE_SHOT_TIMEOUT,
         }
     }
 }
@@ -305,7 +341,7 @@ mod tests {
             .keys
             .insert(31, Action::LayerSwitch { layer: LayerId(0) });
         let json = serde_json::to_string(&p).unwrap();
-        assert!(json.starts_with(r#"{"schema":3,"layout":"iso","#), "{json}");
+        assert!(json.starts_with(r#"{"schema":4,"layout":"iso","#), "{json}");
         assert!(json.contains(r#""type":"key_with_mods""#), "{json}");
         assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
     }
@@ -398,6 +434,42 @@ mod tests {
         }]));
         // a step with a field it does not have is refused
         assert!(serde_json::from_str::<MacroStep>(r#"{"type":"delay","ms":5,"x":1}"#).is_err());
+    }
+
+    #[test]
+    fn a_one_shot_round_trips_through_json() {
+        let mut p = Preset::new(LayoutId::Iso);
+        p.one_shot_timeout = 800;
+        p.layers[0].keys.insert(
+            30,
+            Action::OneShot {
+                effect: Hold::Modifier {
+                    modifier: Modifier::LeftShift,
+                },
+                timeout: None,
+            },
+        );
+        p.layers[0].keys.insert(
+            31,
+            Action::OneShot {
+                effect: Hold::Layer { layer: LayerId(0) },
+                timeout: Some(300),
+            },
+        );
+        let json = serde_json::to_string(&p).unwrap();
+        assert!(json.contains(r#""type":"one_shot""#), "{json}");
+        assert!(json.contains(r#""one_shot_timeout":800"#), "{json}");
+        assert!(json.contains(r#""timeout":300"#), "{json}");
+        assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
+        // the default timeout and the absent override are left out
+        let plain = serde_json::to_string(&Preset::new(LayoutId::Iso)).unwrap();
+        assert!(!plain.contains("one_shot"), "{plain}");
+        assert_eq!(
+            serde_json::from_str::<Preset>(&plain)
+                .unwrap()
+                .one_shot_timeout,
+            ONE_SHOT_TIMEOUT
+        );
     }
 
     #[test]

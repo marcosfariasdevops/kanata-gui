@@ -120,6 +120,9 @@ impl Error {
             Self::Generate(GenerateError::InvalidMacro { .. }) => {
                 crate::key_edit::Panel::macro_limits()
             }
+            Self::Generate(GenerateError::InvalidOneShotTimeout { .. }) => {
+                Message::OneShotTimeoutZero
+            }
             Self::Generate(e) => Message::GenerateFailed {
                 detail: e.to_string(),
             },
