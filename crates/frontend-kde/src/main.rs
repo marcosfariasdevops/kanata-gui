@@ -19,6 +19,12 @@ fn locale_dir() -> PathBuf {
 }
 
 fn main() {
+    // why: before Qt, which would take the flag for its own: the version and the kanata a start would run, for a terminal and the
+    // package's try (scripts/package/try.sh)
+    if std::env::args().nth(1).as_deref() == Some("--version") {
+        print!("{}", kanata_gui_session::version(env!("CARGO_PKG_NAME")));
+        return;
+    }
     init_logging();
     // why: before anything else starts, so a second launch exits at once; the session serves the name for the first (ADR 0009)
     match claim_session(APP_ID) {

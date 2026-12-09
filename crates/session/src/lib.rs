@@ -50,7 +50,7 @@ pub use layout::{
     Chain, Found, GnomeSource, KdeSource, Layout, LayoutSource, Source, SystemDefaultSource,
     TIMEOUT,
 };
-pub use parts::{Connect, Dirs, Parts};
+pub use parts::{Connect, Dirs, Parts, version};
 pub use state::{
     Access, Answered, ApplyError, Changes, Checks, Data, Event, KanataState, KanataWords, Link,
     Notice, Offer, Order, QuitNote, Refused, Severity, StartError, StopError, Undone, Unit,

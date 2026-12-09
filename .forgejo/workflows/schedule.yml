@@ -15,7 +15,7 @@ jobs:
     timeout-minutes: 10
     container:
       # why: the base stage of .forgejo/ci.Containerfile, as ci.yml's check job (scripts/ci/image.sh --pin keeps the tag in step)
-      image: localhost/kanata-gui-ci-base:558010820812
+      image: localhost/kanata-gui-ci-base:a0d81da12499
     env:
       CARGO_HOME: /ci-cache/cargo-home
     steps:
@@ -42,7 +42,7 @@ jobs:
     runs-on: light
     timeout-minutes: 30
     container:
-      image: localhost/kanata-gui-ci-base:eed5e873e6df
+      image: localhost/kanata-gui-ci-base:a0d81da12499
     steps:
       - name: checkout
         env:

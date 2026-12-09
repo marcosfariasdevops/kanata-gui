@@ -99,7 +99,13 @@ sh scripts/dev/box sh -c 'cargo build --release -p kanata-gui-kde -p kanata-gui-
 sh scripts/dev/box sh scripts/package/stage.sh --built target target/stage
 ```
 
-`smoke.sh` (through `scripts/package/try.sh`) also checks that the install created the group `uinput`: rpm and pacman's hook do it from the sysusers entry, and the .deb has a postinst that runs `systemd-sysusers`, as dpkg has no such hook.
+`smoke.sh` (through `scripts/package/try.sh`) also checks that the frontend's `--version` names the bundled kanata as the one a start would run, and that the install created the group `uinput`: rpm and pacman's hook do it from the sysusers entry, and the .deb has a postinst that runs `systemd-sysusers`, as dpkg has no such hook.
+
+The release workflow (`.forgejo/workflows/release.yml`) runs as a dry run when dispatched by hand on a branch: the gate, the build, the second build with `scripts/package/compare.sh`, the try in a bare container and the SBOMs, then the release's files and `SHA256SUMS` are listed, signed and verified (with the release key `RELEASE_SIGNING_KEY` only on `master`, else with a key made for the run), and nothing is published. Dispatch it after a change to the packaging or the workflow:
+
+```sh
+tea api -X POST repos/linux-gui/kanata-gui/actions/workflows/release.yml/dispatches -d '{"ref":"<branch>"}'
+```
 
 ## The setup helper
 `kanata-gui-setup` runs as root, so every decision it takes is a function of `crates/setup/src/lib.rs`, tested there on texts and values passed in, and its crate doc says which test holds each item of ADR 0014's threat model. `scripts/check/setup.sh` runs the binary for real: it changes `/etc/group`, so it runs only as root in a throwaway container, which CI's `check` job is. It checks that every refused call exits with its code and changes nothing, that no `PATH` is searched, that `add` twice gives the same groups and that `remove` takes the user out of both and leaves the groups. On the host, after a build in the box:

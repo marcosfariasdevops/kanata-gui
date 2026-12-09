@@ -47,6 +47,8 @@ RUN dnf install -y --setopt=install_weak_deps=False llvm \
  && echo '1e0ed5c64f11e9217f7b9d7c776b3125eab26f27d49313919c909881a2fc7cff  /tmp/llvm-cov.tar.gz' | sha256sum -c - \
  && tar -xzf /tmp/llvm-cov.tar.gz -C /usr/local/bin cargo-llvm-cov && rm /tmp/llvm-cov.tar.gz && dnf clean all
 ENV LLVM_COV=/usr/bin/llvm-cov LLVM_PROFDATA=/usr/bin/llvm-profdata
+# why: the SBOMs of a release (scripts/release/sbom.sh, run by .forgejo/workflows/release.yml's sbom job in this image)
+RUN dnf install -y --setopt=install_weak_deps=False cargo-cyclonedx && dnf clean all
 
 FROM base AS kde
 RUN dnf install -y --setopt=install_weak_deps=False gcc-c++ \

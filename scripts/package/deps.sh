@@ -24,9 +24,11 @@ case $kind in
     esac
     case $part-$format in
       common-*) toolkit= ;;
-      kde-deb) toolkit="g++ qt6-base-dev qt6-declarative-dev qt6-declarative-dev-tools" ;;
-      kde-rpm) toolkit="gcc-c++ qt6-qtbase-devel qt6-qtdeclarative-devel" ;;
-      kde-arch) toolkit="qt6-base qt6-declarative" ;;
+      # why: mold, which scripts/package/stage.sh links the frontend with: gold and GNU ld fail on cxx-qt's initializers (undefined
+      # cxx_qt_init_*) once the frontend is a library and a binary
+      kde-deb) toolkit="g++ mold qt6-base-dev qt6-declarative-dev qt6-declarative-dev-tools" ;;
+      kde-rpm) toolkit="gcc-c++ mold qt6-qtbase-devel qt6-qtdeclarative-devel" ;;
+      kde-arch) toolkit="mold qt6-base qt6-declarative" ;;
       *) echo "no build dependencies for $part" >&2; exit 2 ;;
     esac
     echo "$common${toolkit:+ $toolkit}" ;;
