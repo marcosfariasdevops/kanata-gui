@@ -27,7 +27,7 @@
 use std::error::Error as StdError;
 use std::fmt;
 use std::fs;
-use std::io;
+use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -35,6 +35,7 @@ use serde_json::Value;
 use crate::fsutil;
 use crate::layout::LayoutId;
 use crate::preset::{Preset, SCHEMA};
+use crate::text_preset;
 
 /// The name of the preset created at first run.
 pub const DEFAULT_NAME: &str = "default";
@@ -322,8 +323,21 @@ fn parse_app_with(bytes: &[u8], steps: &[Step], current: u64) -> Result<Preset, 
     serde_json::from_value(v).map_err(|e| Fail::Invalid(e.to_string()))
 }
 
+/// Reads a text preset through the open file, at most [`text_preset::MAX_BYTES`] of it: a file larger than that is not
+/// read whole, so a text preset the user did not write cannot fill the memory of a list, an editor or a switch.
 fn read_text(path: &Path) -> Result<String, Fail> {
-    let bytes = fs::read(path).map_err(Fail::Io)?;
+    let file = fs::File::open(path).map_err(Fail::Io)?;
+    if !file.metadata().map_err(Fail::Io)?.is_file() {
+        return Err(Fail::Invalid("it is not a file".to_owned()));
+    }
+    let limit = u64::try_from(text_preset::MAX_BYTES).unwrap_or(u64::MAX);
+    let mut bytes = Vec::new();
+    file.take(limit.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(Fail::Io)?;
+    if bytes.len() > text_preset::MAX_BYTES {
+        return Err(Fail::Invalid("the text is too large".to_owned()));
+    }
     String::from_utf8(bytes).map_err(|_| Fail::Invalid("not valid UTF-8".to_owned()))
 }
 

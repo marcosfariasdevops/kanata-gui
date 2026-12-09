@@ -128,6 +128,27 @@ fn layer_names_and_the_current_layer_are_requested_and_answered() {
 }
 
 #[test]
+fn the_current_layer_info_is_requested_and_answered() {
+    let fake = kanata(|conn| {
+        assert!(conn.recv().is_some());
+        conn.send("current_layer_info");
+    });
+    let link = connect(&fake);
+    link.send(Command::RequestCurrentLayerInfo);
+    assert_eq!(
+        next(&link),
+        Event::CurrentLayerInfo {
+            name: "nav".to_owned(),
+            cfg_text: "(deflayer nav\n  a b\n)".to_owned()
+        }
+    );
+    assert_eq!(
+        fake.received()[1..],
+        [line("client_request_current_layer_info")]
+    );
+}
+
+#[test]
 fn change_layer_is_sent_as_upstream_writes_it() {
     let fake = kanata(|conn| {
         assert!(conn.recv().is_some());
@@ -528,6 +549,10 @@ fn the_messages_match_what_upstream_serialises() {
     assert_eq!(
         C::RequestCurrentLayerName {}.to_line(),
         fixture("client_request_current_layer_name")
+    );
+    assert_eq!(
+        C::RequestCurrentLayerInfo {}.to_line(),
+        fixture("client_request_current_layer_info")
     );
     assert_eq!(
         C::ChangeLayer {

@@ -161,6 +161,44 @@ pub enum Message {
     ExportInStore,
     /// The page of the presets while the store has none.
     PresetsEmpty,
+    // The text presets (#29).
+    NewTextPreset,
+    EditText,
+    TextEditorLabel,
+    TextCheck,
+    TextSave,
+    TextValid,
+    TextInvalid,
+    /// The name a new text preset is given, made unique with a number.
+    TextPresetNewName,
+    TextEditorTitle {
+        name: String,
+    },
+    TextSaved {
+        name: String,
+    },
+    /// The text uses what only a kanata built with `cmd` runs; `words` names it.
+    TextDanger {
+        words: String,
+    },
+    TextUnchecked {
+        detail: String,
+    },
+    PresetNotText {
+        name: String,
+    },
+    TextTooBig,
+    /// The heading over the source of the layer kanata is on, for a text preset.
+    LayerTextTitle {
+        name: String,
+    },
+    TextDangerTitle,
+    TextDangerConfirm,
+    /// The question before a text that uses cmd runs on a kanata of the user's own.
+    TextDangerQuestion {
+        name: String,
+        words: String,
+    },
     /// The button that shows the journal's last lines of a failed unit.
     ShowJournal,
     // The tray (#25).
@@ -819,6 +857,15 @@ impl Message {
             Self::SelectTitle,
             Self::SelectDiscard,
             Self::PresetsEmpty,
+            Self::NewTextPreset,
+            Self::EditText,
+            Self::TextEditorLabel,
+            Self::TextCheck,
+            Self::TextSave,
+            Self::TextValid,
+            Self::TextInvalid,
+            Self::TextDangerTitle,
+            Self::TextDangerConfirm,
             Self::ImportPreset,
             Self::ExportPreset,
             Self::ImportTitle,
@@ -1175,6 +1222,38 @@ impl Message {
                 "@info the page of the presets while there is none; New preset is the page's button",
                 "No presets yet. The first start of kanata makes the default one, and New preset makes another.",
             ),
+            Self::NewTextPreset => tr("@action:button make a new preset written as text", "New _text preset"),
+            Self::EditText => tr("@action:button edit the text of a text preset", "_Edit text…"),
+            Self::TextEditorLabel => tr("@label:textbox the config of a text preset", "Config text"),
+            Self::TextCheck => tr("@action:button check the text with kanata", "_Check"),
+            Self::TextSave => tr("@action:button save the text of a text preset", "_Save"),
+            Self::TextValid => tr("@info:status the text passed kanata's check", "kanata accepts this config."),
+            Self::TextInvalid => tr("@info:status kanata refused the text; its words follow", "kanata does not accept this config:"),
+            Self::TextPresetNewName => tr("@item the name a new text preset is given", "New text preset"),
+            Self::TextEditorTitle { name } => tr("@title:window editing a text preset; {name} is its name", "Edit {name}")
+                .with("name", name),
+            Self::TextSaved { name } => tr("@info:status a text preset was saved; {name} is its name", "Saved {name}.")
+                .with("name", name),
+            Self::TextDanger { words } => tr(
+                "@info the text runs programs; {words} is what it uses",
+                "This text uses {words}. The bundled kanata is built without cmd, so it runs only with a kanata of your own, chosen in the settings.",
+            )
+            .with("words", words),
+            Self::TextUnchecked { detail } => tr("@info:status kanata could not check; {detail} says why", "kanata could not check the text: {detail}")
+                .with("detail", detail),
+            Self::PresetNotText { name } => tr("@info:status why a preset has no text; {name} is its name", "{name} is not a text preset.")
+                .with("name", name),
+            Self::TextTooBig => tr("@info:status why a text was not opened or saved", "The text is too large for a preset."),
+            Self::LayerTextTitle { name } => tr("@title:group the config of the active layer; {name} is its name", "Config of layer {name}")
+                .with("name", name),
+            Self::TextDangerTitle => tr("@title:window the question before a text that runs programs", "Run a text that uses cmd?"),
+            Self::TextDangerConfirm => tr("@action:button run the text that uses cmd", "_Run anyway"),
+            Self::TextDangerQuestion { name, words } => tr(
+                "@info the question before a text runs programs; {name} is the preset, {words} what it uses",
+                "{name} uses {words}, which can run programs as you on the kanata you chose. Run it?",
+            )
+            .with("name", name)
+            .with("words", words),
             Self::NoLayer => tr("@item no layer is active", "—"),
             Self::LayerName { name } => tr("@item the active layer, named by the user's config", "{name}").with("name", name),
             Self::CopyDiagnostics => tr("@action:inmenu copy the diagnostic report to the clipboard", "Copy _diagnostics"),
