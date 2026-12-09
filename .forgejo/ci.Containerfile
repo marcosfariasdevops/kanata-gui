@@ -18,6 +18,9 @@ RUN git clone -q --depth 1 --branch v1.12.0 https://github.com/jtroo/kanata /tmp
 # why: the text catalog's tools (xgettext, msgfmt, msgmerge, msgfilter: scripts/i18n and scripts/check/i18n.sh, ADR 0011), Python for
 # the check, and Portuguese's locale so the pt_BR test can setlocale; gettext-rs reads the catalog through glibc's own libintl
 RUN dnf install -y --setopt=install_weak_deps=False gettext python3 perl-interpreter glibc-langpack-pt && dnf clean all
+# why: the key labels (ADR 0005, #56): core's xkbcommon crate links libxkbcommon through pkg-config and compiles keymaps from
+# xkeyboard-config's data, so the base image, where core is built and tested, has both
+RUN dnf install -y --setopt=install_weak_deps=False libxkbcommon-devel xkeyboard-config && dnf clean all
 
 FROM base AS kde
 # standard:begin rust-kirigami

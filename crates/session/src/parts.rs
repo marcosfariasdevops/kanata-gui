@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::{Chain, LayoutSource};
 use kanata_gui_core::about;
 use kanata_gui_core::kanata::locate::{Located, Version, candidates, locate};
 use kanata_gui_core::kanata::tcp::{KanataLink, TcpLink, Timing};
@@ -70,6 +71,8 @@ pub struct Parts<S> {
     /// Whether this login session can use /dev/uinput; read on a start.
     pub uinput: Arc<dyn Fn() -> UinputAccess + Send + Sync>,
     pub dirs: Dirs,
+    /// The active keyboard layout; read on every poll.
+    pub layout: Arc<dyn LayoutSource>,
     /// The TCP port kanata listens on, on 127.0.0.1, while the settings name none.
     pub default_port: u16,
     /// How often the unit is polled.
@@ -118,6 +121,8 @@ impl Parts<Systemctl> {
             }),
             uinput: Arc::new(system_uinput),
             dirs,
+            // why: the D-Bus sources of ADR 0013 are not written yet (#123), so the labels follow core's fallback
+            layout: Arc::new(Chain(Vec::new())),
             default_port: default_port(uid(&proc_status)),
             tick: TICK,
             wait: WAIT,

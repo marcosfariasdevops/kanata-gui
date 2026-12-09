@@ -11,11 +11,12 @@ use kanata_gui_core::service::fake::FakeSystemd;
 use kanata_gui_core::service::{FailReason, ServiceError};
 use kanata_gui_core::store::Store;
 
-use crate::fake::{World, hold};
+use crate::fake::{FakeLayout, World, hold};
 use crate::{
-    Event, Job, KanataState, Link, Offer, Order, Parts, QuitNote, Session, Settings, StartError,
-    Unit,
+    Chain, Event, Found, Job, KanataState, LayoutSource, Link, Offer, Order, Parts, QuitNote,
+    Session, Settings, Source, StartError, Unit,
 };
+use kanata_gui_core::xkb::Names;
 
 const WAIT: Duration = Duration::from_secs(5);
 
@@ -102,6 +103,72 @@ fn it_shows_the_window_and_the_state_at_the_start() {
         }
     );
     assert_eq!(ui.order(), Order::Show);
+}
+
+impl Ui {
+    fn layout(&mut self) -> crate::Layout {
+        self.until("a layout", |e| match e {
+            Event::Layout(l) => Some((**l).clone()),
+            _ => None,
+        })
+    }
+}
+
+fn found(source: Source, layout: &str, variant: &str) -> Found {
+    Found {
+        source,
+        names: Names::new(layout, variant),
+    }
+}
+
+#[test]
+fn with_no_source_the_fallback_layout_is_used_and_reported() {
+    let world = World::new(hold);
+    let mut ui = Ui::start(world.parts());
+    let layout = ui.layout();
+    assert_eq!(layout.source, Source::Fallback);
+    assert_eq!(layout.names, Names::fallback());
+    assert_eq!(layout.labels.label(16), Some("Q"));
+}
+
+#[test]
+fn a_layout_switch_is_published_once_with_the_new_labels() {
+    let world = World::new(hold);
+    world.layout.set(Some(found(Source::Kde, "br", "abnt2")));
+    let mut ui = Ui::start(world.parts());
+    let first = ui.layout();
+    assert_eq!(first.source, Source::Kde);
+    assert_eq!(first.labels.label(89), Some("/"));
+
+    world.layout.set(Some(found(Source::Kde, "de", "")));
+    let second = ui.layout();
+    assert_eq!(second.names, Names::new("de", ""));
+    assert_eq!(second.labels.label(21), Some("Z"));
+
+    // the source going away is the fallback again
+    world.layout.set(None);
+    assert_eq!(ui.layout().source, Source::Fallback);
+}
+
+#[test]
+fn a_layout_that_does_not_compile_falls_back_and_says_so() {
+    let world = World::new(hold);
+    world
+        .layout
+        .set(Some(found(Source::Gnome, "nonexistent-layout", "")));
+    let mut ui = Ui::start(world.parts());
+    let layout = ui.layout();
+    assert_eq!(layout.source, Source::Fallback);
+    assert_eq!(layout.names, Names::fallback());
+}
+
+#[test]
+fn the_first_source_of_a_chain_that_answers_wins() {
+    let kde = FakeLayout::default();
+    let locale = FakeLayout::default();
+    locale.set(Some(found(Source::SystemDefault, "fr", "")));
+    let chain = Chain(vec![Box::new(kde), Box::new(locale)]);
+    assert_eq!(chain.active().unwrap().source, Source::SystemDefault);
 }
 
 #[test]

@@ -151,7 +151,7 @@ impl ffi::Kanata {
             }
             Event::Window(Order::Quit { code }) => self.as_mut().quit(code),
             // why: the settings page is #32; until then the KDE frontend shows no setting
-            Event::Settings(_) | Event::SettingsProblem(_) => {}
+            Event::Settings(_) | Event::SettingsProblem(_) | Event::Layout(_) => {}
         }
     }
 }
