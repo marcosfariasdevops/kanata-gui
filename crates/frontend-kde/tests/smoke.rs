@@ -666,6 +666,24 @@ fn text_editor(window: &mut Window) {
     }
 }
 
+/// kanata's own config, offered on the checks page and made a text preset (#66); it goes again, since the later steps start
+/// from the presets they made.
+fn first_run_import(window: &mut Window) {
+    window.press("importFoundConfig");
+    window.until("kanata's own config imported", |e| {
+        matches!(e, Event::PresetImported(name) if *name == "kanata").then_some(())
+    });
+    window.named("the checks page with kanata's config imported");
+    // the later steps start from the presets they made, so the imported one goes again
+    window
+        .app
+        .session(|session| session.delete_preset("kanata".to_owned()));
+    window.until("kanata's config deleted", |e| {
+        matches!(e, Event::Presets(l) if l.get("kanata").is_none() && !l.items.is_empty())
+            .then_some(())
+    });
+}
+
 /// The settings page: a port set and back to the default, then one another program listens on, refused.
 fn settings_page(window: &mut Window) {
     window.press("settings");
@@ -770,19 +788,7 @@ fn child() -> ! {
     window.until("the checks run again", |e| {
         matches!(e, Event::Checks(c) if !c.busy).then_some(())
     });
-    window.press("importFoundConfig");
-    window.until("kanata's own config imported", |e| {
-        matches!(e, Event::PresetImported(name) if *name == "kanata").then_some(())
-    });
-    window.named("the checks page with kanata's config imported");
-    // the later steps start from the presets they made, so the imported one goes again
-    window
-        .app
-        .session(|session| session.delete_preset("kanata".to_owned()));
-    window.until("kanata's config deleted", |e| {
-        matches!(e, Event::Presets(l) if l.get("kanata").is_none() && !l.items.is_empty())
-            .then_some(())
-    });
+    first_run_import(&mut window);
     window.press("useThisLayout");
     window.until("the checks passed", |e| {
         matches!(e, Event::Checks(c) if c.passed()).then_some(())
