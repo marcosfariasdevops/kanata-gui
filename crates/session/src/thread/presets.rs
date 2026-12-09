@@ -10,7 +10,7 @@ use kanata_gui_core::service::Systemd;
 use kanata_gui_core::store::Store;
 use kanata_gui_core::text::{self, Message};
 
-use super::{Input, Runner};
+use super::{Input, Runner, SwitchFrom};
 use crate::state::{Event, ImportClash, SelectNote};
 
 impl<S, E> Runner<S, E>
@@ -136,7 +136,7 @@ where
             .load(&name)
             .map_err(|e| Refusal::Store(e.to_string()))?;
         log::info(&format!("switching from the preset {previous:?} to {name}"));
-        self.switching_from = Some(previous.clone());
+        self.switching_from = Some(SwitchFrom(previous.clone()));
         self.start_apply(name, loaded, previous);
         Ok(())
     }

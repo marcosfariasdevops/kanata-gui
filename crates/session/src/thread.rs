@@ -152,6 +152,9 @@ pub(crate) enum Input {
     Answered(Answered, bool),
 }
 
+/// The preset that was active before a switch, which is none when there was none.
+struct SwitchFrom(Option<String>);
+
 /// Sends its answer to the session thread, or `fallback` when dropped without one: the thread that holds it
 /// panicked, and the session must not stay busy.
 struct Answer {
@@ -301,7 +304,7 @@ struct Runner<S, E> {
     running_preset: Option<String>,
     /// While a switch of the active preset is on trial: the preset that was active (none when there was none), which a
     /// revert puts back and Keep has nothing to save for.
-    switching_from: Option<Option<String>>,
+    switching_from: Option<SwitchFrom>,
     /// While a change is on trial: what `running_preset` and `running_kind` were before it, which a revert puts back.
     before_trial: Option<(Option<String>, Option<Kind>)>,
     /// The kind of that preset, when this session ran it: what wrote active.kbd. None while kanata runs what an earlier

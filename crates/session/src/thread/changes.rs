@@ -415,7 +415,7 @@ where
             self.running_kind = kind;
         }
         if let Some(previous) = self.switching_from.take() {
-            self.set_active(previous);
+            self.set_active(previous.0);
             self.read_preset();
         }
     }
