@@ -150,6 +150,11 @@ impl Default for TapHoldTimings {
 }
 
 impl TapHoldTimings {
+    // why: serde's skip_serializing_if passes a reference
+    #[expect(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "serde's skip_serializing_if passes a reference"
+    )]
     fn is_default(&self) -> bool {
         *self == Self::default()
     }
