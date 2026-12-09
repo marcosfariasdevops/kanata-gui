@@ -1,7 +1,8 @@
 #!/bin/sh
 # Sets this machine up for the repo, idempotently: tea (the Forgejo CLI, pinned) and a login for this forge, the git
-# hooks, then the image .forgejo/ci.Containerfile describes and a toolbox from it, rebuilt when the tag in
-# .forgejo/workflows/ci.yml changes. The repo's tools live in the box (scripts/dev/box), not on the host.
+# hooks, then the images .forgejo/ci.Containerfile describes (scripts/ci/image.sh builds the missing ones) and a toolbox
+# from the box's, named <name>-<hash> after its tag, so each version of the Containerfile has its own box. The repo's tools
+# live in the box (scripts/dev/box), not on the host.
 #   sh scripts/dev/setup.sh
 set -eu
 cd "$(dirname "$0")/../.."
@@ -48,18 +49,15 @@ echo "hooks: scripts/hooks"
 
 # the dev and CI image, and the toolbox
 tag=$(sh scripts/ci/image.sh --tag)
-if podman image exists "$tag"; then
-  echo "image $tag is there"
-else
-  sh scripts/ci/image.sh
-fi
+box=$name-${tag##*:}
+sh scripts/ci/image.sh
 # why: compare image ids, not tags, so a box made before the image was rebuilt is made again
 id=$(podman image inspect "$tag" --format '{{.Id}}')
-current=$(podman container inspect "$name" --format '{{.Image}}' 2>/dev/null || true)
+current=$(podman container inspect "$box" --format '{{.Image}}' 2>/dev/null || true)
 if [ "$current" = "$id" ]; then
-  echo "toolbox $name is on $tag"
+  echo "toolbox $box is on $tag"
 else
-  [ -z "$current" ] || toolbox rm -f "$name" >/dev/null
-  toolbox create -y -c "$name" -i "$tag" >/dev/null
-  echo "toolbox $name created from $tag"
+  [ -z "$current" ] || toolbox rm -f "$box" >/dev/null
+  toolbox create -y -c "$box" -i "$tag" >/dev/null
+  echo "toolbox $box created from $tag"
 fi

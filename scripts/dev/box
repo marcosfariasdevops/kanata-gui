@@ -1,15 +1,17 @@
 #!/bin/sh
 # Runs a command in this repo's toolbox, built from the CI job's image, so it uses exactly the tools CI uses; with no
-# command, opens a shell in it. Creates or recreates the box first (scripts/dev/setup.sh) when it is missing or not on
-# the image the tag in .forgejo/workflows/ci.yml names.
+# command, opens a shell in it. The box is named after the image's tag (<name>-<hash>, scripts/ci/image.sh), so worktrees on
+# different Containerfiles each have their own and never recreate each other's. Creates or recreates it first
+# (scripts/dev/setup.sh) when it is missing or not on the image the tag names.
 #   sh scripts/dev/box cargo test
 #   sh scripts/dev/box
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 name=$(sed -n '/^\[workspace\.metadata\.repo\]/,/^\[/s/^name *= *"\(.*\)"$/\1/p' "$root/Cargo.toml")
 tag=$(sh "$root/scripts/ci/image.sh" --tag)
+box=$name-${tag##*:}
 id=$(podman image inspect "$tag" --format '{{.Id}}' 2>/dev/null || true)
-[ -n "$id" ] && [ "$(podman container inspect "$name" --format '{{.Image}}' 2>/dev/null)" = "$id" ] || sh "$root/scripts/dev/setup.sh" >&2
-[ $# -gt 0 ] || exec toolbox enter "$name"
+[ -n "$id" ] && [ "$(podman container inspect "$box" --format '{{.Image}}' 2>/dev/null)" = "$id" ] || sh "$root/scripts/dev/setup.sh" >&2
+[ $# -gt 0 ] || exec toolbox enter "$box"
 # why: toolbox passes the host's PATH in, and a host tool there (rustup's ~/.cargo/bin, say) would shadow the image's
-exec toolbox run -c "$name" env PATH=/usr/local/bin:/usr/bin "$@"
+exec toolbox run -c "$box" env PATH=/usr/local/bin:/usr/bin "$@"

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tests of the checks in scripts/check that CI runs without a build: boundary.sh, i18n.sh and install.sh pass on the tree, and fails, with the right
+# Tests of the checks in scripts/check that CI runs without a build: boundary.sh, i18n.sh, install.sh and scripts/ci/image.sh --check pass on the tree, and fails, with the right
 # message, on a copy of the tree with one breach injected, one kind at a time; and scripts/release/foreign-matrix.test.sh. Run it in the dev box:
 # sh scripts/dev/box sh scripts/check/scripts.sh
 set -eu
@@ -272,6 +272,20 @@ expect 'install: a policy without the setup action' fail 'holds no action dev.ma
 grep -v 'polkit-1/actions/' packaging/install.manifest > "$PACKAGE_MANIFEST"
 expect 'install: a manifest without the polkit policy' fail 'installs no /usr/share/polkit-1/actions/dev.marcosfarias.KanataGui.policy' layout
 unset PACKAGE_MANIFEST
+
+# the CI images' tags, in a copy of the files image.sh reads
+mkdir -p "$tmp/img/scripts/ci" "$tmp/img/.forgejo/workflows"
+cp scripts/ci/image.sh "$tmp/img/scripts/ci/"
+cp Cargo.toml "$tmp/img/"
+cp .forgejo/ci.Containerfile "$tmp/img/.forgejo/"
+cp .forgejo/workflows/*.yml "$tmp/img/.forgejo/workflows/"
+expect 'image: the workflows carry the Containerfile hash' ok '' sh "$tmp/img/scripts/ci/image.sh" --check
+echo 'RUN true' >> "$tmp/img/.forgejo/ci.Containerfile"
+expect 'image: a changed Containerfile' fail 'Run sh scripts/ci/image.sh --pin' sh "$tmp/img/scripts/ci/image.sh" --check
+sh "$tmp/img/scripts/ci/image.sh" --pin
+expect 'image: --pin writes the new tag' ok '' sh "$tmp/img/scripts/ci/image.sh" --check
+echo 'COPY x /x' >> "$tmp/img/.forgejo/ci.Containerfile"
+expect 'image: a COPY from the build context' fail 'copies from the build context' sh "$tmp/img/scripts/ci/image.sh" --check
 
 expect 'release: the foreign-architecture matrix' ok '' sh scripts/release/foreign-matrix.test.sh
 

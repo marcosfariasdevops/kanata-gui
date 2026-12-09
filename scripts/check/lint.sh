@@ -1,6 +1,6 @@
 #!/bin/sh
 # Lints the repo's own files, the ones no build exercises: ShellCheck over every shell script, actionlint and zizmor over
-# the workflows (.forgejo/workflows), hadolint over .forgejo/*Containerfile, codespell over the tracked text files. Runs every
+# the workflows (.forgejo/workflows), hadolint over .forgejo/*Containerfile, scripts/ci/image.sh --check (the workflows' image tags), codespell over the tracked text files. Runs every
 # tool, prints what each finds and exits 1 if any did (or if a tool is missing).
 # Config, read when it exists: .codespell-ignore (words codespell accepts, one per line, lowercase), .codespellrc (codespell's own
 # options), .forgejo/actionlint.yaml (the runners' labels), .forgejo/zizmor.yml (zizmor's), .hadolint.yaml.
@@ -63,6 +63,12 @@ if [ -n "$containers" ]; then
     # shellcheck disable=SC2086
     hadolint --ignore DL3041 $containers || failed=1
   fi
+fi
+
+# why: the CI images' tag is the Containerfile's hash (scripts/ci/image.sh), and a workflow naming another tag runs on another image
+if [ -f scripts/ci/image.sh ] && [ -f .forgejo/ci.Containerfile ]; then
+  step "image tags"
+  sh scripts/ci/image.sh --check || failed=1
 fi
 
 # spelling, over the tracked text files (codespell skips binaries)

@@ -103,7 +103,15 @@ fn every() -> Vec<Message> {
         Message::ConflictProcessOtherUser { pid: 7 },
         Message::Colon { label: s("Layer") },
     ]);
-    all.extend(the_setup().into_iter().chain(in_a_flatpak()));
+    all.extend(outside_the_window());
+    all
+}
+
+/// What the app says of where the key labels come from, of the keyboard access, and where it runs in a Flatpak.
+fn outside_the_window() -> Vec<Message> {
+    let mut all = in_a_flatpak().to_vec();
+    all.extend([Message::LayoutSystemDefault, Message::LayoutFallback]);
+    all.extend(the_setup());
     all
 }
 

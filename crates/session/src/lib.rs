@@ -31,7 +31,10 @@ pub use kanata_gui_core::sandbox::UinputSetup;
 pub use kanata_gui_core::service::UinputAccess;
 pub use kanata_gui_core::settings::{Problem, Settings, WindowState};
 pub use kanata_gui_core::setup::{Outcome as SetupOutcome, Verb};
-pub use layout::{Chain, Found, Layout, LayoutSource, Source};
+pub use layout::{
+    Chain, Found, GnomeSource, KdeSource, Layout, LayoutSource, Source, SystemDefaultSource,
+    TIMEOUT,
+};
 pub use parts::{Connect, Dirs, Parts};
 pub use state::{
     Access, Event, KanataState, KanataWords, Link, Offer, Order, QuitNote, StartError, StopError,

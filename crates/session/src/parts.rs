@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::{Chain, LayoutSource};
+use crate::{Chain, GnomeSource, KdeSource, LayoutSource, SystemDefaultSource, TIMEOUT};
 use kanata_gui_core::about;
 use kanata_gui_core::kanata::locate::{Located, Version, candidates, locate};
 use kanata_gui_core::kanata::tcp::{KanataLink, TcpLink, Timing};
@@ -144,6 +144,7 @@ impl Parts<DbusSystemd> {
             dirs
         };
         let proc_status = fs::read_to_string("/proc/self/status").unwrap_or_default();
+        let layout = system_layout(&sandbox, &dirs);
         Self {
             systemd: DbusSystemd::new(sandbox.clone()),
             sandbox,
@@ -165,14 +166,36 @@ impl Parts<DbusSystemd> {
             uinput: Arc::new(system_uinput),
             setup: Arc::new(setup::run),
             dirs,
-            // why: the D-Bus sources of ADR 0013 are not written yet (#126), so the labels follow core's fallback
-            layout: Arc::new(Chain(Vec::new())),
+            layout,
             default_port: default_port(uid(&proc_status)),
             tick: TICK,
             wait: WAIT,
             journal_lines: JOURNAL_LINES,
         }
     }
+}
+
+/// The sources of the active layout, in the order of ADR 0013: KDE, GNOME, then the system's default, which a Flatpak has
+/// no permission to ask. Each follows its bus on a thread of its own; the first reads have at most [`TIMEOUT`] together
+/// to end, so the first poll has an answer to give.
+fn system_layout(sandbox: &Sandbox, dirs: &Dirs) -> Arc<dyn LayoutSource> {
+    // the units' directory is `<host config>/systemd/user`, and kxkbrc is in the host config ([ADR 0006](../../../docs/adr/0006-flatpak-sandbox.md))
+    let kxkbrc = dirs
+        .units
+        .ancestors()
+        .nth(2)
+        .map_or_else(|| PathBuf::from("kxkbrc"), |config| config.join("kxkbrc"));
+    let kde = Arc::new(KdeSource::new(kxkbrc));
+    let gnome = Arc::new(GnomeSource::new());
+    let system = (!sandbox.is_flatpak()).then(|| Arc::new(SystemDefaultSource::new()));
+    kde.settle(TIMEOUT);
+    gnome.settle(TIMEOUT);
+    let mut sources: Vec<Box<dyn LayoutSource>> = vec![Box::new(kde), Box::new(gnome)];
+    if let Some(system) = system {
+        system.settle(TIMEOUT);
+        sources.push(Box::new(system));
+    }
+    Arc::new(Chain(sources))
 }
 
 fn uid(proc_status: &str) -> u32 {
