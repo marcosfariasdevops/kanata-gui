@@ -216,7 +216,17 @@ pub fn apply<S: Systemd, T: Systemd, L: KanataLink>(
         .then(|| Trial::app(name, preset))
         .transpose()?;
     apply_config(
-        name, &config, true, trial, active, service, systemd, connect, setup, countdown, uinput,
+        name,
+        &config,
+        true,
+        trial.as_ref(),
+        active,
+        service,
+        systemd,
+        connect,
+        setup,
+        countdown,
+        uinput,
     )
 }
 
@@ -249,7 +259,10 @@ pub fn apply_loaded<S: Systemd, T: Systemd, L: KanataLink>(
             name,
             text,
             false,
-            countdown.save_trial.then(|| Trial::text(name, text)),
+            countdown
+                .save_trial
+                .then(|| Trial::text(name, text))
+                .as_ref(),
             active,
             service,
             systemd,
@@ -269,7 +282,7 @@ fn apply_config<S: Systemd, T: Systemd, L: KanataLink>(
     name: &str,
     config: &str,
     generated: bool,
-    trial: Option<Trial>,
+    trial: Option<&Trial>,
     active: Option<&str>,
     service: &Service<S>,
     systemd: &T,
@@ -328,7 +341,7 @@ fn apply_config<S: Systemd, T: Systemd, L: KanataLink>(
         unit,
         trial: None,
     }
-    .with_trial(trial.as_ref())?;
+    .with_trial(trial)?;
     revert::write(state_dir, &record)?;
     if let Err(e) = staged.commit() {
         undo(state_dir, &record);

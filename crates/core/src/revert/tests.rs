@@ -7,7 +7,6 @@ use super::*;
 use crate::fsutil::testutil::TempDir;
 use crate::kanata::tcp::fake::{Conn, Fake};
 use crate::kanata::tcp::{TcpLink, Timing};
-use crate::layout::LayoutId;
 use crate::preset::Preset;
 use crate::service::Status;
 use crate::service::fake::{FakeSystemd, props};
