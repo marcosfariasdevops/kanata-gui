@@ -2,7 +2,8 @@
 //!
 //! It drives the [`Session`] the way the KDE frontend does: its UI thread is the caller's, and a closure sent to it
 //! is a message on a channel that `Headless::pump` runs. It keeps what a window would: whether it is shown and the
-//! exit code of a quit. It starts no thread and opens no file, socket or process. Dropping it waits for the session to end.
+//! exit code of a quit. It starts no thread and opens no file, socket or process.
+//! Dropping it waits for the session to end.
 
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};

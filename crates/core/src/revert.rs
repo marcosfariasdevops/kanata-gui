@@ -285,7 +285,7 @@ pub fn remaining<S: Systemd>(systemd: &S, now: Duration) -> Result<Option<Durati
 /// the timer is made, so that no session takes the record for one whose timer was lost meanwhile ([`orphaned`]).
 ///
 /// Dropping it unlocks before it closes the file: a flock belongs to the open file description, which a process another
-/// thread forks shares until its exec closes it, so closing alone would leave the lock held for that moment (#175).
+/// thread forks shares until its exec closes it, so closing alone would leave the lock held for that moment.
 /// The unlock releases it for every copy.
 pub struct Lock {
     file: File,
