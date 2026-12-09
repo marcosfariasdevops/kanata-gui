@@ -39,9 +39,9 @@ pub use instance::{Claim, Instance, claim, claim_session};
 /// What a start that worked reports: the preset, kanata's version and its layer.
 pub use kanata_gui_core::activate::Activated;
 pub use kanata_gui_core::first_run::{KanataCheck, LayoutCheck, OtherKanata, Others};
-pub use kanata_gui_core::keyboard::{KeyView, KeyboardView, Neighbours};
+pub use kanata_gui_core::keyboard::{KeyView, KeyboardView, LayerTab, Neighbours};
 pub use kanata_gui_core::layout::LayoutId;
-pub use kanata_gui_core::preset::Action;
+pub use kanata_gui_core::preset::{Action, LayerId};
 pub use kanata_gui_core::sandbox::UinputSetup;
 pub use kanata_gui_core::service::UinputAccess;
 pub use kanata_gui_core::settings::{Problem, Settings, WindowState};
@@ -73,11 +73,13 @@ pub fn init_logging() {
 pub type Job = Box<dyn FnOnce() + Send>;
 
 /// The frontend's handle on the session. Dropping it tells the session's threads to end, without waiting for a systemd
-/// call that may hang; kanata keeps running, since it is a systemd user unit.
+/// call that may hang; kanata keeps running, since it is a systemd user unit. [`Session::end`] waits.
 pub struct Session {
     input: Sender<Input>,
     /// Set when the session is dropped, so the thread that serves the instance ends and gives the name up.
     stop: Arc<AtomicBool>,
+    /// The session thread, until [`Session::end`] waits for it.
+    thread: Option<std::thread::JoinHandle<()>>,
 }
 
 impl Session {
@@ -97,10 +99,11 @@ impl Session {
             let handler = handler.clone();
             ui(Box::new(move || handler(event)));
         };
-        thread::spawn(parts, input.clone(), inputs, emit);
+        let thread = thread::spawn(parts, input.clone(), inputs, emit);
         Self {
             input,
             stop: Arc::new(AtomicBool::new(false)),
+            thread: Some(thread),
         }
     }
 
@@ -207,11 +210,41 @@ impl Session {
         self.send(Input::WindowState(state));
     }
 
-    /// Set what the key with evdev `code` does on the active preset's base layer. The change stays unapplied until
-    /// [`Session::apply_changes`]; it is refused while a change is on trial. Ends with [`Event::Changes`] and the
-    /// keyboard view.
+    /// Set what the key with evdev `code` does on the active preset's shown layer ([`Session::show_layer`]). The change
+    /// stays unapplied until [`Session::apply_changes`]; it is refused while a change is on trial. Ends with
+    /// [`Event::Changes`] and the keyboard view.
     pub fn set_key(&self, code: u16, action: Action) {
         self.send(Input::SetKey(code, action));
+    }
+
+    /// Show the layer `layer` of the active preset: the keyboard view shows its actions and [`Session::set_key`] changes
+    /// it. The base layer is shown at first, after another preset becomes the active one, and in place of a layer that is
+    /// gone. Ends with the keyboard view.
+    pub fn show_layer(&self, layer: LayerId) {
+        self.send(Input::ShowLayer(layer));
+    }
+
+    /// Add a layer named `name` to the active preset, last, and show it. Changes the layers as [`Session::set_key`]
+    /// changes a key; a name that is empty or another layer's is refused with [`Event::LayerRefused`].
+    pub fn add_layer(&self, name: String) {
+        self.send(Input::AddLayer(name));
+    }
+
+    /// Rename the layer `layer`; the keys that point at it follow. Refused as [`Session::add_layer`] refuses a name.
+    pub fn rename_layer(&self, layer: LayerId, name: String) {
+        self.send(Input::RenameLayer(layer, name));
+    }
+
+    /// Move the layer `layer` to the place `to` in the order, as [`LayerTab::move_left`] and
+    /// [`LayerTab::move_right`] offer. The base layer stays first.
+    pub fn move_layer(&self, layer: LayerId, to: usize) {
+        self.send(Input::MoveLayer(layer, to));
+    }
+
+    /// Delete the layer `layer`, resetting the keys that point at it: ask [`LayerTab::delete_question`] first, and
+    /// send this only when the user confirms. The base layer cannot be deleted.
+    pub fn delete_layer(&self, layer: LayerId) {
+        self.send(Input::DeleteLayer(layer));
     }
 
     /// Run the changes on trial: kanata runs them behind the revert timer
@@ -251,15 +284,31 @@ impl Session {
         self.send(Input::QuitConfirmed);
     }
 
+    /// Ends the session and waits for its thread, which does nothing more once this returns: unlike a drop, it waits
+    /// for a systemd call the thread is in. A job the session started on a thread of its own (an apply, a revert) may
+    /// still finish. For a frontend that must know the session is over before it goes on, as the headless one does when
+    /// it is dropped; an order sent afterwards goes nowhere.
+    pub fn end(&mut self) {
+        self.halt();
+        if let Some(thread) = self.thread.take() {
+            // why: an Err is the thread's panic, which the panic hook has already reported
+            thread.join().ok();
+        }
+    }
+
+    fn halt(&self) {
+        self.stop.store(true, Ordering::Relaxed);
+        self.send(Input::Halt);
+    }
+
     fn send(&self, input: Input) {
-        // why: the session thread only ends when the session is dropped, which cannot happen during this call
+        // why: the session thread ends only on Halt, after which the session is over and its orders go nowhere
         self.input.send(input).ok();
     }
 }
 
 impl Drop for Session {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
-        self.send(Input::Halt);
+        self.halt();
     }
 }

@@ -93,10 +93,40 @@ mod ffi {
             READ,
             CONSTANT
         )]
+        #[qproperty(QString, layers, cxx_name = "layers", READ, CONSTANT)]
+        #[qproperty(QString, add_layer, cxx_name = "addLayer", READ, CONSTANT)]
+        #[qproperty(QString, rename_layer, cxx_name = "renameLayer", READ, CONSTANT)]
+        #[qproperty(QString, move_layer_left, cxx_name = "moveLayerLeft", READ, CONSTANT)]
+        #[qproperty(QString, move_layer_right, cxx_name = "moveLayerRight", READ, CONSTANT)]
+        #[qproperty(QString, delete_layer, cxx_name = "deleteLayer", READ, CONSTANT)]
+        #[qproperty(QString, add_layer_title, cxx_name = "addLayerTitle", READ, CONSTANT)]
         #[qproperty(
             QString,
-            label_shown_layer,
-            cxx_name = "labelShownLayer",
+            rename_layer_title,
+            cxx_name = "renameLayerTitle",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, layer_name_field, cxx_name = "layerNameField", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            delete_layer_title,
+            cxx_name = "deleteLayerTitle",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            delete_layer_confirm,
+            cxx_name = "deleteLayerConfirm",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, layer_name_empty, cxx_name = "layerNameEmpty", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            layer_not_changed,
+            cxx_name = "layerNotChanged",
             READ,
             CONSTANT
         )]
@@ -222,7 +252,19 @@ pub struct WordsRust {
     quit: QString,
     copy_diagnostics: QString,
     diagnostics_copied: QString,
-    label_shown_layer: QString,
+    layers: QString,
+    add_layer: QString,
+    rename_layer: QString,
+    move_layer_left: QString,
+    move_layer_right: QString,
+    delete_layer: QString,
+    add_layer_title: QString,
+    rename_layer_title: QString,
+    layer_name_field: QString,
+    delete_layer_title: QString,
+    delete_layer_confirm: QString,
+    layer_name_empty: QString,
+    layer_not_changed: QString,
     page_checks: QString,
     go_checks: QString,
     checks_intro: QString,
@@ -291,7 +333,19 @@ impl Default for WordsRust {
             quit: say(&Message::Quit),
             copy_diagnostics: say(&Message::CopyDiagnostics),
             diagnostics_copied: say(&Message::DiagnosticsCopied),
-            label_shown_layer: say(&Message::LabelShownLayer),
+            layers: say(&Message::Layers),
+            add_layer: say(&Message::AddLayer),
+            rename_layer: say(&Message::RenameLayer),
+            move_layer_left: say(&Message::MoveLayerLeft),
+            move_layer_right: say(&Message::MoveLayerRight),
+            delete_layer: say(&Message::DeleteLayer),
+            add_layer_title: say(&Message::AddLayerTitle),
+            rename_layer_title: say(&Message::RenameLayerTitle),
+            layer_name_field: say(&Message::LayerNameField),
+            delete_layer_title: say(&Message::DeleteLayerTitle),
+            delete_layer_confirm: say(&Message::DeleteLayerConfirm),
+            layer_name_empty: say(&Message::LayerNameEmpty),
+            layer_not_changed: say(&Message::LayerNotChanged),
             page_checks: say(&Message::PageChecks),
             go_checks: say(&Message::GoChecks),
             checks_intro: say(&Message::ChecksIntro),

@@ -1,5 +1,5 @@
-//! The active preset's changes, the apply with its revert countdown, and Keep and Revert (#65,
-//! [ADR 0012](../../../../docs/adr/0012-revert-outlives-the-app.md)).
+//! The active preset's changes (its keys and its layers, #20), the apply with its revert countdown, and Keep and Revert
+//! (#65, [ADR 0012](../../../../docs/adr/0012-revert-outlives-the-app.md)).
 //!
 //! The changes stay in memory until they are kept: an apply runs them on trial behind the revert timer, Keep saves the
 //! preset with them, and a revert (Revert, the timer, or a session that finds the timer lost) leaves them unapplied
@@ -13,8 +13,9 @@ use kanata_gui_core::activate::Setup;
 use kanata_gui_core::apply::{self, Countdown};
 use kanata_gui_core::edits::Edits;
 use kanata_gui_core::kanata::locate::Located;
+use kanata_gui_core::layers::LayerError;
 use kanata_gui_core::log;
-use kanata_gui_core::preset::Action;
+use kanata_gui_core::preset::{Action, LayerId, Preset};
 use kanata_gui_core::revert::{self, Kept, Waits};
 use kanata_gui_core::service::Systemd;
 use kanata_gui_core::store::Store;
@@ -35,6 +36,28 @@ where
     pub(super) fn handle_changes(&mut self, input: Input) {
         match input {
             Input::SetKey(code, action) => self.set_key(code, &action),
+            Input::ShowLayer(layer) => self.show_layer(Some(layer)),
+            Input::AddLayer(name) => {
+                if let Some(Ok(layer)) = self.change_layers(|p| p.add_layer(&name)) {
+                    self.show_layer(Some(layer));
+                }
+            }
+            Input::RenameLayer(layer, name) => {
+                self.change_layers(|p| p.rename_layer(layer, &name));
+            }
+            Input::MoveLayer(layer, to) => {
+                self.change_layers(|p| p.move_layer(layer, to));
+            }
+            Input::DeleteLayer(layer) => {
+                if let Some(Ok(reset)) = self.change_layers(|p| p.delete_layer(layer)) {
+                    log::info(&format!(
+                        "deleted a layer, resetting {reset} keys that pointed at it"
+                    ));
+                    if self.shown_layer == Some(layer) {
+                        self.show_layer(None);
+                    }
+                }
+            }
             Input::Apply => self.apply(),
             Input::Discard => self.discard(),
             Input::Keep => self.keep(),
@@ -45,16 +68,60 @@ where
         }
     }
 
-    /// Sets what the key with evdev `code` does on the base layer, while no change is on trial.
+    /// Sets what the key with evdev `code` does on the shown layer, while no change is on trial.
     fn set_key(&mut self, code: u16, action: &Action) {
         if self.changes.busy || self.changes.revert_in.is_some() {
             return;
         }
-        if let Some(edits) = &mut self.edits
-            && edits.set(0, code, action)
-        {
+        if let Some(edits) = &mut self.edits {
+            let layer = self
+                .shown_layer
+                .filter(|id| edits.edited().layer_at(*id).is_some())
+                .or_else(|| edits.edited().layers.first().map(|l| l.id));
+            if let Some(layer) = layer
+                && edits.set(layer, code, action)
+            {
+                self.keyboard_stale = true;
+            }
+        }
+    }
+
+    /// Shows the layer `layer` of the active preset, the base layer for none.
+    fn show_layer(&mut self, layer: Option<LayerId>) {
+        if self.shown_layer != layer {
+            self.shown_layer = layer;
             self.keyboard_stale = true;
         }
+    }
+
+    /// Shows the base layer in place of a shown layer the edited preset no longer has, so a later layer that takes its id
+    /// is not shown in its place.
+    pub(super) fn forget_missing_layer(&mut self) {
+        if let (Some(edits), Some(layer)) = (&self.edits, self.shown_layer)
+            && edits.edited().layer_at(layer).is_none()
+        {
+            self.shown_layer = None;
+        }
+    }
+
+    /// Changes the active preset's layers, while no change is on trial; what the change answered, `None` when there was
+    /// nothing to change. A refused change is told with [`Event::LayerRefused`].
+    fn change_layers<T>(
+        &mut self,
+        change: impl FnOnce(&mut Preset) -> Result<T, LayerError>,
+    ) -> Option<Result<T, LayerError>> {
+        if self.changes.busy || self.changes.revert_in.is_some() {
+            return None;
+        }
+        let result = self.edits.as_mut()?.change_layers(change);
+        match &result {
+            Ok(_) => self.keyboard_stale = true,
+            Err(e) => {
+                log::info(&format!("a change to the layers was refused: {e:?}"));
+                (self.emit)(Event::LayerRefused(e.message()));
+            }
+        }
+        Some(result)
     }
 
     /// Drops the changes that are not applied.
@@ -66,6 +133,7 @@ where
             edits.discard();
             self.keyboard_stale = true;
         }
+        self.forget_missing_layer();
     }
 
     /// Runs the changes on trial, on their own thread: the apply waits on systemd and on kanata.

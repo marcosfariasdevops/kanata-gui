@@ -2,7 +2,7 @@
 # Writes SHA256SUMS over every file in a directory (the packages, the SBOMs) and prints the paths to
 # publish: SHA256SUMS, and SHA256SUMS.sig when MINISIGN_KEY (the text of an unencrypted minisign secret key) is set. Without a key
 # it says so and publishes the unsigned file. Verify with: sha256sum -c SHA256SUMS; minisign -Vm SHA256SUMS -x SHA256SUMS.sig -P <key>
-# When it signs, <public-key-file> (packaging/release/minisign.pub, which the owner adds with the key) is copied to the directory as
+# When it signs, <public-key-file> (packaging/release/minisign.pub) is copied to the directory as
 # minisign.pub and published too, so a user finds the key beside the signature; signing with a key file named but not there fails.
 # MINISIGN_KEY=<key> sh scripts/release/checksums.sh <dir> [<public-key-file>]
 set -eu

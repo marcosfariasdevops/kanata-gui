@@ -3,12 +3,13 @@
 //! It drives the [`Session`] the way the KDE frontend does: its UI thread is the caller's, and a closure sent to it
 //! is a message on a channel that `Headless::pump` runs. It keeps what a window would: whether it is shown and the
 //! exit code of a quit. It starts no thread and opens no file, socket or process.
+//! Dropping it waits for the session to end.
 
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use kanata_gui_session::{
-    Action, Event, Instance, Job, LayoutId, Order, Parts, Session, Settings, WindowState,
+    Action, Event, Instance, Job, LayerId, LayoutId, Order, Parts, Session, Settings, WindowState,
 };
 
 /// What the window is, as the orders of the session left it.
@@ -197,9 +198,34 @@ impl Headless {
         self.session.window_state(state);
     }
 
-    /// The user set what a key of the base layer does.
+    /// The user set what a key of the shown layer does.
     pub fn set_key(&self, code: u16, action: Action) {
         self.session.set_key(code, action);
+    }
+
+    /// The user chose a layer's tab.
+    pub fn show_layer(&self, layer: LayerId) {
+        self.session.show_layer(layer);
+    }
+
+    /// The user added a layer and named it.
+    pub fn add_layer(&self, name: &str) {
+        self.session.add_layer(name.to_owned());
+    }
+
+    /// The user renamed a layer.
+    pub fn rename_layer(&self, layer: LayerId, name: &str) {
+        self.session.rename_layer(layer, name.to_owned());
+    }
+
+    /// The user moved a layer's tab to the place `to`.
+    pub fn move_layer(&self, layer: LayerId, to: usize) {
+        self.session.move_layer(layer, to);
+    }
+
+    /// The user deleted a layer, having answered its question.
+    pub fn delete_layer(&self, layer: LayerId) {
+        self.session.delete_layer(layer);
     }
 
     /// The user chose Apply.
@@ -235,5 +261,13 @@ impl Headless {
     /// The user confirmed the Quit question.
     pub fn confirm_quit(&self) {
         self.session.quit_confirmed();
+    }
+}
+
+impl Drop for Headless {
+    /// Waits for the session to end ([`Session::end`]): a scenario that drops its frontend goes on with no session
+    /// left behind to act on what it does next.
+    fn drop(&mut self) {
+        self.session.end();
     }
 }
