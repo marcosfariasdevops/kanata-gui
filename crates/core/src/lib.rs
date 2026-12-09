@@ -2,6 +2,7 @@
 
 pub mod activate;
 pub mod apply;
+pub mod autostart;
 pub mod check;
 pub mod conflict;
 pub mod diagnostics;
