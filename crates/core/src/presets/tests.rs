@@ -395,7 +395,7 @@ fn an_export_replaces_a_link_and_leaves_what_it_pointed_to() {
     let left: Vec<_> = fs::read_dir(d.path())
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
-        .filter(|n| n.ends_with(".tmp"))
+        .filter(|n| n.contains(".tmp"))
         .collect();
     assert!(left.is_empty(), "{left:?}");
 }

@@ -13,7 +13,9 @@ use core::pin::Pin;
 use std::path::PathBuf;
 
 use cxx_qt::{CxxQtType, Threading};
-use cxx_qt_lib::{QByteArray, QHash, QHashPair_i32_QByteArray, QModelIndex, QString, QVariant};
+use cxx_qt_lib::{
+    QByteArray, QHash, QHashPair_i32_QByteArray, QModelIndex, QString, QUrl, QVariant,
+};
 use kanata_gui_core::store::Kind;
 use kanata_gui_core::text::Message;
 use kanata_gui_core::transfer;
