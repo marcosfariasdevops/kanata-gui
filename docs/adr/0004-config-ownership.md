@@ -29,7 +29,7 @@ kanata has no command that dumps a config, and the app never reimplements kanata
 Every file the app writes (a preset, active.kbd, the unit file, a backup) is written to a temp file in the same directory, flushed (fsync), and renamed over the target. kanata reads active.kbd on a reload and on start, so it must never see a half-written file; rename within a directory is atomic on the file systems this runs on. A failed write leaves the old file and removes the temp file. The temp file's name starts with a dot and ends in .tmp so a directory listing of presets ignores it, and the app removes stale ones at start.
 
 ### Settings
-Settings are in KConfig, file kanata-guirc, and are owned by `crates/app` (#57), not by `crates/core`. They hold what is not part of a preset: the active preset name, the TCP port, the kanata binary path and window state. `core` takes them as plain values in its function arguments and never reads KConfig, so it builds and tests without Qt ([ADR 0002](0002-stack.md)).
+Settings are in KConfig, file kanata-guirc, and are owned by crates/app (#57), not by `crates/core`. They hold what is not part of a preset: the active preset name, the TCP port, the kanata binary path and window state. `core` takes them as plain values in its function arguments and never reads KConfig, so it builds and tests without Qt ([ADR 0002](0002-stack.md)).
 
 ## Consequences
 - Import is lossless: a text preset round-trips byte for byte.
