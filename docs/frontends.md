@@ -1,6 +1,6 @@
 # Frontends
 
-A frontend is the toolkit's side of the app: windows, pages, dialogs, bindings and its toolkit's style. Everything else is in the shared crates ([ADR 0008](adr/0008-session-and-frontends.md)): `crates/core` (no toolkit: kanata, presets, the unit, the TCP client, the file formats, the text and the pure decisions) and `crates/session` (what only a frontend needs: threads, clocks, the state of kanata's unit and link, and the rules for tray, notifications, close and quit). This is the contract between them. A script in `scripts/check` holds the boundary in CI (#100).
+A frontend is the toolkit's side of the app: windows, pages, dialogs, bindings and its toolkit's style. Everything else is in the shared crates ([ADR 0008](adr/0008-session-and-frontends.md)): `crates/core` (no toolkit: kanata, presets, the unit, the TCP client, the file formats, the text and the pure decisions) and `crates/session` (what only a frontend needs: threads, clocks, the state of kanata's unit and link, and the rules for tray, notifications, close and quit). This is the contract between them. `scripts/check/boundary.sh` holds the boundary in CI.
 
 | Crate | What |
 |---|---|
@@ -32,6 +32,8 @@ The crate named in plain text does not exist yet: #105 creates it.
 - Hold a sentence ([ADR 0011](adr/0011-user-facing-text-in-core.md)).
 
 ## How it is checked
-- The shared crates build and test with no Qt and no GTK in their dependency tree.
-- A frontend crate depends on the session and its toolkit, and uses no thread, process, socket or file under the app's directories.
+- The shared crates build and test with no Qt and no GTK in their dependency tree, in the CI image with no toolkit (`base`, see [testing](testing.md)). `scripts/check/boundary.sh` fails on a toolkit crate (CXX-Qt, Qt, GTK, GLib, GIO, GDK, libadwaita) in the tree of `core`, the session or the headless frontend.
+- A frontend crate depends on the session and its toolkit. `boundary.sh` fails on a D-Bus, executor or async crate among its dependencies, and on a thread, a spawned process, file I/O, a socket, a D-Bus call or a timer in its sources (Rust, C++ and a QML `Timer`). The headless frontend is held to the same rules except `Instant`: its UI thread waits for events with a deadline.
+- It also fails on a command of the session that a frontend with a toolkit calls and no step of the headless scenario calls.
+- `scripts/check/scripts.sh` tests the script: it injects each kind of breach into a copy of the tree and expects `boundary.sh` to fail with its message.
 - The headless frontend drives the session from start to quit against a fake unit and a fake kanata, in an image with no toolkit. It is what a new frontend copies first.
