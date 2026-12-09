@@ -1,4 +1,108 @@
 using Gtk 4.0;
 using Adw 1;
 
-template $KanataGuiTextEditorDialog: Adw.Dialog {}
+// The text of a text preset: kanata's own config, written here and checked by kanata before it runs (src/text_editor.rs).
+// kanata's answer stays under the text until the text changes. The words are the Rust's.
+template $KanataGuiTextEditorDialog: Adw.Dialog {
+  name: "textEditorDialog";
+  content-width: 720;
+  content-height: 560;
+
+  child: Adw.ToolbarView {
+    [top]
+    Adw.HeaderBar {}
+
+    content: Box {
+      orientation: vertical;
+      spacing: 12;
+      margin-top: 6;
+      margin-bottom: 12;
+      margin-start: 12;
+      margin-end: 12;
+
+      // why the session refused the editor's last order
+      Label refusal {
+        visible: false;
+        wrap: true;
+        xalign: 0;
+
+        styles [
+          "error",
+        ]
+      }
+
+      // the flag of a text that uses cmd
+      Label danger {
+        visible: false;
+        wrap: true;
+        xalign: 0;
+
+        styles [
+          "warning",
+        ]
+      }
+
+      ScrolledWindow {
+        vexpand: true;
+
+        styles [
+          "card",
+        ]
+
+        child: TextView field {
+          name: "textEditorField";
+          monospace: true;
+          wrap-mode: none;
+          top-margin: 6;
+          bottom-margin: 6;
+          left-margin: 6;
+          right-margin: 6;
+        };
+      }
+
+      // kanata's answer in a line
+      Label summary {
+        visible: false;
+        wrap: true;
+        xalign: 0;
+      }
+
+      // kanata's own words, as it printed them
+      Label diagnostics {
+        visible: false;
+        wrap: true;
+        xalign: 0;
+        selectable: true;
+
+        styles [
+          "monospace",
+        ]
+      }
+    };
+
+    [bottom]
+    ActionBar {
+      [end]
+      Button apply {
+        name: "textApply";
+        use-underline: true;
+
+        styles [
+          "suggested-action",
+        ]
+      }
+
+      [end]
+      Button save {
+        name: "textSave";
+        use-underline: true;
+      }
+
+      [end]
+      Button check {
+        name: "textCheck";
+        use-underline: true;
+      }
+    }
+  };
+}
