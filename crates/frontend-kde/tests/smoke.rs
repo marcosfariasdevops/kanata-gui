@@ -640,7 +640,10 @@ fn text_editor(window: &mut Window) {
     window.until("the new text preset", |e| {
         matches!(e, Event::Presets(l) if l.get("New text preset").is_some()).then_some(())
     });
-    window.press("editText");
+    // the page's Edit text button is on each text preset's row, and the imported config has one too
+    window
+        .app
+        .session(|session| session.open_text("New text preset".to_owned()));
     window.until("the text", |e| {
         matches!(e, Event::TextOpened(o) if o.name == "New text preset").then_some(())
     });
@@ -666,22 +669,14 @@ fn text_editor(window: &mut Window) {
     }
 }
 
-/// kanata's own config, offered on the checks page and made a text preset (#66); it goes again, since the later steps start
-/// from the presets they made.
+/// kanata's own config, offered on the checks page and made a text preset (#66). It is the first preset, so it is the active
+/// one, which the text editor step below does not use.
 fn first_run_import(window: &mut Window) {
     window.press("importFoundConfig");
     window.until("kanata's own config imported", |e| {
         matches!(e, Event::PresetImported(name) if *name == "kanata").then_some(())
     });
     window.named("the checks page with kanata's config imported");
-    // the later steps start from the presets they made, so the imported one goes again
-    window
-        .app
-        .session(|session| session.delete_preset("kanata".to_owned()));
-    window.until("kanata's config deleted", |e| {
-        matches!(e, Event::Presets(l) if l.get("kanata").is_none() && !l.items.is_empty())
-            .then_some(())
-    });
 }
 
 /// The settings page: a port set and back to the default, then one another program listens on, refused.
@@ -768,10 +763,6 @@ fn child() -> ! {
         kanata_gui_core::text_preset::STARTER,
     )
     .unwrap();
-    // a preset the config's import does not displace as the active one; the steps below save it again
-    Store::open(&world.dirs().config)
-        .and_then(|store| store.save("caps", &Preset::new(LayoutId::Iso)))
-        .expect("the preset is saved");
     let mut window = Window::open(&world);
 
     // start-up: kanata is not there, and the window opens on the checks, since the layout is not picked yet
