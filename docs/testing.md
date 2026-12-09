@@ -2,6 +2,8 @@
 
 The gate is `scripts/check/rust.sh`, run by CI in two images built from `.forgejo/ci.Containerfile`: `base` (no Qt, no KDE, no GTK; `rust.sh shared` checks every crate but the toolkit frontends) and `kde` (the base with Qt and Kirigami; `rust.sh kde` checks the KDE frontend and runs `qmllint`). The `check` job also runs `scripts/check/boundary.sh` ([frontends](frontends.md)) and `scripts/check/scripts.sh`, its breach-injection tests. The dev box's image has both; run the whole gate there with `sh scripts/dev/box sh scripts/check/rust.sh` (no scope). Every tool runs with its full rule set and the tree holds zero findings.
 
+CI runs each pull request's jobs side by side with other pull requests': a newer push cancels the older run of the same pull request, each job builds in its own directory on the runner's cache volume, `/ci-cache/kanata-gui/target/pr-<n>-<job>`, linked to `/ci-target` by `scripts/ci/target.sh` (which also removes directories unused for two days), and compiles through sccache, whose cache on the volume the jobs share (the `cache` step prints its hits). `scripts/ci/changes.sh` decides what a pull request builds: a change to the documentation alone (`docs/`, the Markdown files at the top) builds nothing, and the `check` job runs only its quick checks (commits, secrets, docs, boundary, i18n, scripts); a change to one frontend's crate alone skips the other frontend jobs' build. Every job still runs and reports, so its check can be required.
+
 | You are testing | Write | Where |
 |---|---|---|
 | Logic: parsing the tool's output or config, the model, decisions | A unit test (`#[cfg(test)] mod tests`) | next to the code in `crates/core` |
@@ -64,3 +66,13 @@ Format and lint the generator with the same rules as the workspace:
 sh scripts/dev/box cargo fmt --manifest-path $M
 sh scripts/dev/box cargo clippy --manifest-path $M --locked --target-dir target/fixtures -- -D warnings -W clippy::pedantic
 ```
+
+## Packages
+The packaging scripts ([scripts](../scripts/README.md), [ADR 0015](adr/0015-packaging.md)) run on the host with podman, not in the box. Build a target's packages, a frontend's with `kanata-gui-common` or `common` alone, into `dist/`, then install and run them in a bare container of the same distro:
+
+```sh
+CARGO_BUILD_JOBS=4 sh scripts/package/run.sh fedora-45 x86_64 common
+sh scripts/package/smoke.sh fedora-45 x86_64 common
+```
+
+`run.sh` makes the target's build image (`.forgejo/package-build.Containerfile`: the pinned distro image with what `scripts/package/deps.sh` lists), vendors the crates of the workspace's and kanata's lockfiles into a cache volume (the only step with the network), then builds with `podman run --network=none` ([ADR 0016](adr/0016-reproducible-offline-builds.md)). kanata is built from `third_party/kanata` and installed at `/usr/libexec/kanata-gui/kanata`; `smoke.sh` checks that it prints the pinned version. `sh scripts/package/repro.sh <target> [arch] [frontend|common]` builds a clone of `HEAD` twice apart and compares the packages (`scripts/package/compare.sh`: the common package must be identical, a frontend's difference is printed, #103), with diffoscope's report per package in `dist/repro/` when they differ.

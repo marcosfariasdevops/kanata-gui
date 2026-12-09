@@ -9,6 +9,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::service::UNIT_NAME;
+use crate::text::Message;
 
 /// Where a Flatpak finds its own info file.
 pub const FLATPAK_INFO: &str = "/.flatpak-info";
@@ -122,6 +123,19 @@ const HOST_SETUP: [&str; 5] = [
     "echo uinput | sudo tee /etc/modules-load.d/kanata-gui.conf && sudo modprobe uinput",
 ];
 
+impl UinputSetup {
+    /// What the user is told in place of a prompt: the commands to run on the host, or nothing where polkit is asked.
+    #[must_use]
+    pub fn message(&self) -> Option<Message> {
+        match self {
+            Self::Polkit => None,
+            Self::HostCommands(commands) => Some(Message::SetupOnHost {
+                commands: commands.join("\n"),
+            }),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -195,6 +209,13 @@ mod tests {
                 .iter()
                 .any(|c| c.contains("usermod -aG input,uinput"))
         );
+        assert_eq!(Sandbox::None.uinput_setup().message(), None);
+        let Some(Message::SetupOnHost { commands }) =
+            Sandbox::detect(Some(INFO)).uinput_setup().message()
+        else {
+            panic!("the host commands are a message");
+        };
+        assert_eq!(commands.lines().count(), 5);
         assert_eq!(
             Sandbox::journal_command(),
             "journalctl --user -u kanata-gui-kanata.service"

@@ -12,6 +12,8 @@ fake = []
 [dependencies]
 # why: the reader of the text catalog (ADR 0011); gettext-system binds glibc's libintl instead of building GNU gettext from source
 gettext-rs = { version = "0.9", features = ["gettext-system"] }
+# why: the key labels (ADR 0013, #56): libxkbcommon compiles the user's XKB layout; it links the system library through pkg-config
+xkbcommon = { version = "0.9", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true

@@ -334,7 +334,8 @@ msgctxt ""
 "@info:status the journal cannot be read from a Flatpak; {command} is a "
 "command to run on the host"
 msgid "The journal is not available in a Flatpak. On the host, run: {command}"
-msgstr "O diário não está disponível em um Flatpak. No sistema, execute: {command}"
+msgstr ""
+"O diário não está disponível em um Flatpak. No sistema, execute: {command}"
 
 #: crates/core/src/text/message.rs
 #, rust-format

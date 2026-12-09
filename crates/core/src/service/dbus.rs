@@ -16,6 +16,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use zbus::export::futures_core::Stream;
+use zbus::proxy::CacheProperties;
 use zbus::{Connection, OwnedObjectPath};
 
 use super::journalctl;
@@ -332,8 +333,17 @@ impl Systemd for DbusSystemd {
         self.with_manager(scope, |conn, manager| async move {
             // LoadUnit answers for a unit that was never loaded too: its LoadState is `not-found`
             let path = manager.load_unit(&unit).await?;
-            let u = UnitProxy::builder(&conn).path(&path).build().await?;
-            let s = ServiceProxy::builder(&conn).path(&path).build().await?;
+            // why: no cache: a proxy that caches subscribes to the unit's PropertiesChanged and these live for one read
+            let u = UnitProxy::builder(&conn)
+                .path(&path)
+                .cache_properties(CacheProperties::No)
+                .build()
+                .await?;
+            let s = ServiceProxy::builder(&conn)
+                .path(&path)
+                .cache_properties(CacheProperties::No)
+                .build()
+                .await?;
             Ok(UnitProperties {
                 id: u.id().await?,
                 load_state: u.load_state().await?,

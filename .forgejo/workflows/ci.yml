@@ -5,37 +5,59 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
 
-# why: the repository's runs share /ci-cache (the cargo home and the two target dirs, one per job), so they queue one at a time; a newer push or edit waits for the older run
-# (Forgejo's concurrency is per workflow: a group cannot both cancel a stale run and queue behind another pull request's)
+# why: a newer push or retitle makes the running run's result stale, so it cancels the older run of the same pull request. Pull
+# requests run side by side, each job in a build directory of its own (scripts/ci/target.sh). A body edit of a WIP: pull request
+# starts a run whose jobs are all skipped (see the jobs' if): it takes a group of its own, so it never cancels a real run
 concurrency:
-  group: ci
-  cancel-in-progress: false
+  group: ci-${{ github.event.pull_request.number }}${{ github.event.action == 'edited' && startsWith(github.event.pull_request.title, 'WIP:') && '-wip-edit' || '' }}
+  cancel-in-progress: true
 
 jobs:
   # why: the shared crates and every check that needs no toolkit, in the base image
   check:
+    # why: a retitle that removes WIP: runs the gate. Forgejo's edited event carries no changes, so a retitle cannot be told from a body
+    # edit: an edit of a pull request that is not WIP: runs the gate again, one of a WIP: pull request runs nothing
+    if: ${{ github.event.action != 'edited' || !startsWith(github.event.pull_request.title, 'WIP:') }}
     # why: the light runner takes two jobs at once (3 GB each); the heavy Gradle jobs keep the one-job docker runner
     runs-on: light
+    # why: a run takes a few minutes; a hung test would otherwise hold the runner until the runner's own timeout (1 h)
+    timeout-minutes: 20
     container:
       # why: the base stage of .forgejo/ci.Containerfile: no Qt, no KDE, no GTK, so a shared crate that started to need a toolkit
       # fails to build here (ADR 0008). Built on the runner's host by scripts/ci/image.sh with every other stage and the dev
       # toolbox's image. Bump the one number of every localhost/kanata-gui-ci-* tag with any change to that file (here and in the kde job)
-      image: localhost/kanata-gui-ci-base:8
+      image: localhost/kanata-gui-ci-base:9
     env:
       # standard:begin rust-env
-      # why: the runner's cache volume keeps the registry and the build between jobs; CARGO_TARGET_DIR is set in the command that builds (the runner's runner.envs wins over a job's env:), one dir per job
+      # why: the runner's cache volume keeps the registry and the compiler cache between jobs, and each job's build of each pull request
+      # in a directory of its own, TARGET_DIR, which the target step links to /ci-target (scripts/ci/target.sh).
+      # sccache (in the image) caches the compiled crates, and through the cc crate the C++ of CXX-Qt, across pull requests on the
+      # volume, capped. It serves this job alone on a socket in the container: the job containers share the host's network, where its
+      # default TCP port would be one server for all. It cannot cache an incremental build, and a fresh checkout rebuilds the workspace
+      # crates anyway
       CARGO_HOME: /ci-cache/cargo-home
+      TARGET_DIR: /ci-cache/kanata-gui/target/pr-${{ github.event.pull_request.number }}-check
+      RUSTC_WRAPPER: sccache
+      SCCACHE_DIR: /ci-cache/kanata-gui/sccache
+      SCCACHE_CACHE_SIZE: 4G
+      SCCACHE_SERVER_UDS: /tmp/sccache.sock
+      CARGO_INCREMENTAL: '0'
       # standard:end rust-env
     steps:
       # standard:begin common-steps
-      # why: drop the job token from .git/config once fetched, so the scripts a pull request changes run without it
       - name: checkout
+        # why: the job token goes to git as a header in the environment, never in an argument (readable in /proc/<pid>/cmdline) or in
+        # .git/config, so the scripts a run executes do not hold it
+        env:
+          JOB_TOKEN: ${{ github.token }}
         run: |
           server='${{ github.server_url }}'
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader
+          GIT_CONFIG_VALUE_0="Authorization: basic $(printf 'ci:%s' "$JOB_TOKEN" | base64 -w0)"
+          export GIT_CONFIG_VALUE_0
           git init -q .
-          git remote add origin "${server%%://*}://ci:${{ github.token }}@${server#*://}/${{ github.repository }}.git"
+          git remote add origin "${server}/${{ github.repository }}.git"
           git fetch -q --tags origin '+refs/heads/*:refs/remotes/origin/*' '+refs/pull/*/head:refs/remotes/pull/*'
-          git remote set-url origin "${server}/${{ github.repository }}.git"
           git checkout -q --detach '${{ github.sha }}'
       # why: the checks that take seconds run first
       - name: commits
@@ -49,48 +71,101 @@ jobs:
       - name: docs
         run: sh scripts/check/docs.sh
       # standard:end common-steps
-      # why: the core tests compare against upstream kanata pinned there (docs/kanata.md)
+      # why: a change to the documentation alone builds nothing (scripts/ci/changes.sh); the checks above and the boundary, i18n and
+      # scripts checks below, which need no build, run on it
+      - name: changes
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if sh scripts/ci/changes.sh shared "$EVENT" "$BASE_REF"; then echo run=true >> "$GITHUB_OUTPUT"; else echo run=false >> "$GITHUB_OUTPUT"; fi
+      # why: the core tests compare against upstream kanata pinned there (docs/kanata.md); only the build needs it
       - name: submodules
+        if: ${{ steps.changes.outputs.run == 'true' && !startsWith(github.event.pull_request.title, 'WIP:') }}
         run: git submodule update --init --depth 1 third_party/kanata
+      - name: target
+        id: target
+        if: ${{ steps.changes.outputs.run == 'true' && !startsWith(github.event.pull_request.title, 'WIP:') }}
+        run: sh scripts/ci/target.sh "$TARGET_DIR"
       # standard:begin rust-steps
       - name: rust
-        if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') }}
-        # why: the runner's runner.envs sets CARGO_TARGET_DIR and wins over a job's env:, so the command sets it; this job's own dir, as the kde job runs at once
-        run: CARGO_TARGET_DIR=/ci-cache/target/kanata-gui-base sh scripts/check/rust.sh shared
+        if: ${{ steps.changes.outputs.run == 'true' && !startsWith(github.event.pull_request.title, 'WIP:') }}
+        # why: the runner's runner.envs sets CARGO_TARGET_DIR and wins over a job's env:, so the command sets it. The build dir is this
+        # pull request's, shared with its other runs: the lock waits for a cancelled run that still compiles, and the tracked files take
+        # the current time once it is held, or cargo would judge them by mtime against that run's newer dep-info (scripts/ci/target.sh).
+        # flock -o: the sccache server the first compile starts outlives the step and would otherwise inherit the lock's descriptor and
+        # hold it until its idle timeout (10 min), stalling the next cargo step
+        run: flock -o "$TARGET_DIR.lock" sh -c 'git ls-files -z | xargs -0 touch -- && CARGO_TARGET_DIR=/ci-target sh scripts/check/rust.sh shared'
       # standard:end rust-steps
       # why: the frontend boundary of ADR 0008: no toolkit in the shared crates, no thread, process, file, socket, D-Bus call or timer
-      # in a frontend (docs/frontends.md)
+      # in a frontend (docs/frontends.md); it reads the manifests and the sources, it builds nothing
       - name: boundary
         if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') }}
-        run: CARGO_TARGET_DIR=/ci-cache/target/kanata-gui-base sh scripts/check/boundary.sh
+        run: sh scripts/check/boundary.sh
       # why: the text catalog of ADR 0011: the template is what extraction gives, each translation is in step with it, and no QML or
-      # Rust holds words of its own (the tools are in the base image, no Qt needed)
+      # Rust holds words of its own (the tools are in the base image, no Qt needed); it reads docs/glossary.md, so docs run it too
       - name: i18n
         if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') }}
         run: sh scripts/check/i18n.sh
       # why: the tests of the checks above, each breach injected into a copy of the tree
       - name: scripts
         if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') }}
-        run: CARGO_TARGET_DIR=/ci-cache/target/kanata-gui-base sh scripts/check/scripts.sh
+        run: sh scripts/check/scripts.sh
+      # why: the compiler cache's hits and misses, to read how much a run reused
+      - name: cache
+        if: ${{ always() && steps.target.outcome == 'success' }}
+        run: sccache --show-stats
 
-  # why: the KDE frontend, in the kde stage of the Containerfile (the base with Qt and Kirigami): its fmt, clippy, tests and qmllint
+  # why: the KDE frontend, in the kde stage of the Containerfile (the base with Qt and Kirigami): its fmt, clippy, tests and qmllint.
+  # A pull request that changes only documentation or another frontend's crate skips its steps (scripts/ci/changes.sh); a change to the
+  # shared crates runs them, since the frontend is built on them. The job still runs, so its check can be required
   kde:
+    if: ${{ github.event.action != 'edited' || !startsWith(github.event.pull_request.title, 'WIP:') }}
     runs-on: light
+    timeout-minutes: 20
     container:
-      image: localhost/kanata-gui-ci-kde:8
+      # why: the kde stage of .forgejo/ci.Containerfile (see the check job's image)
+      image: localhost/kanata-gui-ci-kde:9
+    # why: as the check job's (the same compiler, so the same cache)
     env:
       CARGO_HOME: /ci-cache/cargo-home
+      TARGET_DIR: /ci-cache/kanata-gui/target/pr-${{ github.event.pull_request.number }}-kde
+      RUSTC_WRAPPER: sccache
+      SCCACHE_DIR: /ci-cache/kanata-gui/sccache
+      SCCACHE_CACHE_SIZE: 4G
+      SCCACHE_SERVER_UDS: /tmp/sccache.sock
+      CARGO_INCREMENTAL: '0'
     steps:
-      # why: drop the job token from .git/config once fetched, so the scripts a pull request changes run without it
       - name: checkout
+        # why: the job token goes to git as a header in the environment, never in an argument (readable in /proc/<pid>/cmdline) or in
+        # .git/config, so the scripts a run executes do not hold it
+        env:
+          JOB_TOKEN: ${{ github.token }}
         run: |
           server='${{ github.server_url }}'
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader
+          GIT_CONFIG_VALUE_0="Authorization: basic $(printf 'ci:%s' "$JOB_TOKEN" | base64 -w0)"
+          export GIT_CONFIG_VALUE_0
           git init -q .
-          git remote add origin "${server%%://*}://ci:${{ github.token }}@${server#*://}/${{ github.repository }}.git"
+          git remote add origin "${server}/${{ github.repository }}.git"
           git fetch -q --tags origin '+refs/heads/*:refs/remotes/origin/*' '+refs/pull/*/head:refs/remotes/pull/*'
-          git remote set-url origin "${server}/${{ github.repository }}.git"
           git checkout -q --detach '${{ github.sha }}'
+      - name: changes
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if sh scripts/ci/changes.sh kde "$EVENT" "$BASE_REF"; then echo run=true >> "$GITHUB_OUTPUT"; else echo run=false >> "$GITHUB_OUTPUT"; fi
+      - name: target
+        id: target
+        if: ${{ steps.changes.outputs.run == 'true' && !startsWith(github.event.pull_request.title, 'WIP:') }}
+        run: sh scripts/ci/target.sh "$TARGET_DIR"
+      # why: CARGO_TARGET_DIR in the command, the lock and the touch, as in the check job's rust step
       - name: rust
-        if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') }}
-        # why: as the check job's, in a target dir of its own
-        run: CARGO_TARGET_DIR=/ci-cache/target/kanata-gui-kde sh scripts/check/rust.sh kde
+        if: ${{ steps.changes.outputs.run == 'true' && !startsWith(github.event.pull_request.title, 'WIP:') }}
+        run: flock -o "$TARGET_DIR.lock" sh -c 'git ls-files -z | xargs -0 touch -- && CARGO_TARGET_DIR=/ci-target sh scripts/check/rust.sh kde'
+      - name: cache
+        if: ${{ always() && steps.target.outcome == 'success' }}
+        run: sccache --show-stats

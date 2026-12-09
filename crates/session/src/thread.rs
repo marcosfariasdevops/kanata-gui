@@ -13,6 +13,7 @@ use kanata_gui_core::service::{Service, ServiceError, Status, Systemd, SystemdEr
 use kanata_gui_core::settings::{Settings, Slot, State};
 use kanata_gui_core::store::Store;
 
+use crate::layout::{Found, Layout};
 use crate::parts::Parts;
 use crate::state::{Event, KanataState, Link, Order, QuitNote, StartError, StopError, Unit};
 
@@ -81,6 +82,8 @@ struct Runner<S, E> {
     emit: E,
     state: KanataState,
     published: Option<KanataState>,
+    /// What the layout source said at the last poll; the layout is published when it changes.
+    layout: Option<Found>,
     link: Option<LinkHandle>,
     generation: u64,
     polled: Instant,
@@ -105,6 +108,7 @@ where
         kanata: parts.kanata,
         uinput: parts.uinput,
         dirs: parts.dirs,
+        layout: parts.layout,
         default_port: parts.default_port,
         tick: parts.tick,
         wait: parts.wait,
@@ -120,6 +124,7 @@ where
             emit,
             state: KanataState::default(),
             published: None,
+            layout: None,
             link: None,
             generation: 0,
             polled: Instant::now(),
@@ -147,6 +152,7 @@ where
             (self.emit)(Event::SettingsProblem(problem.clone()));
         }
         (self.emit)(Event::Settings(self.settings.value().clone()));
+        self.watch_layout(true);
         (self.emit)(Event::Window(Order::Show));
         loop {
             let left = self.parts.tick.saturating_sub(self.polled.elapsed());
@@ -157,8 +163,18 @@ where
             }
             if self.polled.elapsed() >= self.parts.tick {
                 self.poll();
+                self.watch_layout(false);
             }
             self.publish();
+        }
+    }
+
+    /// Asks the layout source and publishes the layout when its answer is not the one published, or when `first`.
+    fn watch_layout(&mut self, first: bool) {
+        let found = self.parts.layout.active();
+        if first || found != self.layout {
+            (self.emit)(Event::Layout(Box::new(Layout::resolve(found.as_ref()))));
+            self.layout = found;
         }
     }
 
