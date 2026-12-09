@@ -15,13 +15,9 @@ uploads=https://uploads.github.com/repos/$repo
 # why: GitHub makes a missing tag on the default branch's head when it makes a release, so the release checks that the tag is there
 # and names the commit this checkout built (a tag moved or deleted since the push fails here instead of being remade elsewhere)
 want=$(git rev-parse "$tag^{commit}")
-for attempt in $(seq 1 40); do
-  # why: an annotated tag (tag.sh writes them) lists its tag object and, as <tag>^{}, the commit it points at
-  got=$(git ls-remote "$VCS_URL" "refs/tags/$tag" "refs/tags/$tag^{}" | awk '$2 ~ /\^\{\}$/ { p = $1 } $2 !~ /\^\{\}$/ { t = $1 } END { print (p != "" ? p : t) }')
-  [ "$got" = "$want" ] && break
-  [ "$attempt" = 40 ] && { echo "$VCS_URL has no tag $tag at $want (got '$got'): was it moved or deleted?" >&2; exit 1; }
-  sleep 15
-done
+# why: an annotated tag (tag.sh writes them) lists its tag object and, as <tag>^{}, the commit it points at
+got=$(git ls-remote "$VCS_URL" "refs/tags/$tag" "refs/tags/$tag^{}" | awk '$2 ~ /\^\{\}$/ { p = $1 } $2 !~ /\^\{\}$/ { t = $1 } END { print (p != "" ? p : t) }')
+[ "$got" = "$want" ] || { echo "$VCS_URL has no tag $tag at $want (got '$got'): was it moved or deleted?" >&2; exit 1; }
 # why: an argument is readable in /proc/<pid>/cmdline and shows in a trace, so curl gets the headers from a private file
 hdr=$(umask 077 && mktemp)
 trap 'rm -f "$hdr"' EXIT
@@ -51,7 +47,7 @@ for f; do
   # why: GitHub stores an asset under its name with each character outside [A-Za-z0-9._+-] made a dot (a .deb's and .rpm's ~ too), so
   # the earlier asset is looked up under that name
   stored=$(printf %s "$name" | sed 's/[^A-Za-z0-9._+-]/./g')
-  # why: a rerun, or the foreign architectures' dispatch, replaces its earlier assets rather than failing on the name
+  # why: a rerun replaces its earlier assets rather than failing on the name
   old=$(curl -sf -H "@$hdr" "$api/releases/$id/assets?per_page=100" | jq -r --arg n "$stored" '.[] | select(.name == $n) | .id')
   for a in $old; do curl -sf -X DELETE -H "@$hdr" "$api/releases/assets/$a"; done
   curl -sf -X POST -H "@$hdr" -H 'Content-Type: application/octet-stream' --data-binary "@$f" \

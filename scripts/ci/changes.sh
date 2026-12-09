@@ -6,7 +6,7 @@
 #               (crates/frontend-headless is one too); a change to the shared crates builds it, since the frontend is built on them
 # Documentation is docs/ and every Markdown file; no build reads them (scripts/check/docs.sh and i18n.sh,
 # which do, run on every change).
-#   sh scripts/ci/changes.sh shared|<frontend> pull_request|<event> [<base ref>]
+#   sh scripts/ci/changes.sh shared|<frontend> <event> [<base ref>]   (only pull_request compares; it needs the base ref)
 set -eu
 [ $# -ge 2 ] || { echo "usage: sh scripts/ci/changes.sh shared|<frontend> <event> [<base ref>]" >&2; exit 2; }
 part=$1 event=$2 base=${3:-}

@@ -14,8 +14,10 @@ Since ADR 0017 and 0018 the gate and the releases ran on GitHub's runners, while
 - **The scheduled checks** (the advisories and the fuzz targets) run on GitHub (`.github/workflows/schedule.yml`), in the base image the gate uses.
 
 ## Consequences
+- A draft pull request runs the whole gate: the `WIP:` title that skipped the stack's checks on Forgejo is gone, and `--draft` only marks a pull request not ready.
+- A tag's commit is not gated again: it is on `master` (the release's plan job checks it), where every commit came through a pull request the gate passed and the push to `master` ran the gate once more. Forgejo's release ran the gate on the tag itself.
 - A step joins the gate in one workflow, and a target joins the release in one matrix and `RELEASE_TARGETS`.
-- The required checks are the job names `check` and `kde`: renaming a job needs the branch protection changed with it.
+- The required checks are the job names `check` and `kde`: renaming a job needs the branch protection changed with it. Both run even when the `image` job failed, and then fail, since a skipped required check would count as passed.
 - A fork's pull request gets a read-only token, so it cannot push a new CI image: one that changes the Containerfile needs a maintainer's branch first.
 - riscv64 and Arch's aarch64 packages have no path left; #102 tracks them.
-- The Forgejo repository is archived, read-only; nothing in the tree refers to it.
+- The Forgejo repository is archived, read-only; no script, workflow or guide refers to it, only the records that decided it.

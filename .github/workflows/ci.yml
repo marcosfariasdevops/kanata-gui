@@ -73,6 +73,9 @@ jobs:
   # started to need a toolkit fails to build here (ADR 0008)
   check:
     needs: [where, image]
+    # why: a job skipped because a job it needs failed would count as a passing required check; run it anyway, and it fails pulling
+    # an image the image job did not push
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions:
@@ -163,6 +166,9 @@ jobs:
   # request that changes only documentation or another frontend's crate skips its steps (scripts/ci/changes.sh); the job still reports
   kde:
     needs: [where, image]
+    # why: a job skipped because a job it needs failed would count as a passing required check; run it anyway, and it fails pulling
+    # an image the image job did not push
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions:
