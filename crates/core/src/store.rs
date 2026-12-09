@@ -194,7 +194,7 @@ pub type Step = fn(Value) -> Result<Value, String>;
 
 /// The steps from schema N to N+1, at index N-1. Changing the model in a way an old reader cannot read bumps `SCHEMA`
 /// and appends a step here, in the same change.
-const STEPS: &[Step] = &[v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5];
+const STEPS: &[Step] = &[v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6];
 
 /// Schema 2 added the tap-hold action and the tap-hold timings (#33), which a document of schema 1 does not have and
 /// needs nothing for: the bump only makes an older app call a file with a tap-hold too new.
@@ -234,6 +234,16 @@ fn v3_to_v4(v: Value) -> Result<Value, String> {
     reason = "a migration step returns a result"
 )]
 fn v4_to_v5(v: Value) -> Result<Value, String> {
+    Ok(v)
+}
+
+/// Schema 6 added the Unicode and the mouse actions and the preset's mouse timings (#41, #42), which a document of
+/// schema 5 does not have and needs nothing for: the bump only makes an older app call a file that has them too new.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "a migration step returns a result"
+)]
+fn v5_to_v6(v: Value) -> Result<Value, String> {
     Ok(v)
 }
 
@@ -1235,10 +1245,58 @@ mod tests {
         );
 
         let newer = include_str!("../tests/fixtures/presets/app-v5-settings.json")
-            .replace("\"schema\": 5", "\"schema\": 6");
+            .replace("\"schema\": 5", "\"schema\": 99");
         assert!(matches!(
-            parse_app("v6", newer.as_bytes()),
-            Err(Error::TooNew { found: 6, .. })
+            parse_app("newer", newer.as_bytes()),
+            Err(Error::TooNew { found: 99, .. })
+        ));
+    }
+
+    #[test]
+    fn a_preset_with_unicode_and_mouse_actions_reads_and_a_newer_one_is_too_new() {
+        let v6 = parse_app(
+            "v6",
+            include_bytes!("../tests/fixtures/presets/app-v6-unicode-mouse.json"),
+        )
+        .unwrap();
+        assert_eq!(v6.schema, SCHEMA);
+        assert_eq!(
+            v6.layers[0].keys[&30],
+            Action::Unicode { codepoint: 0x1F686 }
+        );
+        assert!(matches!(
+            v6.layers[0].keys[&31],
+            Action::MouseButton {
+                button: crate::preset::MouseButton::Left
+            }
+        ));
+        assert!(matches!(
+            v6.layers[0].keys[&32],
+            Action::MouseWheel {
+                interval: None,
+                distance: Some(240),
+                ..
+            }
+        ));
+        assert!(matches!(
+            v6.layers[0].keys[&33],
+            Action::MouseMove {
+                interval: Some(2),
+                distance: None,
+                ..
+            }
+        ));
+        assert_eq!(v6.mouse.wheel_interval, 30);
+        assert_eq!(
+            parse_app("again", serde_json::to_string(&v6).unwrap().as_bytes()).unwrap(),
+            v6
+        );
+
+        let newer = include_str!("../tests/fixtures/presets/app-v6-unicode-mouse.json")
+            .replace("\"schema\": 6", "\"schema\": 99");
+        assert!(matches!(
+            parse_app("newer", newer.as_bytes()),
+            Err(Error::TooNew { found: 99, .. })
         ));
     }
 
