@@ -31,8 +31,8 @@ use kanata_gui_core::text;
 use kanata_gui_kde::App;
 use kanata_gui_session::fake::{World, hold};
 use kanata_gui_session::{
-    Answered, DefcfgOptions, Event, KanataState, Link, Order, QuitNote, RawOption, Settings,
-    ShortcutAction, ShortcutsState, TapHoldTimings, Unit, Verdict,
+    Answered, DefcfgOptions, Event, InstanceId, KanataState, Link, Order, QuitNote, RawOption,
+    Settings, ShortcutAction, ShortcutsState, TapHoldTimings, Unit, Verdict,
 };
 
 /// Set in the child's environment: run the window.
@@ -821,6 +821,22 @@ fn settings_page(window: &mut Window, world: &World) {
             .then_some(())
     });
     window.named("the settings page with a keyboard of its own");
+    // the keyboard page's selector shows the keyboard's own kanata, then the default one again
+    window.press("keyboard");
+    window
+        .app
+        .session(|session| session.show_instance(InstanceId::Keyboard(1)));
+    window.state("the keyboard's own kanata shown", |s| {
+        s.shown == InstanceId::Keyboard(1)
+    });
+    window.named("the keyboard page showing a keyboard's own kanata");
+    window
+        .app
+        .session(|session| session.show_instance(InstanceId::Default));
+    window.state("the default kanata shown", |s| {
+        s.shown == InstanceId::Default
+    });
+    window.press("settings");
     window
         .app
         .session(|session| session.claim_keyboard("Keychron K2".to_owned(), false));

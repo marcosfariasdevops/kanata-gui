@@ -19,6 +19,14 @@ Kirigami.ScrollablePage {
 
     title: Words.pageSettings
 
+    // a keyboard plugged in since the page was last open is listed
+    Component.onCompleted: page.claims.refresh()
+    onVisibleChanged: {
+        if (page.visible) {
+            page.claims.refresh();
+        }
+    }
+
     // A field the user edited, or a change the session refused, shows the settings again.
     Connections {
         target: page.settings
@@ -267,6 +275,8 @@ Kirigami.ScrollablePage {
                 required property string preset
                 required property string port
                 required property int instance
+                required property string runState
+                required property string problem
 
                 Layout.fillWidth: true
                 spacing: Kirigami.Units.smallSpacing
@@ -303,21 +313,54 @@ Kirigami.ScrollablePage {
                     }
 
                     Controls.ComboBox {
+                        id: keyboardPreset
+
                         objectName: "keyboardPreset"
                         visible: claimRow.claimed
                         enabled: !page.claims.busy
                         Accessible.name: Words.labelKeyboardPreset
                         model: page.claims.presets
                         currentIndex: page.claims.presets.indexOf(claimRow.preset)
-                        onActivated: index => page.claims.switchPreset(claimRow.instance, page.claims.presets[index])
+                        onActivated: index => {
+                            page.claims.switchPreset(claimRow.instance, page.claims.presets[index]);
+                            // the session decides: until the keyboard runs the preset, the box shows the one it runs
+                            keyboardPreset.currentIndex = Qt.binding(() => page.claims.presets.indexOf(claimRow.preset));
+                        }
                     }
                 }
 
-                Controls.Label {
+                RowLayout {
                     Layout.fillWidth: true
                     visible: claimRow.claimed
-                    text: claimRow.port
-                    font: Kirigami.Theme.smallFont
+                    spacing: Kirigami.Units.largeSpacing
+
+                    Controls.Label {
+                        text: claimRow.runState
+                        font: Kirigami.Theme.smallFont
+                    }
+
+                    Controls.Label {
+                        Layout.fillWidth: true
+                        text: claimRow.port
+                        font: Kirigami.Theme.smallFont
+                    }
+                }
+
+                // the keyboard's kanata did not start: why, and the way to start it again
+                Kirigami.InlineMessage {
+                    Layout.fillWidth: true
+                    type: Kirigami.MessageType.Error
+                    visible: claimRow.claimed && claimRow.problem !== ""
+                    text: claimRow.problem
+                    actions: [
+                        Kirigami.Action {
+                            objectName: "startKeyboardAgain"
+                            text: Words.instanceStartAgain
+                            icon.name: "media-playback-start"
+                            enabled: !page.claims.busy
+                            onTriggered: page.claims.startAgain(claimRow.instance)
+                        }
+                    ]
                 }
 
                 Controls.Label {
