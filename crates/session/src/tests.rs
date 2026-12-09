@@ -1441,13 +1441,16 @@ fn a_record_that_went_without_a_marker_is_not_claimed_as_reverted() {
 #[test]
 fn a_keep_in_a_session_that_started_before_a_switch_marks_the_switched_preset() {
     let world = kept_world(&["default", "work"], "[\"default\"]");
+    // B is up first, and knows "default" as the active preset
+    let mut b = Ui::start(world.parts());
+    b.until("B's start", |e| {
+        matches!(e, Event::Installation(_)).then_some(())
+    });
     let mut a = Ui::start(world.parts());
     a.session.start_kanata();
     a.until("the start", |e| {
         matches!(e, Event::Started(Ok(_))).then_some(())
     });
-    // B knows the preset "default" as the active one
-    let mut b = Ui::start(world.parts());
     a.session.switch_preset("work".to_owned());
     a.until("the switch", |e| match e {
         Event::Applied(r) => Some(r.is_ok()),
