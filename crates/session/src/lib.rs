@@ -31,7 +31,9 @@ use std::time::Duration;
 pub use instance::{Claim, Instance, claim, claim_session};
 /// What a start that worked reports: the preset, kanata's version and its layer.
 pub use kanata_gui_core::activate::Activated;
+pub use kanata_gui_core::first_run::{KanataCheck, LayoutCheck, OtherKanata, Others};
 pub use kanata_gui_core::keyboard::{KeyView, KeyboardView, Neighbours};
+pub use kanata_gui_core::layout::LayoutId;
 pub use kanata_gui_core::sandbox::UinputSetup;
 pub use kanata_gui_core::service::UinputAccess;
 pub use kanata_gui_core::settings::{Problem, Settings, WindowState};
@@ -42,8 +44,8 @@ pub use layout::{
 };
 pub use parts::{Connect, Dirs, Parts};
 pub use state::{
-    Access, Event, KanataState, KanataWords, Link, Notice, Offer, Order, QuitNote, Severity,
-    StartError, StopError, Unit,
+    Access, Checks, Event, KanataState, KanataWords, Link, Notice, Offer, Order, QuitNote,
+    Severity, StartError, StopError, Unit,
 };
 use thread::Input;
 
@@ -119,6 +121,27 @@ impl Session {
     /// stay, and this session keeps them until the user logs out.
     pub fn remove_access(&self) {
         self.send(Input::Setup(Verb::Remove));
+    }
+
+    /// Run the first-run checks again; they end with [`Event::Checks`].
+    pub fn check_again(&self) {
+        self.send(Input::CheckAgain);
+    }
+
+    /// Run the bundled kanata in place of the one the settings name: the setting is cleared and the checks run again.
+    pub fn use_bundled_kanata(&self) {
+        self.send(Input::UseBundledKanata);
+    }
+
+    /// Stop another kanata's user `unit` and keep it from starting at login, as a check offered; the checks run again
+    /// after it.
+    pub fn stop_other_kanata(&self, unit: String) {
+        self.send(Input::StopOther(unit));
+    }
+
+    /// The user picked the physical layout `layout`: it is written to the settings.
+    pub fn pick_layout(&self, layout: LayoutId) {
+        self.send(Input::PickLayout(layout));
     }
 
     /// Make `settings` the settings. They are written when they differ from the current ones, and not at all to a

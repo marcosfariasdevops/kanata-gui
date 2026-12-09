@@ -10,12 +10,15 @@ fn main() {
             .qml_files([
                 "qml/Main.qml",
                 "qml/KanataHeader.qml",
+                "qml/ChecksPage.qml",
+                "qml/CheckState.qml",
                 "qml/KeyboardPage.qml",
                 "qml/KeyboardView.qml",
                 "qml/Keycap.qml",
             ]),
     )
     .file("src/kanata.rs")
+    .file("src/checks.rs")
     .file("src/keyboard.rs")
     .file("src/identity.rs")
     .file("src/words.rs")

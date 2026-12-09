@@ -1,5 +1,6 @@
 //! The smoke test of the KDE frontend: the window's QML, run offscreen on the session's fakes through what a user meets
-//! (kanata not there, the notice of a kanata used in place of the bundled one, every physical layout drawn, kanata
+//! (kanata not there, the notice of a kanata used in place of the bundled one, the first-run checks with the layout picked
+//! there, every physical layout drawn, kanata
 //! running and stopped, a start that fails and a unit that failed with its journal, the About page, the Quit question),
 //! logs no warning but the ones on [`KNOWN`]. The logic is the session's and the headless scenario's (docs/testing.md);
 //! this proves that the QML loads and binds.
@@ -46,6 +47,10 @@ const KNOWN: &[(&[&str], &str)] = &[
     ),
     (
         &["QML AboutPage: Created graphical object was not placed in the graphics scene."],
+        "as the Keyboard page: PageRow's",
+    ),
+    (
+        &["QML ChecksPage: Created graphical object was not placed in the graphics scene."],
         "as the Keyboard page: PageRow's",
     ),
     (
@@ -282,7 +287,7 @@ fn child() -> ! {
     world.systemd.set_journal(&["kanata[1]: error in config"]);
     let mut window = Window::open(&world);
 
-    // start-up: kanata is not there, and the window shows the keyboard page
+    // start-up: kanata is not there, and the window opens on the checks, since the layout is not picked yet
     window.state("the first state", |s| s.unit == Unit::NotInstalled);
     window.until("the window to show", |e| {
         matches!(e, Event::Window(Order::Show)).then_some(())
@@ -291,16 +296,30 @@ fn child() -> ! {
         matches!(e, Event::Installation(Some(_))).then_some(())
     });
 
-    // every physical layout drawn, the settings' default (ANSI) last again
+    // the checks: run again, the guessed layout kept, then on to the keyboard page
+    window.press("checkAgain");
+    window.until("the checks running again", |e| {
+        matches!(e, Event::Checks(c) if c.busy).then_some(())
+    });
+    window.until("the checks run again", |e| {
+        matches!(e, Event::Checks(c) if !c.busy).then_some(())
+    });
+    window.press("useThisLayout");
+    window.until("the checks passed", |e| {
+        matches!(e, Event::Checks(c) if c.passed()).then_some(())
+    });
+    window.press("checksContinue");
+
+    // every physical layout drawn, the one picked on the checks (ANSI, from the fallback layout) last again
     for layout in LayoutId::ALL.into_iter().skip(1).chain([LayoutId::Ansi]) {
         window.app.session(|session| {
             session.change_settings(Settings {
-                layout,
+                layout: Some(layout),
                 ..Settings::default()
             });
         });
         window.until("the settings", |e| {
-            matches!(e, Event::Settings(s) if s.layout == layout).then_some(())
+            matches!(e, Event::Settings(s) if s.layout == Some(layout)).then_some(())
         });
         window.until("the keyboard", |e| {
             matches!(e, Event::Keyboard(_)).then_some(())
@@ -340,6 +359,7 @@ fn child() -> ! {
 
     // the pages of the drawer
     window.press("about");
+    window.press("checks");
     window.press("keyboard");
 
     // Quit while kanata runs asks first
