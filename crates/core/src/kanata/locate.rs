@@ -115,6 +115,8 @@ impl fmt::Display for Version {
 pub enum Origin {
     Path,
     CargoBin,
+    /// The binary the settings name.
+    Setting,
 }
 
 /// One place a kanata binary may be.

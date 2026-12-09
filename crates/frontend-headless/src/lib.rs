@@ -7,7 +7,7 @@
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
-use kanata_gui_session::{Event, Job, Order, Parts, Session};
+use kanata_gui_session::{Event, Job, Order, Parts, Session, Settings};
 
 /// What the window is, as the orders of the session left it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -125,6 +125,11 @@ impl Headless {
     /// Stop kanata.
     pub fn stop_kanata(&self) {
         self.session.stop_kanata();
+    }
+
+    /// The user changed the settings.
+    pub fn change_settings(&self, settings: Settings) {
+        self.session.change_settings(settings);
     }
 
     /// The user closed the window.

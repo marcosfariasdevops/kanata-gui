@@ -3,8 +3,8 @@
 //!
 //! The caller resolves `$XDG_CONFIG_HOME/kanata-gui` and passes it as the root; nothing here reads
 //! the environment. Presets are files in `<root>/presets/`: `<name>.json` is an app preset and
-//! `<name>.kbd` a text preset. Which preset is active is a setting, owned by the app (`KConfig`,
-//! #57); the store only helps to resolve it, see [`Store::resolve_active`].
+//! `<name>.kbd` a text preset. Which preset is active is state, kept in `state.toml` (ADR 0010, [`crate::settings`]);
+//! the store only helps to resolve it, see [`Store::resolve_active`].
 //!
 //! # Names
 //! A name is a file stem: at most 200 bytes (so the temp and backup file names stay under
@@ -504,9 +504,9 @@ impl Store {
         Ok(())
     }
 
-    /// Resolves the active preset from the name the app's settings hold: `wanted` if a readable
+    /// Resolves the active preset from the name the app's state holds: `wanted` if a readable
     /// preset has that name, otherwise `DEFAULT_NAME` if that one is readable, otherwise the first
-    /// readable preset by name, otherwise `None`. Pure: it writes nothing, so a dangling setting
+    /// readable preset by name, otherwise `None`. Pure: it writes nothing, so a dangling name
     /// is the caller's to correct.
     ///
     /// # Errors
