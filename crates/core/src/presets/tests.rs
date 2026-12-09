@@ -542,9 +542,8 @@ fn a_text_larger_than_a_preset_can_be_is_refused() {
         Err(Refusal::Unusable("text".to_owned()))
     );
     assert!(s.load("text").is_err());
-    let list = read_list(&s);
     let fits = "a".repeat(text_preset::MAX_BYTES);
-    save_text(&s, &list, "text", &fits).unwrap();
+    s.save_text("text", &fits).unwrap();
     assert_eq!(
         open_text(&s, &read_list(&s), "text").unwrap().len(),
         fits.len()
