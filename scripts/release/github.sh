@@ -30,7 +30,7 @@ if [ -z "$id" ]; then
   # why: two runs may make it at once (a re-run beside the first); the POST of the second fails and the lookup finds the first's
   jq -n --arg t "$tag" --arg b "$notes" --argjson p "$pre" '{tag_name: $t, name: $t, body: $b, prerelease: $p}' |
     curl -sf -X POST -H "@$hdr" -H 'Content-Type: application/json' -d @- "$api/releases" >/dev/null || true
-  for attempt in 1 2 3 4 5; do
+  for _ in 1 2 3 4 5; do
     id=$(release_id || true)
     [ -n "$id" ] && break
     sleep 5
