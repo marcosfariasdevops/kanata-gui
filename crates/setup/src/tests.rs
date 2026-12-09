@@ -134,7 +134,7 @@ fn membership_reads_the_member_list_by_exact_name() {
     assert_eq!(member(GROUP, "input", "bo"), Some(false));
     assert_eq!(member(GROUP, "uinput", "bob"), Some(false));
     assert_eq!(member(GROUP, "uinput", ""), Some(false));
-    assert_eq!(member(GROUP, "inpu", "bob"), None);
+    assert_eq!(member(GROUP, "inputs", "bob"), None);
     assert_eq!(
         member("input:x:104:alice,bob\n", "input", "bob"),
         Some(true)

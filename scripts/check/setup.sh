@@ -63,7 +63,8 @@ printf '#!/bin/sh\ntouch %s/ran\n' "$tmp" > "$tmp/bin/gpasswd"
 chmod 755 "$tmp/bin/gpasswd"
 (cd "$tmp" && run 0 'add' env -i PATH="$tmp/bin" PKEXEC_UID=$uid "$helper" add)
 [ ! -e "$tmp/ran" ] || fail 'add ran the gpasswd on PATH'
-member_of input && member_of uinput || fail "add: $user is not in both groups"
+member_of input || fail "add: $user is not in input"
+member_of uinput || fail "add: $user is not in uinput"
 cp /etc/group "$tmp/added"
 run 0 'add again' env -i PKEXEC_UID=$uid "$helper" add
 cmp -s /etc/group "$tmp/added" || fail 'add again changed /etc/group'
@@ -71,7 +72,7 @@ cmp -s /etc/group "$tmp/added" || fail 'add again changed /etc/group'
 run 0 'remove' env -i PKEXEC_UID=$uid "$helper" remove
 member_of input && fail "remove: $user is still in input"
 member_of uinput && fail "remove: $user is still in uinput"
-grep -q '^input:' /etc/group && grep -q '^uinput:' /etc/group || fail 'remove deleted a group'
+for g in input uinput; do grep -q "^$g:" /etc/group || fail "remove deleted the group $g"; done
 cp /etc/group "$tmp/removed"
 run 0 'remove again' env -i PKEXEC_UID=$uid "$helper" remove
 cmp -s /etc/group "$tmp/removed" || fail 'remove again changed /etc/group'
