@@ -14,6 +14,8 @@ Kirigami.ScrollablePage {
 
     required property Settings settings
     required property Checks checks
+    // the keyboards with a preset of their own (#45)
+    readonly property ClaimsModel claims: ClaimsModel {}
 
     title: Words.pageSettings
 
@@ -228,6 +230,102 @@ Kirigami.ScrollablePage {
                     Layout.fillWidth: true
                     passed: page.checks.kanataPassed
                     text: page.checks.kanataText
+                }
+            }
+        }
+
+        // A preset per keyboard (#45): a keyboard with a preset of its own runs a kanata of its own.
+        Kirigami.Heading {
+            Layout.fillWidth: true
+            level: 2
+            text: Words.claimsTitle
+        }
+
+        Controls.Label {
+            Layout.fillWidth: true
+            text: Words.claimsIntro
+            wrapMode: Text.Wrap
+        }
+
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            type: Kirigami.MessageType.Error
+            visible: page.claims.refusal !== ""
+            text: page.claims.refusal
+        }
+
+        Repeater {
+            model: page.claims
+
+            delegate: ColumnLayout {
+                id: claimRow
+
+                required property string name
+                required property bool claimed
+                required property bool claimable
+                required property string note
+                required property string preset
+                required property string port
+                required property int instance
+
+                Layout.fillWidth: true
+                spacing: Kirigami.Units.smallSpacing
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Kirigami.Units.largeSpacing
+
+                    Controls.Switch {
+                        id: claimSwitch
+
+                        objectName: "claimKeyboard"
+                        Layout.fillWidth: true
+                        text: claimRow.name
+                        Accessible.name: claimRow.name
+                        Accessible.description: Words.claimKeyboard
+                        checked: claimRow.claimed
+                        enabled: !page.claims.busy && (claimRow.claimed || claimRow.claimable)
+                        onToggled: page.claims.claim(claimRow.name, checked)
+
+                        // a switch the session did not follow is put back
+                        Connections {
+                            target: claimRow
+
+                            function onClaimedChanged() {
+                                claimSwitch.checked = claimRow.claimed;
+                            }
+                        }
+                    }
+
+                    Controls.Label {
+                        visible: claimRow.claimed
+                        text: Words.labelKeyboardPreset
+                    }
+
+                    Controls.ComboBox {
+                        objectName: "keyboardPreset"
+                        visible: claimRow.claimed
+                        enabled: !page.claims.busy
+                        Accessible.name: Words.labelKeyboardPreset
+                        model: page.claims.presets
+                        currentIndex: page.claims.presets.indexOf(claimRow.preset)
+                        onActivated: index => page.claims.switchPreset(claimRow.instance, page.claims.presets[index])
+                    }
+                }
+
+                Controls.Label {
+                    Layout.fillWidth: true
+                    visible: claimRow.claimed
+                    text: claimRow.port
+                    font: Kirigami.Theme.smallFont
+                }
+
+                Controls.Label {
+                    Layout.fillWidth: true
+                    visible: claimRow.note !== ""
+                    text: claimRow.note
+                    wrapMode: Text.Wrap
+                    font: Kirigami.Theme.smallFont
                 }
             }
         }

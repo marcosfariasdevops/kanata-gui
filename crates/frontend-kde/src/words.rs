@@ -460,6 +460,32 @@ mod ffi {
             READ,
             CONSTANT
         )]
+        #[qproperty(QString, claims_title, cxx_name = "claimsTitle", READ, CONSTANT)]
+        #[qproperty(QString, claims_intro, cxx_name = "claimsIntro", READ, CONSTANT)]
+        #[qproperty(QString, claim_keyboard, cxx_name = "claimKeyboard", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            label_keyboard_preset,
+            cxx_name = "labelKeyboardPreset",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            text_preset_claimed,
+            cxx_name = "textPresetClaimed",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, claim_pending, cxx_name = "claimPending", READ, CONSTANT)]
+        #[qproperty(QString, claim_busy, cxx_name = "claimBusy", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            claim_text_preset,
+            cxx_name = "claimTextPreset",
+            READ,
+            CONSTANT
+        )]
         type Words = super::WordsRust;
     }
 }
@@ -617,6 +643,14 @@ pub struct WordsRust {
     start_kanata_at_login: QString,
     start_kanata_at_login_hint: QString,
     login_unit_no_kanata: QString,
+    claims_title: QString,
+    claims_intro: QString,
+    claim_keyboard: QString,
+    label_keyboard_preset: QString,
+    text_preset_claimed: QString,
+    claim_pending: QString,
+    claim_busy: QString,
+    claim_text_preset: QString,
 }
 
 impl Default for WordsRust {
@@ -779,6 +813,14 @@ impl Default for WordsRust {
             start_kanata_at_login: say(&Message::StartKanataAtLogin),
             start_kanata_at_login_hint: say(&Message::StartKanataAtLoginHint),
             login_unit_no_kanata: say(&Message::LoginUnitNoKanata),
+            claims_title: say(&Message::ClaimsTitle),
+            claims_intro: say(&Message::ClaimsIntro),
+            claim_keyboard: say(&Message::ClaimKeyboard),
+            label_keyboard_preset: say(&Message::LabelKeyboardPreset),
+            text_preset_claimed: say(&Message::TextPresetClaimed),
+            claim_pending: say(&Message::ClaimPending),
+            claim_busy: say(&Message::ClaimBusy),
+            claim_text_preset: say(&Message::ClaimTextPreset),
         }
     }
 }

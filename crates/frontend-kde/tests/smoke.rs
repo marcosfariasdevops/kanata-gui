@@ -791,6 +791,22 @@ fn settings_page(window: &mut Window, world: &World) {
         matches!(e, Event::Settings(s) if s.follow_layer).then_some(())
     });
     window.named("the settings page with the follow setting on");
+    // a preset per keyboard (#45): a claimed keyboard's row shows its preset and port, then the keyboard is given back
+    window
+        .app
+        .session(|session| session.claim_keyboard("Keychron K2".to_owned(), true));
+    window.until("the keyboard's own kanata", |e| {
+        matches!(e, Event::Keyboards(k) if !k.busy && k.rows.iter().any(|r| r.own.is_some()))
+            .then_some(())
+    });
+    window.named("the settings page with a keyboard of its own");
+    window
+        .app
+        .session(|session| session.claim_keyboard("Keychron K2".to_owned(), false));
+    window.until("the keyboard given back", |e| {
+        matches!(e, Event::Keyboards(k) if !k.busy && k.rows.iter().all(|r| r.own.is_none()))
+            .then_some(())
+    });
     window.keyboard_import();
     let taken = TcpListener::bind("127.0.0.1:0").expect("a port to hold");
     let port = taken.local_addr().expect("its address").port();

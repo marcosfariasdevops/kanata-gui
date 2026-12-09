@@ -35,6 +35,7 @@ fn main() {
     .file("src/undo.rs")
     .file("src/presets.rs")
     .file("src/preset_settings.rs")
+    .file("src/claims.rs")
     .file("src/words.rs")
     .file("src/platform.rs")
     .cpp_file("src/platform.cpp")

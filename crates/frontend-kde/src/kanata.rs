@@ -237,7 +237,7 @@ impl ffi::Kanata {
                 self.confirm_quit(&QString::from(qt(&note.message()).as_str()));
             }
             Event::Window(Order::Quit { code }) => self.as_mut().quit(code),
-            // why: the settings are the Settings object's. The keyboard view is the KeyboardModel's, and the layout reaches the
+            // why: the settings are the Settings object's, the keyboards with a preset of their own the ClaimsModel's. The keyboard view is the KeyboardModel's, and the layout reaches the
             // page through it. The checks, with the keyboard access, are the Checks object's, and the Setup page that removes
             // the access is the SetupUndo object's (#63). The changes and their countdown are the Changes object's, a refused
             // change to the layers the LayersModel's.
@@ -261,6 +261,8 @@ impl ffi::Kanata {
             | Event::Answered(_)
             | Event::Presets(_)
             | Event::PresetSettings(_)
+            | Event::Keyboards(_)
+            | Event::KeyboardRefused(_)
             | Event::ConfirmSelect(_)
             | Event::PresetRefused(_)
             | Event::GeometryDraft(_)

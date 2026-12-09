@@ -3056,6 +3056,125 @@ msgctxt "@action:button on a notification: show the window with the journal"
 msgid "Show"
 msgstr "Mostrar"
 
+#: crates/core/src/text/message.rs
+msgctxt "@title:group the keyboards that may run a preset of their own"
+msgid "Keyboards with a preset of their own"
+msgstr "Teclados com predefinição própria"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what giving a keyboard a preset of its own does"
+msgid ""
+"A keyboard with a preset of its own runs its own kanata. Every other "
+"keyboard runs the default preset."
+msgstr ""
+"Um teclado com predefinição própria roda o seu próprio kanata. Todos os "
+"outros teclados rodam a predefinição padrão."
+
+#: crates/core/src/text/message.rs
+msgctxt "@option:check give this keyboard a preset of its own"
+msgid "Own preset"
+msgstr "Predefinição própria"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox the preset a keyboard with a preset of its own runs"
+msgid "Preset"
+msgstr "Predefinição"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why a config written as text cannot run"
+msgid ""
+"A config written as text cannot run while a keyboard has a preset of its "
+"own. Convert it first."
+msgstr ""
+"Uma configuração escrita como texto não pode rodar enquanto um teclado tem "
+"predefinição própria. Converta-a primeiro."
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:status why a keyboard cannot get or lose a preset of its own now"
+msgid "Keep or revert the change on trial first."
+msgstr "Mantenha ou reverta primeiro a alteração em teste."
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:status why a keyboard cannot get or lose a preset of its own now"
+msgid "kanata is starting or stopping. Try again in a moment."
+msgstr "O kanata está iniciando ou parando. Tente de novo em instantes."
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why a keyboard cannot get a preset of its own"
+msgid ""
+"The default preset is a config written as text, which cannot leave a "
+"keyboard to another kanata. Convert it first."
+msgstr ""
+"A predefinição padrão é uma configuração escrita como texto, que não pode "
+"deixar um teclado para outro kanata. Converta-a primeiro."
+
+#: crates/core/src/text/message.rs
+msgctxt "@item a kind of input device, in a list"
+msgid "keyboard"
+msgstr "teclado"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item a kind of input device, in a list"
+msgid "mouse"
+msgstr "mouse"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item a kind of input device, in a list"
+msgid "other device"
+msgstr "outro dispositivo"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info what a preset of its own takes; {kinds} lists kinds of input device"
+msgid ""
+"This name stands for {count} device ({kinds}). A preset of its own takes it "
+"to the keyboard's own kanata."
+msgid_plural ""
+"This name stands for {count} devices ({kinds}). A preset of its own takes "
+"each to the keyboard's own kanata."
+msgstr[0] ""
+"Este nome corresponde a {count} dispositivo ({kinds}). Uma predefinição "
+"própria o leva ao kanata próprio do teclado."
+msgstr[1] ""
+"Este nome corresponde a {count} dispositivos ({kinds}). Uma predefinição "
+"própria leva cada um ao kanata próprio do teclado."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a keyboard already has a preset of its own; the value is its "
+"name"
+msgid "{name} already has a preset of its own."
+msgstr "{name} já tem uma predefinição própria."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a start failed: two kanata would read one keyboard; the "
+"value is its name"
+msgid "Two kanata would read {name}, so nothing was started."
+msgstr "Dois kanata leriam {name}, então nada foi iniciado."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a keyboard's own kanata did not start, so the claim was undone"
+msgid ""
+"The keyboard's own kanata did not start, so it runs the default preset "
+"again: {detail}"
+msgstr ""
+"O kanata próprio do teclado não iniciou, então ele roda a predefinição "
+"padrão de novo: {detail}"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status the port a keyboard's own kanata listens on"
+msgid "Port {port}"
+msgstr "Porta {port}"
+
 #: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
 msgid "Kanata"
 msgstr "Kanata"
