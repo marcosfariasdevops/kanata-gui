@@ -22,7 +22,7 @@ use kanata_gui_core::kanata::tcp::{self, KanataLink};
 use kanata_gui_core::keyboard::{KeyboardView, Mappings};
 use kanata_gui_core::layout::{Layout as Geometry, LayoutId};
 use kanata_gui_core::log;
-use kanata_gui_core::preset::{Action, LayerId, TapHoldTimings};
+use kanata_gui_core::preset::{Action, LayerId, MouseTimings, TapHoldTimings};
 use kanata_gui_core::preset_settings::View as SettingsView;
 use kanata_gui_core::sandbox::UinputSetup;
 use kanata_gui_core::service::{
@@ -279,6 +279,8 @@ pub(crate) enum Input {
     SetTapHoldTimings(TapHoldTimings),
     /// Set how long a one-shot waits for the next press.
     SetOneShotTimeout(u16),
+    /// Set the wheel and pointer interval and distance a key takes that has none of its own.
+    SetMouseTimings(MouseTimings),
     /// Set the other `defcfg` options of the preset (#48).
     SetDefcfgOptions(Box<DefcfgOptions>),
     /// Read the machine's keyboards again.
@@ -1650,6 +1652,7 @@ where
             | Input::ExcludeKeyboard(..)
             | Input::SetTapHoldTimings(_)
             | Input::SetOneShotTimeout(_)
+            | Input::SetMouseTimings(_)
             | Input::SetDefcfgOptions(_)
             | Input::Apply
             | Input::Discard

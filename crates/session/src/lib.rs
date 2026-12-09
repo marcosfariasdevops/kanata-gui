@@ -51,7 +51,7 @@ pub use kanata_gui_core::devices::Row as KeyboardRow;
 pub use kanata_gui_core::first_run::{KanataCheck, LayoutCheck, OtherKanata, Others};
 pub use kanata_gui_core::keyboard::{KeyView, KeyboardView, LayerTab, Neighbours};
 pub use kanata_gui_core::layout::LayoutId;
-pub use kanata_gui_core::preset::{Action, LayerId, TapHoldTimings};
+pub use kanata_gui_core::preset::{Action, LayerId, MouseTimings, TapHoldTimings};
 pub use kanata_gui_core::preset_settings::View as PresetSettings;
 pub use kanata_gui_core::presets::{
     Item as PresetItem, List as PresetList, Refusal as PresetRefusal,
@@ -278,6 +278,13 @@ impl Session {
     /// [`Session::set_unmapped_keys`] does; 0 is raised to 1.
     pub fn set_one_shot_timeout(&self, timeout: u16) {
         self.send(Input::SetOneShotTimeout(timeout));
+    }
+
+    /// Set the interval and the distance every wheel and pointer key of the active preset takes that has none of its own
+    /// (#42), as [`Session::set_unmapped_keys`] does; an interval of 0 is raised to 1 and a distance is kept from 1 to
+    /// the most kanata takes.
+    pub fn set_mouse_timings(&self, timings: MouseTimings) {
+        self.send(Input::SetMouseTimings(timings));
     }
 
     /// Set the other `defcfg` options of the active preset (#48), as [`Session::set_unmapped_keys`] does: the named

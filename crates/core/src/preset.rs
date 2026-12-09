@@ -9,8 +9,9 @@
 //! of silently losing data. Adding a field to the file format therefore bumps [`SCHEMA`], with a
 //! migration in the store. Schema 2 (#33) added the tap-hold action and the preset's tap-hold timings, schema 3 (#34) the
 //! one-shot action and the preset's one-shot timeout, schema 4 (#35) the macro action, and schema 5 (#31) the preset's
-//! `process-unmapped-keys` setting and its keyboards to leave alone, and schema 6 (#48) the preset's other `defcfg`
-//! options: an older app sees a file of a newer schema as too
+//! `process-unmapped-keys` setting and its keyboards to leave alone, schema 6 (#41, #42) the Unicode and the mouse
+//! actions and the preset's mouse timings, and schema 7 (#48) the preset's other `defcfg` options: an older app sees a
+//! file of a newer schema as too
 //! new and offers it read-only, where it would otherwise call it invalid.
 
 use crate::defcfg_options::DefcfgOptions;
@@ -20,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The schema version `Preset::new` writes.
-pub const SCHEMA: u32 = 6;
+pub const SCHEMA: u32 = 7;
 
 /// The preset's one-shot timeout when it sets none, in milliseconds (kanata's own example value, #34).
 pub const ONE_SHOT_TIMEOUT: u16 = 500;
@@ -220,6 +221,163 @@ pub fn macro_fits(steps: &[MacroStep]) -> bool {
     !steps.is_empty() && steps.len() <= MACRO_MAX_STEPS && steps.iter().all(MacroStep::fits)
 }
 
+/// A mouse button a key can press (#42), by kanata's name for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MouseButton {
+    /// `mlft`
+    Left,
+    /// `mrgt`
+    Right,
+    /// `mmid`
+    Middle,
+    /// `mfwd`
+    Forward,
+    /// `mbck`
+    Back,
+}
+
+impl MouseButton {
+    /// The buttons, in the order the panel lists them.
+    pub const ALL: [MouseButton; 5] = [
+        MouseButton::Left,
+        MouseButton::Right,
+        MouseButton::Middle,
+        MouseButton::Forward,
+        MouseButton::Back,
+    ];
+
+    /// The action's name in a config: the button is held while the key is.
+    #[must_use]
+    pub const fn kanata_name(self) -> &'static str {
+        match self {
+            MouseButton::Left => "mlft",
+            MouseButton::Right => "mrgt",
+            MouseButton::Middle => "mmid",
+            MouseButton::Forward => "mfwd",
+            MouseButton::Back => "mbck",
+        }
+    }
+}
+
+/// A direction of the mouse wheel or the pointer (#42).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MouseDirection {
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
+impl MouseDirection {
+    /// The directions, in the order the panel lists them.
+    pub const ALL: [MouseDirection; 4] = [
+        MouseDirection::Up,
+        MouseDirection::Down,
+        MouseDirection::Left,
+        MouseDirection::Right,
+    ];
+
+    /// The end of the action's name in a config (`mwheel-up`, `movemouse-up`).
+    #[must_use]
+    pub const fn kanata_name(self) -> &'static str {
+        match self {
+            MouseDirection::Up => "up",
+            MouseDirection::Down => "down",
+            MouseDirection::Left => "left",
+            MouseDirection::Right => "right",
+        }
+    }
+}
+
+/// The greatest distance of a wheel or a pointer step; kanata takes up to 65535 but its own message says 30000.
+pub const MOUSE_MAX_DISTANCE: u16 = 30000;
+
+/// The interval and the distance of the mouse wheel and of the pointer for every key of a preset that scrolls or moves
+/// it, which a key may override (#42). The interval is in milliseconds, at least 1; the distance is 1 to
+/// [`MOUSE_MAX_DISTANCE`]: for the wheel 120 is one notch, for the pointer it is pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MouseTimings {
+    pub wheel_interval: u16,
+    pub wheel_distance: u16,
+    pub move_interval: u16,
+    pub move_distance: u16,
+}
+
+impl Default for MouseTimings {
+    /// The values of kanata's own sample for the wheel and the pointer.
+    fn default() -> Self {
+        Self {
+            wheel_interval: 50,
+            wheel_distance: 120,
+            move_interval: 1,
+            move_distance: 1,
+        }
+    }
+}
+
+impl MouseTimings {
+    // why: serde's skip_serializing_if passes a reference
+    #[expect(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "serde's skip_serializing_if passes a reference"
+    )]
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// The values as kanata can run them: an interval of at least 1, a distance from 1 to [`MOUSE_MAX_DISTANCE`].
+    #[must_use]
+    pub fn clamped(self) -> Self {
+        Self {
+            wheel_interval: self.wheel_interval.max(1),
+            wheel_distance: self.wheel_distance.clamp(1, MOUSE_MAX_DISTANCE),
+            move_interval: self.move_interval.max(1),
+            move_distance: self.move_distance.clamp(1, MOUSE_MAX_DISTANCE),
+        }
+    }
+
+    /// Whether the values are as kanata can run them.
+    #[must_use]
+    pub fn fits(self) -> bool {
+        self == self.clamped()
+    }
+}
+
+/// Whether `distance` is one kanata takes and the model allows.
+#[must_use]
+pub fn mouse_distance_fits(distance: u16) -> bool {
+    (1..=MOUSE_MAX_DISTANCE).contains(&distance)
+}
+
+/// The Unicode character of `codepoint`, if a key may type it (#41): a scalar value that is not a control character.
+#[must_use]
+pub fn unicode_char(codepoint: u32) -> Option<char> {
+    char::from_u32(codepoint).filter(|c| !c.is_control())
+}
+
+/// The codepoint a user's text names: one character, or `U+` and a hexadecimal number as kanata reads it. `None` for
+/// anything else, or a codepoint [`unicode_char`] refuses.
+#[must_use]
+pub fn parse_codepoint(text: &str) -> Option<u32> {
+    let text = text.trim();
+    let mut chars = text.chars();
+    let first = chars.next()?;
+    if chars.next().is_none() {
+        return unicode_char(u32::from(first)).map(u32::from);
+    }
+    let hex = text
+        .strip_prefix("U+")
+        .or_else(|| text.strip_prefix("u+"))?;
+    if !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let codepoint = u32::from_str_radix(hex, 16).ok()?;
+    unicode_char(codepoint).map(u32::from)
+}
+
 /// What a physical key does on a layer.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
@@ -260,6 +418,30 @@ pub enum Action {
         effect: Hold,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         timeout: Option<u16>,
+    },
+    /// One Unicode character, by codepoint (`unicode`, #41). kanata types it through the Ctrl+Shift+U input method
+    /// of Linux, which the focused application must take: on Wayland it may not work at all. Checked by
+    /// [`unicode_char`] when the config is generated.
+    Unicode { codepoint: u32 },
+    /// A mouse button held while the key is (`mlft` and the others, #42).
+    MouseButton { button: MouseButton },
+    /// The wheel scrolling while the key is held (`mwheel-up` and the others, #42). A value of `None` is the preset's
+    /// [`MouseTimings`].
+    MouseWheel {
+        direction: MouseDirection,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        interval: Option<u16>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        distance: Option<u16>,
+    },
+    /// The pointer moving while the key is held (`movemouse-up` and the others, #42). A value of `None` is the preset's
+    /// [`MouseTimings`].
+    MouseMove {
+        direction: MouseDirection,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        interval: Option<u16>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        distance: Option<u16>,
     },
 }
 
@@ -326,6 +508,10 @@ pub struct Preset {
         skip_serializing_if = "is_default_one_shot_timeout"
     )]
     pub one_shot_timeout: u16,
+    /// The interval and the distance of the mouse wheel and the pointer (#42); left out of the file while they are the
+    /// defaults.
+    #[serde(default, skip_serializing_if = "MouseTimings::is_default")]
+    pub mouse: MouseTimings,
     /// The other `defcfg` options (#48): six with a control of their own and a raw list; left out of the file while
     /// they are all kanata's own behaviour.
     #[serde(default, skip_serializing_if = "DefcfgOptions::is_default")]
@@ -357,6 +543,7 @@ impl Preset {
             process_unmapped_keys: false,
             excluded_devices: BTreeSet::new(),
             one_shot_timeout: ONE_SHOT_TIMEOUT,
+            mouse: MouseTimings::default(),
             defcfg: DefcfgOptions::default(),
         }
     }
@@ -405,6 +592,13 @@ impl Preset {
     pub fn set_one_shot_timeout(&mut self, timeout: u16) -> bool {
         let timeout = timeout.max(1);
         std::mem::replace(&mut self.one_shot_timeout, timeout) != timeout
+    }
+
+    /// Sets the interval and the distance every mouse wheel and pointer key takes that has none of its own, out-of-range
+    /// values brought into range; whether that changed the preset.
+    pub fn set_mouse(&mut self, mouse: MouseTimings) -> bool {
+        let mouse = mouse.clamped();
+        std::mem::replace(&mut self.mouse, mouse) != mouse
     }
 
     /// Sets the timings every tap-hold takes that has none of its own, a hold timeout of 0 raised to 1; whether that
@@ -479,7 +673,7 @@ mod tests {
             .keys
             .insert(31, Action::LayerSwitch { layer: LayerId(0) });
         let json = serde_json::to_string(&p).unwrap();
-        assert!(json.starts_with(r#"{"schema":6,"layout":"iso","#), "{json}");
+        assert!(json.starts_with(r#"{"schema":7,"layout":"iso","#), "{json}");
         assert!(json.contains(r#""type":"key_with_mods""#), "{json}");
         assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
     }
@@ -676,6 +870,104 @@ mod tests {
                 .one_shot_timeout,
             ONE_SHOT_TIMEOUT
         );
+    }
+
+    #[test]
+    fn the_unicode_and_mouse_actions_round_trip_through_json() {
+        let mut p = Preset::new(LayoutId::Iso);
+        p.mouse = MouseTimings {
+            wheel_interval: 30,
+            wheel_distance: 240,
+            move_interval: 5,
+            move_distance: 3,
+        };
+        let actions = [
+            Action::Unicode { codepoint: 0x1F686 },
+            Action::MouseButton {
+                button: MouseButton::Back,
+            },
+            Action::MouseWheel {
+                direction: MouseDirection::Down,
+                interval: None,
+                distance: None,
+            },
+            Action::MouseMove {
+                direction: MouseDirection::Left,
+                interval: Some(2),
+                distance: Some(9),
+            },
+        ];
+        for (n, action) in (30..).zip(actions) {
+            p.layers[0].keys.insert(n, action);
+        }
+        let json = serde_json::to_string(&p).unwrap();
+        for want in [
+            r#""type":"unicode""#,
+            r#""codepoint":128646"#,
+            r#""type":"mouse_button""#,
+            r#""button":"back""#,
+            r#""type":"mouse_wheel""#,
+            r#""type":"mouse_move""#,
+            r#""wheel_distance":240"#,
+        ] {
+            assert!(json.contains(want), "{want} in {json}");
+        }
+        assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
+        // the default mouse timings are left out
+        let plain = serde_json::to_string(&Preset::new(LayoutId::Iso)).unwrap();
+        assert!(!plain.contains("mouse"), "{plain}");
+    }
+
+    #[test]
+    fn mouse_timings_are_brought_into_range() {
+        let mut p = Preset::new(LayoutId::Iso);
+        assert!(!p.set_mouse(MouseTimings::default()));
+        assert!(p.set_mouse(MouseTimings {
+            wheel_interval: 0,
+            wheel_distance: 0,
+            move_interval: 0,
+            move_distance: u16::MAX,
+        }));
+        assert_eq!(
+            p.mouse,
+            MouseTimings {
+                wheel_interval: 1,
+                wheel_distance: 1,
+                move_interval: 1,
+                move_distance: MOUSE_MAX_DISTANCE,
+            }
+        );
+        assert!(p.mouse.fits());
+        assert!(
+            !MouseTimings {
+                move_interval: 0,
+                ..MouseTimings::default()
+            }
+            .fits()
+        );
+        assert!(!mouse_distance_fits(0));
+        assert!(mouse_distance_fits(1) && mouse_distance_fits(MOUSE_MAX_DISTANCE));
+        assert!(!mouse_distance_fits(MOUSE_MAX_DISTANCE + 1));
+    }
+
+    #[test]
+    fn a_codepoint_is_one_character_or_u_plus_hex() {
+        assert_eq!(parse_codepoint("á"), Some(0xE1));
+        assert_eq!(parse_codepoint(" 🚆 "), Some(0x1F686));
+        assert_eq!(parse_codepoint("U+1F686"), Some(0x1F686));
+        assert_eq!(parse_codepoint("u+e1"), Some(0xE1));
+        // not a character, a composed one, a surrogate, past the end, a control character, nothing
+        assert_eq!(parse_codepoint("1F686"), None);
+        assert_eq!(parse_codepoint("ab"), None);
+        assert_eq!(parse_codepoint("U+D800"), None);
+        assert_eq!(parse_codepoint("U+110000"), None);
+        assert_eq!(parse_codepoint("U+0"), None);
+        assert_eq!(parse_codepoint("U+"), None);
+        assert_eq!(parse_codepoint("U+zz"), None);
+        assert_eq!(parse_codepoint("\n"), None);
+        assert_eq!(parse_codepoint(""), None);
+        assert_eq!(unicode_char(0x41), Some('A'));
+        assert_eq!(unicode_char(0x7F), None);
     }
 
     #[test]

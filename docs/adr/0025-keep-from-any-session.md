@@ -1,6 +1,6 @@
 # 0025: The revert record carries the preset on trial, so any session can Keep it
 
-Status: accepted, 2026-12-09. Amends [ADR 0012](0012-revert-outlives-the-app.md) (the record's keys, and what Keep and Revert do with them). Builds on [ADR 0022](0022-kept-presets.md) (the kept marks), [ADR 0023](0023-text-presets.md) (the text preset's draft) and [ADR 0010](0010-settings-and-state.md) (versioned TOML). #174 asked for it.
+Status: accepted, 2026-12-09. Amends [ADR 0012](0012-revert-outlives-the-app.md) (the record's keys, and what Keep and Revert do with them). Builds on [ADR 0022](0022-kept-presets.md) (the kept marks), [ADR 0023](0023-text-presets.md) (the text preset's draft) and [ADR 0010](0010-settings-and-state.md) (versioned TOML). #174 asked for it. Amended by [ADR 0029](0029-a-preset-per-keyboard.md): the record goes to version 2 and names its kanata instance.
 
 ## Context
 [ADR 0012](0012-revert-outlives-the-app.md) lets the countdown outlive the app: a restarted app, or a second frontend, finds the record and the timer and shows the same countdown. But what Keep must save lived only in the session that applied: an edited app preset in its `Edits`, the draft of a text preset in its memory. A session that did not apply could answer Keep, but had nothing to save: the config ran and the stored preset stayed as before, so the next start ran the old preset again, or the user's edits were lost with the app that held them.

@@ -386,6 +386,21 @@ impl Window {
         self.wait_closed();
     }
 
+    /// Opens the panel on a Unicode character (#41) and on each mouse action (#42), whose fields are all named for a screen
+    /// reader, and leaves it with Esc.
+    fn look_at_unicode_and_mouse(&mut self) {
+        const KEY_ESCAPE: i32 = 0x0100_0000;
+        self.open_panel();
+        for kind in ["Unicode", "MouseButton", "MouseWheel", "MouseMove"] {
+            self.press(&format!("keyKind{kind}"));
+            self.named(&format!("the {kind} panel"));
+        }
+        assert!(self.app.press_key(KEY_ESCAPE));
+        self.wait_closed();
+        // a mouse button needs nothing more, so it is set
+        self.edit_key("MouseButton");
+    }
+
     /// The templates (#36): the dialog the action opens lists each one with its line, and a choice makes the preset, shown on
     /// the list under the template's name.
     fn new_from_template(&mut self) {
@@ -434,6 +449,7 @@ fn changes(window: &mut Window) {
     window.look_at_tap_hold();
     window.look_at_macro();
     window.look_at_one_shot();
+    window.look_at_unicode_and_mouse();
     window.edit_key("Disable");
     window.until("the unapplied change", |e| {
         matches!(e, Event::Changes(c) if c.offers_apply()).then_some(())

@@ -11,7 +11,7 @@ use cxx_qt_lib::{
 };
 use kanata_gui_core::defcfg_options::{self, DefcfgOptions, DetectMode, RepeatRate};
 use kanata_gui_core::text::Message;
-use kanata_gui_session::{Event, KeyboardRow, TapHoldTimings};
+use kanata_gui_session::{Event, KeyboardRow, MouseTimings, TapHoldTimings};
 
 use crate::hub;
 use crate::text::qt;
@@ -55,6 +55,10 @@ mod ffi {
         #[qproperty(i32, tap_timeout)]
         #[qproperty(i32, hold_timeout)]
         #[qproperty(i32, one_shot_timeout)]
+        #[qproperty(i32, wheel_interval)]
+        #[qproperty(i32, wheel_distance)]
+        #[qproperty(i32, move_interval)]
+        #[qproperty(i32, move_distance)]
         #[qproperty(bool, unreadable)]
         #[qproperty(bool, continue_no_devs)]
         #[qproperty(i32, detect_mode)]
@@ -97,6 +101,36 @@ mod ffi {
             QString,
             one_shot_timeout_label,
             cxx_name = "oneShotTimeoutLabel",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, mouse_title, cxx_name = "mouseTitle", READ, CONSTANT)]
+        #[qproperty(QString, mouse_intro, cxx_name = "mouseIntro", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            wheel_interval_label,
+            cxx_name = "wheelIntervalLabel",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            wheel_distance_label,
+            cxx_name = "wheelDistanceLabel",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            move_interval_label,
+            cxx_name = "moveIntervalLabel",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            move_distance_label,
+            cxx_name = "moveDistanceLabel",
             READ,
             CONSTANT
         )]
@@ -180,6 +214,16 @@ mod ffi {
         #[qinvokable]
         fn change_one_shot_timeout(self: Pin<&mut PresetSettingsModel>, timeout: i32);
 
+        /// Set the interval and the distance of the wheel and the pointer keys that have none of their own, in
+        /// milliseconds and in wheel units or pixels.
+        #[qinvokable]
+        fn change_mouse(
+            self: Pin<&mut PresetSettingsModel>,
+            wheel_interval: i32,
+            wheel_distance: i32,
+            move_interval: i32,
+            move_distance: i32,
+        );
         /// Keep running when kanata finds no keyboard.
         #[qinvokable]
         fn change_continue_no_devs(self: Pin<&mut PresetSettingsModel>, on: bool);
@@ -262,6 +306,10 @@ pub struct PresetSettingsModelRust {
     tap_timeout: i32,
     hold_timeout: i32,
     one_shot_timeout: i32,
+    wheel_interval: i32,
+    wheel_distance: i32,
+    move_interval: i32,
+    move_distance: i32,
     unreadable: bool,
     continue_no_devs: bool,
     detect_mode: i32,
@@ -289,6 +337,12 @@ pub struct PresetSettingsModelRust {
     tap_timeout_label: QString,
     hold_timeout_label: QString,
     one_shot_timeout_label: QString,
+    mouse_title: QString,
+    mouse_intro: QString,
+    wheel_interval_label: QString,
+    wheel_distance_label: QString,
+    move_interval_label: QString,
+    move_distance_label: QString,
     no_settings: QString,
     defcfg_title: QString,
     defcfg_intro: QString,
@@ -327,6 +381,10 @@ impl Default for PresetSettingsModelRust {
             tap_timeout: 0,
             hold_timeout: 1,
             one_shot_timeout: 500,
+            wheel_interval: 1,
+            wheel_distance: 1,
+            move_interval: 1,
+            move_distance: 1,
             unreadable: false,
             continue_no_devs: false,
             detect_mode: 0,
@@ -354,6 +412,12 @@ impl Default for PresetSettingsModelRust {
             tap_timeout_label: text(&Message::LabelTapTimeout),
             hold_timeout_label: text(&Message::LabelHoldTimeout),
             one_shot_timeout_label: text(&Message::LabelOneShotTimeout),
+            mouse_title: text(&Message::MouseTitle),
+            mouse_intro: text(&Message::MouseIntro),
+            wheel_interval_label: text(&Message::LabelWheelInterval),
+            wheel_distance_label: text(&Message::LabelWheelDistance),
+            move_interval_label: text(&Message::LabelMoveInterval),
+            move_distance_label: text(&Message::LabelMoveDistance),
             no_settings: text(&Message::NoPresetSettings),
             defcfg_title: text(&Message::DefcfgTitle),
             defcfg_intro: text(&Message::DefcfgIntro),
@@ -466,6 +530,29 @@ impl ffi::PresetSettingsModel {
         }
     }
 
+    fn change_mouse(
+        self: Pin<&mut Self>,
+        wheel_interval: i32,
+        wheel_distance: i32,
+        move_interval: i32,
+        move_distance: i32,
+    ) {
+        if let (Ok(wheel_interval), Ok(wheel_distance), Ok(move_interval), Ok(move_distance)) = (
+            u16::try_from(wheel_interval),
+            u16::try_from(wheel_distance),
+            u16::try_from(move_interval),
+            u16::try_from(move_distance),
+        ) {
+            let timings = MouseTimings {
+                wheel_interval,
+                wheel_distance,
+                move_interval,
+                move_distance,
+            };
+            hub::with(|session| session.set_mouse_timings(timings));
+        }
+    }
+
     fn refresh(self: Pin<&mut Self>) {
         hub::with(kanata_gui_session::Session::refresh_keyboards);
     }
@@ -557,6 +644,14 @@ impl ffi::PresetSettingsModel {
                 .set_hold_timeout(i32::from(view.tap_hold.hold_timeout));
             self.as_mut()
                 .set_one_shot_timeout(i32::from(view.one_shot_timeout));
+            self.as_mut()
+                .set_wheel_interval(i32::from(view.mouse.wheel_interval));
+            self.as_mut()
+                .set_wheel_distance(i32::from(view.mouse.wheel_distance));
+            self.as_mut()
+                .set_move_interval(i32::from(view.mouse.move_interval));
+            self.as_mut()
+                .set_move_distance(i32::from(view.mouse.move_distance));
             self.as_mut().set_unreadable(view.keyboards_unreadable);
             let options = &view.defcfg;
             self.as_mut()
