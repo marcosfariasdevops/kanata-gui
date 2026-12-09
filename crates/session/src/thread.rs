@@ -34,12 +34,13 @@ use kanata_gui_core::tray::{Facts as TrayFacts, Run as TrayRun, State as TraySta
 use kanata_gui_core::xkb::Names;
 
 use crate::layout::{Found, Layout, Source};
+use crate::notify::{Notification, NotificationId, Notifier, NotifyEvent};
 use crate::parts::{Find, Parts};
 use crate::state::{
     Access, Answered, ApplyError, Changes, Checks, Data, Event, KanataState, Link, Notice, Order,
     QuitNote, Refused, StartError, StopError, Undone, Unit,
 };
-use crate::tray::{Tray, TrayEvent, TraySeam};
+use crate::tray::{Tray, TrayEvent};
 
 mod changes;
 mod live;
@@ -47,6 +48,28 @@ mod presets;
 
 /// How long the thread that hands the tray's clicks over waits for one before it looks at whether it is to end.
 const TRAY_LOOK: Duration = Duration::from_millis(100);
+
+/// How long kanata runs on, after a failure, before the next failure is a new burst and the notification of the last one
+/// goes.
+const CALM: Duration = Duration::from_secs(30);
+
+/// What the notification for a failure told, while the failures that follow it are the same burst.
+struct Burst {
+    reason: Message,
+    /// The notification, none when the server showed nothing.
+    id: Option<NotificationId>,
+    /// The user dismissed it: the rest of the burst stays quiet.
+    dismissed: bool,
+}
+
+#[derive(Default)]
+struct Failures {
+    /// Whether the unit was failed at the last look; none before the first.
+    was_failed: Option<bool>,
+    burst: Option<Burst>,
+    /// Since when the unit has been running with no failure between.
+    calm_since: Option<Instant>,
+}
 
 /// The thread that hands the tray's clicks to the session's inputs.
 struct Forwarder {
@@ -63,18 +86,21 @@ impl Forwarder {
     }
 }
 
-/// Hands the tray's clicks, which come on a channel of the seam's own, to the session thread's inputs, and returns the
-/// tray. A `Receiver` cannot be waited on beside the inputs, so the clicks cross by a thread of their own (ADR 0020).
-fn forward_tray(seam: TraySeam, input: &Sender<Input>) -> (Arc<dyn Tray>, Forwarder) {
+/// Hands the events of a seam, which come on a channel of the seam's own, to the session thread's inputs as `wrap` makes
+/// them. A `Receiver` cannot be waited on beside the inputs, so the events cross by a thread of their own (ADR 0020).
+fn forward<T: Send + 'static>(
+    events: Receiver<T>,
+    input: &Sender<Input>,
+    wrap: fn(T) -> Input,
+) -> Forwarder {
     let to = input.clone();
-    let events = seam.events;
     let stop = Arc::new(AtomicBool::new(false));
     let ending = stop.clone();
     let thread = thread::spawn(move || {
         while !ending.load(Ordering::Relaxed) {
             match events.recv_timeout(TRAY_LOOK) {
                 Ok(event) => {
-                    if to.send(Input::Tray(event)).is_err() {
+                    if to.send(wrap(event)).is_err() {
                         break;
                     }
                 }
@@ -83,7 +109,7 @@ fn forward_tray(seam: TraySeam, input: &Sender<Input>) -> (Arc<dyn Tray>, Forwar
             }
         }
     });
-    (seam.tray, Forwarder { stop, thread })
+    Forwarder { stop, thread }
 }
 
 /// kanata pushes its layer on connect, but a reconnect may follow a restart: asks, so the answer is the layer now.
@@ -184,6 +210,8 @@ pub(crate) enum Input {
     SwitchPreset(String),
     /// The tray reported what the user did with the item.
     Tray(TrayEvent),
+    /// The notification server reported what the user did with a notification.
+    Notify(NotifyEvent),
     /// Run this preset from the tray: no countdown is left to the user, and only a preset kept before runs.
     SwitchPresetFromTray(String),
     /// Make a preset of this JSON file, under this name or, with none, the file's own.
@@ -378,6 +406,9 @@ struct Runner<S, E> {
     /// The tray, when the desktop serves one, and the state it was shown last.
     tray: Option<Arc<dyn Tray>>,
     tray_sent: Option<kanata_gui_core::tray::State>,
+    /// The notification server, when the desktop serves one, and what the session knows of the failure it told about.
+    notifier: Option<Arc<dyn Notifier>>,
+    failures: Failures,
 }
 
 pub(crate) fn spawn<S, E>(
@@ -391,6 +422,7 @@ where
     E: Fn(Event) + Send + 'static,
 {
     let seam = parts.tray;
+    let notes = parts.notifier;
     let parts = Parts {
         systemd: Arc::new(parts.systemd),
         sandbox: parts.sandbox,
@@ -412,8 +444,17 @@ where
         monotonic: parts.monotonic,
         journal_lines: parts.journal_lines,
         tray: None,
+        notifier: None,
     };
-    let (tray, forwarder) = seam.map(|seam| forward_tray(seam, &input)).unzip();
+    let mut forwarders = Vec::new();
+    let tray = seam.map(|seam| {
+        forwarders.push(forward(seam.events, &input, Input::Tray));
+        seam.tray
+    });
+    let notifier = notes.map(|seam| {
+        forwarders.push(forward(seam.events, &input, Input::Notify));
+        seam.notifier
+    });
     thread::spawn(move || {
         let settings = Slot::<Settings>::open(&parts.dirs.config);
         let remembered = Slot::open(&parts.dirs.state);
@@ -477,6 +518,8 @@ where
             after_job: AfterJob::Nothing,
             tray,
             tray_sent: None,
+            notifier,
+            failures: Failures::default(),
             notice: None,
             found: None,
             settings,
@@ -484,9 +527,10 @@ where
             window,
         };
         runner.run(&inputs);
-        // the seam's own helper ends with its tray, and the forwarder with its stop
+        // the seams' own helpers end with them, and the forwarders with their stop
         runner.tray = None;
-        if let Some(forwarder) = forwarder {
+        runner.notifier = None;
+        for forwarder in forwarders {
             forwarder.finish();
         }
     })
@@ -562,6 +606,7 @@ where
             self.publish_changes();
             self.publish_presets();
             self.publish_tray();
+            self.notify_failure();
             self.publish_checks();
         }
         if let Some(tray) = &self.tray {
@@ -590,6 +635,79 @@ where
         if self.tray_sent.as_ref() != Some(&state) {
             tray.show(&state);
             self.tray_sent = Some(state);
+        }
+    }
+
+    /// Tells the user once when the unit enters `failed`, and not again for the failures of the same burst: the ones
+    /// systemd's restarts make, with the same reason or after the user dismissed the notification. A different reason
+    /// replaces the notification. A failure that the first poll finds is not told (the window shows it), and a clean stop,
+    /// the emergency exit included, is `Stopped`, which tells nothing and ends the burst. The burst ends too when kanata
+    /// has run on for [`CALM`].
+    fn notify_failure(&mut self) {
+        let Some(notifier) = self.notifier.clone() else {
+            return;
+        };
+        let reason = match &self.state.unit {
+            Unit::Failed { reason, .. } => Some(reason.message()),
+            _ => None,
+        };
+        let before = self.failures.was_failed.replace(reason.is_some());
+        match &self.state.unit {
+            Unit::Stopped | Unit::NotInstalled => self.end_burst(&*notifier),
+            Unit::Running => {
+                let since = *self.failures.calm_since.get_or_insert_with(Instant::now);
+                if since.elapsed() >= CALM {
+                    self.end_burst(&*notifier);
+                }
+            }
+            _ => self.failures.calm_since = None,
+        }
+        let Some(reason) = reason else {
+            return;
+        };
+        if before != Some(false) {
+            return;
+        }
+        let replaces = match &self.failures.burst {
+            Some(burst) if burst.dismissed || burst.reason == reason => return,
+            Some(burst) => burst.id,
+            None => None,
+        };
+        let notification = Notification {
+            title: text::show(&Message::NotifyFailedTitle).text,
+            body: text::show(&reason).text,
+            action: Some(text::show(&Message::NotifyShow).text),
+            replaces,
+        };
+        self.failures.burst = Some(Burst {
+            reason,
+            id: notifier.notify(&notification),
+            dismissed: false,
+        });
+    }
+
+    /// The failures of the burst are over: its notification goes.
+    fn end_burst(&mut self, notifier: &dyn Notifier) {
+        self.failures.calm_since = None;
+        if let Some(burst) = self.failures.burst.take()
+            && !burst.dismissed
+            && let Some(id) = burst.id
+        {
+            notifier.close(id);
+        }
+    }
+
+    /// Does what the user did with the notification.
+    fn notify_event(&mut self, event: NotifyEvent) {
+        let Some(burst) = &mut self.failures.burst else {
+            return;
+        };
+        match event {
+            NotifyEvent::Action(id) if burst.id == Some(id) => {
+                (self.emit)(Event::Window(Order::Raise(None)));
+            }
+            NotifyEvent::Closed(id) if burst.id == Some(id) => burst.dismissed = true,
+            _ => {}
         }
     }
 
@@ -1021,6 +1139,7 @@ where
             Input::Quit => self.quit(),
             Input::Raise(token) => (self.emit)(Event::Window(Order::Raise(token))),
             Input::Tray(event) => self.tray_event(event),
+            Input::Notify(event) => self.notify_event(event),
             Input::QuitConfirmed => (self.emit)(Event::Window(Order::Quit { code: 0 })),
             Input::Setup(verb) => self.set_up(verb),
             Input::Undo { delete_data } => self.undo(delete_data),

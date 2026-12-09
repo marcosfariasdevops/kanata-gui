@@ -78,10 +78,10 @@ struct NudgeState {
 /// A wake-up for the helper, as a stream that yields once for each run of nudges: `show` and the end of the seam send
 /// it, so the helper sleeps on its streams and not on a timer.
 #[derive(Clone, Default)]
-struct Nudge(Arc<Mutex<NudgeState>>);
+pub(crate) struct Nudge(Arc<Mutex<NudgeState>>);
 
 impl Nudge {
-    fn notify(&self) {
+    pub(crate) fn notify(&self) {
         let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         state.pending = true;
         if let Some(waker) = state.waker.take() {
@@ -105,7 +105,7 @@ impl Stream for Nudge {
 }
 
 /// The place, in `streams`, of the first that has something; `None` when one of them ended.
-async fn which(streams: &mut [Changes]) -> Option<usize> {
+pub(crate) async fn which(streams: &mut [Changes]) -> Option<usize> {
     poll_fn(|cx| {
         for (at, stream) in streams.iter_mut().enumerate() {
             if let Poll::Ready(item) = stream.as_mut().poll_next(cx) {
@@ -221,6 +221,8 @@ struct Shared {
     events: Sender<TrayEvent>,
     /// This app owns the background name, there is a watcher and it has a host.
     available: AtomicBool,
+    /// This app owns the background name: the notifier's helper reads it too.
+    owner: Arc<AtomicBool>,
     /// The seam was dropped: the helper ends and lets the connection go.
     stop: AtomicBool,
     /// Wakes the helper.
@@ -554,6 +556,7 @@ impl DbusTray {
             inner: Mutex::new(Inner::default()),
             events,
             available: AtomicBool::new(false),
+            owner: Arc::new(AtomicBool::new(false)),
             stop: AtomicBool::new(false),
             nudge: Nudge::default(),
         });
@@ -568,12 +571,19 @@ impl DbusTray {
                 }
             });
             held.available.store(false, Ordering::Relaxed);
+            held.owner.store(false, Ordering::Relaxed);
         });
         Some(Self {
             shared,
             connection,
             helper: Mutex::new(Some(helper)),
         })
+    }
+
+    /// The connection the item is served on and the flag that says this app owns the background name, for the notifier
+    /// that shares them ([ADR 0020](../../../../docs/adr/0020-tray-and-desktop-seams.md)).
+    pub(crate) fn desktop(&self) -> (Connection, Arc<AtomicBool>) {
+        (self.connection.clone(), self.shared.owner.clone())
     }
 
     /// Sends `signal` of `interface` at `path`; a signal that cannot be sent is logged, since the next change sends
@@ -719,6 +729,7 @@ async fn follow_desktop(connection: &Connection, shared: &Shared) -> zbus::Resul
             }
         }
     }
+    shared.owner.store(true, Ordering::Relaxed);
     let watcher = WatcherProxy::builder(connection)
         .cache_properties(CacheProperties::No)
         .build()

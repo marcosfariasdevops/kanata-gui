@@ -8,7 +8,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::{Chain, GnomeSource, KdeSource, LayoutSource, SystemDefaultSource, TIMEOUT, TraySeam};
+use crate::{
+    Chain, GnomeSource, KdeSource, LayoutSource, NotifierSeam, SystemDefaultSource, TIMEOUT,
+    TraySeam, system_seams,
+};
 use kanata_gui_core::about;
 use kanata_gui_core::apply::{self, RunningConfig};
 use kanata_gui_core::conflict::{ProcFs, ProcessLister};
@@ -139,6 +142,10 @@ pub struct Parts<S> {
     /// where the desktop serves none (no session bus). The seam shows nothing unless this app owns the background name
     /// ([ADR 0009](../../../docs/adr/0009-frontend-identity.md)).
     pub tray: Option<TraySeam>,
+    /// The notifier for a failed kanata ([ADR 0020](../../../docs/adr/0020-tray-and-desktop-seams.md)) and the channel its
+    /// answers come on; `None` where the desktop serves none. Like the tray it speaks only as the owner of the background
+    /// name.
+    pub notifier: Option<NotifierSeam>,
 }
 
 /// The tick of a real session.
@@ -176,6 +183,7 @@ impl Parts<DbusSystemd> {
         let home_dir = home.clone();
         let layout = system_layout(&sandbox, &dirs);
         let in_sandbox = sandbox.is_flatpak();
+        let (tray, notifier) = system_seams(&BusAddress::Session);
         Self {
             systemd: DbusSystemd::new(sandbox.clone()),
             sandbox,
@@ -208,7 +216,8 @@ impl Parts<DbusSystemd> {
             ctl: PathBuf::from(revert::CTL_PATH),
             monotonic: Arc::new(revert::monotonic_now),
             journal_lines: JOURNAL_LINES,
-            tray: TraySeam::system(&BusAddress::Session),
+            tray,
+            notifier,
         }
     }
 }

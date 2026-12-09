@@ -13,6 +13,7 @@ mod installation;
 mod instance;
 mod kanata;
 mod keyboard;
+mod notify;
 mod presets;
 mod settings;
 mod tray;

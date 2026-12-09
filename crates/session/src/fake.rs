@@ -23,7 +23,10 @@ use kanata_gui_core::service::fake::{FakeSystemd, props};
 use kanata_gui_core::service::{REVERT_TIMER, Scope, UNIT_NAME, UinputAccess};
 use kanata_gui_core::setup::{Outcome, Verb};
 
-use crate::{Dirs, Found, LayoutSource, Parts, Tray, TrayEvent, TraySeam};
+use crate::{
+    Dirs, Found, LayoutSource, Notification, NotificationId, Notifier, NotifierSeam, NotifyEvent,
+    Parts, Tray, TrayEvent, TraySeam,
+};
 
 fn fast() -> Timing {
     Timing {
@@ -78,6 +81,98 @@ pub struct World {
     pub kanata: Arc<FakeKanata>,
     /// The tray: visible, with no one clicking, until a test says otherwise.
     pub tray: Arc<FakeTray>,
+    /// The notification server: it shows what the session sends and numbers it, until a test says otherwise.
+    pub notifier: Arc<FakeNotifier>,
+}
+
+/// A notification server a test looks at: it records what the session sent and closed, hands out ids and, as a real
+/// server does, gives a notification that replaces one the id of the one it replaced.
+pub struct FakeNotifier {
+    sent: Mutex<Vec<Notification>>,
+    closed: Mutex<Vec<NotificationId>>,
+    next: AtomicU32,
+    shown: AtomicBool,
+    events: Mutex<Option<Sender<NotifyEvent>>>,
+}
+
+impl Default for FakeNotifier {
+    fn default() -> Self {
+        Self {
+            sent: Mutex::new(Vec::new()),
+            closed: Mutex::new(Vec::new()),
+            next: AtomicU32::new(1),
+            shown: AtomicBool::new(true),
+            events: Mutex::new(None),
+        }
+    }
+}
+
+impl FakeNotifier {
+    /// Every notification the session sent, in order.
+    ///
+    /// # Panics
+    /// When another thread panicked holding the lock.
+    #[must_use]
+    pub fn sent(&self) -> Vec<Notification> {
+        self.sent.lock().unwrap().clone()
+    }
+
+    /// Every notification the session closed, in order.
+    ///
+    /// # Panics
+    /// When another thread panicked holding the lock.
+    #[must_use]
+    pub fn closed(&self) -> Vec<NotificationId> {
+        self.closed.lock().unwrap().clone()
+    }
+
+    /// Whether the desktop has a server that shows notifications; with none, the session's call gets `None`.
+    pub fn set_shown(&self, shown: bool) {
+        self.shown.store(shown, Ordering::Relaxed);
+    }
+
+    /// The user does `event` with a notification. An event from a foreign sender is the real seam's to refuse, and a
+    /// test of it sends one on a private bus.
+    ///
+    /// # Panics
+    /// When no session was started on these parts yet.
+    pub fn raise(&self, event: NotifyEvent) {
+        self.events
+            .lock()
+            .unwrap()
+            .as_ref()
+            .expect("a session was started on these parts")
+            .send(event)
+            .expect("the session is running");
+    }
+
+    /// The seam of a session: its events come on a new channel.
+    fn seam(self: &Arc<Self>) -> NotifierSeam {
+        let (sender, events) = channel();
+        *self.events.lock().unwrap() = Some(sender);
+        NotifierSeam {
+            notifier: self.clone(),
+            events,
+        }
+    }
+}
+
+impl Notifier for FakeNotifier {
+    fn notify(&self, notification: &Notification) -> Option<NotificationId> {
+        if !self.shown.load(Ordering::Relaxed) {
+            return None;
+        }
+        self.sent.lock().unwrap().push(notification.clone());
+        Some(
+            notification
+                .replaces
+                .unwrap_or_else(|| NotificationId(self.next.fetch_add(1, Ordering::Relaxed))),
+        )
+    }
+
+    fn close(&self, id: NotificationId) {
+        self.closed.lock().unwrap().push(id);
+    }
 }
 
 /// A tray a test looks at and clicks: it records what the session showed and raises the events a user would.
@@ -337,6 +432,7 @@ impl World {
                 chosen: Mutex::new(None),
             }),
             tray: Arc::new(FakeTray::default()),
+            notifier: Arc::new(FakeNotifier::default()),
         }
     }
 
@@ -427,6 +523,7 @@ impl World {
             },
             journal_lines: 10,
             tray: Some(self.tray.seam()),
+            notifier: Some(self.notifier.seam()),
         }
     }
 }
