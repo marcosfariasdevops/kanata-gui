@@ -413,7 +413,12 @@ fn the_active_layers_text_is_shown_while_kanata_runs_a_text_preset() {
     // running an app preset takes it away
     app.ui.switch_preset("work");
     assert!(applied(&mut app), "the switch works");
-    layer_text(&mut app, "the text gone", |t| t.is_none());
+    // the text went when the link did, before the run was answered: the last word on it is that there is none
+    let last = app.ui.seen().iter().rev().find_map(|e| match e {
+        Event::LayerText(text) => Some(text.clone()),
+        _ => None,
+    });
+    assert_eq!(last, Some(None));
 }
 
 #[test]
