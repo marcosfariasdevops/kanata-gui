@@ -4,7 +4,7 @@ Each record says what was decided and why. A later record that changes one says 
 
 | ADR | Decision | Status |
 |---|---|---|
-| [0001](0001-dev-box.md) | One image for CI and the dev box | Accepted |
+| [0001](0001-dev-box.md) | One image for CI and the dev box | Accepted, partly superseded |
 | [0002](0002-stack.md) | Rust, CXX-Qt and Kirigami | Accepted |
 | [0003](0003-drive-kanata.md) | Drive kanata through its CLI, a user unit and its TCP port | Accepted |
 | [0004](0004-config-ownership.md) | The app owns the configs it writes; imported .kbd files are text presets | Accepted, partly superseded |
@@ -18,7 +18,8 @@ Each record says what was decided and why. A later record that changes one says 
 | [0012](0012-revert-outlives-the-app.md) | The revert countdown is a systemd timer that outlives the app | Accepted |
 | [0013](0013-desktop-integrations.md) | Desktop and system integrations are session seams over one zbus, each scored against a crate | Accepted |
 | [0014](0014-privileged-setup.md) | Privileged setup: package files for the static parts, one pkexec helper for group membership, no root code at runtime | Accepted |
-| [0015](0015-packaging.md) | Native packages for four distros and a Flatpak per frontend, with kanata built from source | Accepted |
+| [0015](0015-packaging.md) | Native packages for four distros and a Flatpak per frontend, with kanata built from source | Accepted, partly superseded |
 | [0016](0016-reproducible-offline-builds.md) | Package builds are reproducible and build offline | Accepted |
-| [0017](0017-release-builds-on-github.md) | Releases build on GitHub Actions, or on the local runners, by one switch | Accepted |
-| [0018](0018-ci-on-github.md) | The gate runs on GitHub Actions, or on the local runners, by one switch | Accepted |
+| [0017](0017-release-builds-on-github.md) | Releases build on GitHub Actions, or on the local runners, by one switch | Accepted, partly superseded |
+| [0018](0018-ci-on-github.md) | The gate runs on GitHub Actions, or on the local runners, by one switch | Accepted, partly superseded |
+| [0019](0019-github-only.md) | GitHub is the only forge | Accepted |

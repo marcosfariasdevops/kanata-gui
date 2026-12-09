@@ -61,11 +61,11 @@ mod tests {
 
     #[test]
     fn dev_image_builds_the_pinned_version() {
-        let containerfile = repo_file(".forgejo/ci.Containerfile");
+        let containerfile = repo_file("containers/ci.Containerfile");
         let tag = format!("--branch v{PINNED_VERSION} ");
         assert!(
             containerfile.contains(&tag),
-            ".forgejo/ci.Containerfile does not build kanata {tag}"
+            "containers/ci.Containerfile does not build kanata {tag}"
         );
     }
 }
