@@ -4,8 +4,8 @@
 # <package>: frontend (each packaged frontend's NAME-<frontend>) or common (NAME-common, what the frontends share).
 # Both paths may name {NAME}, {PACKAGE}, {APP_ID} and {FRONTEND} (packaging/package.env, scripts/package/frontend.sh), {LICENSES}
 # (the licence directory: /usr/share/doc on Debian and Ubuntu, /usr/share/licenses elsewhere) and {KANATA_DIR}. A source is a path in
-# the repository, or under {TARGET} (cargo's target directory: what the build made) or {GEN} (what stage.sh writes: the catalog and
-# kanata's source offer). A source that ends in / is a directory, whose files are installed under the path, each with <mode>.
+# the repository, or under {TARGET} (cargo's target directory: what the build made) or {GEN} (what stage.sh writes: the catalog, the
+# translated desktop files, metainfo and polkit policy, and kanata's source offer). A source that ends in / is a directory, whose files are installed under the path, each with <mode>.
 
 # A frontend: its program, and its identity on the desktop, all named by its app id (ADR 0009)
 frontend 755 /usr/bin/{PACKAGE}                                    {TARGET}/release/{PACKAGE}
@@ -19,7 +19,7 @@ frontend 644 {LICENSES}/{PACKAGE}/LICENSE                          LICENSE
 common   755 /usr/libexec/{NAME}/kanata                            {TARGET}/kanata/release/kanata
 common   755 /usr/libexec/{NAME}/{NAME}-ctl                        {TARGET}/release/{NAME}-ctl
 common   755 /usr/libexec/{NAME}/{NAME}-setup                      {TARGET}/release/{NAME}-setup
-common   644 /usr/share/polkit-1/actions/dev.marcosfarias.KanataGui.policy  packaging/common/dev.marcosfarias.KanataGui.policy
+common   644 /usr/share/polkit-1/actions/dev.marcosfarias.KanataGui.policy  {GEN}/common/dev.marcosfarias.KanataGui.policy
 common   644 /usr/lib/udev/rules.d/60-{NAME}-uinput.rules          packaging/common/uinput.rules
 common   644 /usr/lib/sysusers.d/{NAME}.conf                       packaging/common/sysusers.conf
 common   644 /usr/lib/modules-load.d/{NAME}.conf                   packaging/common/modules-load.conf

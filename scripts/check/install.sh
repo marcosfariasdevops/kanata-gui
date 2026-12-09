@@ -5,7 +5,8 @@
 #                its launchable desktop file is there), and that the desktop file, metainfo and icon carry the frontend's app id
 #                (docs/adr/0009-frontend-identity.md)
 #   common       udevadm verify on the udev rules, systemd-sysusers on the sysusers entries (any warning fails), that every line of a
-#                modules-load entry is a module name, and on the polkit policies xmllint, the elements of polkit's DTD only, and what
+#                modules-load entry is a module name, and on the polkit policies xmllint against polkit's own DTD, that the catalog's
+#                translation reaches the setup action (scripts/package/translate.sh, #153), and what
 #                docs/adr/0014-privileged-setup.md asks of each action: auth_admin for any, inactive and active callers (never yes or
 #                auth_admin_keep), a description and a message, and a program to run that the package installs
 # Run it in the dev box: sh scripts/dev/box sh scripts/check/install.sh
@@ -73,15 +74,14 @@ for f in "$common"/usr/lib/modules-load.d/*.conf; do
 done
 # xpath <file> <expression>: the expression's value in the policy; --nonet, so the DTD the DOCTYPE names is never fetched
 xpath() { xmllint --nonet --xpath "$2" "$1" 2>/dev/null || true; }
-# why: the image has no polkit, so its DTD (policyconfig-1.dtd) is not here to validate against: the elements it defines are listed instead,
-# since polkit ignores one it does not know, and with it what the policy meant to say
-known='policyconfig|vendor|vendor_url|icon_name|action|description|message|defaults|allow_any|allow_inactive|allow_active|annotate'
+# why: polkit ignores an element it does not know, and with it what the policy meant to say, so each policy is validated against the DTD
+# polkit installs (the image has polkit for it), not the one its DOCTYPE names on the network
+dtd=/usr/share/polkit-1/policyconfig-1.dtd
+[ -f "$dtd" ] || fail "no $dtd to validate the polkit policies against (the polkit package)"
 for f in "$common"/usr/share/polkit-1/actions/*.policy; do
   [ -f "$f" ] || continue
   name=${f#"$common"}
-  if ! out=$(xmllint --noout --nonet "$f" 2>&1); then printf '%s\n' "$out" >&2; fail "xmllint $name"; continue; fi
-  unknown=$(xmllint --nonet --xpath '//*' "$f" 2>/dev/null | grep -o '<[A-Za-z_][A-Za-z0-9_.-]*' | tr -d '<' | grep -Evx "$known" | sort -u | paste -sd' ' -)
-  [ -z "$unknown" ] || fail "$name holds elements polkit's DTD does not have: $unknown"
+  if ! out=$(xmllint --noout --nonet --dtdvalid "$dtd" "$f" 2>&1); then printf '%s\n' "$out" >&2; fail "xmllint --dtdvalid $name"; continue; fi
   n=$(xpath "$f" 'count(//action)')
   [ "$n" -gt 0 ] || fail "$name holds no action"
   i=1
@@ -111,6 +111,11 @@ done
 policy=$common/usr/share/polkit-1/actions/dev.marcosfarias.KanataGui.policy
 [ "$(xpath "$policy" "count(//action[@id='dev.marcosfarias.KanataGui.setup'])")" = 1 ] ||
   fail "the policy holds no action dev.marcosfarias.KanataGui.setup, which the app asks pkexec for"
+# why: polkit picks a translated element by the locale's name, pt_BR, not the BCP 47 tag msgfmt writes (scripts/package/translate.sh)
+for e in description message; do
+  [ -n "$(xpath "$policy" "normalize-space(//action[@id='dev.marcosfarias.KanataGui.setup']/${e}[@xml:lang='pt_BR'])")" ] ||
+    fail "the action dev.marcosfarias.KanataGui.setup has no $e in pt_BR from the catalog"
+done
 setup=$(xpath "$policy" "normalize-space(//action[@id='dev.marcosfarias.KanataGui.setup']/annotate[@key='org.freedesktop.policykit.exec.path'])")
 [ "$setup" = "/usr/libexec/$NAME/$NAME-setup" ] || fail "the action dev.marcosfarias.KanataGui.setup runs $setup, not /usr/libexec/$NAME/$NAME-setup"
 # why: a helper root runs that its group or others could write would be a way to root
