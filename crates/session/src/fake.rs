@@ -113,6 +113,7 @@ impl World {
                 path: kanata.clone(),
                 version: "1.12.0".parse().unwrap(),
                 tcp_server: true,
+                bundled_problem: None,
             }),
             uinput: Arc::new(|| UinputAccess::Ready),
             dirs: self.dirs(),

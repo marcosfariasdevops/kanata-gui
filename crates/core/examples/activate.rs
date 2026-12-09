@@ -62,7 +62,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     let path_var = env::var_os("PATH").unwrap_or_default();
     let kanata = match locate(
-        &candidates(&path_var, Some(home.as_ref())),
+        &candidates(&path_var, Some(home.as_ref()), None, None),
         &Version::minimum(),
     ) {
         Located::Found {
