@@ -19,7 +19,8 @@ fn fast() -> Timing {
     Timing {
         poll: Duration::from_millis(5),
         connect_timeout: Duration::from_millis(500),
-        hello_timeout: Duration::from_millis(300),
+        // far past every wait here: a kanata that does not answer is NoAnswer, never TooOld
+        hello_timeout: Duration::from_secs(30),
         backoff_initial: Duration::from_millis(10),
         backoff_max: Duration::from_millis(40),
         stable_after: Duration::from_secs(10),
