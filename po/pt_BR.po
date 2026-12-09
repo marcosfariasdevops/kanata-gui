@@ -3303,7 +3303,9 @@ msgctxt "@info what a leader sequence is"
 msgid ""
 "After the leader key, keys typed one after another that do something of "
 "their own."
-msgstr "Depois da tecla líder, teclas digitadas uma após a outra que fazem algo próprio."
+msgstr ""
+"Depois da tecla líder, teclas digitadas uma após a outra que fazem algo "
+"próprio."
 
 #: crates/core/src/text/message.rs
 msgctxt "@info the preset has no leader sequences"
@@ -3320,7 +3322,9 @@ msgctxt "@info how the keys of a new leader sequence are picked"
 msgid ""
 "Click the keys of the sequence on the keyboard in order, then choose what it "
 "does."
-msgstr "Clique nas teclas da sequência no teclado, em ordem, e depois escolha o que ela faz."
+msgstr ""
+"Clique nas teclas da sequência no teclado, em ordem, e depois escolha o que "
+"ela faz."
 
 #: crates/core/src/text/message.rs
 msgctxt "@title:window the panel that sets what a leader sequence does"
@@ -3331,7 +3335,9 @@ msgstr "Alterar a sequência da tecla líder"
 msgctxt "@info:status no key starts the leader sequences"
 msgid ""
 "No key is the leader key yet: make one a leader key to type these sequences."
-msgstr "Nenhuma tecla é a tecla líder ainda: faça de uma a tecla líder para digitar estas sequências."
+msgstr ""
+"Nenhuma tecla é a tecla líder ainda: faça de uma a tecla líder para digitar "
+"estas sequências."
 
 #: crates/core/src/text/message.rs
 #, rust-format
@@ -3348,7 +3354,9 @@ msgstr "A sequência da tecla líder não foi alterada."
 #: crates/core/src/text/message.rs
 msgctxt "@info:status another leader sequence starts with the same keys"
 msgid "Another leader sequence starts with these keys, or these keys start it."
-msgstr "Outra sequência da tecla líder começa com estas teclas, ou estas teclas a começam."
+msgstr ""
+"Outra sequência da tecla líder começa com estas teclas, ou estas teclas a "
+"começam."
 
 #: crates/core/src/text/message.rs
 #, rust-format
@@ -3362,7 +3370,9 @@ msgctxt ""
 "@info:status why a start failed: a leader sequence kanata does not take; "
 "{number} is its place in the list"
 msgid "Leader sequence {number} cannot run: check its keys and its action."
-msgstr "A sequência da tecla líder {number} não pode ser executada: verifique suas teclas e sua ação."
+msgstr ""
+"A sequência da tecla líder {number} não pode ser executada: verifique suas "
+"teclas e sua ação."
 
 #: crates/core/src/text/message.rs
 msgctxt ""
@@ -3394,6 +3404,28 @@ msgctxt ""
 "none matches"
 msgid "Typed when no sequence matches"
 msgstr "Digitadas quando nenhuma sequência corresponde"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button record the steps of a macro by typing them"
+msgid "Re_cord keys"
+msgstr "_Gravar teclas"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button stop recording the steps of a macro"
+msgid "Stop recordin_g"
+msgstr "_Parar a gravação"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status kanata is being stopped before a macro is recorded"
+msgid "Stopping kanata to read the keys…"
+msgstr "Parando o kanata para ler as teclas…"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what to do while a macro is recorded"
+msgid ""
+"Type the keys: each one is a step, with the modifiers held. kanata is "
+"stopped until the recording ends, then runs again."
+msgstr "Digite as teclas: cada uma é um passo, com os modificadores segurados. O kanata fica parado até a gravação terminar e depois volta a rodar."
 
 #: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
 msgid "Kanata"

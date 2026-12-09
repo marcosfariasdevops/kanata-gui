@@ -3239,6 +3239,28 @@ msgctxt ""
 msgid "Typed when no sequence matches"
 msgstr ""
 
+#: crates/core/src/text/message.rs
+msgctxt "@action:button record the steps of a macro by typing them"
+msgid "Re_cord keys"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button stop recording the steps of a macro"
+msgid "Stop recordin_g"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status kanata is being stopped before a macro is recorded"
+msgid "Stopping kanata to read the keys…"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what to do while a macro is recorded"
+msgid ""
+"Type the keys: each one is a step, with the modifiers held. kanata is "
+"stopped until the recording ends, then runs again."
+msgstr ""
+
 #: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
 msgid "Kanata"
 msgstr ""

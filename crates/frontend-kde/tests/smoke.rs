@@ -31,8 +31,8 @@ use kanata_gui_core::text;
 use kanata_gui_kde::App;
 use kanata_gui_session::fake::{World, hold};
 use kanata_gui_session::{
-    Answered, DefcfgOptions, Event, KanataState, Link, Order, QuitNote, RawOption, Settings,
-    ShortcutAction, ShortcutsState, TapHoldTimings, Unit, Verdict,
+    Answered, DefcfgOptions, Event, KanataState, Link, Order, QuitNote, RawOption, Recording,
+    Settings, ShortcutAction, ShortcutsState, TapHoldTimings, Unit, Verdict,
 };
 
 /// Set in the child's environment: run the window.
@@ -376,6 +376,29 @@ impl Window {
         self.wait_closed();
     }
 
+    /// Records a macro's steps (#69): kanata, running, stops while the keys are read, the note that says so is named for a
+    /// screen reader, and kanata runs again when the recording ends.
+    fn record_macro(&mut self) {
+        const KEY_ESCAPE: i32 = 0x0100_0000;
+        self.open_panel();
+        self.press("keyKindMacro");
+        self.press("macroRecord");
+        self.until("the recording", |e| {
+            matches!(e, Event::Recording(Recording::On)).then_some(())
+        });
+        self.settle();
+        self.named("the macro panel recording");
+        self.press("macroRecord");
+        self.until("the recording's end", |e| {
+            matches!(e, Event::Recording(Recording::Off)).then_some(())
+        });
+        self.state("kanata running after the recording", |s| {
+            s.unit == Unit::Running && matches!(s.link, Link::Connected { .. })
+        });
+        assert!(self.app.press_key(KEY_ESCAPE));
+        self.wait_closed();
+    }
+
     /// Opens the panel on a one-shot (#34), whose fields are all named for a screen reader, and leaves it with Esc.
     fn look_at_one_shot(&mut self) {
         const KEY_ESCAPE: i32 = 0x0100_0000;
@@ -565,6 +588,7 @@ fn changes(window: &mut Window) {
     // the caps preset that ran is an app preset, so its keys can be changed
     window.look_at_tap_hold();
     window.look_at_macro();
+    window.record_macro();
     window.look_at_one_shot();
     window.look_at_tap_dance_and_caps_word();
     window.look_at_unicode_and_mouse();

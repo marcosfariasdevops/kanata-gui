@@ -15,7 +15,7 @@ use kanata_gui_core::preset::{
     MACRO_MAX_DELAY_MS, MOUSE_MAX_DISTANCE, MouseButton, MouseDirection, TapHoldVariant,
 };
 use kanata_gui_core::text::Message;
-use kanata_gui_session::{Event, KeyboardView};
+use kanata_gui_session::{Event, KeyboardView, Recording, Session};
 
 use crate::hub;
 use crate::text::qt;
@@ -56,7 +56,9 @@ mod ffi {
         /// whether there are enough to choose the action.
         /// For a macro or a tap-dance (`macroKind`): `stepNames` the steps in words and their number (`stepCount`), the `delay` the next delay step gets and the longest one (`maxDelay`),
         /// whether the macro is full (`macroFull`) and a key can be added (`canAddKey`), its limits in words
-        /// (`macroLimits`) and the words of its fields.
+        /// (`macroLimits`) and the words of its fields. Its steps can be recorded by typing them (#69, ADR 0034): while
+        /// kanata stops (`recordPausing`, with `recordPausingText`) and then while the keys are read (`recording`, with
+        /// `recordingNote`); `recordText` and `stopRecordText` are the button's words.
         #[qobject]
         #[qml_element]
         #[qproperty(bool, opened)]
@@ -149,7 +151,25 @@ mod ffi {
         #[qproperty(QString, picked)]
         #[qproperty(bool, pick_ready)]
         #[qproperty(bool, picking_sequence)]
+        #[qproperty(bool, recording)]
+        #[qproperty(bool, record_pausing)]
+        #[qproperty(QString, record_text)]
+        #[qproperty(QString, stop_record_text)]
+        #[qproperty(QString, record_pausing_text)]
+        #[qproperty(QString, recording_note)]
         type KeyEditor = super::KeyEditorRust;
+
+        /// Start recording the macro's steps by typing them (kanata stops meanwhile), or end the recording.
+        #[qinvokable]
+        fn record(self: Pin<&mut KeyEditor>, on: bool);
+
+        /// While recording, the key with native scan code `scan_code` (the XKB keycode) went down; whether it made a step.
+        #[qinvokable]
+        fn record_press(self: Pin<&mut KeyEditor>, scan_code: i32) -> bool;
+
+        /// While recording, the key with native scan code `scan_code` went up; whether it made a step.
+        #[qinvokable]
+        fn record_release(self: Pin<&mut KeyEditor>, scan_code: i32) -> bool;
 
         /// Open the panel on the leader sequence of the row `row` of the sequences' list; false when there is none.
         #[qinvokable]
@@ -411,6 +431,14 @@ pub struct KeyEditorRust {
     picking_sequence: bool,
     /// The keys of a new chord or leader sequence while they are picked.
     picker: Option<Picker>,
+    /// A recording was asked for and not ended yet, so that ending the panel ends it, even before the session answers.
+    record_asked: bool,
+    recording: bool,
+    record_pausing: bool,
+    record_text: QString,
+    stop_record_text: QString,
+    record_pausing_text: QString,
+    recording_note: QString,
 }
 
 impl Default for KeyEditorRust {
@@ -518,6 +546,13 @@ impl Default for KeyEditorRust {
             pick_ready: false,
             picking_sequence: false,
             picker: None,
+            record_asked: false,
+            recording: false,
+            record_pausing: false,
+            record_text: words(&Message::RecordKeys),
+            stop_record_text: words(&Message::StopRecording),
+            record_pausing_text: words(&Message::RecordingPausing),
+            recording_note: words(&Message::RecordingOn),
         }
     }
 }
@@ -709,6 +744,51 @@ impl ffi::KeyEditor {
         self.change(|panel| panel.set_delay(u16::try_from(ms).unwrap_or(u16::MAX)));
     }
 
+    fn record(mut self: Pin<&mut Self>, on: bool) {
+        let asked = self.rust().record_asked;
+        if on {
+            hub::with(Session::start_recording);
+        } else if asked {
+            hub::with(Session::stop_recording);
+        }
+        self.as_mut().rust_mut().record_asked = on;
+        if let Some(panel) = self.as_mut().rust_mut().panel.as_mut() {
+            panel.reset_recorder();
+        }
+    }
+
+    fn record_press(self: Pin<&mut Self>, scan_code: i32) -> bool {
+        if !self.rust().recording {
+            return false;
+        }
+        let mut added = false;
+        self.change(|panel| {
+            added = u32::try_from(scan_code).is_ok_and(|code| panel.record_press(code));
+        });
+        added
+    }
+
+    fn record_release(self: Pin<&mut Self>, scan_code: i32) -> bool {
+        if !self.rust().recording {
+            return false;
+        }
+        let mut added = false;
+        self.change(|panel| {
+            added = u32::try_from(scan_code).is_ok_and(|code| panel.record_release(code));
+        });
+        added
+    }
+
+    /// Runs on the UI thread: where the recording stands.
+    fn hear_recording(mut self: Pin<&mut Self>, recording: Recording) {
+        if recording == Recording::Off {
+            self.as_mut().rust_mut().record_asked = false;
+        }
+        self.as_mut()
+            .set_record_pausing(recording == Recording::Pausing);
+        self.set_recording(recording == Recording::On);
+    }
+
     fn add_key_step(self: Pin<&mut Self>) {
         self.change(|panel| {
             panel.add_key_step();
@@ -766,6 +846,7 @@ impl ffi::KeyEditor {
     }
 
     fn accept(mut self: Pin<&mut Self>) {
+        self.as_mut().record(false);
         let panel = self.as_mut().rust_mut().panel.take();
         match panel.and_then(|p| p.outcome()) {
             Some(Outcome::Key { code, action }) => {
@@ -884,6 +965,7 @@ impl ffi::KeyEditor {
     }
 
     fn cancel(mut self: Pin<&mut Self>) {
+        self.as_mut().record(false);
         self.as_mut().rust_mut().panel = None;
         self.show();
     }
@@ -1093,13 +1175,19 @@ impl ffi::KeyEditor {
 impl cxx_qt::Initialize for ffi::KeyEditor {
     fn initialize(self: Pin<&mut Self>) {
         let object = self.qt_thread();
-        hub::listen(move |event| {
-            let Event::Keyboard(view) = event else {
-                return true;
-            };
-            let view = (**view).clone();
-            // a failed queue means the object is gone, and with it the page: the hub drops this listener
-            object.queue(move |object| object.hear(view)).is_ok()
+        hub::listen(move |event| match event {
+            Event::Keyboard(view) => {
+                let view = (**view).clone();
+                // a failed queue means the object is gone, and with it the page: the hub drops this listener
+                object.queue(move |object| object.hear(view)).is_ok()
+            }
+            Event::Recording(recording) => {
+                let recording = *recording;
+                object
+                    .queue(move |object| object.hear_recording(recording))
+                    .is_ok()
+            }
+            _ => true,
         });
     }
 }
