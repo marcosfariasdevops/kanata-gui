@@ -64,7 +64,7 @@ impl LayoutId {
 }
 
 /// A rectangle in key units: 1.0 is the width or height of a standard key.
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Rect {
     pub x: f32,
@@ -86,7 +86,7 @@ impl Rect {
 }
 
 /// One key: its main rectangle, an optional second one, and its evdev code.
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Key {
     /// Linux evdev code (KEY_* of linux/input-event-codes.h).
@@ -96,7 +96,7 @@ pub struct Key {
     pub w: f32,
     pub h: f32,
     /// The second rectangle of an L-shaped key (the ISO Enter), in the same units.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extra: Option<Rect>,
 }
 
@@ -125,7 +125,7 @@ impl Key {
 }
 
 /// A keyboard layout.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Layout {
     pub name: String,

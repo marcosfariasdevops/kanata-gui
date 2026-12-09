@@ -754,6 +754,84 @@ msgid "Choose a place outside the presets folder."
 msgstr ""
 
 #: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a keyboard geometry was not imported; {reason} says what is "
+"wrong with the file"
+msgid "This is not a keyboard-layout-editor file or a QMK info.json: {reason}."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why a keyboard geometry was not imported"
+msgid "The file has no keys."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a QMK file holds several layouts; {available} lists their names"
+msgid "The file has several layouts: {available}. Pick one."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a QMK file has no layout of the chosen name; {name} is it, "
+"{available} lists the names it has"
+msgid "The file has no layout called {name}; it has {available}."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why a keyboard geometry was not saved"
+msgid "Give the keyboard a name with at least one letter or digit."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a keyboard geometry was not saved; {keys} lists the keys "
+"with no key code, by their place in the file and their legend"
+msgid "These keys have no key code yet: {keys}."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a keyboard geometry was not saved; {keys} lists each kanata "
+"key name used twice with the keys that share it"
+msgid "A key code is on more than one key: {keys}."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a keyboard geometry was not saved; {key} is a key, {code} "
+"its key code"
+msgid "{key} has key code {code}, which kanata has no name for."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why a keyboard geometry was not saved; {key} is a key"
+msgid "{key} has no width or no height."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a keyboard geometry was not saved; {a} and {b} are two keys"
+msgid "{a} and {b} overlap."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a keyboard geometry was not saved; {reason} is the check's "
+"message"
+msgid "The layout is not valid: {reason}."
+msgstr ""
+
+#: crates/core/src/text/message.rs
 msgctxt ""
 "@info the page of the presets while there is none; New preset is the page's "
 "button"
