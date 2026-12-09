@@ -321,6 +321,10 @@ pub enum Message {
     LabelPort,
     /// What a screen reader calls the port's field.
     PortName,
+    /// The setting that has the keyboard view switch to kanata's active layer when it changes.
+    FollowLayer,
+    /// What a layer's tab says of itself while it is the layer kanata is on.
+    LayerActive,
     UseDefaultPort,
     /// Under the port: what it is, and the one used while the settings name none.
     PortHint {
@@ -639,6 +643,8 @@ impl Message {
             Self::GoSettings,
             Self::LabelPort,
             Self::PortName,
+            Self::FollowLayer,
+            Self::LayerActive,
             Self::UseDefaultPort,
             Self::LabelKanataProgram,
             Self::BundledKanataChosen,
@@ -1103,6 +1109,8 @@ impl Message {
             Self::PageSettings => tr("@title the page of the app's settings", "Settings"),
             Self::GoSettings => tr("@action:inmenu go to the page of the app's settings", "_Settings"),
             Self::LabelPort => tr("@label:textbox the TCP port kanata listens on", "TCP _port"),
+            Self::FollowLayer => tr("@option:check keyboard view switches to the layer kanata is on", "Follow the active layer"),
+            Self::LayerActive => tr("@info:tooltip a layer's tab while kanata is on that layer", "Active in kanata"),
             Self::PortName => tr("@label the TCP port's field, as a screen reader names it", "TCP port"),
             Self::UseDefaultPort => tr("@action:button use the TCP port the app picks", "Use the _default port"),
             Self::PortHint { port } => tr(

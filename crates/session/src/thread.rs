@@ -39,6 +39,14 @@ use crate::state::{
 };
 
 mod changes;
+mod live;
+
+/// kanata pushes its layer on connect, but a reconnect may follow a restart: asks, so the answer is the layer now.
+fn ask_layer_on_connect(link: &BoxedLink, event: &tcp::Event) {
+    if matches!(event, tcp::Event::Connected { .. }) {
+        link.send(tcp::Command::RequestCurrentLayerName);
+    }
+}
 
 /// What the search for the kanata program found, in words for the diagnostic report.
 fn found_message(found: &Located) -> Message {
@@ -88,6 +96,8 @@ pub(crate) enum Input {
     StopOther(String),
     /// Write the physical layout the user picked to the settings.
     PickLayout(LayoutId),
+    /// Set whether the keyboard view follows kanata's active layer.
+    SetFollowLayer(bool),
     /// Set the port kanata listens on; `None` is the default.
     SetPort(Option<u16>),
     /// Run the kanata program at this path.
@@ -260,6 +270,10 @@ struct Runner<S, E> {
     edits: Option<Edits>,
     /// The layer of the active preset the keyboard view shows and a key change changes; none for the base layer.
     shown_layer: Option<LayerId>,
+    /// The preset the last start or apply ran, when this session ran one; else the remembered one is what runs.
+    running_preset: Option<String>,
+    /// The layer [`Runner::active_layer`] found when the keyboard view was last made.
+    last_active: Option<LayerId>,
     /// The changes as they are now, and as they were sent last.
     changes: Changes,
     changes_sent: Option<Changes>,
@@ -343,6 +357,8 @@ where
             link_port,
             edits: None,
             shown_layer: None,
+            running_preset: None,
+            last_active: None,
             changes: Changes::default(),
             changes_sent: None,
             orphan_tried: None,
@@ -606,6 +622,7 @@ where
 
     /// Sends the keyboard view when what it is made of changed and the view with it.
     fn publish_keyboard(&mut self) {
+        self.follow_active_layer();
         if !self.keyboard_stale {
             return;
         }
@@ -613,6 +630,7 @@ where
             return;
         };
         self.keyboard_stale = false;
+        let active = self.last_active;
         let chosen = self.layout_check().current();
         let (geometry, mappings) = match (&self.preset, &self.edits) {
             (Some(Loaded::App(_)), Some(edits)) => (
@@ -632,7 +650,10 @@ where
             (Some(Loaded::Text(_)), _) => (chosen, Mappings::Text),
             (None, _) => (chosen, Mappings::Identity),
         };
-        let view = KeyboardView::new(&Geometry::builtin(geometry), &labels.labels, mappings);
+        let mut view = KeyboardView::new(&Geometry::builtin(geometry), &labels.labels, mappings);
+        for tab in &mut view.layers {
+            tab.active = Some(tab.id) == active;
+        }
         if self.keyboard.as_ref() != Some(&view) {
             self.keyboard = Some(view.clone());
             (self.emit)(Event::Keyboard(Box::new(view)));
@@ -669,8 +690,13 @@ where
             (self.emit)(Event::Settings(self.settings.value().clone()));
             return;
         }
+        let follows = settings.follow_layer && !self.settings.value().follow_layer;
         if let Err(problem) = self.settings.set(settings) {
             self.settings_problem(problem);
+        }
+        if follows {
+            // turned on: the layer kanata is on shows now, not at its next change
+            self.last_active = None;
         }
         (self.emit)(Event::Settings(self.settings.value().clone()));
         self.read_preset();
@@ -688,6 +714,7 @@ where
         match input {
             Input::UseBundledKanata => settings.kanata = None,
             Input::PickLayout(layout) => settings.layout = Some(layout),
+            Input::SetFollowLayer(on) => settings.follow_layer = on,
             Input::SetPort(port) => settings.port = port,
             Input::ChooseKanata(path) => settings.kanata = Some(path),
             _ => return,
@@ -799,6 +826,7 @@ where
             Input::UseBundledKanata
             | Input::PickLayout(_)
             | Input::SetPort(_)
+            | Input::SetFollowLayer(_)
             | Input::ChooseKanata(_) => self.change_one(input),
             Input::StopOther(unit) => self.stop_other(unit),
             Input::Looked(generation, found) => self.looked(generation, found),
@@ -875,6 +903,7 @@ where
         self.state.busy = false;
         let result = result.map(|(activated, link)| {
             self.remember(&activated.preset);
+            self.running_preset = Some(activated.preset.clone());
             self.read_preset();
             self.adopt(link);
             self.state.link = Link::Connected {
@@ -1143,7 +1172,10 @@ where
         thread::spawn(move || {
             while !stop.load(Ordering::Relaxed) {
                 let go_on = match link.events().recv_timeout(LINK_POLL) {
-                    Ok(event) => input.send(Input::Link(generation, event)).is_ok(),
+                    Ok(event) => {
+                        ask_layer_on_connect(&link, &event);
+                        input.send(Input::Link(generation, event)).is_ok()
+                    }
                     Err(RecvTimeoutError::Timeout) => true,
                     Err(RecvTimeoutError::Disconnected) => {
                         // why: a failed send means the session was dropped, and nobody is left to tell

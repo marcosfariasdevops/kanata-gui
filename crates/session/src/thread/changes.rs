@@ -222,6 +222,7 @@ where
         self.changes.busy = false;
         let result = result.map(|(activated, link)| {
             log::info(&format!("applied preset {} on trial", activated.preset));
+            self.running_preset = Some(activated.preset.clone());
             self.adopt(link);
             self.state.link = Link::Connected {
                 version: activated.version.clone(),

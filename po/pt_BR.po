@@ -1284,6 +1284,16 @@ msgid "TCP _port"
 msgstr "_Porta TCP"
 
 #: crates/core/src/text/message.rs
+msgctxt "@option:check keyboard view switches to the layer kanata is on"
+msgid "Follow the active layer"
+msgstr "Seguir a camada ativa"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:tooltip a layer's tab while kanata is on that layer"
+msgid "Active in kanata"
+msgstr "Ativa no kanata"
+
+#: crates/core/src/text/message.rs
 msgctxt "@label the TCP port's field, as a screen reader names it"
 msgid "TCP port"
 msgstr "Porta TCP"

@@ -178,6 +178,11 @@ impl Headless {
         self.session.change_settings(settings);
     }
 
+    /// The user turned following kanata's active layer on or off.
+    pub fn set_follow_layer(&self, on: bool) {
+        self.session.set_follow_layer(on);
+    }
+
     /// The user set the port kanata listens on, or went back to the default.
     pub fn set_port(&self, port: Option<u16>) {
         self.session.set_port(port);
