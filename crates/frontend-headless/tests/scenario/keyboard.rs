@@ -271,3 +271,39 @@ fn the_key_edit_panel_sets_every_action_on_the_shown_layer_and_apply_keeps_them(
         .into()
     );
 }
+
+/// A kanata that greets the link on its base layer and then reports the layer `nav`.
+fn goes_to_nav(conn: &mut kanata_gui_core::kanata::tcp::fake::Conn) {
+    conn.handshake();
+    conn.send("layer_change_nav");
+    conn.hold();
+}
+
+#[test]
+fn marks_the_tab_of_kanatas_layer_and_shows_it_when_asked_to_follow() {
+    let world = World::new(goes_to_nav);
+    let mut preset = Preset::new(LayoutId::Iso);
+    preset.layers.push(kanata_gui_core::preset::Layer {
+        id: LayerId(1),
+        name: "nav".to_owned(),
+        keys: std::collections::BTreeMap::new(),
+    });
+    Store::open(&world.dirs().config)
+        .unwrap()
+        .save("default", &preset)
+        .unwrap();
+    let mut app = Frontend::start(&world);
+    app.ui.start_kanata();
+    // marked, not shown: following is off
+    let marked = keyboard(&mut app, "nav marked", |v| {
+        v.layers.iter().any(|t| t.active && t.name == "nav")
+    });
+    assert!(marked.layers[0].shown);
+
+    app.ui.set_follow_layer(true);
+    keyboard(&mut app, "nav shown", |v| {
+        v.layers
+            .iter()
+            .any(|t| t.active && t.shown && t.name == "nav")
+    });
+}

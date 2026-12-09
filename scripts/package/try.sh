@@ -4,7 +4,7 @@
 # directory as 0755, the install leaves the mode of / alone, every file of NAME-common is owned by it alone and the frontend's package
 # holds none in its places (so a second frontend installs beside it), the group uinput of its sysusers entry exists, the bundled kanata runs as an unprivileged user and prints the
 # pinned version (scripts/package/kanata.sh), the frontend's --version locates that kanata, and the frontend starts offscreen and keeps running for a few seconds without reporting
-# a missing QML module or library (an undeclared dependency).
+# a missing QML module or library (an undeclared dependency). On Arch namcap runs over the packages too (scripts/package/namcap.sh).
 # The frontend's --version must start with "<package> <APP_VERSION>" (APP_VERSION, else scripts/release/version.sh).
 # sh scripts/package/try.sh <dir> [frontend|common]
 set -eu
@@ -48,7 +48,9 @@ case $format in
   # why: a mirror that stalls for 10 s otherwise aborts the whole transaction
   arch)
     pacman -Syu --noconfirm --disable-download-timeout >/dev/null
-    pacman -U --noconfirm --disable-download-timeout $pkgs ;;
+    pacman -U --noconfirm --disable-download-timeout $pkgs
+    # why: namcap resolves a package's dependencies against what is installed, so it runs after the install
+    sh scripts/package/namcap.sh "$dir" ;;
 esac
 [ "$(stat -c %a /)" = "$root_mode" ] || { echo "the install changed the mode of / from $root_mode to $(stat -c %a /)" >&2; exit 1; }
 

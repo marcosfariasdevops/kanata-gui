@@ -29,6 +29,7 @@ fn a_changed_setting_is_back_after_a_restart() {
         port: Some(23_000),
         kanata: Some("/opt/kanata".into()),
         layout: Some(LayoutId::Abnt2),
+        follow_layer: false,
     };
 
     let mut app = Frontend::start(&world);

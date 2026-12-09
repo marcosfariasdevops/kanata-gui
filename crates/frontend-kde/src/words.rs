@@ -49,6 +49,36 @@ mod ffi {
             CONSTANT
         )]
         #[qproperty(QString, apply_pending, cxx_name = "applyPending", READ, CONSTANT)]
+        #[qproperty(QString, page_presets, cxx_name = "pagePresets", READ, CONSTANT)]
+        #[qproperty(QString, go_presets, cxx_name = "goPresets", READ, CONSTANT)]
+        #[qproperty(QString, presets_intro, cxx_name = "presetsIntro", READ, CONSTANT)]
+        #[qproperty(QString, new_preset, cxx_name = "newPreset", READ, CONSTANT)]
+        #[qproperty(QString, show_preset, cxx_name = "showPreset", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            duplicate_preset,
+            cxx_name = "duplicatePreset",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, rename_preset, cxx_name = "renamePreset", READ, CONSTANT)]
+        #[qproperty(QString, delete_preset, cxx_name = "deletePreset", READ, CONSTANT)]
+        #[qproperty(QString, preset_active, cxx_name = "presetActive", READ, CONSTANT)]
+        #[qproperty(QString, preset_selected, cxx_name = "presetSelected", READ, CONSTANT)]
+        #[qproperty(QString, rename_title, cxx_name = "renameTitle", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            label_preset_name,
+            cxx_name = "labelPresetName",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, rename_button, cxx_name = "renameButton", READ, CONSTANT)]
+        #[qproperty(QString, delete_title, cxx_name = "deleteTitle", READ, CONSTANT)]
+        #[qproperty(QString, delete_button, cxx_name = "deleteButton", READ, CONSTANT)]
+        #[qproperty(QString, select_title, cxx_name = "selectTitle", READ, CONSTANT)]
+        #[qproperty(QString, select_discard, cxx_name = "selectDiscard", READ, CONSTANT)]
+        #[qproperty(QString, presets_empty, cxx_name = "presetsEmpty", READ, CONSTANT)]
         #[qproperty(QString, start, cxx_name = "start", READ, CONSTANT)]
         #[qproperty(QString, restart, cxx_name = "restart", READ, CONSTANT)]
         #[qproperty(QString, stop, cxx_name = "stop", READ, CONSTANT)]
@@ -224,6 +254,8 @@ mod ffi {
         #[qproperty(QString, go_settings, cxx_name = "goSettings", READ, CONSTANT)]
         #[qproperty(QString, label_port, cxx_name = "labelPort", READ, CONSTANT)]
         #[qproperty(QString, port_name, cxx_name = "portName", READ, CONSTANT)]
+        #[qproperty(QString, follow_layer, cxx_name = "followLayer", READ, CONSTANT)]
+        #[qproperty(QString, layer_active, cxx_name = "layerActive", READ, CONSTANT)]
         #[qproperty(QString, use_default_port, cxx_name = "useDefaultPort", READ, CONSTANT)]
         #[qproperty(
             QString,
@@ -263,6 +295,24 @@ pub struct WordsRust {
     changes_reverted: QString,
     changes_reverting: QString,
     apply_pending: QString,
+    page_presets: QString,
+    go_presets: QString,
+    presets_intro: QString,
+    new_preset: QString,
+    show_preset: QString,
+    duplicate_preset: QString,
+    rename_preset: QString,
+    delete_preset: QString,
+    preset_active: QString,
+    preset_selected: QString,
+    rename_title: QString,
+    label_preset_name: QString,
+    rename_button: QString,
+    delete_title: QString,
+    delete_button: QString,
+    select_title: QString,
+    select_discard: QString,
+    presets_empty: QString,
     start: QString,
     restart: QString,
     stop: QString,
@@ -336,6 +386,8 @@ pub struct WordsRust {
     go_settings: QString,
     label_port: QString,
     port_name: QString,
+    follow_layer: QString,
+    layer_active: QString,
     use_default_port: QString,
     label_kanata_program: QString,
     bundled_kanata_chosen: QString,
@@ -357,6 +409,24 @@ impl Default for WordsRust {
             changes_reverted: say(&Message::ChangesReverted),
             changes_reverting: say(&Message::ChangesReverting),
             apply_pending: say(&Message::ApplyPending),
+            page_presets: say(&Message::PagePresets),
+            go_presets: say(&Message::GoPresets),
+            presets_intro: say(&Message::PresetsIntro),
+            new_preset: say(&Message::NewPreset),
+            show_preset: say(&Message::ShowPreset),
+            duplicate_preset: say(&Message::DuplicatePreset),
+            rename_preset: say(&Message::RenamePreset),
+            delete_preset: say(&Message::DeletePreset),
+            preset_active: say(&Message::PresetActive),
+            preset_selected: say(&Message::PresetSelected),
+            rename_title: say(&Message::RenameTitle),
+            label_preset_name: say(&Message::LabelPresetName),
+            rename_button: say(&Message::RenameButton),
+            delete_title: say(&Message::DeleteTitle),
+            delete_button: say(&Message::DeleteButton),
+            select_title: say(&Message::SelectTitle),
+            select_discard: say(&Message::SelectDiscard),
+            presets_empty: say(&Message::PresetsEmpty),
             start: say(&Message::Start),
             restart: say(&Message::Restart),
             stop: say(&Message::Stop),
@@ -430,6 +500,8 @@ impl Default for WordsRust {
             go_settings: say(&Message::GoSettings),
             label_port: say(&Message::LabelPort),
             port_name: say(&Message::PortName),
+            follow_layer: say(&Message::FollowLayer),
+            layer_active: say(&Message::LayerActive),
             use_default_port: say(&Message::UseDefaultPort),
             label_kanata_program: say(&Message::LabelKanataProgram),
             bundled_kanata_chosen: say(&Message::BundledKanataChosen),

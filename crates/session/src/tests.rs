@@ -568,7 +568,7 @@ fn the_keyboard_follows_the_layout_and_shows_the_active_preset_on_the_shown_laye
     assert_eq!(first.layer.as_deref(), Some("base"));
     assert!(first.keys.iter().all(|k| !k.remapped));
 
-    // kanata's layer does not choose the shown one (#22 follows it, when asked)
+    // kanata's layer does not choose the shown one unless the setting asks for it
     ui.session.start_kanata();
     ui.state("kanata on nav", |s| s.layer.as_deref() == Some("nav"));
     ui.session.show_layer(LayerId(1));
@@ -923,4 +923,139 @@ fn a_flatpak_undoes_the_unit_and_hands_the_groups_to_the_user() {
     };
     assert!(commands.iter().all(|c| c.contains("gpasswd -d")));
     assert_eq!(world.access.runs(), []);
+}
+
+/// A kanata that answers `RequestCurrentLayerName` with the layer `nav`, as one on that layer does; the first
+/// connection ends right after, as a restart does, and the next is held.
+fn answers_current_layer(conn: &mut Conn) {
+    conn.handshake();
+    let ask =
+        kanata_gui_core::kanata::tcp::fake::fixture("client_request_current_layer_name").trim_end();
+    while let Some(line) = conn.recv() {
+        if line == ask {
+            conn.send("current_layer_name");
+            if conn.index == 0 {
+                return;
+            }
+        }
+    }
+}
+
+fn base_and_nav() -> Preset {
+    let mut preset = Preset::new(LayoutId::Iso);
+    preset.layers.push(Layer {
+        id: LayerId(1),
+        name: "nav".to_owned(),
+        keys: BTreeMap::new(),
+    });
+    preset
+}
+
+fn active_tabs(view: &KeyboardView) -> Vec<&str> {
+    view.layers
+        .iter()
+        .filter(|t| t.active)
+        .map(|t| t.name.as_str())
+        .collect()
+}
+
+#[test]
+fn the_tab_of_kanatas_layer_is_marked_only_while_the_shown_preset_is_what_runs() {
+    const KEY_H: u16 = 35;
+    let world = World::new(goes_to_nav);
+    Store::open(&world.dirs().config)
+        .unwrap()
+        .save("default", &base_and_nav())
+        .unwrap();
+    let mut ui = Ui::start(world.parts());
+    ui.layout();
+    let none = ui.keyboard("the first keyboard", |v| v.layers.len() == 2);
+    assert_eq!(active_tabs(&none), Vec::<&str>::new());
+
+    ui.session.start_kanata();
+    let marked = ui.keyboard("nav marked", |v| active_tabs(v) == ["nav"]);
+    // marking the tab does not switch to it
+    assert!(marked.layers[0].shown);
+
+    // an unapplied change: the shown preset is no longer what kanata runs
+    ui.session.set_key(KEY_H, Action::NoOp);
+    ui.keyboard("no tab marked", |v| active_tabs(v).is_empty());
+    ui.session.discard_changes();
+    ui.keyboard("nav marked again", |v| active_tabs(v) == ["nav"]);
+
+    // kanata on a layer the shown preset does not have (another preset's): no tab
+    drop(ui);
+    let world = World::new(goes_to_nav);
+    Store::open(&world.dirs().config)
+        .unwrap()
+        .save("default", &Preset::new(LayoutId::Iso))
+        .unwrap();
+    let mut ui = Ui::start(world.parts());
+    ui.layout();
+    ui.session.start_kanata();
+    ui.state("kanata on nav", |s| s.layer.as_deref() == Some("nav"));
+    let view = ui.keyboard("the keyboard", |v| v.layers.len() == 1);
+    assert_eq!(active_tabs(&view), Vec::<&str>::new());
+}
+
+#[test]
+fn the_shown_layer_follows_kanatas_when_asked_and_the_setting_is_kept() {
+    let world = World::new(goes_to_nav);
+    Store::open(&world.dirs().config)
+        .unwrap()
+        .save("default", &base_and_nav())
+        .unwrap();
+    let mut ui = Ui::start(world.parts());
+    ui.layout();
+    ui.keyboard("the preset", |v| v.layers.len() == 2);
+    ui.session.start_kanata();
+    ui.keyboard("nav marked", |v| active_tabs(v) == ["nav"]);
+    assert_eq!(
+        ui.keyboard("shown", |_| true).layer.as_deref(),
+        Some("base")
+    );
+
+    ui.session.set_follow_layer(true);
+    ui.until("the setting", |e| {
+        matches!(e, Event::Settings(s) if s.follow_layer).then_some(())
+    });
+    ui.keyboard("nav shown", |v| {
+        v.layer.as_deref() == Some("nav") && v.layers[1].shown
+    });
+    let file = fs::read_to_string(world.dirs().config.join("settings.toml")).unwrap();
+    assert!(file.contains("follow_layer = true"), "{file}");
+
+    // a tab the user picks stays shown until kanata's layer changes again
+    ui.session.show_layer(LayerId(0));
+    ui.keyboard("base shown", |v| v.layers[0].shown);
+}
+
+#[test]
+fn a_reconnect_asks_for_the_current_layer_again() {
+    let world = World::new(answers_current_layer);
+    Store::open(&world.dirs().config)
+        .unwrap()
+        .save("default", &base_and_nav())
+        .unwrap();
+    let mut ui = Ui::start(world.parts());
+    ui.layout();
+    ui.session.start_kanata();
+    ui.keyboard("nav marked", |v| active_tabs(v) == ["nav"]);
+    ui.until("the link lost and back", |e| {
+        matches!(e, Event::Kanata(s) if matches!(s.link, Link::Lost)).then_some(())
+    });
+    ui.keyboard("nav marked after the reconnect", |v| {
+        active_tabs(v) == ["nav"]
+    });
+    let asks = world
+        .tcp
+        .received()
+        .iter()
+        .filter(|l| {
+            l.as_str()
+                == kanata_gui_core::kanata::tcp::fake::fixture("client_request_current_layer_name")
+                    .trim_end()
+        })
+        .count();
+    assert!(asks >= 2, "asked {asks} times");
 }

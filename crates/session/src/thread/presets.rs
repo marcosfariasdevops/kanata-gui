@@ -1,0 +1,162 @@
+//! The preset list (#23): showing another preset than the active one, and making, copying, renaming and deleting
+//! presets. The rules are core's ([`kanata_gui_core::presets`]); this runs them on the store and keeps the marks.
+
+use kanata_gui_core::log;
+use kanata_gui_core::presets::{self, List, Refusal};
+use kanata_gui_core::service::Systemd;
+use kanata_gui_core::store::Store;
+use kanata_gui_core::text::{self, Message};
+
+use super::{Input, Runner};
+use crate::state::{Event, SelectNote};
+
+impl<S, E> Runner<S, E>
+where
+    S: Systemd + Send + Sync + 'static,
+    E: Fn(Event),
+{
+    /// Takes a command about the preset list.
+    pub(super) fn handle_presets(&mut self, input: Input) {
+        let result = match input {
+            Input::SelectPreset(name, confirmed) => self.select(name, confirmed),
+            Input::CreatePreset => self.create(),
+            Input::DuplicatePreset(name) => self.duplicate(&name),
+            Input::RenamePreset(from, to) => self.rename(&from, to),
+            Input::DeletePreset(name) => self.delete(&name),
+            _ => Ok(()),
+        };
+        if let Err(refusal) = result {
+            log::warn(&format!(
+                "preset list: {}",
+                text::english(&refusal.message())
+            ));
+            (self.emit)(Event::PresetRefused(refusal));
+        }
+    }
+
+    /// Whether the window shows the active preset, the one kanata runs.
+    pub(super) fn shows_active(&self) -> bool {
+        self.selected.is_none() || self.selected == self.active
+    }
+
+    /// No change of the list while a change runs on trial: Keep saves the preset it was made in, and a revert puts the
+    /// active one back by name.
+    fn locked(&self) -> bool {
+        self.changes.busy || self.changes.revert_in.is_some()
+    }
+
+    /// The list as it is now, read again when the store changed since.
+    fn list(&mut self) -> List {
+        let locked = self.locked();
+        if self.listed.is_none() {
+            // why: a store whose directory an undo deleted is not made again by reading it
+            let read = if self.parts.dirs.config.exists() {
+                let wanted = self.remembered.value().active_preset.clone();
+                Store::open(&self.parts.dirs.config).and_then(|store| {
+                    List::read(&store, wanted.as_deref(), self.selected.as_deref(), locked)
+                })
+            } else {
+                Ok(List::default())
+            };
+            self.listed = Some(read.unwrap_or_else(|e| {
+                log::error(&format!("the presets cannot be listed: {e}"));
+                List::default()
+            }));
+        }
+        let mut list = self.listed.clone().unwrap_or_default();
+        list.locked = locked;
+        list
+    }
+
+    /// Sends the list when it differs from the one sent last.
+    pub(super) fn publish_presets(&mut self) {
+        let list = self.list();
+        if self.presets_sent.as_ref() != Some(&list) {
+            self.presets_sent = Some(list.clone());
+            (self.emit)(Event::Presets(Box::new(list)));
+        }
+    }
+
+    /// Runs `change` on the store and the list as the store holds it now (a file may have come or gone since the list
+    /// was read), then reads the list again, whether the change worked or not.
+    fn on_store<T>(
+        &mut self,
+        change: impl FnOnce(&Store, &List) -> Result<T, Refusal>,
+    ) -> Result<T, Refusal> {
+        self.listed = None;
+        let list = self.list();
+        self.listed = None;
+        let store =
+            Store::open(&self.parts.dirs.config).map_err(|e| Refusal::Store(e.to_string()))?;
+        change(&store, &list)
+    }
+
+    /// Shows `name`; asks first, unless `confirmed`, when the changes of the one shown would go.
+    fn select(&mut self, name: String, confirmed: bool) -> Result<(), Refusal> {
+        let list = self.list();
+        list.may_select(&name)?;
+        if list.selected() == Some(name.as_str()) {
+            return Ok(());
+        }
+        if !confirmed && self.changes.asks_before_leaving() {
+            (self.emit)(Event::ConfirmSelect(SelectNote { name }));
+            return Ok(());
+        }
+        if let Some(edits) = &mut self.edits {
+            edits.discard();
+        }
+        self.selected = Some(name);
+        self.read_preset();
+        Ok(())
+    }
+
+    fn create(&mut self) -> Result<(), Refusal> {
+        let base = text::show(&Message::PresetNewName).text;
+        let layout = self.layout_check().current();
+        let name = self.on_store(|store, list| presets::create(store, list, &base, layout))?;
+        log::info(&format!("made the preset {name}"));
+        Ok(())
+    }
+
+    fn duplicate(&mut self, source: &str) -> Result<(), Refusal> {
+        let base = text::show(&Message::PresetCopyName {
+            name: source.to_owned(),
+        })
+        .text;
+        let name = self.on_store(|store, list| presets::duplicate(store, list, source, &base))?;
+        log::info(&format!("copied the preset {source} to {name}"));
+        Ok(())
+    }
+
+    /// Renames `from`; the marks, the state's active name and the changes follow it.
+    fn rename(&mut self, from: &str, to: String) -> Result<(), Refusal> {
+        self.on_store(|store, list| presets::rename(store, list, from, &to))?;
+        log::info(&format!("renamed the preset {from} to {to}"));
+        if self.active.as_deref() == Some(from) {
+            self.remember(&to);
+        }
+        if self.selected.as_deref() == Some(from) {
+            self.selected = Some(to.clone());
+        }
+        if self.running_preset.as_deref() == Some(from) {
+            self.running_preset = Some(to.clone());
+        }
+        if let Some(edits) = &mut self.edits
+            && edits.name() == from
+        {
+            edits.rename(to);
+        }
+        self.read_preset();
+        Ok(())
+    }
+
+    fn delete(&mut self, name: &str) -> Result<(), Refusal> {
+        self.on_store(|store, list| presets::delete(store, list, name))?;
+        log::info(&format!("deleted the preset {name}"));
+        if self.selected.as_deref() == Some(name) {
+            self.selected = None;
+        }
+        self.read_preset();
+        Ok(())
+    }
+}
