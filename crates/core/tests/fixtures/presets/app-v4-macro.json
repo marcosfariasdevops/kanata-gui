@@ -1,0 +1,21 @@
+{
+  "schema": 4,
+  "layout": "iso",
+  "layers": [
+    {
+      "id": 0,
+      "name": "base",
+      "keys": {
+        "30": {
+          "type": "macro",
+          "steps": [
+            { "type": "key", "code": 35 },
+            { "type": "key_with_mods", "mods": ["left_shift"], "code": 23 },
+            { "type": "delay", "ms": 100 },
+            { "type": "key", "code": 2 }
+          ]
+        }
+      }
+    }
+  ]
+}

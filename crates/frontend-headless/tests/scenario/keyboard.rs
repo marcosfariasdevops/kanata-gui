@@ -4,7 +4,7 @@
 use kanata_gui_core::key_edit::{HoldChoice, Kind, Panel};
 use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::LayerId;
-use kanata_gui_core::preset::{Action, Hold, Modifier, Preset, TapHoldVariant};
+use kanata_gui_core::preset::{Action, Hold, MacroStep, Modifier, Preset, TapHoldVariant};
 use kanata_gui_core::store::{Loaded, Store};
 use kanata_gui_session::fake::{World, hold};
 use kanata_gui_session::{Answered, Event, KeyboardView, Settings};
@@ -491,4 +491,97 @@ fn the_key_edit_panel_makes_changes_and_removes_a_one_shot() {
         .into()
     );
     assert!(saved.layers[1].keys.is_empty());
+}
+
+/// A macro (#35) built, changed (a step moved, one replaced, one removed) and kept by an apply.
+#[test]
+fn the_key_edit_panel_builds_changes_and_keeps_a_macro() {
+    const KEY_A: u16 = 30;
+    const KEY_B: u16 = 48;
+    const KEY_F: u16 = 33;
+    const KEY_1: u16 = 2;
+    const KEY_2: u16 = 3;
+    let world = World::new(hold);
+    Store::open(&world.dirs().config)
+        .unwrap()
+        .save("macro", &Preset::new(LayoutId::Ansi))
+        .unwrap();
+    let mut app = Frontend::start(&world);
+    let first = keyboard(&mut app, "the preset", |v| v.editor.is_some());
+    assert!(
+        Panel::open(&first, KEY_F)
+            .unwrap()
+            .editor
+            .kinds
+            .contains(&Kind::Macro)
+    );
+    app.ui.start_kanata();
+    app.until("the start", |e| match e {
+        Event::Started(r) => Some(r.is_ok()).filter(|ok| *ok),
+        _ => None,
+    });
+
+    // F types A, Shift and B, waits 200 ms, then types 1
+    let v = edit(&mut app, &first, KEY_F, |p| {
+        p.set_kind(Kind::Macro);
+        assert_eq!(p.action(), None, "a macro with no step is not complete");
+        assert!(p.pick(KEY_A));
+        assert!(p.add_key_step());
+        p.toggle(Modifier::LeftShift);
+        assert!(p.pick(KEY_B));
+        assert!(p.add_key_step());
+        p.set_delay(200);
+        assert!(p.add_delay_step());
+        p.toggle(Modifier::LeftShift);
+        assert!(p.pick(KEY_1));
+        assert!(p.add_key_step());
+    });
+    let f = v.keys.iter().find(|k| k.code == KEY_F).unwrap();
+    assert!(f.remapped && f.action.is_some(), "the cap says the macro");
+
+    // the panel opens on the macro: the delay goes first, the last key becomes 2, and the first step goes
+    edit(&mut app, &v, KEY_F, |p| {
+        assert_eq!(p.choice.kind, Kind::Macro);
+        assert_eq!(p.choice.steps.len(), 4);
+        assert!(p.move_step(2, false));
+        assert!(p.move_step(1, false));
+        assert!(p.pick(KEY_2));
+        assert!(p.change_step(3));
+        assert!(p.remove_step(1));
+    });
+    app.ui.apply_changes();
+    let applied = app.until("the apply", |e| match e {
+        Event::Applied(r) => Some(r.is_ok()),
+        _ => None,
+    });
+    assert!(applied, "kanata runs the changes");
+    app.until("the countdown", |e| match e {
+        Event::Changes(c) if c.offers_keep() => Some(()),
+        _ => None,
+    });
+    app.ui.keep_changes();
+    app.until("the answer", |e| match e {
+        Event::Answered(Answered::Kept) => Some(()),
+        _ => None,
+    });
+    let Ok(Loaded::App(saved)) = Store::open(&world.dirs().config).unwrap().load("macro") else {
+        panic!("the preset is saved as an app preset");
+    };
+    assert_eq!(
+        saved.layers[0].keys,
+        [(
+            KEY_F,
+            Action::Macro {
+                steps: vec![
+                    MacroStep::Delay { ms: 200 },
+                    MacroStep::KeyWithMods {
+                        mods: [Modifier::LeftShift].into(),
+                        code: KEY_B
+                    },
+                    MacroStep::Key { code: KEY_2 },
+                ]
+            }
+        )]
+        .into()
+    );
 }

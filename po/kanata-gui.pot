@@ -1647,6 +1647,14 @@ msgstr ""
 
 #: crates/core/src/text/message.rs
 #, rust-format
+msgctxt "@item the action of a key: a macro; {count} is its steps"
+msgid "Macro of {count} step"
+msgid_plural "Macro of {count} steps"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
 msgctxt "@item the action of a key: {effect} for the next key"
 msgid "{effect} on the next key"
 msgstr ""
@@ -1940,6 +1948,68 @@ msgstr ""
 #: crates/core/src/text/message.rs
 msgctxt "@info:status why a start failed: a hold timeout is 0"
 msgid "A tap-hold needs a hold timeout of at least 1 ms."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox an action: a sequence of keys and delays"
+msgid "Macro"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the steps of a macro"
+msgid "Steps"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info a macro with no step yet"
+msgid "No steps yet"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@item a macro step that waits; {ms} is in milliseconds"
+msgid "Wait {ms} ms"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button add the output key to the macro as a step"
+msgid "Add the key as a step"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button add the delay to the macro as a step"
+msgid "Add the delay as a step"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the wait of a macro step, in ms"
+msgid "Delay (ms)"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button move a macro step earlier"
+msgid "Move up"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button move a macro step later"
+msgid "Move down"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button put the key or delay set above in a step"
+msgid "Change"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button take a step out of the macro"
+msgid "Remove"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info macro limits; {steps} and {delay} are numbers"
+msgid "A macro has 1 to {steps} steps; a delay is 1 to {delay} ms."
 msgstr ""
 
 #: crates/core/src/text/message.rs

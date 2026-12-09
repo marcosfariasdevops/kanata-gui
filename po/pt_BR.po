@@ -1743,6 +1743,14 @@ msgstr "{tap} no toque, {hold} ao manter pressionada"
 
 #: crates/core/src/text/message.rs
 #, rust-format
+msgctxt "@item the action of a key: a macro; {count} is its steps"
+msgid "Macro of {count} step"
+msgid_plural "Macro of {count} steps"
+msgstr[0] "Macro de {count} passo"
+msgstr[1] "Macro de {count} passos"
+
+#: crates/core/src/text/message.rs
+#, rust-format
 msgctxt "@item the action of a key: {effect} for the next key"
 msgid "{effect} on the next key"
 msgstr "{effect} na próxima tecla"
@@ -2037,6 +2045,68 @@ msgstr "Usar os tempos do preset"
 msgctxt "@info:status why a start failed: a hold timeout is 0"
 msgid "A tap-hold needs a hold timeout of at least 1 ms."
 msgstr "O tempo de manter pressionada deve ser de pelo menos 1 ms."
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox an action: a sequence of keys and delays"
+msgid "Macro"
+msgstr "Macro"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the steps of a macro"
+msgid "Steps"
+msgstr "Passos"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info a macro with no step yet"
+msgid "No steps yet"
+msgstr "Nenhum passo ainda"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@item a macro step that waits; {ms} is in milliseconds"
+msgid "Wait {ms} ms"
+msgstr "Esperar {ms} ms"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button add the output key to the macro as a step"
+msgid "Add the key as a step"
+msgstr "Adicionar a tecla como passo"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button add the delay to the macro as a step"
+msgid "Add the delay as a step"
+msgstr "Adicionar o atraso como passo"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the wait of a macro step, in ms"
+msgid "Delay (ms)"
+msgstr "Atraso (ms)"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button move a macro step earlier"
+msgid "Move up"
+msgstr "Mover para cima"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button move a macro step later"
+msgid "Move down"
+msgstr "Mover para baixo"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button put the key or delay set above in a step"
+msgid "Change"
+msgstr "Alterar"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button take a step out of the macro"
+msgid "Remove"
+msgstr "Remover"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info macro limits; {steps} and {delay} are numbers"
+msgid "A macro has 1 to {steps} steps; a delay is 1 to {delay} ms."
+msgstr "Uma macro tem de 1 a {steps} passos; um atraso é de 1 a {delay} ms."
 
 #: crates/core/src/text/message.rs
 msgctxt "@item:inlistbox an action: for the next key press only"

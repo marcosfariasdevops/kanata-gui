@@ -10,13 +10,14 @@
 //! migration in the store. Schema 2 (#33) added the tap-hold action and the preset's tap-hold timings: an older app sees
 //! a file of schema 2 as too new and offers it read-only, where it would otherwise call it invalid. Schema 3 (#34) added the
 //! one-shot action and the preset's one-shot timeout, the same way.
+//! Schema 4 (#35) added the macro action, the same way.
 
 use crate::layout::LayoutId;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The schema version `Preset::new` writes.
-pub const SCHEMA: u32 = 3;
+pub const SCHEMA: u32 = 4;
 
 /// The preset's one-shot timeout when it sets none, in milliseconds (kanata's own example value, #34).
 pub const ONE_SHOT_TIMEOUT: u16 = 500;
@@ -175,6 +176,38 @@ impl TapHoldTimings {
     }
 }
 
+/// The most steps a macro has (#35): kanata takes more, but a macro that long is better typed than edited step by step.
+pub const MACRO_MAX_STEPS: usize = 32;
+
+/// The longest delay of a macro step, in milliseconds. kanata takes up to 65535; the least it takes is 1.
+pub const MACRO_MAX_DELAY_MS: u16 = 5000;
+
+/// One step of a macro (#35): a key tapped, a key tapped with modifiers held, or a wait.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum MacroStep {
+    /// A key, by evdev code.
+    Key { code: u16 },
+    /// A key with modifiers held while it is tapped (an output chord, `S-a`).
+    KeyWithMods { mods: BTreeSet<Modifier>, code: u16 },
+    /// A wait of `ms` milliseconds, from 1 to [`MACRO_MAX_DELAY_MS`].
+    Delay { ms: u16 },
+}
+
+impl MacroStep {
+    /// Whether kanata takes the step and the model allows it: a delay within its limits.
+    #[must_use]
+    pub const fn fits(&self) -> bool {
+        !matches!(self, MacroStep::Delay { ms } if *ms == 0 || *ms > MACRO_MAX_DELAY_MS)
+    }
+}
+
+/// Whether `steps` is a macro the model allows: one to [`MACRO_MAX_STEPS`] steps, each within its limits.
+#[must_use]
+pub fn macro_fits(steps: &[MacroStep]) -> bool {
+    !steps.is_empty() && steps.len() <= MACRO_MAX_STEPS && steps.iter().all(MacroStep::fits)
+}
+
 /// What a physical key does on a layer.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
@@ -206,6 +239,9 @@ pub enum Action {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         hold_timeout: Option<u16>,
     },
+    /// The steps in order, each tapped (`macro`, #35). The limits ([`macro_fits`]) are checked when the config is generated,
+    /// so a hand-edited or imported file that breaks them is refused there, not when it is read.
+    Macro { steps: Vec<MacroStep> },
     /// The next key press gets a modifier, or lands on a layer, without holding anything (#34, kanata's
     /// `one-shot-press`). A timeout of `None` is the preset's [`Preset::one_shot_timeout`].
     OneShot {
@@ -306,7 +342,7 @@ mod tests {
             .keys
             .insert(31, Action::LayerSwitch { layer: LayerId(0) });
         let json = serde_json::to_string(&p).unwrap();
-        assert!(json.starts_with(r#"{"schema":3,"layout":"iso","#), "{json}");
+        assert!(json.starts_with(r#"{"schema":4,"layout":"iso","#), "{json}");
         assert!(json.contains(r#""type":"key_with_mods""#), "{json}");
         assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
     }
@@ -356,6 +392,49 @@ mod tests {
             serde_json::from_str::<Preset>(&plain).unwrap().tap_hold,
             TapHoldTimings::default()
         );
+    }
+
+    #[test]
+    fn a_macro_round_trips_through_json_and_has_its_limits() {
+        let steps = vec![
+            MacroStep::Key { code: 30 },
+            MacroStep::KeyWithMods {
+                mods: [Modifier::LeftCtrl, Modifier::LeftShift].into(),
+                code: 20,
+            },
+            MacroStep::Delay { ms: 250 },
+            MacroStep::Key { code: 2 },
+        ];
+        let mut p = Preset::new(LayoutId::Iso);
+        p.layers[0].keys.insert(
+            30,
+            Action::Macro {
+                steps: steps.clone(),
+            },
+        );
+        let json = serde_json::to_string(&p).unwrap();
+        assert!(
+            json.contains(r#"{"type":"macro","steps":[{"type":"key","code":30},"#),
+            "{json}"
+        );
+        assert!(json.contains(r#"{"type":"delay","ms":250}"#), "{json}");
+        assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
+        assert!(macro_fits(&steps));
+        assert!(!macro_fits(&[]), "a macro has a step");
+        let long = vec![MacroStep::Key { code: 30 }; MACRO_MAX_STEPS];
+        assert!(macro_fits(&long));
+        let too_long = vec![MacroStep::Key { code: 30 }; MACRO_MAX_STEPS + 1];
+        assert!(!macro_fits(&too_long));
+        assert!(macro_fits(&[MacroStep::Delay { ms: 1 }]));
+        assert!(macro_fits(&[MacroStep::Delay {
+            ms: MACRO_MAX_DELAY_MS
+        }]));
+        assert!(!macro_fits(&[MacroStep::Delay { ms: 0 }]));
+        assert!(!macro_fits(&[MacroStep::Delay {
+            ms: MACRO_MAX_DELAY_MS + 1
+        }]));
+        // a step with a field it does not have is refused
+        assert!(serde_json::from_str::<MacroStep>(r#"{"type":"delay","ms":5,"x":1}"#).is_err());
     }
 
     #[test]
