@@ -5,6 +5,8 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
 
+# The gate on the local runners, when the repository variable CI_ON is forgejo; else every job is skipped before it takes a runner,
+# and .github/workflows/ci.yml runs the gate on GitHub (docs/adr/0018-ci-on-github.md).
 # why: a newer push or retitle makes the running run's result stale, so it cancels the older run of the same pull request. Pull
 # requests run side by side, each job in a build directory of its own (scripts/ci/target.sh). A body edit of a WIP: pull request
 # starts a run whose jobs are all skipped (see the jobs' if): it takes a group of its own, so it never cancels a real run
@@ -16,8 +18,9 @@ jobs:
   # why: the shared crates and every check that needs no toolkit, in the base image
   check:
     # why: a retitle that removes WIP: runs the gate. Forgejo's edited event carries no changes, so a retitle cannot be told from a body
-    # edit: an edit of a pull request that is not WIP: runs the gate again, one of a WIP: pull request runs nothing
-    if: ${{ github.event.action != 'edited' || !startsWith(github.event.pull_request.title, 'WIP:') }}
+    # edit: an edit of a pull request that is not WIP: runs the gate again, one of a WIP: pull request runs nothing. The gate runs here
+    # only when the repository variable CI_ON is forgejo; otherwise GitHub runs it and no job starts here (docs/adr/0018-ci-on-github.md)
+    if: ${{ vars.CI_ON == 'forgejo' && (github.event.action != 'edited' || !startsWith(github.event.pull_request.title, 'WIP:')) }}
     # why: the light runner takes two jobs at once (3 GB each); the heavy Gradle jobs keep the one-job docker runner
     runs-on: light
     # why: a run takes a few minutes; a hung test would otherwise hold the runner until the runner's own timeout (1 h)
@@ -144,7 +147,8 @@ jobs:
   # A pull request that changes only documentation or another frontend's crate skips its steps (scripts/ci/changes.sh); a change to the
   # shared crates runs them, since the frontend is built on them. The job still runs, so its check can be required
   kde:
-    if: ${{ github.event.action != 'edited' || !startsWith(github.event.pull_request.title, 'WIP:') }}
+    # why: as the check job's
+    if: ${{ vars.CI_ON == 'forgejo' && (github.event.action != 'edited' || !startsWith(github.event.pull_request.title, 'WIP:')) }}
     runs-on: light
     timeout-minutes: 20
     container:

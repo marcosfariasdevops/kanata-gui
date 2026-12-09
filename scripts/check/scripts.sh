@@ -1,6 +1,6 @@
 #!/bin/sh
 # Tests of the checks in scripts/check that CI runs without a build: boundary.sh, i18n.sh, install.sh and scripts/ci/image.sh --check pass on the tree, and fails, with the right
-# message, on a copy of the tree with one breach injected, one kind at a time; and scripts/release/foreign-matrix.test.sh and tag.test.sh. Run it in the dev box:
+# message, on a copy of the tree with one breach injected, one kind at a time; and scripts/release/foreign-matrix.test.sh, tag.test.sh, release-on.sh, and scripts/ci/status.sh and merge.sh (against a fake GitHub and Forgejo). Run it in the dev box:
 # sh scripts/dev/box sh scripts/check/scripts.sh
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -300,6 +300,62 @@ expect 'image: a COPY from the build context' fail 'copies from the build contex
 
 expect 'release: the foreign-architecture matrix' ok '' sh scripts/release/foreign-matrix.test.sh
 expect 'release: the next tag' ok 'tag.test: ok' sh scripts/release/tag.test.sh
+# the switch of where a tag's release builds (scripts/release/release-on.sh), on a copy holding the script and a package.env
+on=$tmp/release-on
+mkdir -p "$on/scripts/release" "$on/packaging"
+cp scripts/release/release-on.sh "$on/scripts/release/"
+printf 'RELEASE_ON=github\n' > "$on/packaging/package.env"
+expect 'release-on: the chosen forge builds' ok 'true' sh "$on/scripts/release/release-on.sh" github
+expect 'release-on: the other forge skips' ok 'false' sh "$on/scripts/release/release-on.sh" forgejo
+expect 'release-on: an unknown forge' fail 'usage' sh "$on/scripts/release/release-on.sh" gitlab
+: > "$on/packaging/package.env"
+expect 'release-on: a tag from before the switch released on Forgejo' ok 'true' sh "$on/scripts/release/release-on.sh" forgejo
+printf 'RELEASE_ON=gitlab\n' > "$on/packaging/package.env"
+expect 'release-on: an unknown RELEASE_ON' fail "is 'gitlab', not github or forgejo" sh "$on/scripts/release/release-on.sh" github
+expect 'release-on: the tree names a forge' ok '' sh scripts/release/release-on.sh github
+expect 'status: a commit that is not a hash' fail 'usage' sh scripts/ci/status.sh 'HEAD;x'
+# GitHub's answers to scripts/ci/status.sh, from a curl on PATH that prints $FAKE_RUN for the runs (one ci.yml run and a run of
+# another workflow), the jobs (check concluding $FAKE_CHECK, failure by default, kde success) and a line for a log; GH_TOKEN keeps gh out
+fake=$tmp/fake-curl
+mkdir -p "$fake"
+cat > "$fake/curl" <<'EOF'
+#!/bin/sh
+for url; do :; done
+case $url in
+  *head_sha=*) printf '{"workflow_runs":[%s,{"path":".github/workflows/release.yml","status":"completed","conclusion":"success","id":9,"run_number":9,"run_attempt":1}]}' "$FAKE_RUN" ;;
+  */logs) echo "the failing line" ;;
+  */jobs\?*) printf '{"jobs":[{"id":5,"html_url":"https://x/job/5","name":"check","conclusion":"%s"},{"id":6,"html_url":"u","name":"kde","conclusion":"success"}]}' "${FAKE_CHECK:-failure}" ;;
+esac
+EOF
+chmod +x "$fake/curl"
+run() { printf '{"path":".github/workflows/ci.yml","status":"%s","conclusion":%s,"id":7,"run_number":7,"run_attempt":1}' "$1" "$2"; }
+sha=0123456789abcdef0123456789abcdef01234567
+expect 'status: a green run' ok 'success' env PATH="$fake:$PATH" GH_TOKEN=x FAKE_CHECK=success FAKE_RUN="$(run completed '"success"')" sh scripts/ci/status.sh "$sha"
+expect 'status: a failed run names the job and its log' fail 'the failing line' env PATH="$fake:$PATH" GH_TOKEN=x FAKE_RUN="$(run completed '"failure"')" sh scripts/ci/status.sh "$sha"
+expect 'status: a green run whose jobs were skipped fails' fail 'did not both run and pass' env PATH="$fake:$PATH" GH_TOKEN=x FAKE_CHECK=skipped FAKE_RUN="$(run completed '"success"')" sh scripts/ci/status.sh "$sha"
+expect 'status: a cancelled run fails' fail 'failure' env PATH="$fake:$PATH" GH_TOKEN=x FAKE_RUN="$(run completed '"cancelled"')" sh scripts/ci/status.sh "$sha"
+expect 'status: a running run is pending' fail 'pending' env PATH="$fake:$PATH" GH_TOKEN=x FAKE_RUN="$(run in_progress null)" sh scripts/ci/status.sh "$sha"
+expect 'status: --wait 0 gives up at once' fail 'pending' env PATH="$fake:$PATH" GH_TOKEN=x FAKE_RUN="$(run queued null)" sh scripts/ci/status.sh --wait 0 "$sha"
+expect 'status: no run of ci.yml is pending' fail 'pending' env PATH="$fake:$PATH" GH_TOKEN=x FAKE_RUN="$(run completed '"success"' | sed 's/ci.yml/other.yml/')" sh scripts/ci/status.sh "$sha"
+# scripts/ci/merge.sh against a tea on PATH that answers for pull request 4 (open at $sha, merged once the merge was posted, which
+# it records in $merged) and the fake GitHub above
+cat > "$fake/tea" <<'EOF'
+#!/bin/sh
+case $* in
+  *-X\ POST*) echo "$*" > "$FAKE_MERGED" ;;
+  *) [ -f "$FAKE_MERGED" ] && m=true || m=false
+     printf '{"state":"open","merged":%s,"head":{"sha":"0123456789abcdef0123456789abcdef01234567"}}' "$m" ;;
+esac
+EOF
+chmod +x "$fake/tea"
+merged=$tmp/merged
+expect 'merge: green on GitHub merges, naming the head' ok "merged #4 at $sha" env PATH="$fake:$PATH" GH_TOKEN=x FAKE_CHECK=success FAKE_MERGED="$merged" FAKE_RUN="$(run completed '"success"')" sh scripts/ci/merge.sh 4
+expect 'merge: the merge names the head' ok "\"head_commit_id\":\"$sha\"" cat "$merged"
+rm -f "$merged"
+expect 'merge: red on GitHub refuses' fail 'not merging #4' env PATH="$fake:$PATH" GH_TOKEN=x FAKE_MERGED="$merged" FAKE_RUN="$(run completed '"failure"')" sh scripts/ci/merge.sh 4
+expect 'merge: pending on GitHub refuses' fail 'not merging #4' env PATH="$fake:$PATH" GH_TOKEN=x FAKE_MERGED="$merged" FAKE_RUN="$(run in_progress null)" sh scripts/ci/merge.sh 4
+expect 'merge: nothing posted while not green' fail '' test -f "$merged"
+expect 'merge: a pull request that is not a number' fail 'usage' sh scripts/ci/merge.sh 'x;y'
 
 [ "$fails" = 0 ] || { echo "$fails script checks failed" >&2; exit 1; }
 echo "script checks passed"

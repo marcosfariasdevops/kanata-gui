@@ -1,9 +1,9 @@
 #!/bin/sh
 # Lints the repo's own files, the ones no build exercises: ShellCheck over every shell script, actionlint and zizmor over
-# the workflows (.forgejo/workflows), hadolint over .forgejo/*Containerfile, scripts/ci/image.sh --check (the workflows' image tags), codespell over the tracked text files. Runs every
+# the workflows (.forgejo/workflows and .github/workflows), hadolint over .forgejo/*Containerfile, scripts/ci/image.sh --check (the workflows' image tags), codespell over the tracked text files. Runs every
 # tool, prints what each finds and exits 1 if any did (or if a tool is missing).
 # Config, read when it exists: .codespell-ignore (words codespell accepts, one per line, lowercase), .codespellrc (codespell's own
-# options), .forgejo/actionlint.yaml (the runners' labels), .forgejo/zizmor.yml (zizmor's), .hadolint.yaml.
+# options), .forgejo/actionlint.yaml (the runners' labels), .forgejo/zizmor.yml (zizmor's, for .forgejo/workflows only), .hadolint.yaml.
 # Run it in the dev box: sh scripts/dev/box sh scripts/check/lint.sh
 set -eu
 cd "$(dirname "$0")/../.."
@@ -34,7 +34,11 @@ if [ -s "$shells" ]; then
 fi
 
 # workflows
-workflows=$(printf '%s\n' "$files" | grep -E '^\.forgejo/workflows/[^/]+\.ya?ml$' || true)
+forgejo=$(printf '%s\n' "$files" | grep -E '^\.forgejo/workflows/[^/]+\.ya?ml$' || true)
+github=$(printf '%s\n' "$files" | grep -E '^\.github/workflows/[^/]+\.ya?ml$' || true)
+# why: both lists, one path per line, split on purpose
+# shellcheck disable=SC2086
+workflows=$(printf '%s\n' $forgejo $github)
 if [ -n "$workflows" ]; then
   step "actionlint, zizmor"
   if need actionlint; then
@@ -46,10 +50,15 @@ if [ -n "$workflows" ]; then
   fi
   if need zizmor; then
     # why: --offline skips the audits that call the GitHub API, which need a token the gate does not have
-    set --
-    [ ! -f .forgejo/zizmor.yml ] || set -- --config .forgejo/zizmor.yml
+    if [ -n "$forgejo" ]; then
+      set --
+      [ ! -f .forgejo/zizmor.yml ] || set -- --config .forgejo/zizmor.yml
+      # shellcheck disable=SC2086
+      zizmor --offline --no-progress "$@" $forgejo || failed=1
+    fi
+    # why: GitHub's workflows get zizmor's defaults: .forgejo/zizmor.yml turns off the permissions audit, which GitHub honours
     # shellcheck disable=SC2086
-    zizmor --offline --no-progress "$@" $workflows || failed=1
+    [ -z "$github" ] || zizmor --offline --no-progress --no-config $github || failed=1
   fi
 fi
 
