@@ -3,7 +3,8 @@
 //!
 //! A frontend starts one [`Session`] and then only talks to it: it sends commands (the methods of [`Session`]) and
 //! is handed typed [`Event`]s on its UI thread. The session owns its threads:
-//! - the session thread, which holds the state, polls the unit every [`Parts::tick`] and decides what the window does;
+//! - the session thread, which holds the state, follows the unit through systemd's announcements (and reads it every
+//!   [`Parts::safety`] regardless), asks the layout every [`Parts::tick`] and decides what the window does;
 //! - one thread per start or stop of kanata, since both block on systemd and the start also on kanata's answer;
 //! - one thread per TCP link, which hands the link's events to the session thread. A link is made while the unit is
 //!   running or starting, and dropped when it is not.

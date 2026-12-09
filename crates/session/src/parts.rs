@@ -106,16 +106,20 @@ pub struct Parts<S> {
     pub layout: Arc<dyn LayoutSource>,
     /// The TCP port kanata listens on, on 127.0.0.1, while the settings name none.
     pub default_port: u16,
-    /// How often the unit is polled.
+    /// How often the layout is asked for and a link that ended is made again.
     pub tick: Duration,
+    /// How often the unit is read while the watch on it says nothing, and the clock when there is no watch.
+    pub safety: Duration,
     /// How long a start waits for kanata to report its layer.
     pub wait: Duration,
     /// How many journal lines a failed unit carries.
     pub journal_lines: usize,
 }
 
-/// The poll of a real session.
+/// The tick of a real session.
 pub const TICK: Duration = Duration::from_secs(1);
+/// How often a real session reads the unit although nothing was announced.
+pub const SAFETY: Duration = Duration::from_secs(30);
 /// How long a real start waits for kanata.
 pub const WAIT: Duration = Duration::from_secs(15);
 /// The journal lines a real failed unit carries.
@@ -169,6 +173,7 @@ impl Parts<DbusSystemd> {
             layout,
             default_port: default_port(uid(&proc_status)),
             tick: TICK,
+            safety: SAFETY,
             wait: WAIT,
             journal_lines: JOURNAL_LINES,
         }

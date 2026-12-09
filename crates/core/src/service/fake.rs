@@ -4,10 +4,16 @@
 
 use std::collections::HashMap;
 use std::fs;
+use std::ops::{Deref, DerefMut};
 use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
-use super::{Action, ListedUnit, Scope, Systemd, SystemdError, UnitProperties, is_enabled_state};
+use super::{
+    Action, Change, ListedUnit, Scope, Systemd, SystemdError, UnitChanges, UnitProperties,
+    is_enabled_state,
+};
 
 /// `StartLimitBurst` in the unit text.
 const BURST: u32 = 5;
@@ -25,11 +31,78 @@ struct Inner {
     next_pid: u32,
     unreachable: bool,
     fail_reload: bool,
-    batches: u32,
+    /// Counts reads, which are no change a watch should announce.
+    batches: AtomicU32,
+}
+
+/// How many times the state was written: what a watch waits on.
+#[derive(Default)]
+struct Pulse {
+    writes: Mutex<u64>,
+    written: Condvar,
+}
+
+impl Pulse {
+    fn writes(&self) -> MutexGuard<'_, u64> {
+        self.writes.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// The state, locked; a write through it wakes the watches when it is dropped.
+struct Guard<'a> {
+    inner: MutexGuard<'a, Inner>,
+    pulse: &'a Pulse,
+    written: bool,
+}
+
+impl Deref for Guard<'_> {
+    type Target = Inner;
+
+    fn deref(&self) -> &Inner {
+        &self.inner
+    }
+}
+
+impl DerefMut for Guard<'_> {
+    fn deref_mut(&mut self) -> &mut Inner {
+        self.written = true;
+        &mut self.inner
+    }
+}
+
+impl Drop for Guard<'_> {
+    fn drop(&mut self) {
+        if self.written {
+            *self.pulse.writes() += 1;
+            self.pulse.written.notify_all();
+        }
+    }
+}
+
+/// A watch on the fake: changes when the state was written since the last wait.
+struct FakeWatch {
+    pulse: Arc<Pulse>,
+    seen: Mutex<u64>,
+}
+
+impl UnitChanges for FakeWatch {
+    fn wait(&self, timeout: Duration) -> Change {
+        let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        let (writes, _) = self
+            .pulse
+            .written
+            .wait_timeout_while(self.pulse.writes(), timeout, |writes| *writes == *seen)
+            .unwrap_or_else(PoisonError::into_inner);
+        if *writes == *seen {
+            return Change::Quiet;
+        }
+        *seen = *writes;
+        Change::Changed
+    }
 }
 
 #[derive(Default)]
-pub struct FakeSystemd(Mutex<Inner>);
+pub struct FakeSystemd(Mutex<Inner>, Arc<Pulse>);
 
 /// A loaded unit with the given state.
 #[must_use]
@@ -73,8 +146,12 @@ fn scope_name(scope: Scope) -> &'static str {
 
 impl FakeSystemd {
     /// The state; a test that panicked while holding it leaves it as it was.
-    fn inner(&self) -> MutexGuard<'_, Inner> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    fn inner(&self) -> Guard<'_> {
+        Guard {
+            inner: self.0.lock().unwrap_or_else(PoisonError::into_inner),
+            pulse: &self.1,
+            written: false,
+        }
     }
 
     /// A fake whose user units are loaded from the `.service` files in `dir` at `daemon-reload`.
@@ -101,7 +178,7 @@ impl FakeSystemd {
 
     /// How many `properties_many` calls were made.
     pub fn batches(&self) -> u32 {
-        self.inner().batches
+        self.inner().batches.load(Ordering::Relaxed)
     }
 
     /// While set, kanata exits with an error each time it is started.
@@ -193,6 +270,19 @@ impl FakeSystemd {
 }
 
 impl Systemd for FakeSystemd {
+    fn watch_unit(
+        &self,
+        _scope: Scope,
+        _unit: &str,
+    ) -> Result<Option<Box<dyn UnitChanges>>, SystemdError> {
+        self.check_bus()?;
+        let seen = *self.1.writes();
+        Ok(Some(Box::new(FakeWatch {
+            pulse: self.1.clone(),
+            seen: Mutex::new(seen),
+        })))
+    }
+
     fn daemon_reload(&self, scope: Scope) -> Result<(), SystemdError> {
         self.check_bus()?;
         let mut inner = self.inner();
@@ -312,7 +402,7 @@ impl Systemd for FakeSystemd {
         units: &[String],
     ) -> Result<Vec<UnitProperties>, SystemdError> {
         self.check_bus()?;
-        self.inner().batches += 1;
+        self.inner().batches.fetch_add(1, Ordering::Relaxed);
         Ok(units.iter().map(|u| self.lookup(scope, u)).collect())
     }
 
