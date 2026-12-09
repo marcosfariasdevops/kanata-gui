@@ -11,6 +11,7 @@ use kanata_gui_core::log;
 use kanata_gui_core::presets::{self, Imported, List, Refusal};
 use kanata_gui_core::service::Systemd;
 use kanata_gui_core::store::{Loaded, Store};
+use kanata_gui_core::templates::Template;
 use kanata_gui_core::text::{self, Message};
 use kanata_gui_core::text_preset;
 
@@ -33,6 +34,7 @@ where
         let result = match input {
             Input::SelectPreset(name, confirmed) => self.select(name, confirmed),
             Input::CreatePreset => self.create(),
+            Input::CreateFromTemplate(template) => self.create_from_template(template),
             Input::DuplicatePreset(name) => self.duplicate(&name),
             Input::RenamePreset(from, to) => self.rename(&from, to),
             Input::DeletePreset(name) => self.delete(&name),
@@ -350,6 +352,17 @@ where
             dangers,
         }));
         true
+    }
+
+    /// Makes a preset of the template, named as the template is, on the layout in use.
+    fn create_from_template(&mut self, template: Template) -> Result<(), Refusal> {
+        let base = text::show(&template.name()).text;
+        let layout = self.layout_check().current();
+        let name = self.on_store(|store, list| {
+            presets::create_from_template(store, list, &base, layout, template)
+        })?;
+        log::info(&format!("made the preset {name} from a template"));
+        Ok(())
     }
 
     fn duplicate(&mut self, source: &str) -> Result<(), Refusal> {

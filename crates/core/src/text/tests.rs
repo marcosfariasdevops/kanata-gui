@@ -64,6 +64,12 @@ fn the_presets() -> Vec<Message> {
             name: s("text"),
             words: s("cmd"),
         },
+        Message::TemplateCapsEscCtrl,
+        Message::TemplateCapsEscCtrlAbout,
+        Message::TemplateHomeRowMods,
+        Message::TemplateHomeRowModsAbout,
+        Message::TemplateNavigationLayer,
+        Message::TemplateNavigationLayerAbout,
         Message::PresetCopyName { name: s("work") },
         Message::PresetTooNew,
         Message::PresetUnreadable {

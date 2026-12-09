@@ -98,6 +98,12 @@ Kirigami.ScrollablePage {
             onTriggered: page.presets.create()
         },
         Kirigami.Action {
+            objectName: "newFromTemplate"
+            text: Words.newFromTemplate
+            icon.name: "document-new"
+            onTriggered: templateDialog.open()
+        },
+        Kirigami.Action {
             objectName: "newTextPreset"
             text: Words.newTextPreset
             icon.name: "document-new"
@@ -291,6 +297,58 @@ Kirigami.ScrollablePage {
                     Controls.ToolTip.text: text
                     Controls.ToolTip.visible: hovered
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                }
+            }
+        }
+    }
+
+    // the templates a new preset can start from: a choice makes the preset at once
+    KirigamiDialogs.Dialog {
+        id: templateDialog
+
+        objectName: "templateDialog"
+        title: Words.templatesTitle
+        standardButtons: KirigamiDialogs.Dialog.Cancel
+        preferredWidth: Kirigami.Units.gridUnit * 30
+
+        ColumnLayout {
+            spacing: 0
+
+            Repeater {
+                model: page.presets.templateCount()
+
+                delegate: Controls.ItemDelegate {
+                    id: option
+
+                    required property int index
+
+                    Layout.fillWidth: true
+                    objectName: "template" + option.index
+                    text: page.presets.templateName(option.index)
+                    Accessible.name: option.text
+                    Accessible.description: page.presets.templateAbout(option.index)
+                    onClicked: {
+                        templateDialog.close();
+                        page.presets.createFromTemplate(option.index);
+                    }
+
+                    contentItem: ColumnLayout {
+                        spacing: Kirigami.Units.smallSpacing
+
+                        Controls.Label {
+                            Layout.fillWidth: true
+                            text: option.text
+                            font.bold: true
+                            elide: Text.ElideRight
+                        }
+
+                        Controls.Label {
+                            Layout.fillWidth: true
+                            text: page.presets.templateAbout(option.index)
+                            color: Kirigami.Theme.disabledTextColor
+                            wrapMode: Text.Wrap
+                        }
+                    }
                 }
             }
         }

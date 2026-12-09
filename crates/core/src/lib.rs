@@ -24,6 +24,7 @@ pub mod service;
 pub mod settings;
 pub mod setup;
 pub mod store;
+pub mod templates;
 pub mod text;
 pub mod text_preset;
 pub mod transfer;
