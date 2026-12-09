@@ -47,8 +47,8 @@ use crate::parts::{Find, Parts};
 use crate::shortcuts::{ShortcutAction, ShortcutEvent, Shortcuts, ShortcutsSeam};
 use crate::state::{
     Access, Answered, ApplyError, Changes, Checks, CustomLayout, Data, Event, KanataState,
-    LayerText, Link, LoginUnit, Notice, Order, QuitNote, Refused, StartError, StopError, Undone,
-    Unit,
+    LayerText, Link, LoginUnit, Notice, Order, QuitNote, Recording, Refused, StartError, StopError,
+    Undone, Unit,
 };
 use crate::tray::{Tray, TrayEvent, TraySeam};
 
@@ -56,6 +56,7 @@ mod changes;
 mod geometry;
 mod live;
 mod presets;
+mod record;
 mod settings;
 mod setup;
 mod unit;
@@ -297,6 +298,10 @@ pub(crate) enum Input {
     ChangeChord(Box<ChordChange>),
     /// Change the preset's leader sequences (#70).
     ChangeSequence(Box<SequenceChange>),
+    /// Pause kanata and read the keys for a macro (#69).
+    StartRecording,
+    /// End the recording, and start kanata again if it ran before.
+    StopRecording,
     /// Read the machine's keyboards again.
     RefreshKeyboards,
     /// Show this preset; true once the user confirmed that the changes go.
@@ -542,6 +547,9 @@ struct Runner<S, E> {
     shortcuts: Option<Arc<dyn Shortcuts>>,
     /// Whether the window is on screen, for a run that keeps it hidden while a tray host shows the app.
     presence: Presence,
+    /// Where the recording of a macro stands (#69), and whether it stopped kanata, which its end starts again.
+    recording: Recording,
+    resume_after_recording: bool,
 }
 
 /// What the checks look for and found: the kanata programs and the units that may be in the way.
@@ -749,6 +757,8 @@ where
             autostart,
             shortcuts,
             presence: Presence::Shown,
+            recording: Recording::Off,
+            resume_after_recording: false,
             settings,
             remembered,
             window,
@@ -1684,6 +1694,8 @@ where
             | Input::UnitChanged(_)
             | Input::UnitWatchEnded(_)
             | Input::SetUnitAtLogin(_)) => self.handle_unit(input),
+            Input::StartRecording => self.start_recording(),
+            Input::StopRecording => self.stop_recording(),
             input @ (Input::ChangeSettings(_)
             | Input::UseBundledKanata
             | Input::PickLayout(_)
@@ -1900,6 +1912,8 @@ where
 
     /// Quits at once when kanata surely does not run, and asks first otherwise.
     fn quit(&mut self) {
+        // a recording stopped kanata, which runs again before the app goes
+        self.stop_recording();
         // the last poll may be a tick old
         self.poll();
         self.publish();

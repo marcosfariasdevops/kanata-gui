@@ -251,6 +251,16 @@ impl Headless {
         self.session.set_defcfg_options(options);
     }
 
+    /// The user started recording a macro by typing it (#69): kanata pauses while the keys are read.
+    pub fn start_recording(&self) {
+        self.session.start_recording();
+    }
+
+    /// The user ended the recording: kanata runs again if it ran before.
+    pub fn stop_recording(&self) {
+        self.session.stop_recording();
+    }
+
     /// The user changed the preset's chords: added one, changed or removed one, or set their idle time (#43).
     pub fn change_chord(&self, change: ChordChange) {
         self.session.change_chord(change);

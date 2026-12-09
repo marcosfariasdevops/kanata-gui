@@ -79,8 +79,8 @@ pub use shortcuts::{
 pub use state::{
     Access, Answered, ApplyError, Changes, Checks, CustomLayout, DangerAsk, Data, Event,
     GeometryDraft, GeometryRow, ImportClash, KanataState, KanataWords, LayerText, Link, LoginUnit,
-    Notice, Offer, Order, QuitNote, Refused, SelectNote, Severity, StartError, StopError,
-    TextChecked, TextOpened, TextWarned, Undone, Unit, Verdict, danger_message,
+    Notice, Offer, Order, QuitNote, Recording, Refused, SelectNote, Severity, StartError,
+    StopError, TextChecked, TextOpened, TextWarned, Undone, Unit, Verdict, danger_message,
 };
 use thread::Input;
 pub use tray::{BACKGROUND, DbusTray, Tray, TrayEvent, TraySeam, background_owned, system_seams};
@@ -165,6 +165,19 @@ impl Session {
     /// Stop kanata.
     pub fn stop_kanata(&self) {
         self.send(Input::Stop);
+    }
+
+    /// Start recording a macro by typing it (#69, [ADR 0034](../../../docs/adr/0034-record-macros-with-kanata-paused.md)):
+    /// kanata, which grabs the keyboard, is stopped so that the window reads the keys as the keyboard sends them. Told with
+    /// [`Event::Recording`]: `Pausing` while kanata stops, then `On`; at once `On` when kanata does not run. Ignored while
+    /// a start or a stop runs, or while recording already.
+    pub fn start_recording(&self) {
+        self.send(Input::StartRecording);
+    }
+
+    /// End the recording: kanata starts again if the recording stopped it, and [`Event::Recording`] tells `Off`.
+    pub fn stop_recording(&self) {
+        self.send(Input::StopRecording);
     }
 
     /// Ask for the keyboard access: the setup helper adds the user to the `input` and `uinput` groups, behind an

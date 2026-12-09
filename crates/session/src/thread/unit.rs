@@ -26,8 +26,10 @@ where
                 self.state.busy = false;
                 self.poll();
                 self.publish();
+                let stopped = result.is_ok();
                 (self.emit)(Event::Stopped(result));
                 self.restart_pending_change();
+                self.recording_stopped(stopped);
             }
             Input::Link(generation, event) => {
                 if self.is_current(generation) {

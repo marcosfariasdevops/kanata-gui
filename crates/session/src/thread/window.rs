@@ -17,7 +17,11 @@ where
         match input {
             Input::WindowState(state) => self.remember_window(state),
             Input::Quit => self.quit(),
-            Input::QuitConfirmed => (self.emit)(Event::Window(Order::Quit { code: 0 })),
+            Input::QuitConfirmed => {
+                // a recording stopped kanata, which runs again before the app goes
+                self.stop_recording();
+                (self.emit)(Event::Window(Order::Quit { code: 0 }));
+            }
             Input::WindowClosed => self.window_closed(),
             Input::Raise(token) => self.raise_window(token),
             Input::SetAutostart(on) => self.set_autostart(on),

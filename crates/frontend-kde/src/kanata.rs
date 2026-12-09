@@ -253,6 +253,7 @@ impl ffi::Kanata {
             | Event::LayerRefused(_)
             | Event::ChordRefused(_)
             | Event::SequenceRefused(_)
+            | Event::Recording(_)
             | Event::DefcfgRefused(_)
             | Event::Access(_)
             | Event::Checks(_)
