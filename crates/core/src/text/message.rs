@@ -123,6 +123,12 @@ pub enum Message {
         path: String,
         reason: String,
     },
+    JournalOnHost {
+        command: String,
+    },
+    SetupOnHost {
+        commands: String,
+    },
     StartInterrupted,
     StopInterrupted,
     // Another kanata that would fight ours for the keyboard.
@@ -338,6 +344,16 @@ impl Message {
             )
             .with("path", path)
             .with("reason", reason),
+            Self::JournalOnHost { command } => tr(
+                "@info:status the journal cannot be read from a Flatpak; {command} is a command to run on the host",
+                "The journal is not available in a Flatpak. On the host, run: {command}",
+            )
+            .with("command", command),
+            Self::SetupOnHost { commands } => tr(
+                "@info:status a Flatpak cannot set up keyboard access; {commands} are shell commands, one per line",
+                "A Flatpak cannot set up keyboard access. Run these commands on the host, then log out and back in:\n{commands}",
+            )
+            .with("commands", commands),
             Self::StartInterrupted => tr(
                 "@info:status why a start failed",
                 "The start ended without an answer; look at kanata's state",

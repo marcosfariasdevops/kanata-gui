@@ -17,6 +17,9 @@ xkbcommon = { version = "0.9", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
+zbus.workspace = true
+# why: the timer of the job wait; zbus 6 drives its connections on this runtime already, so it adds no crate
+zruntime = { version = "0.2", features = ["helper"] }
 
 [lints]
 workspace = true

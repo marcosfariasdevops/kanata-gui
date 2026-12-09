@@ -9,6 +9,7 @@ pub mod kbd;
 pub mod keys;
 pub mod layout;
 pub mod preset;
+pub mod sandbox;
 pub mod service;
 pub mod settings;
 pub mod store;
