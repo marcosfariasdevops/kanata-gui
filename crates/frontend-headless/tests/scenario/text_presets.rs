@@ -472,7 +472,11 @@ fn a_text_larger_than_a_preset_can_be_is_not_read_or_switched_to() {
     fs::write(world.dirs().config.join("presets").join("big.kbd"), &big).unwrap();
     let mut app = running_default(&world, TEXT);
 
-    let l = list(&mut app, "the list", |l| l.get("big").is_some());
+    // a new preset brings the list again
+    app.ui.create_text_preset();
+    let l = list(&mut app, "the list", |l| {
+        l.get("big").is_some() && l.get("New text preset").is_some()
+    });
     assert!(matches!(
         l.get("big").unwrap().status,
         kanata_gui_core::store::Status::Invalid(_)
