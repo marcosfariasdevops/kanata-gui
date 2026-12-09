@@ -1,5 +1,6 @@
 //! The session thread and the threads it starts.
 
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
@@ -7,15 +8,28 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use kanata_gui_core::activate::{self, Activated, Setup, activate};
+use kanata_gui_core::conflict::{self, ProcessLister};
+use kanata_gui_core::first_run::{self, KanataCheck, LayoutCheck, Others};
 use kanata_gui_core::kanata::locate::Located;
 use kanata_gui_core::kanata::tcp::{self, KanataLink};
-use kanata_gui_core::service::{Service, ServiceError, Status, Systemd, SystemdError};
+use kanata_gui_core::keyboard::{KeyboardView, Mappings};
+use kanata_gui_core::layout::{Layout as Geometry, LayoutId};
+use kanata_gui_core::sandbox::UinputSetup;
+use kanata_gui_core::service::{
+    Change, Scope, Service, ServiceError, Status, Systemd, SystemdError, UNIT_NAME, UinputAccess,
+    UnitChanges,
+};
 use kanata_gui_core::settings::{Settings, Slot, State, WindowState};
-use kanata_gui_core::store::Store;
+use kanata_gui_core::setup::{Outcome, Verb};
+use kanata_gui_core::store::{Loaded, Store};
+use kanata_gui_core::text::Message;
+use kanata_gui_core::xkb::Names;
 
 use crate::layout::{Found, Layout};
-use crate::parts::Parts;
-use crate::state::{Event, KanataState, Link, Order, QuitNote, StartError, StopError, Unit};
+use crate::parts::{Find, Parts};
+use crate::state::{
+    Access, Checks, Event, KanataState, Link, Notice, Order, QuitNote, StartError, StopError, Unit,
+};
 
 /// How often a link's thread looks whether it should stop.
 const LINK_POLL: Duration = Duration::from_millis(50);
@@ -31,14 +45,36 @@ pub(crate) enum Input {
     /// The window was closed or Quit was chosen.
     Quit,
     QuitConfirmed,
+    /// A second launch asked for the window, with its activation token if it had one.
+    Raise(Option<String>),
+    /// Run the setup helper with this verb.
+    Setup(Verb),
+    /// Run the first-run checks again.
+    CheckAgain,
+    /// Clear the kanata the settings name, so the bundled one runs.
+    UseBundledKanata,
+    /// Stop and disable another kanata's user unit.
+    StopOther(String),
+    /// Write the physical layout the user picked to the settings.
+    PickLayout(LayoutId),
+    /// The checks' look with this generation ended: what it found, or nothing when its thread ended without an answer.
+    Looked(u64, Option<(Located, Others)>),
+    /// The stop of another kanata's unit ended.
+    OtherStopped(String, Result<(), SystemdError>),
     /// The session was dropped.
     Halt,
     Started(Result<(Activated, BoxedLink), StartError>),
     Stopped(Result<(), StopError>),
+    /// A run of the setup helper ended.
+    SetupEnded(Verb, Outcome),
     /// An event of the link with this generation.
     Link(u64, tcp::Event),
     /// The link with this generation closed its events.
     LinkEnded(u64),
+    /// The watch with this generation heard systemd announce a change of the unit.
+    UnitChanged(u64),
+    /// The watch with this generation is over: the bus went away.
+    UnitWatchEnded(u64),
 }
 
 /// Sends its answer to the session thread, or `fallback` when dropped without one: the thread that holds it
@@ -65,6 +101,25 @@ impl Drop for Answer {
     }
 }
 
+/// Tells the session thread each time systemd announces a change of the unit, until stopped or the watch is over.
+fn announce(changes: &dyn UnitChanges, generation: u64, stop: &AtomicBool, input: &Sender<Input>) {
+    while !stop.load(Ordering::Relaxed) {
+        match changes.wait(LINK_POLL) {
+            Change::Changed => {
+                if input.send(Input::UnitChanged(generation)).is_err() {
+                    break;
+                }
+            }
+            Change::Quiet => {}
+            Change::Ended => {
+                // why: a failed send means the session was dropped, and nobody is left to tell
+                input.send(Input::UnitWatchEnded(generation)).ok();
+                break;
+            }
+        }
+    }
+}
+
 /// A link's thread; dropping this stops it, and with it the link.
 struct LinkHandle {
     generation: u64,
@@ -72,6 +127,18 @@ struct LinkHandle {
 }
 
 impl Drop for LinkHandle {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+/// A watch's thread; dropping this stops it.
+struct WatchHandle {
+    generation: u64,
+    stop: Arc<AtomicBool>,
+}
+
+impl Drop for WatchHandle {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
     }
@@ -85,8 +152,37 @@ struct Runner<S, E> {
     published: Option<KanataState>,
     /// What the layout source said at the last poll; the layout is published when it changes.
     layout: Option<Found>,
+    /// The layout published last, whose labels the keyboard view shows.
+    labels: Option<Layout>,
+    /// The active preset as it was last read: what the keyboard view shows the actions of.
+    preset: Option<Loaded>,
+    /// The keyboard view sent last, and whether what it is made of changed since.
+    keyboard: Option<KeyboardView>,
+    keyboard_stale: bool,
     link: Option<LinkHandle>,
+    /// The keyboard access as last read.
+    access: Access,
+    /// What the checks' last look found: the kanata a start would run, and every other kanata.
+    kanata_check: KanataCheck,
+    others: Others,
+    /// Why the last stop of another kanata failed.
+    stop_failed: Option<Message>,
+    /// kanata's own config, as last looked for.
+    kanata_config: Option<PathBuf>,
+    /// The generation of the last look, whose answer is the one that counts, and of the last one answered: a look is
+    /// under way while they differ.
+    look: u64,
+    answered: u64,
+    /// A stop of another kanata's unit is under way.
+    stopping: bool,
+    /// The checks sent last.
+    checks: Option<Checks>,
     generation: u64,
+    /// The watch on the unit, while there is one: the unit is read when it announces a change.
+    watch: Option<WatchHandle>,
+    /// The last tick: the layout is asked for and the link settled at each.
+    ticked: Instant,
+    /// The last read of the unit.
     polled: Instant,
     /// A start or stop ran since the journal was read: a failure now is a new one.
     journal_stale: bool,
@@ -94,6 +190,8 @@ struct Runner<S, E> {
     remembered: Slot<State>,
     /// The frontend's own window, when it keeps one.
     window: Option<Slot<WindowState>>,
+    /// The notice about the kanata program sent last.
+    notice: Option<Notice>,
     /// The port the link goes to: the one the last start used, or the setting at start-up. A change of the setting
     /// is for the next start.
     link_port: u16,
@@ -106,13 +204,18 @@ where
 {
     let parts = Parts {
         systemd: Arc::new(parts.systemd),
+        sandbox: parts.sandbox,
         connect: parts.connect,
         kanata: parts.kanata,
         uinput: parts.uinput,
+        setup: parts.setup,
+        processes: parts.processes,
+        uid: parts.uid,
         dirs: parts.dirs,
         layout: parts.layout,
         default_port: parts.default_port,
         tick: parts.tick,
+        safety: parts.safety,
         wait: parts.wait,
         journal_lines: parts.journal_lines,
     };
@@ -121,6 +224,11 @@ where
         let remembered = Slot::open(&parts.dirs.state);
         let window = parts.dirs.window.as_deref().map(Slot::open);
         let link_port = settings.value().port.unwrap_or(parts.default_port);
+        let access = Access {
+            uinput: UinputAccess::NotMember,
+            setup: parts.sandbox.uinput_setup(),
+            busy: false,
+        };
         let mut runner = Runner {
             parts,
             input,
@@ -128,11 +236,32 @@ where
             state: KanataState::default(),
             published: None,
             layout: None,
+            labels: None,
+            preset: None,
+            keyboard: None,
+            keyboard_stale: true,
             link: None,
+            access,
+            kanata_check: KanataCheck::Unusable {
+                located: Located::NotFound {
+                    searched: Vec::new(),
+                },
+                chosen: false,
+            },
+            others: Others::default(),
+            stop_failed: None,
+            kanata_config: None,
+            look: 0,
+            answered: 0,
+            stopping: false,
+            checks: None,
             generation: 0,
+            watch: None,
+            ticked: Instant::now(),
             polled: Instant::now(),
             journal_stale: true,
             link_port,
+            notice: None,
             settings,
             remembered,
             window,
@@ -147,6 +276,7 @@ where
     E: Fn(Event),
 {
     fn run(&mut self, inputs: &Receiver<Input>) {
+        self.start_watch();
         self.poll();
         self.publish();
         let window = self.window.as_ref();
@@ -161,32 +291,218 @@ where
             (self.emit)(Event::SettingsProblem(problem.clone()));
         }
         (self.emit)(Event::Settings(self.settings.value().clone()));
+        self.read_preset();
         self.watch_layout(true);
+        self.publish_keyboard();
+        self.read_access();
+        // the first checks are whole before the window shows, so the frontend knows whether its main page waits; the look
+        // is bounded by the search's timeout per candidate and the bus's own, and nothing is served before the window shows
+        self.kanata_config = first_run::kanata_config(&self.parts.dirs.kanata_config);
+        let chosen = self.settings.value().kanata.clone();
+        let (found, others) = look(
+            &self.parts.kanata,
+            chosen.as_deref(),
+            &*self.parts.systemd,
+            &*self.parts.processes,
+            self.parts.uid,
+        );
+        self.kanata_check = KanataCheck::new(found.clone(), chosen.is_some());
+        self.others = others;
+        self.publish_checks();
         if let Some(window) = &self.window {
             (self.emit)(Event::Window(Order::Restore(*window.value())));
         }
         (self.emit)(Event::Window(Order::Show));
+        // the first one is told even when there is nothing to show: the frontend knows the search ended
+        self.notice = Notice::of(&found);
+        (self.emit)(Event::Installation(self.notice.clone()));
         loop {
-            let left = self.parts.tick.saturating_sub(self.polled.elapsed());
+            let left = self.parts.tick.saturating_sub(self.ticked.elapsed());
             match inputs.recv_timeout(left) {
                 Ok(Input::Halt) | Err(RecvTimeoutError::Disconnected) => break,
                 Ok(input) => self.handle(input),
                 Err(RecvTimeoutError::Timeout) => {}
             }
-            if self.polled.elapsed() >= self.parts.tick {
-                self.poll();
+            if self.ticked.elapsed() >= self.parts.tick {
+                self.ticked = Instant::now();
+                self.follow_unit();
                 self.watch_layout(false);
             }
             self.publish();
+            self.publish_keyboard();
+            self.publish_checks();
         }
+    }
+
+    /// The physical layout: the one the settings hold, or the guess from the published layout.
+    fn layout_check(&self) -> LayoutCheck {
+        let fallback = Names::fallback();
+        let names = self.labels.as_ref().map_or(&fallback, |l| &l.names);
+        LayoutCheck {
+            chosen: self.settings.value().layout,
+            guess: first_run::guess_layout(names),
+        }
+    }
+
+    /// Sends the checks when they differ from the ones sent last.
+    fn publish_checks(&mut self) {
+        let checks = Checks {
+            kanata: self.kanata_check.clone(),
+            access: self.access.clone(),
+            others: self.others.clone(),
+            stop_failed: self.stop_failed.clone(),
+            layout: self.layout_check(),
+            config: self.kanata_config.clone(),
+            busy: self.look != self.answered || self.stopping,
+        };
+        if self.checks.as_ref() != Some(&checks) {
+            self.checks = Some(checks.clone());
+            (self.emit)(Event::Checks(Box::new(checks)));
+        }
+    }
+
+    /// Looks again, on its own thread, for the kanata to run and for other kanata; kanata's own config is looked for at
+    /// once. A look under way is left to end, and its answer ignored.
+    fn look_again(&mut self) {
+        self.look += 1;
+        self.kanata_config = first_run::kanata_config(&self.parts.dirs.kanata_config);
+        let (find, chosen, systemd, processes, uid, generation) = (
+            self.parts.kanata.clone(),
+            self.settings.value().kanata.clone(),
+            self.parts.systemd.clone(),
+            self.parts.processes.clone(),
+            self.parts.uid,
+            self.look,
+        );
+        let answer = Answer {
+            input: self.input.clone(),
+            fallback: Some(Input::Looked(generation, None)),
+        };
+        thread::spawn(move || {
+            let found = look(&find, chosen.as_deref(), &*systemd, &*processes, uid);
+            answer.send(Input::Looked(generation, Some(found)));
+        });
+    }
+
+    /// Takes what the look with `generation` found, when it is the last one; `None` keeps what the one before found.
+    fn looked(&mut self, generation: u64, found: Option<(Located, Others)>) {
+        if generation != self.look {
+            return;
+        }
+        self.answered = generation;
+        if let Some((found, others)) = found {
+            let chosen = self.settings.value().kanata.is_some();
+            self.kanata_check = KanataCheck::new(found.clone(), chosen);
+            self.others = others;
+            self.tell_installation(&found);
+        }
+    }
+
+    /// Stops and disables another kanata's user unit on its own thread, then looks again.
+    fn stop_other(&mut self, unit: String) {
+        // only a unit the checks offered to stop, and one at a time
+        let offered = self
+            .others
+            .found
+            .iter()
+            .any(|other| other.stop_unit.as_ref() == Some(&unit));
+        if self.stopping || !offered {
+            return;
+        }
+        self.stopping = true;
+        let systemd = self.parts.systemd.clone();
+        let answer = Answer {
+            input: self.input.clone(),
+            fallback: Some(Input::OtherStopped(
+                unit.clone(),
+                Err(SystemdError(
+                    "the stop's thread ended without an answer".to_owned(),
+                )),
+            )),
+        };
+        thread::spawn(move || {
+            let result = conflict::stop_and_disable(&*systemd, &unit);
+            answer.send(Input::OtherStopped(unit, result));
+        });
+    }
+
+    /// Reads the unit when its watch is silent for `safety`, or at every tick while there is none and a new one is
+    /// not possible; otherwise only makes or drops the link to match what was read last.
+    fn follow_unit(&mut self) {
+        let started = self.watch.is_none() && self.start_watch();
+        if started || self.watch.is_none() || self.polled.elapsed() >= self.parts.safety {
+            self.poll();
+        } else {
+            self.settle_link();
+        }
+    }
+
+    /// Starts following the unit's announcements; whether a watch is running now. The unit is read once after it
+    /// starts, since a change before it is missed.
+    fn start_watch(&mut self) -> bool {
+        let Ok(Some(changes)) = self.parts.systemd.watch_unit(Scope::User, UNIT_NAME) else {
+            return false;
+        };
+        self.generation += 1;
+        let generation = self.generation;
+        let stop = Arc::new(AtomicBool::new(false));
+        self.watch = Some(WatchHandle {
+            generation,
+            stop: stop.clone(),
+        });
+        let input = self.input.clone();
+        thread::spawn(move || announce(changes.as_ref(), generation, &stop, &input));
+        true
     }
 
     /// Asks the layout source and publishes the layout when its answer is not the one published, or when `first`.
     fn watch_layout(&mut self, first: bool) {
         let found = self.parts.layout.active();
         if first || found != self.layout {
-            (self.emit)(Event::Layout(Box::new(Layout::resolve(found.as_ref()))));
+            let layout = Layout::resolve(found.as_ref());
+            (self.emit)(Event::Layout(Box::new(layout.clone())));
+            self.labels = Some(layout);
             self.layout = found;
+            self.keyboard_stale = true;
+        }
+    }
+
+    /// Reads the active preset again: the one a start would run. A store that cannot be read, or holds no preset the app
+    /// can read, leaves none, and the view shows every key as its cap says, as the default preset would.
+    fn read_preset(&mut self) {
+        let wanted = self.remembered.value().active_preset.clone();
+        self.preset = Store::open(&self.parts.dirs.config).ok().and_then(|store| {
+            let name = store.resolve_active(wanted.as_deref()).ok()??;
+            store.load(&name).ok()
+        });
+        self.keyboard_stale = true;
+    }
+
+    /// Sends the keyboard view when what it is made of changed and the view with it.
+    fn publish_keyboard(&mut self) {
+        if !self.keyboard_stale {
+            return;
+        }
+        let Some(labels) = &self.labels else {
+            return;
+        };
+        self.keyboard_stale = false;
+        let chosen = self.layout_check().current();
+        let (geometry, mappings) = match &self.preset {
+            Some(Loaded::App(preset)) => (
+                preset.layout,
+                Mappings::Preset {
+                    preset,
+                    live_layer: self.state.layer.as_deref(),
+                },
+            ),
+            Some(Loaded::Text(_)) => (chosen, Mappings::Text),
+            None => (chosen, Mappings::Identity),
+        };
+        let view = KeyboardView::new(&Geometry::builtin(geometry), &labels.labels, mappings);
+        if self.keyboard.as_ref() != Some(&view) {
+            self.keyboard = Some(view.clone());
+            (self.emit)(Event::Keyboard(Box::new(view)));
         }
     }
 
@@ -198,11 +514,25 @@ where
             .unwrap_or(self.parts.default_port)
     }
 
+    /// Tells the frontend what a search found, when it is not what it was told before.
+    fn tell_installation(&mut self, found: &Located) {
+        let notice = Notice::of(found);
+        if self.notice != notice {
+            self.notice.clone_from(&notice);
+            (self.emit)(Event::Installation(notice));
+        }
+    }
+
     fn change_settings(&mut self, settings: Settings) {
+        let new_kanata = settings.kanata != self.settings.value().kanata;
         if let Err(problem) = self.settings.set(settings) {
             (self.emit)(Event::SettingsProblem(problem));
         }
         (self.emit)(Event::Settings(self.settings.value().clone()));
+        self.read_preset();
+        if new_kanata {
+            self.look_again();
+        }
     }
 
     /// Remembers the preset a start ran.
@@ -236,6 +566,7 @@ where
 
     fn service(&self) -> Service<Arc<S>> {
         Service::new(self.parts.systemd.clone(), self.parts.dirs.units.clone())
+            .in_sandbox(self.parts.sandbox.clone())
     }
 
     fn handle(&mut self, input: Input) {
@@ -246,11 +577,41 @@ where
             Input::WindowState(state) => self.remember_window(state),
             Input::Halt => {}
             Input::Quit => self.quit(),
+            Input::Raise(token) => (self.emit)(Event::Window(Order::Raise(token))),
             Input::QuitConfirmed => (self.emit)(Event::Window(Order::Quit { code: 0 })),
+            Input::Setup(verb) => self.set_up(verb),
+            Input::CheckAgain => {
+                self.stop_failed = None;
+                self.look_again();
+            }
+            Input::UseBundledKanata => self.change_settings(Settings {
+                kanata: None,
+                ..self.settings.value().clone()
+            }),
+            Input::PickLayout(layout) => self.change_settings(Settings {
+                layout: Some(layout),
+                ..self.settings.value().clone()
+            }),
+            Input::StopOther(unit) => self.stop_other(unit),
+            Input::Looked(generation, found) => self.looked(generation, found),
+            Input::OtherStopped(unit, result) => {
+                self.stopping = false;
+                self.stop_failed = result.err().map(|e| Message::CheckStopFailed {
+                    unit,
+                    detail: e.to_string(),
+                });
+                self.look_again();
+            }
+            Input::SetupEnded(verb, outcome) => {
+                self.access.busy = false;
+                self.read_access();
+                (self.emit)(Event::SetupEnded { verb, outcome });
+            }
             Input::Started(result) => {
                 self.state.busy = false;
                 let result = result.map(|(activated, link)| {
                     self.remember(&activated.preset);
+                    self.read_preset();
                     self.adopt(link);
                     self.state.link = Link::Connected {
                         version: activated.version.clone(),
@@ -273,6 +634,24 @@ where
                     self.hear(event);
                 }
             }
+            Input::UnitChanged(generation) => {
+                if self
+                    .watch
+                    .as_ref()
+                    .is_some_and(|w| w.generation == generation)
+                {
+                    self.poll();
+                }
+            }
+            Input::UnitWatchEnded(generation) => {
+                if self
+                    .watch
+                    .as_ref()
+                    .is_some_and(|w| w.generation == generation)
+                {
+                    self.watch = None;
+                }
+            }
             Input::LinkEnded(generation) => {
                 // the next poll makes a new one if kanata is up
                 if self.is_current(generation) {
@@ -280,6 +659,36 @@ where
                 }
             }
         }
+    }
+
+    /// Reads the keyboard access anew and sends it.
+    fn read_access(&mut self) {
+        self.access.uinput = (self.parts.uinput)();
+        (self.emit)(Event::Access(self.access.clone()));
+    }
+
+    /// Runs the setup helper on its own thread, since pkexec waits for the user's password; in a Flatpak, answers with
+    /// the host's commands at once ([ADR 0014](../../../docs/adr/0014-privileged-setup.md)).
+    fn set_up(&mut self, verb: Verb) {
+        if self.access.busy {
+            return;
+        }
+        if let UinputSetup::HostCommands(commands) = &self.access.setup {
+            let outcome = Outcome::OnHost(commands.clone());
+            (self.emit)(Event::SetupEnded { verb, outcome });
+            return;
+        }
+        self.access.busy = true;
+        (self.emit)(Event::Access(self.access.clone()));
+        let setup = self.parts.setup.clone();
+        let answer = Answer {
+            input: self.input.clone(),
+            fallback: Some(Input::SetupEnded(
+                verb,
+                Outcome::Failed("the setup's thread ended without an answer".to_owned()),
+            )),
+        };
+        thread::spawn(move || answer.send(Input::SetupEnded(verb, setup(verb))));
     }
 
     /// Quits at once when kanata surely does not run, and asks first otherwise.
@@ -320,7 +729,7 @@ where
             parts.dirs.state.clone(),
             parts.wait,
         );
-        let (port, layout) = (self.port(), self.settings.value().layout);
+        let (port, layout) = (self.port(), self.layout_check().current());
         self.link_port = port;
         let wanted = self.remembered.value().active_preset.clone();
         let answer = Answer {
@@ -388,9 +797,7 @@ where
                     Unit::Failed { journal, .. } if !self.journal_stale && !journal.is_empty() => {
                         journal.clone()
                     }
-                    _ => service
-                        .journal(self.parts.journal_lines)
-                        .unwrap_or_default(),
+                    _ => service.journal_or_reason(self.parts.journal_lines),
                 };
                 self.journal_stale = false;
                 Unit::from_status(status, journal)
@@ -399,6 +806,11 @@ where
             Err(ServiceError::Systemd(e)) => Unit::Unreachable(e),
             Err(e) => Unit::Unreachable(SystemdError(e.to_string())),
         };
+        self.settle_link();
+    }
+
+    /// Makes or drops the link to match the unit's state.
+    fn settle_link(&mut self) {
         // a start or stop handles the link itself; systemd out of reach says nothing about kanata
         if self.state.busy || matches!(self.state.unit, Unit::Unknown | Unit::Unreachable(_)) {
             return;
@@ -475,8 +887,24 @@ where
     /// Sends kanata's state when it changed since it was last sent.
     fn publish(&mut self) {
         if self.published.as_ref() != Some(&self.state) {
+            if self.published.as_ref().map(|p| &p.layer) != Some(&self.state.layer) {
+                self.keyboard_stale = true;
+            }
             self.published = Some(self.state.clone());
             (self.emit)(Event::Kanata(self.state.clone()));
         }
     }
+}
+
+/// Looks for the kanata a start would run (`chosen` is the one the settings name) and for other kanata. Both block: the
+/// candidates run, and systemd is asked.
+fn look<S: Systemd>(
+    find: &Find,
+    chosen: Option<&Path>,
+    systemd: &S,
+    processes: &(dyn ProcessLister + Send + Sync),
+    uid: u32,
+) -> (Located, Others) {
+    let others = first_run::others(&conflict::detect(systemd, processes, uid, &[]));
+    (find(chosen), others)
 }

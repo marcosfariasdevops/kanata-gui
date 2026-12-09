@@ -18,7 +18,8 @@ use kanata_gui_core::activate::{Setup, activate};
 use kanata_gui_core::kanata::locate::{Located, Version, candidates, locate};
 use kanata_gui_core::kanata::tcp::{Event, KanataLink, TcpLink, Timing};
 use kanata_gui_core::layout::LayoutId;
-use kanata_gui_core::service::systemctl::Systemctl;
+use kanata_gui_core::sandbox::Sandbox;
+use kanata_gui_core::service::dbus::DbusSystemd;
 use kanata_gui_core::service::{Service, default_port, uinput_access};
 use kanata_gui_core::store::Store;
 
@@ -87,7 +88,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     let store = Store::open(&config.join("kanata-gui"))?;
-    let service = Service::new(Systemctl::default(), config.join("systemd/user"));
+    let service = Service::new(DbusSystemd::new(Sandbox::None), config.join("systemd/user"));
     let setup = Setup {
         kanata,
         state_dir: state.join("kanata-gui"),

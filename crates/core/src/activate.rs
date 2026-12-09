@@ -273,7 +273,7 @@ fn wait_for_layer<S: Systemd>(
     }
     Err(Error::NoAnswer {
         status: service.status()?,
-        journal: service.journal(JOURNAL_LINES).unwrap_or_default(),
+        journal: service.journal_or_reason(JOURNAL_LINES),
     })
 }
 

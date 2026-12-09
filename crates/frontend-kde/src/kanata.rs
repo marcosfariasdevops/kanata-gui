@@ -1,13 +1,14 @@
 //! kanata's state as a `QObject`: the session's events converted for the QML, and the user's commands forwarded to
-//! it (ADR 0008). The object starts the one session as QML creates it; it decides nothing.
+//! it (ADR 0008). The object starts the one session (`hub`) as QML creates it; it decides nothing.
 
 use core::pin::Pin;
 
-use cxx_qt::{CxxQtType, Threading};
+use cxx_qt::Threading;
 use cxx_qt_lib::QString;
 use kanata_gui_core::text::Message;
-use kanata_gui_session::{Event, KanataState, Order, Parts, Session, Unit, WindowState};
+use kanata_gui_session::{Event, KanataState, Notice, Order, Session, Severity, Unit, WindowState};
 
+use crate::hub;
 use crate::text::qt;
 
 #[cxx_qt::bridge]
@@ -19,7 +20,8 @@ mod ffi {
 
     #[auto_cxx_name]
     unsafe extern "RustQt" {
-        /// kanata, as the session reports it, in finished words: `unitText` and `linkText` say the state of its unit and of
+        /// kanata, as the session reports it, in finished words (`notice`: what the app found wrong with the kanata program, with
+        /// its reason on the next line, empty when nothing; `noticeIsError`: it blocks, so it is an error and not a warning): `unitText` and `linkText` say the state of its unit and of
         /// the link, `unitIcon` names the icon of the unit's state; `failure` and `journal` say why the unit failed, under
         /// the heading `journalTitle`. `layer` is the active layer. `busy`: a start or stop runs. `canStart` and `canStop`
         /// say what to offer; `restarts`: Start restarts kanata, so it is called Restart.
@@ -36,6 +38,8 @@ mod ffi {
         #[qproperty(bool, can_start)]
         #[qproperty(bool, can_stop)]
         #[qproperty(bool, restarts)]
+        #[qproperty(QString, notice)]
+        #[qproperty(bool, notice_is_error)]
         type Kanata = super::KanataRust;
 
         /// A start or a stop ended; `error` is the words for why it failed, empty when it worked.
@@ -103,22 +107,22 @@ pub struct KanataRust {
     can_start: bool,
     can_stop: bool,
     restarts: bool,
-    session: Option<Session>,
+    notice: QString,
+    notice_is_error: bool,
 }
 
+// why: the commands forward to the frontend's one session, the hub's, and a method Qt invokes has to take self
+#[expect(
+    clippy::unused_self,
+    reason = "the commands forward to the frontend's one session, the hub's, and a method Qt invokes has to take self"
+)]
 impl ffi::Kanata {
-    fn command(&self, command: impl FnOnce(&Session)) {
-        if let Some(session) = &self.rust().session {
-            command(session);
-        }
-    }
-
     fn start(self: Pin<&mut Self>) {
-        self.command(Session::start_kanata);
+        hub::with(Session::start_kanata);
     }
 
     fn stop(self: Pin<&mut Self>) {
-        self.command(Session::stop_kanata);
+        hub::with(Session::stop_kanata);
     }
 
     fn window_state(self: Pin<&mut Self>, width: i32, height: i32, maximized: bool) {
@@ -128,19 +132,19 @@ impl ffi::Kanata {
             height: size(height),
             maximized,
         };
-        self.command(|session| session.window_state(state));
+        hub::with(|session| session.window_state(state));
     }
 
     fn window_closed(self: Pin<&mut Self>) {
-        self.command(Session::window_closed);
+        hub::with(Session::window_closed);
     }
 
     fn quit_chosen(self: Pin<&mut Self>) {
-        self.command(Session::quit_chosen);
+        hub::with(Session::quit_chosen);
     }
 
     fn quit_confirmed(self: Pin<&mut Self>) {
-        self.command(Session::quit_confirmed);
+        hub::with(Session::quit_confirmed);
     }
 
     fn show(mut self: Pin<&mut Self>, state: &KanataState) {
@@ -163,10 +167,20 @@ impl ffi::Kanata {
         self.set_busy(state.busy);
     }
 
+    /// What the search for the kanata program found: the notice, its reason under it, or nothing.
+    fn show_notice(mut self: Pin<&mut Self>, notice: Option<&Notice>) {
+        let words = notice.map_or_else(String::new, |n| {
+            format!("{}\n{}", qt(&n.message), qt(&n.detail))
+        });
+        self.as_mut().set_notice(QString::from(words.as_str()));
+        self.set_notice_is_error(notice.is_some_and(|n| n.severity == Severity::Error));
+    }
+
     /// Runs on the UI thread: one event of the session's.
     fn hear(mut self: Pin<&mut Self>, event: Event) {
         match event {
             Event::Kanata(state) => self.show(&state),
+            Event::Installation(notice) => self.show_notice(notice.as_ref()),
             Event::Started(result) => {
                 let error = result.err().map_or_default(|e| qt(&e.message()));
                 self.finished(&QString::from(error.as_str()));
@@ -176,6 +190,12 @@ impl ffi::Kanata {
                 self.finished(&QString::from(error.as_str()));
             }
             Event::Window(Order::Show) => self.show_window(),
+            Event::Window(Order::Raise(token)) => {
+                if let Some(token) = token {
+                    crate::platform::set_activation_token(&token);
+                }
+                self.show_window();
+            }
             Event::Window(Order::Restore(state)) => {
                 let size = |n: Option<u32>| n.and_then(|n| i32::try_from(n).ok()).unwrap_or(0);
                 self.restore_window(size(state.width), size(state.height), state.maximized);
@@ -184,27 +204,29 @@ impl ffi::Kanata {
                 self.confirm_quit(&QString::from(qt(&note.message()).as_str()));
             }
             Event::Window(Order::Quit { code }) => self.as_mut().quit(code),
-            // why: the settings page is #32; until then the KDE frontend shows no setting
-            Event::Settings(_) | Event::SettingsProblem(_) | Event::Layout(_) => {}
+            // why: the settings page is #32; until then the KDE frontend shows no setting. The keyboard view is the
+            // KeyboardModel's, and the layout reaches the page through it. The checks, with the keyboard access, are the
+            // Checks object's (removing the access, #63's).
+            Event::Settings(_)
+            | Event::SettingsProblem(_)
+            | Event::Layout(_)
+            | Event::Keyboard(_)
+            | Event::Access(_)
+            | Event::Checks(_)
+            | Event::SetupEnded { .. } => {}
         }
     }
 }
 
 impl cxx_qt::Initialize for ffi::Kanata {
-    fn initialize(mut self: Pin<&mut Self>) {
-        let (jobs, events) = (self.qt_thread(), self.qt_thread());
-        let session = Session::start(
-            Parts::system(env!("CARGO_PKG_NAME")),
-            move |job| {
-                // why: a failed queue means the object is gone, and with it the window
-                jobs.queue(move |_| job()).ok();
-            },
-            move |event| {
-                // why: as above
-                events.queue(move |object| object.hear(event)).ok();
-            },
-        );
-        self.as_mut().rust_mut().session = Some(session);
+    fn initialize(self: Pin<&mut Self>) {
+        let object = self.qt_thread();
+        hub::listen(move |event| {
+            let event = event.clone();
+            // a failed queue means the object is gone, and with it the window: the hub drops this listener
+            object.queue(move |object| object.hear(event)).is_ok()
+        });
+        hub::start(self.qt_thread());
     }
 }
 

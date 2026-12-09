@@ -2,6 +2,7 @@
 //! (`docs/glossary.md`); `scripts/i18n/extract.sh` reads them from the calls of [`tr`] and [`trn`] here.
 
 use super::{Entry, tr, trn};
+use crate::layout::LayoutId;
 
 /// What a frontend shows, by a typed id: a variant per message, its values as fields.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -123,6 +124,46 @@ pub enum Message {
         path: String,
         reason: String,
     },
+    // The bundled kanata, which the package installs.
+    /// The installation is broken: the bundled kanata cannot be used and nothing else was found.
+    InstallBroken,
+    /// Another kanata is used because the bundled one cannot be.
+    KanataInstead {
+        path: String,
+    },
+    BundledMissing {
+        path: String,
+    },
+    BundledTooOld {
+        path: String,
+        version: String,
+        minimum: String,
+    },
+    BundledBroken {
+        path: String,
+        reason: String,
+    },
+    JournalOnHost {
+        command: String,
+    },
+    SetupOnHost {
+        commands: String,
+    },
+    // The keyboard access (ADR 0014): what the setup asks for, and how a run of the helper ended.
+    /// The account is not in the groups: what the setup does, said plainly.
+    AccessNeeded,
+    /// The account is in the groups, but this session started before that.
+    AccessNeedsRelogin,
+    SetupAdded,
+    SetupRemoved,
+    SetupDismissed,
+    SetupNotAuthorized,
+    SetupNotInstalled,
+    SetupNoGroup,
+    /// The helper or pkexec failed; `detail` is what it printed.
+    SetupFailed {
+        detail: String,
+    },
     StartInterrupted,
     StopInterrupted,
     // Another kanata that would fight ours for the keyboard.
@@ -142,10 +183,213 @@ pub enum Message {
     ConflictProcessOtherUser {
         pid: u32,
     },
+    /// A user unit runs another kanata, which the app can stop and disable.
+    ConflictUserUnit {
+        unit: String,
+    },
+    // The first-run checks (#15).
+    PageChecks,
+    GoChecks,
+    ChecksIntro,
+    LabelAccess,
+    LabelOthers,
+    LabelPhysicalLayout,
+    LabelKanataConfig,
+    UseBundledKanata,
+    SetUpAccess,
+    StopAndDisable,
+    UseThisLayout,
+    CheckAgain,
+    ChecksContinue,
+    CheckKanataReady {
+        version: String,
+    },
+    CheckAccessReady,
+    CheckNoOthers,
+    /// No other kanata was found, but a place could not be searched.
+    CheckOthersPartial,
+    /// Stopping another kanata's user unit failed; `detail` is systemd's own message.
+    CheckStopFailed {
+        unit: String,
+        detail: String,
+    },
+    /// The physical layout was guessed from the desktop's and is not picked yet.
+    CheckLayoutGuessed,
+    /// A config of kanata's own exists at `path`.
+    CheckKanataConfig {
+        path: String,
+    },
+    /// A physical layout, by its name in a list.
+    PhysicalLayout(LayoutId),
+    /// The keys are labeled for the system's default layout, since the desktop does not say its own.
+    LayoutSystemDefault,
+    /// The keys are labeled for the fallback layout, since no source said which layout is active.
+    LayoutFallback,
     /// A form label with the colon after it, which an adapter adds where its guidelines put one.
     Colon {
         label: String,
     },
+    // The keyboard view.
+    LabelShownLayer,
+    /// A key that types no text, by what its cap says.
+    Key(Cap),
+    /// What a key types, as the user's layout has it, or kanata's name of a key that has no cap of its own.
+    KeyText {
+        text: String,
+    },
+    /// A key pressed with a modifier held: both already in words.
+    Chord {
+        modifier: String,
+        key: String,
+    },
+    /// The action of a key that does nothing.
+    ActionNothing,
+    /// The action of a key that keeps a layer active while it is held.
+    ActionLayerWhileHeld {
+        layer: String,
+    },
+    /// The action of a key that makes a layer the active one.
+    ActionLayerSwitch {
+        layer: String,
+    },
+    /// What a screen reader says of a remapped key: the key and its action, both already in words.
+    KeyRemapped {
+        key: String,
+        action: String,
+    },
+    /// The active preset is a config written as text, whose actions the keyboard does not show.
+    KeyboardTextPreset,
+}
+
+/// A key that types no text, by what its cap says: the left and right keys of a pair share a cap, and a modifier held
+/// in a chord says its side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cap {
+    Escape,
+    /// F1 to F24.
+    Function(u8),
+    Backspace,
+    Tab,
+    CapsLock,
+    Enter,
+    Shift,
+    RightShift,
+    Ctrl,
+    RightCtrl,
+    Alt,
+    AltGr,
+    Super,
+    RightSuper,
+    Menu,
+    Space,
+    PrintScreen,
+    ScrollLock,
+    Pause,
+    Insert,
+    Delete,
+    Home,
+    End,
+    PageUp,
+    PageDown,
+    Up,
+    Down,
+    Left,
+    Right,
+    NumLock,
+}
+
+impl Cap {
+    /// The cap's words, before translation.
+    #[must_use]
+    pub fn entry(self) -> Entry {
+        match self {
+            Self::Escape => tr("@item:keycap the Escape key", "Esc"),
+            Self::Function(number) => tr(
+                "@item:keycap a function key; {number} is its number",
+                "F{number}",
+            )
+            .with("number", &number),
+            Self::Backspace => tr("@item:keycap the Backspace key", "Backspace"),
+            Self::Tab => tr("@item:keycap the Tab key", "Tab"),
+            Self::CapsLock => tr("@item:keycap the Caps Lock key", "Caps Lock"),
+            Self::Enter => tr("@item:keycap the Enter key", "Enter"),
+            Self::Shift => tr("@item:keycap the Shift key", "Shift"),
+            Self::RightShift => tr(
+                "@item:keycap the right Shift key, held in a chord",
+                "Right Shift",
+            ),
+            Self::Ctrl => tr("@item:keycap the Control key", "Ctrl"),
+            Self::RightCtrl => tr(
+                "@item:keycap the right Control key, held in a chord",
+                "Right Ctrl",
+            ),
+            Self::Alt => tr("@item:keycap the Alt key", "Alt"),
+            Self::AltGr => tr("@item:keycap the right Alt key, held in a chord", "AltGr"),
+            Self::Super => tr("@item:keycap the Super (Meta, Windows) key", "Super"),
+            Self::RightSuper => tr(
+                "@item:keycap the right Super key, held in a chord",
+                "Right Super",
+            ),
+            Self::Menu => tr("@item:keycap the Menu key", "Menu"),
+            Self::Space => tr("@item:keycap the space bar", "Space"),
+            Self::PrintScreen => tr("@item:keycap the Print Screen key", "PrtSc"),
+            Self::ScrollLock => tr("@item:keycap the Scroll Lock key", "ScrLk"),
+            Self::Pause => tr("@item:keycap the Pause key", "Pause"),
+            Self::Insert => tr("@item:keycap the Insert key", "Ins"),
+            Self::Delete => tr("@item:keycap the Delete key", "Del"),
+            Self::Home => tr("@item:keycap the Home key", "Home"),
+            Self::End => tr("@item:keycap the End key", "End"),
+            Self::PageUp => tr("@item:keycap the Page Up key", "PgUp"),
+            Self::PageDown => tr("@item:keycap the Page Down key", "PgDn"),
+            Self::Up => tr("@item:keycap the Up arrow key", "↑"),
+            Self::Down => tr("@item:keycap the Down arrow key", "↓"),
+            Self::Left => tr("@item:keycap the Left arrow key", "←"),
+            Self::Right => tr("@item:keycap the Right arrow key", "→"),
+            Self::NumLock => tr("@item:keycap the Num Lock key", "Num Lock"),
+        }
+    }
+}
+
+/// A physical layout's name in a list.
+fn layout_entry(id: LayoutId) -> Entry {
+    match id {
+        LayoutId::Ansi => tr(
+            "@item:inlistbox a physical keyboard layout",
+            "ANSI, full size",
+        ),
+        LayoutId::Iso => tr(
+            "@item:inlistbox a physical keyboard layout",
+            "ISO, full size",
+        ),
+        LayoutId::Abnt2 => tr(
+            "@item:inlistbox a physical keyboard layout",
+            "ABNT2, full size",
+        ),
+        LayoutId::AnsiTkl => tr(
+            "@item:inlistbox a physical keyboard layout",
+            "ANSI, no numpad",
+        ),
+        LayoutId::IsoTkl => tr(
+            "@item:inlistbox a physical keyboard layout",
+            "ISO, no numpad",
+        ),
+        LayoutId::Abnt2Tkl => tr(
+            "@item:inlistbox a physical keyboard layout",
+            "ABNT2, no numpad",
+        ),
+        LayoutId::Ansi60 => tr(
+            "@item:inlistbox a physical keyboard layout",
+            "ANSI, compact, no function row",
+        ),
+        LayoutId::Iso60 => tr(
+            "@item:inlistbox a physical keyboard layout",
+            "ISO, compact, no function row",
+        ),
+        LayoutId::Abnt260 => tr(
+            "@item:inlistbox a physical keyboard layout",
+            "ABNT2, compact, no function row",
+        ),
+    }
 }
 
 impl Message {
@@ -169,6 +413,24 @@ impl Message {
             Self::GoKeyboard,
             Self::GoAbout,
             Self::Quit,
+            Self::LabelShownLayer,
+            Self::PageChecks,
+            Self::GoChecks,
+            Self::ChecksIntro,
+            Self::LabelAccess,
+            Self::LabelOthers,
+            Self::LabelPhysicalLayout,
+            Self::LabelKanataConfig,
+            Self::UseBundledKanata,
+            Self::SetUpAccess,
+            Self::StopAndDisable,
+            Self::UseThisLayout,
+            Self::CheckAgain,
+            Self::ChecksContinue,
+            Self::CheckAccessReady,
+            Self::CheckNoOthers,
+            Self::CheckOthersPartial,
+            Self::CheckLayoutGuessed,
         ]
     }
 
@@ -338,6 +600,88 @@ impl Message {
             )
             .with("path", path)
             .with("reason", reason),
+            Self::InstallBroken => tr(
+                "@info:status the package's own kanata cannot be used and no other was found",
+                "The installation is broken: the kanata that comes with the app cannot be used. Reinstall the app's package.",
+            ),
+            Self::KanataInstead { path } => tr(
+                "@info:status a notice; {path} is a file; the kanata that comes with the app cannot be used",
+                "The kanata that comes with the app cannot be used, so the app uses the one at {path}. Reinstall the app's package to use its own.",
+            )
+            .with("path", path),
+            Self::BundledMissing { path } => tr(
+                "@info:status why the kanata that comes with the app cannot be used; {path} is a file",
+                "{path} is missing or cannot be run",
+            )
+            .with("path", path),
+            Self::BundledTooOld { path, version, minimum } => tr(
+                "@info:status why the kanata that comes with the app cannot be used; {path} is a file, the others kanata versions",
+                "{path} is kanata {version}; the app needs {minimum} or newer",
+            )
+            .with("path", path)
+            .with("version", version)
+            .with("minimum", minimum),
+            Self::BundledBroken { path, reason } => tr(
+                "@info:status why the kanata that comes with the app cannot be used; {path} is a file, {reason} the system's own message",
+                "{path} does not run: {reason}",
+            )
+            .with("path", path)
+            .with("reason", reason),
+            Self::LayoutSystemDefault => tr(
+                "@info:status where the key labels come from: the desktop does not report its keyboard layout",
+                "Your desktop does not report its keyboard layout, so the keys are labeled with the system's default layout.",
+            ),
+            Self::LayoutFallback => tr(
+                "@info:status where the key labels come from: no keyboard layout was found",
+                "No keyboard layout was found, so the keys are labeled for the US layout.",
+            ),
+            Self::JournalOnHost { command } => tr(
+                "@info:status the journal cannot be read from a Flatpak; {command} is a command to run on the host",
+                "The journal is not available in a Flatpak. On the host, run: {command}",
+            )
+            .with("command", command),
+            Self::SetupOnHost { commands } => tr(
+                "@info:status a Flatpak cannot set up keyboard access; {commands} are shell commands, one per line",
+                "A Flatpak cannot set up keyboard access. Run these commands on the host, then log out and back in:\n{commands}",
+            )
+            .with("commands", commands),
+            Self::AccessNeeded => tr(
+                "@info what the keyboard access is, before the user asks for it",
+                "kanata needs your account in the input and uinput groups. A member of input can read every keystroke, and a member of uinput can type as a keyboard. Setting this up asks for an administrator's password",
+            ),
+            Self::AccessNeedsRelogin => tr(
+                "@info:status the user is in the groups, but the session predates it",
+                "Your account is in the input and uinput groups. Log out and back in for this session to use them",
+            ),
+            Self::SetupAdded => tr(
+                "@info:status the setup added the user to the groups",
+                "Your account is in the input and uinput groups now. Log out and back in, then start kanata",
+            ),
+            Self::SetupRemoved => tr(
+                "@info:status the setup took the user out of the groups",
+                "Your account is out of the input and uinput groups. This session keeps them until you log out",
+            ),
+            Self::SetupDismissed => tr(
+                "@info:status the user closed the password prompt of the setup",
+                "The authentication was dismissed; nothing was changed",
+            ),
+            Self::SetupNotAuthorized => tr(
+                "@info:status the system did not allow the setup",
+                "The setup was not authorized; nothing was changed",
+            ),
+            Self::SetupNotInstalled => tr(
+                "@info:status the setup's helper or pkexec is not installed",
+                "The setup needs pkexec and the package kanata-gui-common, which are not installed",
+            ),
+            Self::SetupNoGroup => tr(
+                "@info:status a group the setup needs does not exist",
+                "The uinput or input group does not exist; reinstall the package kanata-gui-common. Nothing was changed",
+            ),
+            Self::SetupFailed { detail } => tr(
+                "@info:status the setup failed; {detail} is what the helper printed, in English",
+                "The setup failed: {detail}",
+            )
+            .with("detail", detail),
             Self::StartInterrupted => tr(
                 "@info:status why a start failed",
                 "The start ended without an answer; look at kanata's state",
@@ -372,7 +716,91 @@ impl Message {
                 "A kanata (process {pid}) runs as another user. Ending it needs root, and this app never runs as root: run the command in a terminal.",
             )
             .with("pid", pid),
+            Self::ConflictUserUnit { unit } => tr(
+                "@info:status another kanata runs; {unit} is a systemd unit of the user's",
+                "Your user unit {unit} runs another kanata, or starts one at login. Stop and disable it so it does not fight this one for the keyboard.",
+            )
+            .with("unit", unit),
+            Self::PageChecks => tr("@title the page of what kanata needs before it can run", "Getting started"),
+            Self::GoChecks => tr("@action:inmenu go to the page of what kanata needs", "_Getting started"),
+            Self::ChecksIntro => tr(
+                "@info what the page of the checks is for",
+                "kanata needs these before it can remap the keyboard. Each one says what is missing and how to fix it.",
+            ),
+            Self::LabelAccess => tr("@label:state whether kanata can use the keyboards", "Keyboard access"),
+            Self::LabelOthers => tr("@label:state other kanata programs that would fight this one", "Other kanata"),
+            Self::LabelPhysicalLayout => tr("@label:listbox the physical keyboard layout", "_Physical layout"),
+            Self::LabelKanataConfig => tr("@label:state a config of kanata's own, not the app's", "kanata's own config"),
+            Self::UseBundledKanata => tr("@action:button use the kanata the package brings", "Use the _bundled kanata"),
+            Self::SetUpAccess => tr(
+                "@action:button add the user to the input and uinput groups; asks for a password",
+                "_Set up access…",
+            ),
+            Self::StopAndDisable => tr(
+                "@action:button stop another kanata's unit and keep it from starting at login",
+                "Stop and _disable",
+            ),
+            Self::UseThisLayout => tr("@action:button keep the physical layout that was guessed", "_Use this layout"),
+            Self::CheckAgain => tr("@action:button run the checks again", "Check _again"),
+            Self::ChecksContinue => tr("@action:button go on to the main page; the checks passed", "_Continue"),
+            Self::CheckKanataReady { version } => tr(
+                "@info:status kanata can run; {version} is its version",
+                "kanata {version} is ready",
+            )
+            .with("version", version),
+            Self::CheckAccessReady => tr("@info:status this session can use the keyboards", "This session can use the keyboards"),
+            Self::CheckNoOthers => tr("@info:status no other kanata runs or starts at login", "No other kanata runs"),
+            Self::CheckOthersPartial => tr(
+                "@info:status no other kanata was found, but systemd or the process list could not all be read",
+                "No other kanata found, but some places could not be searched, so one may run unseen",
+            ),
+            Self::CheckStopFailed { unit, detail } => tr(
+                "@info:status stopping another kanata's unit failed; {unit} is the unit, {detail} systemd's own message",
+                "{unit} could not be stopped: {detail}",
+            )
+            .with("unit", unit)
+            .with("detail", detail),
+            Self::CheckLayoutGuessed => tr(
+                "@info the physical layout was guessed and is not picked yet",
+                "Guessed from the desktop's keyboard layout. Pick the keyboard you type on.",
+            ),
+            Self::CheckKanataConfig { path } => tr(
+                "@info:status a config of kanata's own exists; {path} is the file",
+                "Found at {path}. The app keeps its presets apart and leaves this file as it is.",
+            )
+            .with("path", path),
+            Self::PhysicalLayout(id) => layout_entry(*id),
             Self::Colon { label } => tr("@item a form label followed by its mark", "{label}:").with("label", label),
+            Self::LabelShownLayer => tr("@label:state the layer whose actions the keyboard shows", "Shown layer"),
+            Self::Key(cap) => cap.entry(),
+            Self::KeyText { text } => tr("@item:keycap what a key types, or kanata's name for it", "{text}").with("text", text),
+            Self::Chord { modifier, key } => tr(
+                "@item:keycap a key pressed with a modifier held; {modifier} and {key} are keys",
+                "{modifier}+{key}",
+            )
+            .with("modifier", modifier)
+            .with("key", key),
+            Self::ActionNothing => tr("@item the action of a key that does nothing", "Nothing"),
+            Self::ActionLayerWhileHeld { layer } => tr(
+                "@item the action of a key: {layer}, a layer's name, is active while the key is held",
+                "{layer} while held",
+            )
+            .with("layer", layer),
+            Self::ActionLayerSwitch { layer } => tr(
+                "@item the action of a key: it makes {layer}, a layer's name, the active layer",
+                "To layer {layer}",
+            )
+            .with("layer", layer),
+            Self::KeyRemapped { key, action } => tr(
+                "@info what a screen reader says of a remapped key; {key} is the key, {action} its action",
+                "{key}, remapped to {action}",
+            )
+            .with("key", key)
+            .with("action", action),
+            Self::KeyboardTextPreset => tr(
+                "@info the active preset is a config written as text",
+                "The active preset is a config written as text, so the keyboard shows no actions.",
+            ),
         }
     }
 }

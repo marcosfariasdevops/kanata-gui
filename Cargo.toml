@@ -2,6 +2,11 @@
 members = ["crates/*"]
 resolver = "3"
 
+# why: the repo's name, one place for the scripts that need it (scripts/dev, scripts/ci/image.sh, scripts/i18n, scripts/check/i18n.sh):
+# the CI images' and the toolbox's names, the text catalog's domain
+[workspace.metadata.repo]
+name = "kanata-gui"
+
 [workspace.package]
 edition = "2024"
 license = "GPL-3.0-or-later"
@@ -16,6 +21,8 @@ cxx-qt-lib-extras = "0.10"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "1"
+# why: the typed proxies of org.freedesktop.systemd1 (ADR 0013); default features only, so zbus runs on its own executor and no tokio is in the tree
+zbus = "6"
 
 # why: the full standard clippy set plus pedantic; scripts/check/rust.sh turns every warning into an error
 [workspace.lints.clippy]

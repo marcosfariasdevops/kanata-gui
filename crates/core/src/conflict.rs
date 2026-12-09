@@ -267,9 +267,9 @@ fn is_kanata_process(p: &Process) -> bool {
 
 /// Looks for another kanata.
 ///
-/// - A service unit that is active, activating or enabled is looked at (one `list-units` and one
-///   `list-unit-files` per scope, then one `systemctl show` for all candidates). It counts when its `ExecStart`
-///   binary is kanata ([`is_kanata_binary`]); a unit with kanata in its name whose `ExecStart` cannot be read is
+/// - A service unit that is active, activating or enabled is looked at (`ListUnits` and `ListUnitFiles` per
+///   scope, then the properties of each candidate). It counts when its `ExecStart`
+///   binary is kanata (`is_kanata_binary`); a unit with kanata in its name whose `ExecStart` cannot be read is
 ///   reported as possible, with an explanation and no action. A name alone never counts when the binary is known
 ///   not to be kanata.
 /// - A process counts when its `comm` or the name of its `exe` is such a binary. Never reported: zombies,
@@ -280,7 +280,7 @@ fn is_kanata_process(p: &Process) -> bool {
 /// `own_uid` tells a process of the user from someone else's.
 pub fn detect(
     systemd: &impl Systemd,
-    procs: &impl ProcessLister,
+    procs: &(impl ProcessLister + ?Sized),
     own_uid: u32,
     own_pids: &[u32],
 ) -> Detection {
@@ -345,7 +345,7 @@ pub fn detect(
 /// Stops a foreign user unit and keeps it from starting at login.
 ///
 /// # Errors
-/// The first failing `systemctl` call.
+/// The first failing call to systemd.
 pub fn stop_and_disable(systemd: &impl Systemd, unit: &str) -> Result<(), SystemdError> {
     systemd.action(Scope::User, Action::Stop, unit)?;
     systemd.action(Scope::User, Action::Disable, unit)

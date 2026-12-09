@@ -2,17 +2,23 @@
 //! [`World`]. A frontend's scenario tests use it through the `fake` feature.
 
 use std::fs;
+use std::io::{BufRead, BufReader};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use kanata_gui_core::conflict::{Process, ProcessLister};
 use kanata_gui_core::kanata::locate::Located;
 use kanata_gui_core::kanata::tcp::fake::{Conn, Fake};
 use kanata_gui_core::kanata::tcp::{KanataLink, TcpLink, Timing};
+use kanata_gui_core::sandbox::Sandbox;
+use kanata_gui_core::service::dbus::BusAddress;
 use kanata_gui_core::service::fake::{FakeSystemd, props};
 use kanata_gui_core::service::{Scope, UNIT_NAME, UinputAccess};
+use kanata_gui_core::setup::{Outcome, Verb};
 
 use crate::{Dirs, Found, LayoutSource, Parts};
 
@@ -59,6 +65,136 @@ pub struct World {
     pub tcp: Fake,
     /// The layout the session reads; none until a test sets one.
     pub layout: Arc<FakeLayout>,
+    /// The keyboard access and the setup helper; ready until a test says otherwise.
+    pub access: Arc<FakeAccess>,
+    /// The running processes; none until a test adds one.
+    pub processes: Arc<FakeProcesses>,
+    /// What the search for kanata finds; a usable kanata until a test says otherwise.
+    pub kanata: Arc<FakeKanata>,
+}
+
+/// The process table, as a test sets it.
+#[derive(Default)]
+pub struct FakeProcesses(Mutex<Vec<Process>>);
+
+impl FakeProcesses {
+    /// The processes running from now on.
+    ///
+    /// # Panics
+    /// When another thread panicked holding the lock.
+    pub fn set(&self, processes: Vec<Process>) {
+        *self.0.lock().unwrap() = processes;
+    }
+}
+
+impl ProcessLister for FakeProcesses {
+    fn processes(&self) -> std::io::Result<Vec<Process>> {
+        Ok(self.0.lock().unwrap().clone())
+    }
+}
+
+/// The search for kanata: what it finds with no binary chosen in the settings, and with one.
+pub struct FakeKanata {
+    bundled: Mutex<Option<Located>>,
+    chosen: Mutex<Option<Located>>,
+}
+
+impl FakeKanata {
+    /// What the search finds with no binary chosen; `None` is the world's usable kanata.
+    ///
+    /// # Panics
+    /// When another thread panicked holding the lock.
+    pub fn set_bundled(&self, located: Option<Located>) {
+        *self.bundled.lock().unwrap() = located;
+    }
+
+    /// What the search finds when the settings name a binary; `None` is the world's usable kanata.
+    ///
+    /// # Panics
+    /// When another thread panicked holding the lock.
+    pub fn set_chosen(&self, located: Option<Located>) {
+        *self.chosen.lock().unwrap() = located;
+    }
+
+    fn find(&self, chosen: bool, usable: &Path) -> Located {
+        let set = if chosen { &self.chosen } else { &self.bundled };
+        set.lock()
+            .unwrap()
+            .clone()
+            .unwrap_or_else(|| Located::Found {
+                path: usable.to_owned(),
+                version: "1.12.0".parse().unwrap(),
+                tcp_server: true,
+                bundled_problem: None,
+            })
+    }
+}
+
+/// The groups as the session sees them, and a setup helper that changes them as the real one would: an add puts a user
+/// who is not a member in the database (this session then needs a new login), a remove takes them out again.
+pub struct FakeAccess {
+    uinput: Mutex<UinputAccess>,
+    answer: Mutex<Option<Outcome>>,
+    runs: Mutex<Vec<Verb>>,
+}
+
+impl Default for FakeAccess {
+    fn default() -> Self {
+        Self {
+            uinput: Mutex::new(UinputAccess::Ready),
+            answer: Mutex::new(None),
+            runs: Mutex::new(Vec::new()),
+        }
+    }
+}
+
+impl FakeAccess {
+    /// What the groups and the session say from now on.
+    ///
+    /// # Panics
+    /// When another thread panicked holding the lock.
+    pub fn set(&self, uinput: UinputAccess) {
+        *self.uinput.lock().unwrap() = uinput;
+    }
+
+    /// The next runs end with `outcome` and change nothing, as a dismissed prompt or a failure does; `None` goes back
+    /// to a helper that does its work.
+    ///
+    /// # Panics
+    /// When another thread panicked holding the lock.
+    pub fn answer(&self, outcome: Option<Outcome>) {
+        *self.answer.lock().unwrap() = outcome;
+    }
+
+    /// The verbs the helper was run with, in order.
+    ///
+    /// # Panics
+    /// When another thread panicked holding the lock.
+    #[must_use]
+    pub fn runs(&self) -> Vec<Verb> {
+        self.runs.lock().unwrap().clone()
+    }
+
+    fn uinput(&self) -> UinputAccess {
+        self.uinput.lock().unwrap().clone()
+    }
+
+    fn run(&self, verb: Verb) -> Outcome {
+        self.runs.lock().unwrap().push(verb);
+        if let Some(outcome) = self.answer.lock().unwrap().clone() {
+            return outcome;
+        }
+        let mut uinput = self.uinput.lock().unwrap();
+        // this session's groups stay as they were until the next login
+        *uinput = match (verb, uinput.clone()) {
+            (Verb::Add, UinputAccess::NotMember) => UinputAccess::NeedsRelogin {
+                group: "uinput".to_owned(),
+            },
+            (Verb::Remove, UinputAccess::NeedsRelogin { .. }) => UinputAccess::NotMember,
+            (_, same) => same,
+        };
+        Outcome::Done(verb)
+    }
 }
 
 /// A layout source a test sets by hand.
@@ -97,6 +233,12 @@ impl World {
             dir,
             tcp: Fake::start(script),
             layout: Arc::new(FakeLayout::default()),
+            access: Arc::new(FakeAccess::default()),
+            processes: Arc::new(FakeProcesses::default()),
+            kanata: Arc::new(FakeKanata {
+                bundled: Mutex::new(None),
+                chosen: Mutex::new(None),
+            }),
         }
     }
 
@@ -127,25 +269,80 @@ impl World {
         let kanata = self.dir.0.join("kanata");
         Parts {
             systemd: self.systemd.clone(),
+            sandbox: Sandbox::None,
             // the port the unit gets is one nothing listens on, so the activation's port probe passes; the link goes
             // to the fake
             connect: Arc::new(move |_port| -> Box<dyn KanataLink + Send> {
                 Box::new(TcpLink::connect(addr, fast()))
             }),
-            kanata: Arc::new(move |_chosen| Located::Found {
-                path: kanata.clone(),
-                version: "1.12.0".parse().unwrap(),
-                tcp_server: true,
-                bundled_problem: None,
-            }),
-            uinput: Arc::new(|| UinputAccess::Ready),
+            kanata: {
+                let fake = self.kanata.clone();
+                Arc::new(move |chosen| fake.find(chosen.is_some(), &kanata))
+            },
+            uinput: {
+                let access = self.access.clone();
+                Arc::new(move || access.uinput())
+            },
+            setup: {
+                let access = self.access.clone();
+                Arc::new(move |verb| access.run(verb))
+            },
+            processes: self.processes.clone(),
+            uid: 1000,
             dirs: self.dirs(),
             layout: self.layout.clone(),
             default_port: Fake::unused_addr().port(),
             tick: Duration::from_millis(10),
+            // the unit is followed by its watch; the fake announces every change it makes
+            safety: Duration::from_secs(60),
             wait: Duration::from_secs(3),
             journal_lines: 10,
         }
+    }
+}
+
+/// A `dbus-daemon` of its own, killed with the value: a private session bus for the tests of what talks D-Bus. Needs
+/// `dbus-daemon`, which the CI image has.
+pub struct PrivateBus {
+    daemon: Child,
+    /// The bus's address, as `DBUS_SESSION_BUS_ADDRESS` says it.
+    pub address: String,
+}
+
+impl PrivateBus {
+    /// Starts the daemon and waits for its address.
+    ///
+    /// # Panics
+    /// When `dbus-daemon` does not start.
+    #[must_use]
+    pub fn start() -> Self {
+        let mut daemon = Command::new("dbus-daemon")
+            .args(["--session", "--nofork", "--print-address=1"])
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("dbus-daemon is in the CI image");
+        let mut address = String::new();
+        BufReader::new(daemon.stdout.take().expect("piped"))
+            .read_line(&mut address)
+            .expect("the daemon prints its address");
+        Self {
+            daemon,
+            address: address.trim().to_owned(),
+        }
+    }
+
+    /// The bus as the session's seams take it.
+    #[must_use]
+    pub fn bus(&self) -> BusAddress {
+        BusAddress::Address(self.address.clone())
+    }
+}
+
+impl Drop for PrivateBus {
+    fn drop(&mut self) {
+        // why: the daemon may be gone already, and nothing is left to do about it
+        let _ = self.daemon.kill();
+        let _ = self.daemon.wait();
     }
 }
 

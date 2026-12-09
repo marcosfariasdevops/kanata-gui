@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tests of the checks in scripts/check that CI runs without a build: boundary.sh, i18n.sh and install.sh pass on the tree, and fails, with the right
+# Tests of the checks in scripts/check that CI runs without a build: boundary.sh, i18n.sh, install.sh and scripts/ci/image.sh --check pass on the tree, and fails, with the right
 # message, on a copy of the tree with one breach injected, one kind at a time; and scripts/release/foreign-matrix.test.sh. Run it in the dev box:
 # sh scripts/dev/box sh scripts/check/scripts.sh
 set -eu
@@ -127,7 +127,7 @@ expect 'boundary: a command no headless step takes' fail 'a frontend calls Sessi
 # every command of the session's, as a headless step that calls it (rustfmt breaks a chain over lines, and the check reads it as one)
 {
   echo 'fn scenario(app: &App) {'
-  find "$ws/crates/session/src" -type f -name '*.rs' | xargs sed -n '/^impl Session {/,/^}/s/.*pub \(const \)\{0,1\}fn \([a-z0-9_]*\).*/\2/p' |
+  find "$ws/crates/session/src" -type f -name '*.rs' -print0 | xargs -0 sed -n '/^impl Session {/,/^}/s/.*pub \(const \)\{0,1\}fn \([a-z0-9_]*\).*/\2/p' |
     sort -u | while read -r name; do printf '    app.ui\n        .session()\n        .%s();\n' "$name"; done
   echo '}'
 } > "$ws/crates/frontend-headless/tests/scenario.rs"
@@ -147,7 +147,7 @@ expect 'boundary: a sleep in the headless frontend' fail 'a timer; the session o
 i18n_fresh() {
   rm -rf "$ws"
   mkdir -p "$ws/docs"
-  git ls-files -co --exclude-standard -z -- .standard.toml scripts po crates | tar --null -T - -cf - | tar -xf - -C "$ws"
+  git ls-files -co --exclude-standard -z -- Cargo.toml scripts po crates | tar --null -T - -cf - | tar -xf - -C "$ws"
   cp docs/glossary.md "$ws/docs/"
 }
 i18n() { sh "$ws/scripts/check/i18n.sh"; }
@@ -254,7 +254,46 @@ install_with packaging/common/sysusers.conf 's/^g uinput - -$/g uinput name/'
 expect 'install: a sysusers entry systemd-sysusers refuses' fail 'systemd-sysusers' layout
 install_with packaging/common/modules-load.conf 's/^uinput$/uinput evdev/'
 expect 'install: a modules-load line that is not a module name' fail 'not a module name' layout
+layout_policy=packaging/common/dev.marcosfarias.KanataGui.policy
+install_with "$layout_policy" 's|</policyconfig>|<policyconfig>|'
+expect 'install: a polkit policy that is not well formed' fail 'xmllint' layout
+install_with "$layout_policy" 's|<vendor>|<vendr>|; s|</vendor>|</vendr>|'
+expect "install: a polkit policy with an element polkit's DTD does not have" fail 'elements polkit' layout
+install_with "$layout_policy" 's|<allow_active>auth_admin<|<allow_active>yes<|'
+expect 'install: a polkit action the active session runs without a password' fail "allow_active 'yes'" layout
+install_with "$layout_policy" 's|<allow_inactive>auth_admin<|<allow_inactive>auth_admin_keep<|'
+expect 'install: a polkit action that keeps the authentication' fail "allow_inactive 'auth_admin_keep'" layout
+install_with "$layout_policy" 's|</defaults>|</defaults><defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>yes</allow_active></defaults>|'
+expect 'install: a polkit action with a second defaults that overrides the first' fail 'not exactly one defaults' layout
+install_with "$layout_policy" 's|</action>|<annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/kanata-gui/kanata</annotate></action>|'
+expect 'install: a polkit action with a second program to run' fail 'not exactly one org.freedesktop.policykit.exec.path' layout
+install_with "$layout_policy" 's|kanata-gui-setup</annotate>|kanata</annotate>|'
+expect 'install: the setup action bound to another program the package installs' fail 'not /usr/libexec/kanata-gui/kanata-gui-setup' layout
+sed 's|^common   755 \(/usr/libexec/{NAME}/{NAME}-setup\)|common   775 \1|' packaging/install.manifest > "$PACKAGE_MANIFEST"
+expect 'install: a setup helper its group may write' fail 'not 755' layout
+install_with "$layout_policy" 's|<message>.*</message>|<message> </message>|'
+expect 'install: a polkit action without a message' fail 'has no message' layout
+install_with "$layout_policy" 's|kanata-gui-setup</annotate>|kanata-gui-helper</annotate>|'
+expect 'install: a polkit action that runs a program the package does not install' fail 'does not install' layout
+install_with "$layout_policy" 's|KanataGui.setup"|KanataGui.other"|'
+expect 'install: a policy without the setup action' fail 'holds no action dev.marcosfarias.KanataGui.setup' layout
+grep -v 'polkit-1/actions/' packaging/install.manifest > "$PACKAGE_MANIFEST"
+expect 'install: a manifest without the polkit policy' fail 'installs no /usr/share/polkit-1/actions/dev.marcosfarias.KanataGui.policy' layout
 unset PACKAGE_MANIFEST
+
+# the CI images' tags, in a copy of the files image.sh reads
+mkdir -p "$tmp/img/scripts/ci" "$tmp/img/.forgejo/workflows"
+cp scripts/ci/image.sh "$tmp/img/scripts/ci/"
+cp Cargo.toml "$tmp/img/"
+cp .forgejo/ci.Containerfile "$tmp/img/.forgejo/"
+cp .forgejo/workflows/*.yml "$tmp/img/.forgejo/workflows/"
+expect 'image: the workflows carry the Containerfile hash' ok '' sh "$tmp/img/scripts/ci/image.sh" --check
+echo 'RUN true' >> "$tmp/img/.forgejo/ci.Containerfile"
+expect 'image: a changed Containerfile' fail 'Run sh scripts/ci/image.sh --pin' sh "$tmp/img/scripts/ci/image.sh" --check
+sh "$tmp/img/scripts/ci/image.sh" --pin
+expect 'image: --pin writes the new tag' ok '' sh "$tmp/img/scripts/ci/image.sh" --check
+echo 'COPY x /x' >> "$tmp/img/.forgejo/ci.Containerfile"
+expect 'image: a COPY from the build context' fail 'copies from the build context' sh "$tmp/img/scripts/ci/image.sh" --check
 
 expect 'release: the foreign-architecture matrix' ok '' sh scripts/release/foreign-matrix.test.sh
 

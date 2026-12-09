@@ -19,7 +19,7 @@
 # Prints one line per miss and exits 1 if there is any. Run it in the dev box: sh scripts/dev/box sh scripts/check/i18n.sh
 set -eu
 cd "$(dirname "$0")/../.."
-name=$(sed -n 's/^name *= *"\(.*\)"$/\1/p' .standard.toml)
+name=$(sed -n '/^\[workspace\.metadata\.repo\]/,/^\[/s/^name *= *"\(.*\)"$/\1/p' Cargo.toml)
 
 props='text|title|subtitle|description|label|placeholderText|toolTip|headerText|displayName|checkedText|summary|helpfulAction|explanation|heading|intro|plainText|Accessible\.name|Accessible\.description|ToolTip\.text|Kirigami\.FormData\.label|Kirigami\.Settings\.[A-Za-z]+Text'
 misses=$(mktemp)

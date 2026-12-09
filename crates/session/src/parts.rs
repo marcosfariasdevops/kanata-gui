@@ -8,12 +8,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::{Chain, LayoutSource};
+use crate::{Chain, GnomeSource, KdeSource, LayoutSource, SystemDefaultSource, TIMEOUT};
 use kanata_gui_core::about;
+use kanata_gui_core::conflict::{ProcFs, ProcessLister};
 use kanata_gui_core::kanata::locate::{Located, Version, candidates, locate};
 use kanata_gui_core::kanata::tcp::{KanataLink, TcpLink, Timing};
-use kanata_gui_core::service::systemctl::Systemctl;
+use kanata_gui_core::sandbox::{FLATPAK_INFO, Sandbox};
+use kanata_gui_core::service::dbus::DbusSystemd;
 use kanata_gui_core::service::{UinputAccess, default_port, uinput_access};
+use kanata_gui_core::setup::{self, Outcome, Verb};
 
 /// Where the package installs the bundled kanata ([ADR 0015](../../../docs/adr/0015-packaging.md)). A build for
 /// another prefix, or a Flatpak, sets `KANATA_GUI_BUNDLED_KANATA` when it compiles this crate.
@@ -35,6 +38,9 @@ pub struct Dirs {
     pub config: PathBuf,
     /// `$XDG_CONFIG_HOME/systemd/user`: the unit.
     pub units: PathBuf,
+    /// `$XDG_CONFIG_HOME/kanata`: kanata's own config directory, where a config of the user's own may be. In a Flatpak it
+    /// is the sandbox's, which holds none.
+    pub kanata_config: PathBuf,
     /// `$XDG_STATE_HOME/kanata-gui`: active.kbd and `state.toml`.
     pub state: PathBuf,
     /// `$XDG_STATE_HOME/<frontend>`: the frontend's own `state.toml`, its window ([ADR 0009](../../../docs/adr/0009-frontend-identity.md));
@@ -57,9 +63,23 @@ impl Dirs {
         Self {
             config: config.join(about::NAME),
             units: config.join("systemd/user"),
+            kanata_config: config.join("kanata"),
             window: None,
             state: state.join(about::NAME),
         }
+    }
+
+    /// The same directories with the unit's in the host's user config: a Flatpak writes the unit through
+    /// `--filesystem=xdg-config/systemd:create`, which is the host's `~/.config/systemd` and not the sandbox's own
+    /// `XDG_CONFIG_HOME` ([ADR 0006](../../../docs/adr/0006-flatpak-sandbox.md)). `host_config_home` is Flatpak's
+    /// `HOST_XDG_CONFIG_HOME`; a missing or relative one falls back to `~/.config`.
+    #[must_use]
+    pub fn with_host_units(mut self, home: &Path, host_config_home: Option<PathBuf>) -> Self {
+        let host = host_config_home
+            .filter(|p| p.is_absolute())
+            .unwrap_or_else(|| home.join(".config"));
+        self.units = host.join("systemd/user");
+        self
     }
 
     /// The same directories, and the window state of the frontend whose binary is `frontend` (`kanata-gui-kde`) in its
@@ -75,35 +95,47 @@ impl Dirs {
 pub struct Parts<S> {
     /// The user's systemd.
     pub systemd: S,
+    /// What the app runs in; a Flatpak's unit runs the kanata of the Flatpak's files on the host.
+    pub sandbox: Sandbox,
     /// Makes the link to kanata.
     pub connect: Connect,
     /// Finds the kanata binary to run, given the one the settings name, if any; called on a start, off the UI
     /// thread, since it runs the candidates.
     pub kanata: Find,
-    /// Whether this login session can use /dev/uinput; read on a start.
+    /// Whether this login session can use /dev/uinput; read at start-up, on a start and after a run of the setup helper.
     pub uinput: Arc<dyn Fn() -> UinputAccess + Send + Sync>,
+    /// Runs the setup helper and waits for it ([`setup::run`]); called off the UI thread, never in a Flatpak.
+    pub setup: Arc<dyn Fn(Verb) -> Outcome + Send + Sync>,
+    /// The running processes, where another kanata may be (#54).
+    pub processes: Arc<dyn ProcessLister + Send + Sync>,
+    /// The user's id, which tells their processes from someone else's.
+    pub uid: u32,
     pub dirs: Dirs,
     /// The active keyboard layout; read on every poll.
     pub layout: Arc<dyn LayoutSource>,
     /// The TCP port kanata listens on, on 127.0.0.1, while the settings name none.
     pub default_port: u16,
-    /// How often the unit is polled.
+    /// How often the layout is asked for and a link that ended is made again.
     pub tick: Duration,
+    /// How often the unit is read while the watch on it says nothing, and the clock when there is no watch.
+    pub safety: Duration,
     /// How long a start waits for kanata to report its layer.
     pub wait: Duration,
     /// How many journal lines a failed unit carries.
     pub journal_lines: usize,
 }
 
-/// The poll of a real session.
+/// The tick of a real session.
 pub const TICK: Duration = Duration::from_secs(1);
+/// How often a real session reads the unit although nothing was announced.
+pub const SAFETY: Duration = Duration::from_secs(30);
 /// How long a real start waits for kanata.
 pub const WAIT: Duration = Duration::from_secs(15);
 /// The journal lines a real failed unit carries.
 pub const JOURNAL_LINES: usize = 10;
 
-impl Parts<Systemctl> {
-    /// `systemctl --user`, a real TCP link, the chosen kanata, the bundled one ([`BUNDLED_KANATA`]) or the one on `PATH` or in `~/.cargo/bin`, the user's XDG directories
+impl Parts<DbusSystemd> {
+    /// The user manager over D-Bus, a real TCP link, the chosen kanata, the bundled one (`BUNDLED_KANATA`) or the one on `PATH` or in `~/.cargo/bin`, the user's XDG directories
     /// and default port, for the frontend whose binary is `frontend` (its window's directory). The port, the binary and
     /// the layout come from the settings.
     #[must_use]
@@ -115,9 +147,20 @@ impl Parts<Systemctl> {
             env::var_os("XDG_STATE_HOME").map(PathBuf::from),
         )
         .with_window(frontend);
+        let sandbox = Sandbox::detect(fs::read_to_string(FLATPAK_INFO).ok().as_deref());
+        let dirs = if sandbox.is_flatpak() {
+            dirs.with_host_units(
+                &home,
+                env::var_os("HOST_XDG_CONFIG_HOME").map(PathBuf::from),
+            )
+        } else {
+            dirs
+        };
         let proc_status = fs::read_to_string("/proc/self/status").unwrap_or_default();
+        let layout = system_layout(&sandbox, &dirs);
         Self {
-            systemd: Systemctl::default(),
+            systemd: DbusSystemd::new(sandbox.clone()),
+            sandbox,
             connect: Arc::new(|port| {
                 Box::new(TcpLink::connect(
                     SocketAddr::from(([127, 0, 0, 1], port)),
@@ -134,15 +177,41 @@ impl Parts<Systemctl> {
                 locate(&found, &Version::minimum())
             }),
             uinput: Arc::new(system_uinput),
+            setup: Arc::new(setup::run),
+            processes: Arc::new(ProcFs::new(PathBuf::from("/proc"))),
+            uid: uid(&proc_status),
             dirs,
-            // why: the D-Bus sources of ADR 0013 are not written yet (#126), so the labels follow core's fallback
-            layout: Arc::new(Chain(Vec::new())),
+            layout,
             default_port: default_port(uid(&proc_status)),
             tick: TICK,
+            safety: SAFETY,
             wait: WAIT,
             journal_lines: JOURNAL_LINES,
         }
     }
+}
+
+/// The sources of the active layout, in the order of ADR 0013: KDE, GNOME, then the system's default, which a Flatpak has
+/// no permission to ask. Each follows its bus on a thread of its own; the first reads have at most [`TIMEOUT`] together
+/// to end, so the first poll has an answer to give.
+fn system_layout(sandbox: &Sandbox, dirs: &Dirs) -> Arc<dyn LayoutSource> {
+    // the units' directory is `<host config>/systemd/user`, and kxkbrc is in the host config ([ADR 0006](../../../docs/adr/0006-flatpak-sandbox.md))
+    let kxkbrc = dirs
+        .units
+        .ancestors()
+        .nth(2)
+        .map_or_else(|| PathBuf::from("kxkbrc"), |config| config.join("kxkbrc"));
+    let kde = Arc::new(KdeSource::new(kxkbrc));
+    let gnome = Arc::new(GnomeSource::new());
+    let system = (!sandbox.is_flatpak()).then(|| Arc::new(SystemDefaultSource::new()));
+    kde.settle(TIMEOUT);
+    gnome.settle(TIMEOUT);
+    let mut sources: Vec<Box<dyn LayoutSource>> = vec![Box::new(kde), Box::new(gnome)];
+    if let Some(system) = system {
+        system.settle(TIMEOUT);
+        sources.push(Box::new(system));
+    }
+    Arc::new(Chain(sources))
 }
 
 fn uid(proc_status: &str) -> u32 {
@@ -183,6 +252,20 @@ mod tests {
         assert_eq!(d.window, None);
         let d = d.with_window("kanata-gui-kde");
         assert_eq!(d.window.as_deref(), Some(Path::new("/s/kanata-gui-kde")));
+    }
+
+    #[test]
+    fn a_flatpak_writes_its_unit_to_the_hosts_config() {
+        let home = Path::new("/home/u");
+        let sandbox_config = Some("/home/u/.var/app/x/config".into());
+        let d = Dirs::xdg(home, sandbox_config.clone(), None);
+        assert_eq!(d.units, Path::new("/home/u/.var/app/x/config/systemd/user"));
+        let d = d.with_host_units(home, Some("/home/u/.cfg".into()));
+        assert_eq!(d.units, Path::new("/home/u/.cfg/systemd/user"));
+        let d = Dirs::xdg(home, sandbox_config, None).with_host_units(home, None);
+        assert_eq!(d.units, Path::new("/home/u/.config/systemd/user"));
+        // the app's own files stay in the sandbox's config
+        assert_eq!(d.config, Path::new("/home/u/.var/app/x/config/kanata-gui"));
     }
 
     #[test]

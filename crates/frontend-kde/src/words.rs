@@ -42,6 +42,66 @@ mod ffi {
         #[qproperty(QString, go_keyboard, cxx_name = "goKeyboard", READ, CONSTANT)]
         #[qproperty(QString, go_about, cxx_name = "goAbout", READ, CONSTANT)]
         #[qproperty(QString, quit, cxx_name = "quit", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            label_shown_layer,
+            cxx_name = "labelShownLayer",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, page_checks, cxx_name = "pageChecks", READ, CONSTANT)]
+        #[qproperty(QString, go_checks, cxx_name = "goChecks", READ, CONSTANT)]
+        #[qproperty(QString, checks_intro, cxx_name = "checksIntro", READ, CONSTANT)]
+        #[qproperty(QString, label_access, cxx_name = "labelAccess", READ, CONSTANT)]
+        #[qproperty(QString, label_others, cxx_name = "labelOthers", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            label_physical_layout,
+            cxx_name = "labelPhysicalLayout",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            label_kanata_config,
+            cxx_name = "labelKanataConfig",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            use_bundled_kanata,
+            cxx_name = "useBundledKanata",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, set_up_access, cxx_name = "setUpAccess", READ, CONSTANT)]
+        #[qproperty(QString, stop_and_disable, cxx_name = "stopAndDisable", READ, CONSTANT)]
+        #[qproperty(QString, use_this_layout, cxx_name = "useThisLayout", READ, CONSTANT)]
+        #[qproperty(QString, check_again, cxx_name = "checkAgain", READ, CONSTANT)]
+        #[qproperty(QString, checks_continue, cxx_name = "checksContinue", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            check_access_ready,
+            cxx_name = "checkAccessReady",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, check_no_others, cxx_name = "checkNoOthers", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            check_others_partial,
+            cxx_name = "checkOthersPartial",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            check_layout_guessed,
+            cxx_name = "checkLayoutGuessed",
+            READ,
+            CONSTANT
+        )]
         type Words = super::WordsRust;
     }
 }
@@ -63,6 +123,24 @@ pub struct WordsRust {
     go_keyboard: QString,
     go_about: QString,
     quit: QString,
+    label_shown_layer: QString,
+    page_checks: QString,
+    go_checks: QString,
+    checks_intro: QString,
+    label_access: QString,
+    label_others: QString,
+    label_physical_layout: QString,
+    label_kanata_config: QString,
+    use_bundled_kanata: QString,
+    set_up_access: QString,
+    stop_and_disable: QString,
+    use_this_layout: QString,
+    check_again: QString,
+    checks_continue: QString,
+    check_access_ready: QString,
+    check_no_others: QString,
+    check_others_partial: QString,
+    check_layout_guessed: QString,
 }
 
 impl Default for WordsRust {
@@ -84,6 +162,24 @@ impl Default for WordsRust {
             go_keyboard: say(&Message::GoKeyboard),
             go_about: say(&Message::GoAbout),
             quit: say(&Message::Quit),
+            label_shown_layer: say(&Message::LabelShownLayer),
+            page_checks: say(&Message::PageChecks),
+            go_checks: say(&Message::GoChecks),
+            checks_intro: say(&Message::ChecksIntro),
+            label_access: say(&Message::LabelAccess),
+            label_others: say(&Message::LabelOthers),
+            label_physical_layout: say(&Message::LabelPhysicalLayout),
+            label_kanata_config: say(&Message::LabelKanataConfig),
+            use_bundled_kanata: say(&Message::UseBundledKanata),
+            set_up_access: say(&Message::SetUpAccess),
+            stop_and_disable: say(&Message::StopAndDisable),
+            use_this_layout: say(&Message::UseThisLayout),
+            check_again: say(&Message::CheckAgain),
+            checks_continue: say(&Message::ChecksContinue),
+            check_access_ready: say(&Message::CheckAccessReady),
+            check_no_others: say(&Message::CheckNoOthers),
+            check_others_partial: say(&Message::CheckOthersPartial),
+            check_layout_guessed: say(&Message::CheckLayoutGuessed),
         }
     }
 }

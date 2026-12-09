@@ -177,7 +177,7 @@ pub enum Located {
         tcp_server: bool,
         /// Why the bundled kanata was passed over (missing, too old, broken) when this one is another; the UI
         /// reports the broken installation.
-        bundled_problem: Option<String>,
+        bundled_problem: Option<BundledProblem>,
     },
     /// A kanata older than `minimum`.
     TooOld {
@@ -187,6 +187,41 @@ pub enum Located {
     },
     /// A binary that would not run, or printed something that is not a version.
     Broken { path: PathBuf, reason: String },
+    /// The bundled kanata is unusable and nothing else is: a broken installation, to be reinstalled.
+    BrokenInstall(BundledProblem),
+}
+
+/// Why the bundled kanata cannot be used.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BundledProblem {
+    /// The file is not there, or is not executable.
+    Missing { path: PathBuf },
+    TooOld {
+        path: PathBuf,
+        version: Version,
+        minimum: Version,
+    },
+    /// It would not run, or printed something that is not a version; `reason` is the system's own.
+    Broken { path: PathBuf, reason: String },
+}
+
+impl BundledProblem {
+    /// The problem a search result for the bundled kanata is; `None` for a result that is no problem.
+    fn of(result: Located) -> Option<Self> {
+        match result {
+            Located::TooOld {
+                path,
+                version,
+                minimum,
+            } => Some(Self::TooOld {
+                path,
+                version,
+                minimum,
+            }),
+            Located::Broken { path, reason } => Some(Self::Broken { path, reason }),
+            Located::NotFound { .. } | Located::Found { .. } | Located::BrokenInstall(_) => None,
+        }
+    }
 }
 
 /// How long `kanata --version` or `--help` may take before the binary counts as broken.
@@ -195,7 +230,7 @@ const RUN_TIMEOUT: Duration = Duration::from_secs(5);
 /// Checks the candidates in order and returns the first usable kanata. When none is usable, the bundled kanata's
 /// problem comes first and then the first other one (too old, broken), so a stale binary is reported rather than
 /// hidden; with no binary at all, `NotFound`. A bundled kanata that is missing, too old or broken is a broken
-/// installation: it is returned as `Broken`, or kept in `bundled_problem` when a later candidate is usable.
+/// installation: it is returned as `BrokenInstall`, or kept in `bundled_problem` when a later candidate is usable.
 ///
 /// This blocks while it runs the candidates (up to a few seconds each): call it off the UI thread.
 #[must_use]
@@ -205,14 +240,13 @@ pub fn locate(candidates: &[Candidate], minimum: &Version) -> Located {
 
 fn locate_with_timeout(candidates: &[Candidate], minimum: &Version, timeout: Duration) -> Located {
     let mut first_problem = None;
-    let mut bundled_problem: Option<Located> = None;
+    let mut bundled_problem: Option<BundledProblem> = None;
     for candidate in candidates {
         let bundled = candidate.origin == Origin::Bundled;
         if !is_executable(&candidate.path) {
             if bundled {
-                bundled_problem = Some(Located::Broken {
+                bundled_problem = Some(BundledProblem::Missing {
                     path: candidate.path.clone(),
-                    reason: "the bundled kanata is missing".to_owned(),
                 });
             } else if candidate.origin == Origin::Setting {
                 return Located::NotFound {
@@ -236,49 +270,21 @@ fn locate_with_timeout(candidates: &[Candidate], minimum: &Version, timeout: Dur
                     path,
                     version,
                     tcp_server,
-                    bundled_problem: bundled_problem.map(Located::describe),
+                    bundled_problem,
                 };
             }
-            problem if bundled => bundled_problem = Some(problem.into_broken_install()),
+            problem if bundled => bundled_problem = BundledProblem::of(problem).or(bundled_problem),
             problem => {
                 first_problem.get_or_insert(problem);
             }
         }
     }
     bundled_problem
+        .map(Located::BrokenInstall)
         .or(first_problem)
         .unwrap_or_else(|| Located::NotFound {
             searched: candidates.iter().map(|c| c.path.clone()).collect(),
         })
-}
-
-impl Located {
-    /// A bundled kanata's problem as the broken installation it is.
-    fn into_broken_install(self) -> Self {
-        match self {
-            Self::TooOld {
-                path,
-                version,
-                minimum,
-            } => Self::Broken {
-                path,
-                reason: format!("the bundled kanata is {version}, older than {minimum}"),
-            },
-            Self::Broken { path, reason } => Self::Broken {
-                path,
-                reason: format!("the bundled kanata is broken: {reason}"),
-            },
-            other => other,
-        }
-    }
-
-    /// The problem of a `Broken` result, in words.
-    fn describe(self) -> String {
-        match self {
-            Self::Broken { path, reason } => format!("{}: {reason}", path.display()),
-            other => format!("{other:?}"),
-        }
-    }
 }
 
 /// A cheap filter on the mode bits. A file the user cannot run (wrong owner, no exec for them, noexec mount) passes
@@ -601,38 +607,38 @@ mod tests {
             panic!("expected Found");
         };
         assert_eq!(found, path);
-        let problem = bundled_problem.unwrap();
-        assert!(problem.contains("bundled/kanata"), "{problem}");
-        assert!(problem.contains("missing"), "{problem}");
+        assert_eq!(
+            bundled_problem,
+            Some(BundledProblem::Missing {
+                path: dir.0.join("bundled/kanata")
+            })
+        );
     }
 
     #[test]
     fn missing_bundled_and_nothing_else_is_a_broken_installation() {
         let dir = Dir::new();
-        let Located::Broken { path, reason } = locate(&search_with(&dir, None), &v(1, 12, 0))
-        else {
-            panic!("expected Broken");
-        };
-        assert_eq!(path, dir.0.join("bundled/kanata"));
-        assert!(reason.contains("missing"), "{reason}");
+        assert_eq!(
+            locate(&search_with(&dir, None), &v(1, 12, 0)),
+            Located::BrokenInstall(BundledProblem::Missing {
+                path: dir.0.join("bundled/kanata")
+            })
+        );
     }
 
     #[test]
     fn too_old_bundled_is_a_broken_installation() {
         let dir = Dir::new();
         let bundled = dir.fake("bundled/kanata", "kanata 1.10.1", HELP_TCP);
-        let Located::Broken { path, reason } = locate(&search_with(&dir, None), &v(1, 12, 0))
-        else {
-            panic!("expected Broken");
-        };
-        assert_eq!(path, bundled);
-        assert!(reason.contains("1.10.1"), "{reason}");
+        let too_old = Located::BrokenInstall(BundledProblem::TooOld {
+            path: bundled,
+            version: v(1, 10, 1),
+            minimum: v(1, 12, 0),
+        });
+        assert_eq!(locate(&search_with(&dir, None), &v(1, 12, 0)), too_old);
         // An older one on PATH does not hide it.
         dir.fake("bin/kanata", "kanata 1.9.0", HELP_TCP);
-        assert!(matches!(
-            locate(&search_with(&dir, None), &v(1, 12, 0)),
-            Located::Broken { .. }
-        ));
+        assert_eq!(locate(&search_with(&dir, None), &v(1, 12, 0)), too_old);
     }
 
     #[test]
@@ -649,7 +655,10 @@ mod tests {
             panic!("expected Found");
         };
         assert_eq!(found, path);
-        assert!(bundled_problem.unwrap().contains("1.10.1"));
+        assert!(matches!(
+            bundled_problem,
+            Some(BundledProblem::TooOld { version, .. }) if version == v(1, 10, 1)
+        ));
     }
 
     #[test]

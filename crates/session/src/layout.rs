@@ -5,7 +5,21 @@
 //! core computes (`kanata_gui_core::xkb`). The implementations over D-Bus (KDE, GNOME's input sources, locale1) are
 //! zbus code of their own; the seam is synchronous, so a poll never waits on the bus.
 
+use kanata_gui_core::text::Message;
 use kanata_gui_core::xkb::{Labels, Names};
+
+mod follow;
+mod gnome;
+mod kde;
+mod locale1;
+
+#[cfg(test)]
+mod tests;
+
+pub use follow::TIMEOUT;
+pub use gnome::GnomeSource;
+pub use kde::KdeSource;
+pub use locale1::SystemDefaultSource;
 
 /// Where the active layout was read from, or that it was not.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,6 +34,18 @@ pub enum Source {
     Fallback,
 }
 
+impl Source {
+    /// What to tell the user about where the labels come from, when it is not the desktop's own layout.
+    #[must_use]
+    pub fn note(self) -> Option<Message> {
+        match self {
+            Self::Kde | Self::Gnome => None,
+            Self::SystemDefault => Some(Message::LayoutSystemDefault),
+            Self::Fallback => Some(Message::LayoutFallback),
+        }
+    }
+}
+
 /// A layout a source reported.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Found {
@@ -32,6 +58,12 @@ pub struct Found {
 pub trait LayoutSource: Send + Sync {
     /// The active layout, or `None` when this source has none to give.
     fn active(&self) -> Option<Found>;
+}
+
+impl<T: LayoutSource + ?Sized> LayoutSource for std::sync::Arc<T> {
+    fn active(&self) -> Option<Found> {
+        (**self).active()
+    }
 }
 
 /// Sources in order of preference: the first that has an answer wins.

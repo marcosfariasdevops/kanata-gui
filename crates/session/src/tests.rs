@@ -1,21 +1,26 @@
 //! The session against core's fake systemd and fake kanata, on a UI thread that is the test's own.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
+use kanata_gui_core::kanata::tcp::fake::Conn;
 use kanata_gui_core::layout::LayoutId;
-use kanata_gui_core::preset::Preset;
+use kanata_gui_core::preset::{Action, Layer, LayerId, Preset};
+use kanata_gui_core::sandbox::Sandbox;
 use kanata_gui_core::service::fake::FakeSystemd;
 use kanata_gui_core::service::{FailReason, ServiceError};
 use kanata_gui_core::store::Store;
 
 use crate::fake::{FakeLayout, World, hold};
 use crate::{
-    Chain, Event, Found, Job, KanataState, LayoutSource, Link, Offer, Order, Parts, QuitNote,
-    Session, Settings, Source, StartError, Unit, WindowState,
+    Access, Chain, Event, Found, Job, KanataState, KeyboardView, LayoutSource, Link, Offer, Order,
+    Parts, QuitNote, Session, Settings, SetupOutcome, Source, StartError, UinputAccess,
+    UinputSetup, Unit, Verb, WindowState,
 };
+use kanata_gui_core::text::Message;
 use kanata_gui_core::xkb::Names;
 
 const WAIT: Duration = Duration::from_secs(5);
@@ -319,6 +324,21 @@ fn a_unit_that_fails_is_reported_with_its_journal() {
 }
 
 #[test]
+fn a_change_of_the_unit_is_read_when_systemd_announces_it_not_at_a_tick() {
+    let world = World::new(hold).running();
+    let mut parts = world.parts();
+    // no tick or safety read can see the change in time: only the watch can
+    parts.tick = Duration::from_secs(600);
+    parts.safety = Duration::from_secs(600);
+    let mut ui = Ui::start(parts);
+    ui.state("running", |s| s.unit == Unit::Running);
+    world
+        .systemd
+        .emergency_exit(kanata_gui_core::service::UNIT_NAME);
+    ui.state("stopped", |s| s.unit == Unit::Stopped);
+}
+
+#[test]
 fn a_lost_link_is_reported_and_comes_back() {
     let world = World::new(|conn| {
         conn.handshake();
@@ -507,4 +527,161 @@ fn the_words_of_a_state_are_messages_the_headless_frontend_gets_too() {
     );
     assert_eq!(KanataState::default().words().layer, Message::NoLayer);
     assert_eq!(words.journal_title, Message::JournalTitle { count: 0 });
+}
+
+/// A kanata that greets the link on its base layer and then reports the layer `nav`.
+fn goes_to_nav(conn: &mut Conn) {
+    conn.handshake();
+    conn.send("layer_change_nav");
+    conn.hold();
+}
+
+impl Ui {
+    fn keyboard(&mut self, what: &str, wanted: impl Fn(&KeyboardView) -> bool) -> KeyboardView {
+        self.until(what, |e| match e {
+            Event::Keyboard(view) if wanted(view) => Some((**view).clone()),
+            _ => None,
+        })
+    }
+}
+
+#[test]
+fn the_keyboard_follows_the_layout_and_shows_the_active_preset_on_kanatas_layer() {
+    const KEY_H: u16 = 35;
+    const KEY_LEFT: u16 = 105;
+    let world = World::new(goes_to_nav);
+    let mut preset = Preset::new(LayoutId::Iso);
+    preset.layers.push(Layer {
+        id: LayerId(1),
+        name: "nav".to_owned(),
+        keys: BTreeMap::from([(KEY_H, Action::Key { code: KEY_LEFT })]),
+    });
+    Store::open(&world.dirs().config)
+        .unwrap()
+        .save("default", &preset)
+        .unwrap();
+    let mut ui = Ui::start(world.parts());
+    // the labels come first, then the keyboard drawn with them
+    ui.layout();
+    let first = ui.keyboard("the first keyboard", |_| true);
+    assert_eq!(first.keys.len(), 105);
+    assert_eq!(first.layer.as_deref(), Some("base"));
+    assert!(first.keys.iter().all(|k| !k.remapped));
+
+    ui.session.start_kanata();
+    let nav = ui.keyboard("the layer nav", |v| v.layer.as_deref() == Some("nav"));
+    let h = nav.keys.iter().find(|k| k.code == KEY_H).unwrap();
+    assert!(h.remapped);
+
+    // a German layout: the key that types Y on a US one types Z
+    world.layout.set(Some(found(Source::Kde, "de", "")));
+    let de = ui.keyboard("the German labels", |v| {
+        v.keys
+            .iter()
+            .any(|k| k.code == 21 && k.label == Message::KeyText { text: "Z".into() })
+    });
+    assert_eq!(de.layer.as_deref(), Some("nav"));
+}
+
+#[test]
+fn without_a_preset_the_keyboard_is_the_layout_of_the_settings() {
+    let world = World::new(hold);
+    let mut ui = Ui::start(world.parts());
+    assert_eq!(ui.keyboard("the first keyboard", |_| true).keys.len(), 104);
+    ui.session.change_settings(Settings {
+        layout: Some(LayoutId::Abnt2),
+        ..Settings::default()
+    });
+    let abnt2 = ui.keyboard("the ABNT2 keyboard", |_| true);
+    assert_eq!((abnt2.keys.len(), abnt2.layer), (107, None));
+}
+
+impl Ui {
+    fn access(&mut self) -> Access {
+        self.until("the keyboard access", |e| match e {
+            Event::Access(a) => Some(a.clone()),
+            _ => None,
+        })
+    }
+
+    fn setup_ended(&mut self) -> (Verb, SetupOutcome) {
+        self.until("the end of a setup", |e| match e {
+            Event::SetupEnded { verb, outcome } => Some((*verb, outcome.clone())),
+            _ => None,
+        })
+    }
+}
+
+#[test]
+fn the_setup_runs_off_the_ui_thread_and_the_access_is_read_again_after_it() {
+    let world = World::new(hold);
+    world.access.set(UinputAccess::NotMember);
+    let mut ui = Ui::start(world.parts());
+    let first = ui.access();
+    assert_eq!(first.uinput, UinputAccess::NotMember);
+    assert_eq!(first.setup, UinputSetup::Polkit);
+    assert!(first.offers_setup());
+    assert_eq!(first.message(), Some(Message::AccessNeeded));
+
+    ui.session.set_up_access();
+    let running = ui.access();
+    assert!(running.busy);
+    assert!(!running.offers_setup());
+    let after = ui.access();
+    assert!(!after.busy);
+    assert_eq!(
+        after.uinput,
+        UinputAccess::NeedsRelogin {
+            group: "uinput".into()
+        }
+    );
+    assert_eq!(after.message(), Some(Message::AccessNeedsRelogin));
+    assert_eq!(ui.setup_ended(), (Verb::Add, SetupOutcome::Done(Verb::Add)));
+
+    ui.session.remove_access();
+    assert!(ui.access().busy);
+    assert_eq!(ui.access().uinput, UinputAccess::NotMember);
+    assert_eq!(
+        ui.setup_ended(),
+        (Verb::Remove, SetupOutcome::Done(Verb::Remove))
+    );
+    assert_eq!(world.access.runs(), [Verb::Add, Verb::Remove]);
+}
+
+#[test]
+fn a_dismissed_prompt_changes_nothing() {
+    let world = World::new(hold);
+    world.access.set(UinputAccess::NotMember);
+    world.access.answer(Some(SetupOutcome::Dismissed));
+    let mut ui = Ui::start(world.parts());
+    ui.access();
+    ui.session.set_up_access();
+    ui.access();
+    let after = ui.access();
+    assert_eq!(after.uinput, UinputAccess::NotMember);
+    assert!(after.offers_setup());
+    let (_, outcome) = ui.setup_ended();
+    assert_eq!(outcome.message(), Message::SetupDismissed);
+}
+
+#[test]
+fn a_flatpak_never_runs_the_helper_and_answers_with_the_hosts_commands() {
+    let world = World::new(hold);
+    world.access.set(UinputAccess::NotMember);
+    let mut parts = world.parts();
+    parts.sandbox = Sandbox::Flatpak {
+        files: "/var/lib/flatpak/app/x/current/active/files".into(),
+    };
+    let mut ui = Ui::start(parts);
+    let access = ui.access();
+    assert!(!access.offers_setup());
+    assert!(matches!(
+        access.message(),
+        Some(Message::SetupOnHost { .. })
+    ));
+    ui.session.set_up_access();
+    let (verb, outcome) = ui.setup_ended();
+    assert_eq!(verb, Verb::Add);
+    assert!(matches!(outcome, SetupOutcome::OnHost(ref commands) if !commands.is_empty()));
+    assert_eq!(world.access.runs(), []);
 }

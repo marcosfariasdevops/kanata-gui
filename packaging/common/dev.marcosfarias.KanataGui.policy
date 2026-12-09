@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- The app's polkit actions (docs/adr/0014-privileged-setup.md). setup: pkexec runs kanata-gui-setup, bound to its installed path, to
+     add the caller to the input and uinput groups or take them out. Every caller, active or not, needs an administrator's password,
+     every time: auth_admin, never yes or auth_admin_keep, so no process of the session changes who may read the keyboard on its own.
+     scripts/check/install.sh holds these defaults. -->
+<policyconfig>
+  <vendor>Kanata GUI</vendor>
+  <action id="dev.marcosfarias.KanataGui.setup">
+    <description>Change whether your account can use the keyboards for kanata</description>
+    <message>Authentication is required to add your account to the input and uinput groups, or to take it out of them. A member of input can read every keystroke, and a member of uinput can type as a keyboard</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/kanata-gui/kanata-gui-setup</annotate>
+  </action>
+</policyconfig>

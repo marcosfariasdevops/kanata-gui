@@ -4,7 +4,7 @@
 #   build <format> [frontend|common]     what scripts/package/stage.sh needs: for common the Rust toolchain (the app's crates and the
 #                                        bundled kanata), gettext for the catalog, git and the package tool; a frontend adds its toolkit
 #   runtime <format> <frontend|common>   what a package needs to start that linking does not reveal (the QML modules a frontend
-#                                        imports, systemd for kanata's user unit); the shared libraries are found from the binaries and the frontend's dependency on
+#                                        imports, systemd for kanata's user unit, pkexec and gpasswd for the setup helper); the shared libraries are found from the binaries and the frontend's dependency on
 #                                        NAME-common is added by scripts/package/native.sh. One entry per line
 #   recommends <format> <frontend|common>  what makes it look right but is not needed to start (the desktop QtQuick Controls style)
 # A new frontend is a line in each case below.
@@ -36,9 +36,11 @@ case $kind in
         qml6-module-qtquick-templates qml6-module-qtquick-window qml6-module-qtqml-workerscript" ;;
       kde-rpm) lines "systemd kf6-kirigami qt6-qtdeclarative" ;;
       kde-arch) lines "systemd kirigami qt6-declarative" ;;
-      # why: the .deb's postinst runs systemd-sysusers for the uinput group (scripts/package/native.sh); one line, so not through lines
-      common-deb) echo 'systemd | systemd-sysusers' ;;
-      common-*) ;;
+      # why: the .deb's postinst runs systemd-sysusers for the uinput group (scripts/package/native.sh), an alternative on one line, so not
+      # through lines; the setup helper (ADR 0014) runs under pkexec and calls gpasswd
+      common-deb) printf '%s\n' 'systemd | systemd-sysusers' pkexec passwd ;;
+      common-rpm) lines "polkit shadow-utils" ;;
+      common-arch) lines "polkit shadow" ;;
       *) usage ;;
     esac ;;
   recommends)
