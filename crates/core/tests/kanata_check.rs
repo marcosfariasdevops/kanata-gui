@@ -540,7 +540,8 @@ fn a_one_shot_layer_applies_to_the_next_key_only_in_kanatas_simulator() {
     assert_eq!(downs, ["↓X", "↓K"], "{events:?}\n{text}");
 }
 
-/// A one-shot waits as long as its timeout says: pressed after it, the next key is a plain one.
+/// A one-shot waits as long as its timeout says: kanata holds the modifier meanwhile and lets it go at the timeout, so a
+/// key pressed after it is a plain one.
 #[test]
 fn a_one_shot_ends_after_its_timeout_in_kanatas_simulator() {
     let shift = Hold::Modifier {
@@ -550,12 +551,14 @@ fn a_one_shot_ends_after_its_timeout_in_kanatas_simulator() {
         let text = generate(&one_shot_on_j(shift, own)).unwrap();
         let script = format!("d:j t:20 u:j t:{wait} d:k t:20 u:k t:300");
         let events = simulate("one-shot-timeout", &text, &script);
+        let position = |what: &str| events.iter().position(|e| e == what);
+        let (key, shift_up) = (position("↓K"), position("↑‹⇧"));
+        assert!(key.is_some() && shift_up.is_some(), "{events:?}\n{text}");
         assert_eq!(
-            events.iter().any(|e| e == "↓‹⇧"),
+            key < shift_up,
             shifted,
             "{own:?} after {wait} ms: {events:?}\n{text}"
         );
-        assert!(events.iter().any(|e| e == "↓K"), "{events:?}");
     }
 }
 
