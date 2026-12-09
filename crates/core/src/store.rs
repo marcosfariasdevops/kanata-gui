@@ -193,7 +193,7 @@ pub type Step = fn(Value) -> Result<Value, String>;
 
 /// The steps from schema N to N+1, at index N-1. Changing the model in a way an old reader cannot read bumps `SCHEMA`
 /// and appends a step here, in the same change.
-const STEPS: &[Step] = &[v1_to_v2, v2_to_v3];
+const STEPS: &[Step] = &[v1_to_v2, v2_to_v3, v3_to_v4];
 
 /// Schema 2 added the tap-hold action and the tap-hold timings (#33), which a document of schema 1 does not have and
 /// needs nothing for: the bump only makes an older app call a file with a tap-hold too new.
@@ -212,6 +212,16 @@ fn v1_to_v2(v: Value) -> Result<Value, String> {
     reason = "a migration step returns a result"
 )]
 fn v2_to_v3(v: Value) -> Result<Value, String> {
+    Ok(v)
+}
+
+/// Schema 4 added the macro action (#35), which a document of schema 3 does not have and needs nothing for: the bump
+/// only makes an older app call a file with a macro too new.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "a migration step returns a result"
+)]
+fn v3_to_v4(v: Value) -> Result<Value, String> {
     Ok(v)
 }
 
@@ -1088,8 +1098,9 @@ mod tests {
         assert_eq!(STEPS.len() + 1, SCHEMA as usize);
     }
 
-    /// A preset of schema 1 (before the tap-hold) migrates to the current schema with everything it had, and one of
-    /// schema 2 with tap-holds reads as it is; a schema this app does not know is too new, never invalid.
+    /// A preset of schema 1 (before the tap-hold) and one of schema 2 and one of schema 3 migrate to the current schema
+    /// with everything they had, and one of schema 4 with a macro reads as it is; a schema this app does not know is too
+    /// new, never invalid.
     #[test]
     fn real_presets_of_each_schema_read_and_a_newer_one_is_too_new() {
         let v1 = parse_app(
@@ -1108,6 +1119,12 @@ mod tests {
         )
         .unwrap();
         assert_eq!(v2.schema, SCHEMA);
+        assert!(
+            v2.layers[0]
+                .keys
+                .values()
+                .all(|a| !matches!(a, Action::Macro { .. }))
+        );
         assert!(matches!(
             v2.layers[0].keys[&36],
             Action::TapHold {
@@ -1139,6 +1156,21 @@ mod tests {
         assert_eq!(
             parse_app("again", serde_json::to_string(&v3).unwrap().as_bytes()).unwrap(),
             v3
+        );
+
+        let v4 = parse_app(
+            "v4",
+            include_bytes!("../tests/fixtures/presets/app-v4-macro.json"),
+        )
+        .unwrap();
+        assert_eq!(v4.schema, SCHEMA);
+        assert!(matches!(
+            &v4.layers[0].keys[&30],
+            Action::Macro { steps } if steps.len() == 4
+        ));
+        assert_eq!(
+            parse_app("again", serde_json::to_string(&v4).unwrap().as_bytes()).unwrap(),
+            v4
         );
 
         let newer = include_str!("../tests/fixtures/presets/app-v3-one-shot.json")

@@ -8,10 +8,15 @@
 //! a layer while held, of one of the [`TapHoldVariant`]s, with the preset's timings or its own, and a one-shot (#34): the next
 //! key press gets a modifier or lands on a layer, within the preset's timeout or the key's own. A layer action points at
 //! another layer of the preset, so it is offered only where the preset has one.
+//! A macro (#35) is a list of steps the user builds: the output key (with the modifiers held) or a delay is added as a
+//! step, and a step is moved, changed or removed by its place in the list; the limits are the preset module's.
 
-use crate::keyboard::{KeyboardView, modifier_cap};
+use crate::keyboard::{KeyboardView, chord, modifier_cap};
 use crate::keys;
-use crate::preset::{Action, Hold, LayerId, Modifier, TapHoldTimings, TapHoldVariant};
+use crate::preset::{
+    Action, Hold, LayerId, MACRO_MAX_DELAY_MS, MACRO_MAX_STEPS, MacroStep, Modifier,
+    TapHoldTimings, TapHoldVariant, macro_fits,
+};
 use crate::text::Message;
 use std::collections::BTreeSet;
 
@@ -36,6 +41,8 @@ pub enum Kind {
     KeyWithMods,
     /// One key when tapped, a modifier or a layer when held.
     TapHold,
+    /// A list of keys and delays, each tapped in turn.
+    Macro,
     /// The next key press gets a modifier, or lands on a layer.
     OneShot,
     /// Nothing (`XX`).
@@ -56,6 +63,7 @@ impl Kind {
             Self::Key => Message::KindKey,
             Self::KeyWithMods => Message::KindKeyWithMods,
             Self::TapHold => Message::KindTapHold,
+            Self::Macro => Message::KindMacro,
             Self::OneShot => Message::KindOneShot,
             Self::Disable => Message::KindDisable,
             Self::LayerWhileHeld => Message::KindLayerWhileHeld,
@@ -67,7 +75,16 @@ impl Kind {
     /// The kind needs an output key.
     #[must_use]
     pub const fn wants_key(self) -> bool {
-        matches!(self, Self::Key | Self::KeyWithMods | Self::TapHold)
+        matches!(
+            self,
+            Self::Key | Self::KeyWithMods | Self::TapHold | Self::Macro
+        )
+    }
+
+    /// The kind takes modifiers held with the output key.
+    #[must_use]
+    pub const fn wants_modifiers(self) -> bool {
+        matches!(self, Self::KeyWithMods | Self::Macro)
     }
 
     /// The kind needs a layer, whatever else it is given (a tap-hold's is its hold's: [`Panel::wants_layer`]).
@@ -76,6 +93,9 @@ impl Kind {
         matches!(self, Self::LayerWhileHeld | Self::LayerSwitch)
     }
 }
+
+/// The delay a new delay step starts with, in ms.
+const DEFAULT_DELAY_MS: u16 = 100;
 
 /// What a tap-hold does while held, as the panel offers it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -145,6 +165,7 @@ impl Editor {
             Kind::Key,
             Kind::KeyWithMods,
             Kind::TapHold,
+            Kind::Macro,
             Kind::OneShot,
             Kind::Disable,
             Kind::LayerWhileHeld,
@@ -192,6 +213,10 @@ pub struct Choice {
     /// A tap-hold's own timings; `None` is the preset's.
     pub tap_timeout: Option<u16>,
     pub hold_timeout: Option<u16>,
+    /// A macro's steps.
+    pub steps: Vec<MacroStep>,
+    /// The delay the next delay step gets, in ms.
+    pub delay: u16,
     /// A one-shot's own timeout; `None` is the preset's. What it applies is `hold`, `hold_modifier` and `layer`.
     pub one_shot_timeout: Option<u16>,
 }
@@ -210,6 +235,8 @@ impl Choice {
             hold_modifier: Modifier::LeftCtrl,
             tap_timeout: None,
             hold_timeout: None,
+            steps: Vec::new(),
+            delay: DEFAULT_DELAY_MS,
             one_shot_timeout: None,
         };
         match action {
@@ -231,6 +258,10 @@ impl Choice {
             Action::LayerSwitch { layer } => {
                 choice.kind = Kind::LayerSwitch;
                 choice.layer = Some(*layer);
+            }
+            Action::Macro { steps } => {
+                choice.kind = Kind::Macro;
+                choice.steps.clone_from(steps);
             }
             Action::TapHold {
                 variant,
@@ -302,6 +333,9 @@ impl Choice {
                 tap_timeout: self.tap_timeout,
                 hold_timeout: self.hold_timeout,
             },
+            Kind::Macro => macro_fits(&self.steps).then(|| Action::Macro {
+                steps: self.steps.clone(),
+            })?,
             Kind::OneShot => Action::OneShot {
                 effect: self.held()?,
                 timeout: self.one_shot_timeout,
@@ -465,6 +499,151 @@ impl Panel {
         self.choice
             .hold_timeout
             .unwrap_or(self.editor.timings.hold_timeout)
+    }
+
+    /// Give the next delay step `ms` milliseconds, from 1 to [`MACRO_MAX_DELAY_MS`].
+    pub fn set_delay(&mut self, ms: u16) {
+        self.choice.delay = ms.clamp(1, MACRO_MAX_DELAY_MS);
+    }
+
+    /// The step the output key and the modifiers held are: a key, or a key with modifiers; `None` before a key is picked.
+    fn key_step(&self) -> Option<MacroStep> {
+        let code = self
+            .choice
+            .key
+            .filter(|code| keys::kanata_name(*code).is_some())?;
+        Some(if self.choice.mods.is_empty() {
+            MacroStep::Key { code }
+        } else {
+            MacroStep::KeyWithMods {
+                mods: self.choice.mods.clone(),
+                code,
+            }
+        })
+    }
+
+    /// Whether the macro has as many steps as it can.
+    #[must_use]
+    pub fn macro_is_full(&self) -> bool {
+        self.choice.steps.len() >= MACRO_MAX_STEPS
+    }
+
+    /// Add the output key, with the modifiers held, as the macro's last step. `false` when no key is picked or the macro
+    /// is full.
+    pub fn add_key_step(&mut self) -> bool {
+        match self.key_step() {
+            Some(step) if !self.macro_is_full() => {
+                self.choice.steps.push(step);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Add a delay of the chosen length as the macro's last step. `false` when the macro is full.
+    pub fn add_delay_step(&mut self) -> bool {
+        if self.macro_is_full() {
+            return false;
+        }
+        self.choice.steps.push(MacroStep::Delay {
+            ms: self.choice.delay,
+        });
+        true
+    }
+
+    /// Select the step `at`: its delay is loaded into the delay field, its key and modifiers into the output key and the
+    /// modifiers held, ready to change it. `false` for a step that is not there.
+    pub fn select_step(&mut self, at: usize) -> bool {
+        match self.choice.steps.get(at).cloned() {
+            Some(MacroStep::Delay { ms }) => self.choice.delay = ms,
+            Some(MacroStep::Key { code }) => {
+                self.choice.key = Some(code);
+                self.choice.mods.clear();
+            }
+            Some(MacroStep::KeyWithMods { mods, code }) => {
+                self.choice.key = Some(code);
+                self.choice.mods = mods;
+            }
+            None => return false,
+        }
+        true
+    }
+
+    /// Change the step `at`: a delay takes the chosen length, a key the output key and the modifiers held. `false` for a
+    /// step that is not there, or a key step with no key picked.
+    pub fn change_step(&mut self, at: usize) -> bool {
+        let Some(old) = self.choice.steps.get(at) else {
+            return false;
+        };
+        let new = if matches!(old, MacroStep::Delay { .. }) {
+            Some(MacroStep::Delay {
+                ms: self.choice.delay,
+            })
+        } else {
+            self.key_step()
+        };
+        let Some(new) = new else {
+            return false;
+        };
+        self.choice.steps[at] = new;
+        true
+    }
+
+    /// Move the step `at` one place earlier, or later with `later`. `false` at either end, or for a step not there.
+    pub fn move_step(&mut self, at: usize, later: bool) -> bool {
+        let to = if later {
+            at.checked_add(1)
+        } else {
+            at.checked_sub(1)
+        };
+        match to {
+            Some(to) if at < self.choice.steps.len() && to < self.choice.steps.len() => {
+                self.choice.steps.swap(at, to);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Take the step `at` out of the macro. `false` for a step that is not there.
+    pub fn remove_step(&mut self, at: usize) -> bool {
+        if at < self.choice.steps.len() {
+            self.choice.steps.remove(at);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// The macro's steps in words, in the view's labels.
+    #[must_use]
+    pub fn steps(&self, view: &KeyboardView) -> Vec<Message> {
+        let cap = |code: u16| {
+            view.keys.iter().find(|key| key.code == code).map_or_else(
+                || Message::KeyText {
+                    text: keys::kanata_name(code).map_or_else(|| code.to_string(), str::to_owned),
+                },
+                |key| key.label.clone(),
+            )
+        };
+        self.choice
+            .steps
+            .iter()
+            .map(|step| match step {
+                MacroStep::Key { code } => cap(*code),
+                MacroStep::KeyWithMods { mods, code } => chord(mods, cap(*code)),
+                MacroStep::Delay { ms } => Message::MacroDelayStep { ms: *ms },
+            })
+            .collect()
+    }
+
+    /// What a macro is limited to, for the panel to say.
+    #[must_use]
+    pub fn macro_limits() -> Message {
+        Message::MacroLimits {
+            steps: u32::try_from(MACRO_MAX_STEPS).unwrap_or(u32::MAX),
+            delay: MACRO_MAX_DELAY_MS,
+        }
     }
 
     /// Pick the output key with evdev `code`, as the on-screen keyboard does. A key kanata has no name for is ignored.

@@ -528,3 +528,23 @@ fn a_tap_hold_says_its_tap_and_its_hold() {
         "A on tap, Ctrl on hold"
     );
 }
+
+#[test]
+fn a_macro_says_its_steps_and_its_limits() {
+    assert_eq!(
+        english(&Message::ActionMacro { count: 1 }),
+        "Macro of 1 step"
+    );
+    assert_eq!(
+        english(&Message::ActionMacro { count: 3 }),
+        "Macro of 3 steps"
+    );
+    assert_eq!(english(&Message::MacroDelayStep { ms: 250 }), "Wait 250 ms");
+    assert_eq!(
+        english(&Message::MacroLimits {
+            steps: 32,
+            delay: 5000
+        }),
+        "A macro has 1 to 32 steps; a delay is 1 to 5000 ms."
+    );
+}
