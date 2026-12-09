@@ -1,0 +1,35 @@
+name: schedule
+
+# why: what can turn red without a change to the tree: a RUSTSEC advisory published against a crate in Cargo.lock
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  advisories:
+    runs-on: light
+    timeout-minutes: 10
+    container:
+      # why: the base stage of .forgejo/ci.Containerfile, as ci.yml's check job (scripts/ci/image.sh --pin keeps the tag in step)
+      image: localhost/kanata-gui-ci-base:eed5e873e6df
+    env:
+      CARGO_HOME: /ci-cache/cargo-home
+    steps:
+      - name: checkout
+        # why: as ci.yml's: the job token goes to git as a header in the environment, never in an argument or in .git/config
+        env:
+          JOB_TOKEN: ${{ github.token }}
+        run: |
+          server='${{ github.server_url }}'
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader
+          GIT_CONFIG_VALUE_0="Authorization: basic $(printf 'ci:%s' "$JOB_TOKEN" | base64 -w0)"
+          export GIT_CONFIG_VALUE_0
+          git init -q .
+          git remote add origin "${server}/${{ github.repository }}.git"
+          git fetch -q origin '+refs/heads/*:refs/remotes/origin/*'
+          git checkout -q --detach '${{ github.sha }}'
+      - name: advisories
+        run: cargo deny --locked check advisories

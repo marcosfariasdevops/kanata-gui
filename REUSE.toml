@@ -1,0 +1,18 @@
+version = 1
+SPDX-PackageName = "kanata-gui"
+
+# why: one annotation covers the project's own files (code, docs, layouts, fixtures, translations, icons) instead of a header in every
+# file; the later one names the exception, the metainfo files (CC0-1.0, their metadata_license). The submodule third_party/kanata keeps
+# its own licence and is skipped by reuse.
+[[annotations]]
+path = "**"
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 Marcos Farias"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# why: AppStream's metadata_license of each frontend's metainfo
+[[annotations]]
+path = "packaging/*/*.metainfo.xml"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Marcos Farias"
+SPDX-License-Identifier = "CC0-1.0"

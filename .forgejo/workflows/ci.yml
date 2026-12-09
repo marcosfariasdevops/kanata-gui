@@ -26,7 +26,7 @@ jobs:
       # why: the base stage of .forgejo/ci.Containerfile: no Qt, no KDE, no GTK, so a shared crate that started to need a toolkit
       # fails to build here (ADR 0008). Built on the runner's host by scripts/ci/image.sh with every other stage and the dev
       # toolbox's image. The tag is that file's hash: after a change to it, sh scripts/ci/image.sh --pin rewrites every workflow's tags
-      image: localhost/kanata-gui-ci-base:962c166288c7
+      image: localhost/kanata-gui-ci-base:eed5e873e6df
     env:
       # why: the runner's cache volume keeps the registry and the compiler cache between jobs, and each job's build of each pull request
       # in a directory of its own, TARGET_DIR, which the target step links to /ci-target (scripts/ci/target.sh).
@@ -70,6 +70,9 @@ jobs:
         run: sh scripts/check/lint.sh
       - name: docs
         run: sh scripts/check/docs.sh
+      # why: every tracked file's licence and copyright holder (REUSE.toml, LICENSES/); docs need them too
+      - name: reuse
+        run: sh scripts/check/reuse.sh
       # why: a change to the documentation alone builds nothing (scripts/ci/changes.sh), and the boundary, install and scripts checks below,
       # which read no documentation, skip it too; the checks above and i18n (it reads docs/glossary.md) run on every change
       - name: changes
@@ -121,6 +124,11 @@ jobs:
       - name: scripts
         if: ${{ steps.changes.outputs.run == 'true' && !startsWith(github.event.pull_request.title, 'WIP:') }}
         run: sh scripts/check/scripts.sh
+      # why: advisories, licences and sources of the crates (deny.toml); the advisory database is fetched into the cached CARGO_HOME.
+      # A RUSTSEC published after a merge is caught by the advisories job of .forgejo/workflows/schedule.yml
+      - name: deps
+        if: ${{ steps.changes.outputs.run == 'true' && !startsWith(github.event.pull_request.title, 'WIP:') }}
+        run: cargo deny --locked check
       # why: the compiler cache's hits and misses, to read how much a run reused
       - name: cache
         if: ${{ always() && steps.target.outcome == 'success' }}
@@ -135,7 +143,7 @@ jobs:
     timeout-minutes: 20
     container:
       # why: the kde stage of .forgejo/ci.Containerfile (see the check job's image)
-      image: localhost/kanata-gui-ci-kde:962c166288c7
+      image: localhost/kanata-gui-ci-kde:eed5e873e6df
     # why: as the check job's (the same compiler, so the same cache)
     env:
       CARGO_HOME: /ci-cache/cargo-home
