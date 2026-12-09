@@ -17,7 +17,7 @@ const KEY_CAPSLOCK: u16 = 58;
 
 /// The home row, from the left hand's A to the right hand's semicolon, with the modifier each key holds: the same four
 /// modifiers on each hand, mirrored (Meta, Alt, Ctrl and Shift out from the little finger on the left, the reverse on the
-/// right). Both Alt keys are Left Alt: Right Alt is AltGr on the ISO and ABNT2 layouts, which would make L type
+/// right). Both Alt keys are Left Alt: Right Alt is `AltGr` on the ISO and ABNT2 layouts, which would make L type
 /// accented letters instead of a modifier.
 const HOME_ROW: [(u16, Modifier); 8] = [
     (30, Modifier::LeftMeta),   // A
