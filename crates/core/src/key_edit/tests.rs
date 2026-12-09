@@ -349,6 +349,22 @@ fn a_macro_is_built_changed_moved_and_cut_step_by_step() {
     );
     assert_eq!(panel.steps(&v).len(), 3);
     assert_eq!(panel.steps(&v)[2], Message::MacroDelayStep { ms: 300 });
+}
+
+#[test]
+fn a_macros_steps_are_moved_changed_and_cut() {
+    let (p, _) = preset();
+    let v = view(&p, None);
+    let mut panel = Panel::open(&v, KEY_A).unwrap();
+    panel.set_kind(Kind::Macro);
+    assert!(panel.pick(KEY_B));
+    assert!(panel.add_key_step());
+    panel.toggle(Modifier::LeftShift);
+    assert!(panel.pick(KEY_A));
+    assert!(panel.add_key_step());
+    panel.set_delay(300);
+    assert!(panel.add_delay_step());
+    panel.toggle(Modifier::LeftShift);
 
     // a step is moved earlier or later, not past an end
     assert!(panel.move_step(2, false));
@@ -359,7 +375,6 @@ fn a_macro_is_built_changed_moved_and_cut_step_by_step() {
     assert_eq!(panel.choice.steps[1], MacroStep::Key { code: KEY_B });
 
     // a key step takes the key and modifiers now set, a delay the delay now set
-    panel.toggle(Modifier::LeftShift);
     assert!(panel.pick(KEY_CAPSLOCK));
     assert!(panel.change_step(1));
     assert_eq!(panel.choice.steps[1], MacroStep::Key { code: KEY_CAPSLOCK });
