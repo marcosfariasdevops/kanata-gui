@@ -469,6 +469,7 @@ name = "kanata-gui-core"
 version = "0.0.0"
 dependencies = [
  "gettext-rs",
+ "kanata-gui-setup",
  "serde",
  "serde_json",
  "toml",

@@ -103,8 +103,25 @@ fn every() -> Vec<Message> {
         Message::ConflictProcessOtherUser { pid: 7 },
         Message::Colon { label: s("Layer") },
     ]);
-    all.extend(in_a_flatpak());
+    all.extend(the_setup().into_iter().chain(in_a_flatpak()));
     all
+}
+
+/// What the app says of the keyboard access and of a run of the setup helper.
+fn the_setup() -> [Message; 9] {
+    [
+        Message::AccessNeeded,
+        Message::AccessNeedsRelogin,
+        Message::SetupAdded,
+        Message::SetupRemoved,
+        Message::SetupDismissed,
+        Message::SetupNotAuthorized,
+        Message::SetupNotInstalled,
+        Message::SetupNoGroup,
+        Message::SetupFailed {
+            detail: "gpasswd failed".to_owned(),
+        },
+    ]
 }
 
 /// What the app says where it runs in a Flatpak.
