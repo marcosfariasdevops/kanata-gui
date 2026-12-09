@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use kanata_gui_core::activate::Setup;
 use kanata_gui_core::apply::{self, Countdown};
 use kanata_gui_core::edits::Edits;
+use kanata_gui_core::instance::InstanceId;
 use kanata_gui_core::kanata::locate::Located;
 use kanata_gui_core::layers::LayerError;
 use kanata_gui_core::log;
@@ -212,6 +213,7 @@ where
             self.layout_check().current(),
         );
         self.link_port = port;
+        let devices = self.default_devices();
         // the app wrote active.kbd only when the preset kanata runs is an app preset; unknown (kanata was running when
         // the app started) is the safe answer, a restart
         let previous_generated = self.running_kind == Some(Kind::App);
@@ -244,6 +246,8 @@ where
                     let setup = Setup {
                         kanata: path,
                         state_dir,
+                        instance: InstanceId::Default,
+                        devices,
                         port,
                         layout,
                         wait,

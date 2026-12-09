@@ -9,8 +9,8 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use kanata_gui_session::{
-    Action, DefcfgOptions, Event, Instance, Job, LayerId, LayoutId, MouseTimings, Order, Parts,
-    Session, Settings, TapHoldTimings, Template, WindowState,
+    Action, DefcfgOptions, Event, Instance, InstanceId, Job, LayerId, LayoutId, MouseTimings,
+    Order, Parts, Session, Settings, TapHoldTimings, Template, WindowState,
 };
 
 /// What the window is, as the orders of the session left it.
@@ -259,6 +259,17 @@ impl Headless {
     /// The user asked for the list of keyboards again.
     pub fn refresh_keyboards(&self) {
         self.session.refresh_keyboards();
+    }
+
+    /// The user gave the keyboard `name` a preset of its own, or took it away.
+    pub fn claim_keyboard(&self, name: &str, claim: bool) {
+        self.session.claim_keyboard(name.to_owned(), claim);
+    }
+
+    /// The user picked the preset `name` for the claimed keyboard whose kanata is `instance`.
+    pub fn switch_keyboard_preset(&self, instance: InstanceId, name: &str) {
+        self.session
+            .switch_keyboard_preset(instance, name.to_owned());
     }
 
     /// The user chose a layer's tab.

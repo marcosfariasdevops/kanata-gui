@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use kanata_gui_core::activate::{self, Activated};
 use kanata_gui_core::apply;
 use kanata_gui_core::first_run::{KanataCheck, LayoutCheck, Others};
+use kanata_gui_core::instance::InstanceId;
 use kanata_gui_core::kanata::locate::{BundledProblem, Located};
 use kanata_gui_core::keyboard::KeyboardView;
 use kanata_gui_core::presets::{List as PresetList, Refusal as PresetRefusal};
@@ -883,6 +884,46 @@ pub struct LoginUnit {
     pub note: Option<Message>,
 }
 
+/// The keyboards that may run a preset of their own, for the settings' section of them
+/// ([ADR 0029](../../../docs/adr/0029-a-preset-per-keyboard.md)).
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct KeyboardClaims {
+    /// The connected keyboards and the claimed ones, by name.
+    pub rows: Vec<ClaimRow>,
+    /// The machine's input devices could be read.
+    pub readable: bool,
+    /// A claim, a release or a switch of a keyboard's preset is under way, or a start or stop.
+    pub busy: bool,
+}
+
+/// One keyboard of [`KeyboardClaims`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClaimRow {
+    /// The kernel's name of it, which a claim names.
+    pub name: String,
+    /// A device of that name is connected now.
+    pub connected: bool,
+    /// What a claim of the name takes, when it takes more than one keyboard device ([`Message::ClaimNodes`]).
+    pub note: Option<Message>,
+    /// It can be claimed: its name can be written in a config. A claimed one can always be released.
+    pub claimable: bool,
+    /// Its own kanata, when it has a preset of its own.
+    pub own: Option<OwnKanata>,
+}
+
+/// The kanata of a claimed keyboard.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OwnKanata {
+    /// Its instance.
+    pub instance: InstanceId,
+    /// The port it listens on.
+    pub port: u16,
+    /// The preset it runs.
+    pub preset: Option<String>,
+    /// It runs now.
+    pub running: bool,
+}
+
 /// What the session tells the frontend.
 #[derive(Clone, Debug)]
 pub enum Event {
@@ -991,6 +1032,12 @@ pub enum Event {
     ConfirmDanger(DangerAsk),
     /// A text preset that uses `cmd` is about to run on the bundled kanata, which refuses it: the flag, before the run.
     TextWarned(TextWarned),
+    /// The keyboards that may run a preset of their own (ADR 0029): once at start-up, and whenever they, their claims, the
+    /// preset each runs or whether it runs change.
+    Keyboards(Box<KeyboardClaims>),
+    /// A claim, a release or a switch of a keyboard's preset was refused or failed, and why
+    /// ([`crate::Session::claim_keyboard`], [`crate::Session::switch_keyboard_preset`]).
+    KeyboardRefused(Message),
     /// The diagnostic report ([`kanata_gui_core::diagnostics`]), asked for by [`crate::Session::diagnostics`]: finished text
     /// the frontend puts on the clipboard.
     Diagnostics(String),

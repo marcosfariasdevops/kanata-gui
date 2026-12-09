@@ -1,5 +1,6 @@
 //! The session thread and the threads it starts.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -9,15 +10,17 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use kanata_gui_core::activate::{self, ACTIVE_FILE, Activated, Setup, activate};
+use kanata_gui_core::activate::{self, Activated, DEFAULT_ACTIVE_FILE, Setup, activate};
 use kanata_gui_core::apply::RunningConfig;
 use kanata_gui_core::autostart::{Close, StartWindow, on_close, start_window};
 use kanata_gui_core::conflict::{self, ProcessLister};
 use kanata_gui_core::defcfg_options::DefcfgOptions;
+use kanata_gui_core::devices::Node;
 use kanata_gui_core::diagnostics::{self, Facts};
 use kanata_gui_core::edits::Edits;
 use kanata_gui_core::first_run::{self, KanataCheck, LayoutCheck, Others};
 use kanata_gui_core::geometry::{Draft, Library};
+use kanata_gui_core::instance::InstanceId;
 use kanata_gui_core::kanata::locate::Located;
 use kanata_gui_core::kanata::tcp::{self, KanataLink};
 use kanata_gui_core::keyboard::{KeyboardView, Mappings};
@@ -28,7 +31,7 @@ use kanata_gui_core::preset_settings::View as SettingsView;
 use kanata_gui_core::sandbox::UinputSetup;
 use kanata_gui_core::service::{
     Change, Scope, Service, ServiceError, Status, Systemd, SystemdError, UNIT_NAME, UinputAccess,
-    UnitChanges, UnitSpec,
+    UnitChanges,
 };
 use kanata_gui_core::settings::{Problem, Settings, Slot, State, WindowState};
 use kanata_gui_core::setup::{Outcome, Verb};
@@ -46,13 +49,14 @@ use crate::parts::{Find, Parts};
 use crate::shortcuts::{ShortcutAction, ShortcutEvent, Shortcuts, ShortcutsSeam};
 use crate::state::{
     Access, Answered, ApplyError, Changes, Checks, CustomLayout, Data, Event, KanataState,
-    LayerText, Link, LoginUnit, Notice, Order, QuitNote, Refused, StartError, StopError, Undone,
-    Unit,
+    KeyboardClaims, LayerText, Link, LoginUnit, Notice, Order, QuitNote, Refused, StartError,
+    StopError, Undone, Unit,
 };
 use crate::tray::{Tray, TrayEvent, TraySeam};
 
 mod changes;
 mod geometry;
+mod keyboards;
 mod live;
 mod presets;
 mod settings;
@@ -294,6 +298,12 @@ pub(crate) enum Input {
     SetDefcfgOptions(Box<DefcfgOptions>),
     /// Read the machine's keyboards again.
     RefreshKeyboards,
+    /// Give the keyboard of this name a kanata of its own, or give it back to the default one (ADR 0029).
+    ClaimKeyboard(String, bool),
+    /// Run this preset on the claimed keyboard's kanata of this instance.
+    SwitchKeyboardPreset(InstanceId, String),
+    /// A claim, a release or a switch of a keyboard's preset ended.
+    KeyboardsDone(keyboards::KeyboardsDone),
     /// Show this preset; true once the user confirmed that the changes go.
     SelectPreset(String, bool),
     CreatePreset,
@@ -455,6 +465,14 @@ struct Runner<S, E> {
     /// The machine's keyboards as last read, `None` when the list could not be read, and the settings sent last (#31).
     keyboards: Option<Vec<String>>,
     settings_sent: SettingsSent,
+    /// The machine's input devices as last read, `None` when they could not be read (ADR 0029).
+    nodes: Option<Vec<Node>>,
+    /// The claimed keyboards' instances that ran at the last poll.
+    own_up: BTreeSet<InstanceId>,
+    /// A claim, a release or a switch of a keyboard's preset is under way.
+    keyboards_busy: bool,
+    /// The keyboards with a preset of their own, as sent last.
+    keyboards_sent: Option<KeyboardClaims>,
     /// The source text of kanata's active layer, as the link last answered; shown only while kanata runs a text preset.
     layer_text: Option<LayerText>,
     /// The layer text sent last.
@@ -705,6 +723,10 @@ where
             keyboard_stale: true,
             keyboards: None,
             settings_sent: SettingsSent::Never,
+            nodes: None,
+            own_up: BTreeSet::new(),
+            keyboards_busy: false,
+            keyboards_sent: None,
             layer_text: None,
             layer_text_sent: None,
             link: None,
@@ -781,6 +803,7 @@ where
         self.watch_layout(true);
         self.publish_keyboard();
         self.publish_preset_settings();
+        self.publish_keyboards();
         self.follow_countdown();
         self.publish_changes();
         self.publish_presets();
@@ -800,6 +823,7 @@ where
         self.looking.kanata_check = KanataCheck::new(found.clone(), chosen.is_some());
         self.note_found(&found);
         self.looking.others = others;
+        self.migrate_unit();
         self.publish_checks();
         if let Some(window) = &self.window {
             (self.emit)(Event::Window(Order::Restore(*window.value())));
@@ -830,6 +854,7 @@ where
             self.publish();
             self.publish_keyboard();
             self.publish_preset_settings();
+            self.publish_keyboards();
             self.publish_changes();
             self.publish_presets();
             self.notify_failure();
@@ -976,7 +1001,10 @@ where
         let done = if on {
             self.enable_at_login(&service)
         } else {
-            service.disable().map_err(|e| login_failed(&e))
+            self.kit()
+                .disable_keyboards()
+                .and_then(|()| service.disable())
+                .map_err(|e| login_failed(&e))
         };
         if let Err(note) = &done {
             log::warn(&text::english(note));
@@ -993,24 +1021,26 @@ where
         let setup = Setup {
             kanata: path.clone(),
             state_dir: self.parts.dirs.state.clone(),
+            instance: InstanceId::Default,
+            devices: self.default_devices(),
             port: self.port(),
             layout: self.layout_check().current(),
             wait: self.parts.wait,
         };
         let store = Store::open(&self.parts.dirs.config)
             .map_err(|e| login_failed(&activate::Error::Store(e)))?;
-        let config = activate::prepare(
+        activate::prepare(
             &store,
             &setup,
             self.remembered.value().active_preset.as_deref(),
         )
         .map_err(|e| login_failed(&e))?;
         service
-            .enable(&UnitSpec {
-                binary: path.clone(),
-                config,
-                port: setup.port,
-            })
+            .enable(&activate::unit_spec(&setup))
+            .map_err(|e| login_failed(&e))?;
+        // every claimed keyboard's kanata starts at login with the default one (ADR 0029)
+        self.kit()
+            .enable_keyboards(&store, path)
             .map_err(|e| login_failed(&e))
     }
 
@@ -1467,6 +1497,7 @@ where
                 None
             }
         };
+        self.read_nodes();
     }
 
     /// Sends the settings of the preset the window shows, with the keyboards, when they differ from the ones sent last.
@@ -1503,7 +1534,11 @@ where
 
     /// Makes `settings` the settings, unless the port they name is one another program listens on. A new port or kanata
     /// program restarts a kanata that runs, so the unit is rewritten with it; a new program is looked at again.
-    fn change_settings(&mut self, settings: Settings) {
+    fn change_settings(&mut self, mut settings: Settings) {
+        // the claims change only by a claim or a release, which start and stop their kanatas (ADR 0029)
+        settings
+            .keyboards
+            .clone_from(&self.settings.value().keyboards);
         let new_kanata = settings.kanata != self.settings.value().kanata;
         let port = settings.port.unwrap_or(self.parts.default_port);
         let new_port = port != self.port();
@@ -1691,6 +1726,9 @@ where
             input @ (Input::ImportGeometry(..) | Input::SaveGeometry(..)) => {
                 self.handle_geometry(input);
             }
+            input @ (Input::ClaimKeyboard(..)
+            | Input::SwitchKeyboardPreset(..)
+            | Input::KeyboardsDone(_)) => self.handle_keyboards(input),
             input @ (Input::Setup(_)
             | Input::SetupEnded(..)
             | Input::Undo { .. }
@@ -1862,6 +1900,7 @@ where
         self.publish();
         (self.emit)(Event::Access(self.access.clone()));
         let service = self.service();
+        let kit = self.kit();
         let setup = self.parts.setup.clone();
         let on_host = self.parts.sandbox.uinput_removal_on_host();
         let dirs = [
@@ -1880,7 +1919,10 @@ where
             })),
         };
         thread::spawn(move || {
-            let unit = service.uninstall().map_err(Arc::new);
+            let unit = kit
+                .remove_keyboards()
+                .and_then(|()| service.uninstall())
+                .map_err(Arc::new);
             let data = if delete_data {
                 delete_all(dirs.into_iter().flatten())
             } else {
@@ -1935,6 +1977,8 @@ where
         let (port, layout) = (self.port(), self.layout_check().current());
         self.link_port = port;
         let wanted = self.remembered.value().active_preset.clone();
+        let devices = self.default_devices();
+        let kit = self.kit();
         let answer = Answer {
             input: self.input.clone(),
             fallback: Some(Input::Started(Err(StartError::Interrupted))),
@@ -1948,21 +1992,28 @@ where
                 } => Store::open(&config)
                     .map_err(activate::Error::Store)
                     .and_then(|store| {
+                        let uinput = uinput();
+                        // an older app's single unit, which a change on trial kept, moves once the change is answered
+                        kit.migrate(&path, &uinput);
                         let setup = Setup {
                             kanata: path,
                             state_dir,
+                            instance: InstanceId::Default,
+                            devices,
                             port,
                             layout,
                             wait,
                         };
-                        activate(
+                        let started = activate(
                             &store,
                             &service,
                             || connect(port),
                             &setup,
                             wanted.as_deref(),
-                            &uinput(),
-                        )
+                            &uinput,
+                        )?;
+                        kit.start_keyboards(&store, &setup.kanata, &uinput);
+                        Ok(started)
                     })
                     .map_err(|e| StartError::Activate(Arc::new(e))),
                 other => Err(StartError::NoKanata(other)),
@@ -1979,12 +2030,16 @@ where
         self.journal_stale = true;
         self.drop_link();
         let service = self.service();
+        let kit = self.kit();
         let answer = Answer {
             input: self.input.clone(),
             fallback: Some(Input::Stopped(Err(StopError::Interrupted))),
         };
         thread::spawn(move || {
-            let result = service.stop().map_err(|e| StopError::Service(Arc::new(e)));
+            let result = kit
+                .stop_keyboards()
+                .and_then(|()| service.stop())
+                .map_err(|e| StopError::Service(Arc::new(e)));
             answer.send(Input::Stopped(result));
         });
     }
@@ -2012,6 +2067,7 @@ where
             Err(e) => Unit::Unreachable(SystemdError(e.to_string())),
         };
         self.read_config(pid);
+        self.poll_keyboards();
         self.settle_link();
     }
 
@@ -2035,7 +2091,11 @@ where
         }
         let foreign = match (self.parts.running_config)(pid) {
             RunningConfig::Unknown => return,
-            RunningConfig::File(path) if path == self.parts.dirs.state.join(ACTIVE_FILE) => None,
+            RunningConfig::File(path)
+                if path == self.parts.dirs.state.join(DEFAULT_ACTIVE_FILE) =>
+            {
+                None
+            }
             RunningConfig::File(path) => Some(path.to_string_lossy().into_owned()),
             // kanata's own default path, a name no reload of ours can match
             RunningConfig::Default => Some("(kanata's default config)".to_owned()),
