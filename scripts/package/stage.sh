@@ -120,6 +120,8 @@ while IFS= read -r line || [ -n "$line" ]; do
   esac
   case $2 in [0-7][0-7][0-7]) ;; *) echo "$manifest:$n: the mode $2 is not three octal digits" >&2; exit 1 ;; esac
   path=$(expand "$3") src=$(expand "$4")
+  # why: a name expand does not know stays as {it} in the path; only a placeholder program keeps its {TARGET}
+  case $path${src#"{TARGET}/"} in *"{"*) echo "$manifest:$n: an unknown name in: $3 $4" >&2; exit 1 ;; esac
   case $path in /*) ;; *) echo "$manifest:$n: $path is not an absolute path" >&2; exit 1 ;; esac
   case $src in
     */)
