@@ -13,7 +13,7 @@
 //! device options as the new one, and kanata was not reloaded from elsewhere since the last apply (ADR 0003, "Reload
 //! or restart"): kanata then reloads the file over its port and the call waits for `ReloadResult`. Anything else is
 //! restart-class, the safe default: a text preset, whose `defcfg` the app does not parse, a changed device option, an
-//! unexpected `ConfigFileReload`, a unit that is not running. A reload kanata refuses, does not answer, or a kanata
+//! unexpected `ConfigFileReload` or a kanata that was started on another file, a unit that is not running. A reload kanata refuses, does not answer, or a kanata
 //! that dies after it is reverted at once, like a unit that does not start.
 
 use std::fmt;
@@ -51,6 +51,9 @@ pub struct Countdown {
     /// the files the app asked for, so any other path means someone moved kanata's current config (ADR 0003): the
     /// apply restarts instead of reloading.
     pub last_reload: Option<String>,
+    /// Whether the app wrote active.kbd: the preset the unit runs is an app preset, not a text one. The decision does
+    /// not read that out of the text, which a text preset can imitate.
+    pub previous_generated: bool,
 }
 
 /// Why an apply failed.
@@ -118,17 +121,43 @@ mod defcfg;
 /// Whether a reload is enough to bring `new` in over `previous`, the text of active.kbd.
 fn reload_is_enough(
     previous: Option<&str>,
+    previous_generated: bool,
     new: &str,
     last_reload: Option<&str>,
     active: &Path,
 ) -> bool {
-    // the app generated the previous config only when it holds the app's own defcfg (kanata allows one); a text
-    // preset's is not read
-    let Some(previous) = previous.filter(|p| p.contains(kbd::DEFCFG)) else {
+    // only a config the app wrote has a defcfg it parsed (kanata allows one); a text preset's is not read, even when
+    // its text holds the app's block
+    let Some(previous) = previous.filter(|p| previous_generated && p.contains(kbd::DEFCFG)) else {
         return false;
     };
     last_reload.is_none_or(|path| Path::new(path) == active)
         && defcfg::device_options(previous) == defcfg::device_options(new)
+}
+
+/// The config file a kanata was started with: the first value of `--cfg` (or `-c`) in its command line, as
+/// `/proc/<pid>/cmdline` holds it, arguments separated by NUL. `None` when it names none.
+#[must_use]
+pub fn config_of_cmdline(cmdline: &[u8]) -> Option<PathBuf> {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    let mut args = cmdline.split(|&b| b == 0).filter(|a| !a.is_empty()).skip(1);
+    while let Some(arg) = args.next() {
+        if arg == b"--cfg" || arg == b"-c" {
+            return args.next().map(|v| PathBuf::from(OsStr::from_bytes(v)));
+        }
+        if let Some(v) = arg.strip_prefix(b"--cfg=") {
+            return Some(PathBuf::from(OsStr::from_bytes(v)));
+        }
+    }
+    None
+}
+
+/// The config file the process `pid` runs, read from `proc_root` (`/proc`): what kanata was started with, which
+/// kanata's protocol cannot be asked (it only announces a reload).
+#[must_use]
+pub fn running_config(proc_root: &Path, pid: u32) -> Option<PathBuf> {
+    config_of_cmdline(&fs::read(proc_root.join(pid.to_string()).join("cmdline")).ok()?)
 }
 
 /// The text of `path`, or `None` when there is no file.
@@ -189,6 +218,7 @@ pub fn apply<S: Systemd, T: Systemd, L: KanataLink>(
     let by_reload = running
         && reload_is_enough(
             previous_text.as_deref(),
+            countdown.previous_generated,
             &config,
             countdown.last_reload.as_deref(),
             &target,

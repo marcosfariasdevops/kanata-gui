@@ -9,7 +9,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use kanata_gui_core::activate::{self, Activated, Setup, activate};
+use kanata_gui_core::activate::{self, ACTIVE_FILE, Activated, Setup, activate};
 use kanata_gui_core::conflict::{self, ProcessLister};
 use kanata_gui_core::diagnostics::{self, Facts};
 use kanata_gui_core::edits::Edits;
@@ -276,6 +276,9 @@ struct Runner<S, E> {
     /// The file of the last `ConfigFileReload` heard since the last apply (ADR 0003): an apply restarts when kanata
     /// was reloaded from a file other than active.kbd.
     last_reload: Option<String>,
+    /// The process whose config file was looked up: once per process, then the app follows `ConfigFileReload`
+    /// (ADR 0003).
+    config_pid: Option<u32>,
     /// The shown app preset with the user's changes; none for a text preset or none at all.
     edits: Option<Edits>,
     /// The layer of the active preset the keyboard view shows and a key change changes; none for the base layer.
@@ -321,6 +324,7 @@ where
         uinput: parts.uinput,
         setup: parts.setup,
         processes: parts.processes,
+        running_config: parts.running_config,
         uid: parts.uid,
         dirs: parts.dirs,
         home: parts.home,
@@ -376,6 +380,7 @@ where
             journal_stale: true,
             link_port,
             last_reload: None,
+            config_pid: None,
             edits: None,
             shown_layer: None,
             selected: None,
@@ -955,6 +960,9 @@ where
         let result = result.map(|(activated, link)| {
             self.remember(&activated.preset);
             self.running_preset = Some(activated.preset.clone());
+            // the unit runs active.kbd now
+            self.last_reload = None;
+            self.config_pid = None;
             self.read_preset();
             self.adopt(link);
             self.state.link = Link::Connected {
@@ -1193,7 +1201,40 @@ where
             Err(ServiceError::Systemd(e)) => Unit::Unreachable(e),
             Err(e) => Unit::Unreachable(SystemdError(e.to_string())),
         };
+        self.read_config();
         self.settle_link();
+    }
+
+    /// Finds out once per run of kanata whether it runs active.kbd or a file the app did not write (a unit edited by
+    /// hand): kanata's protocol cannot be asked, so the command line of its process is. A foreign file marks the
+    /// next apply as a restart, as a `ConfigFileReload` from elsewhere does.
+    fn read_config(&mut self) {
+        if self.state.busy {
+            return;
+        }
+        if !self.state.unit.is_up() {
+            self.config_pid = None;
+            self.last_reload = None;
+            return;
+        }
+        // a pid of 0 is a unit that has not forked its process yet: look again at the next poll
+        let Ok(pid) = self.service().main_pid() else {
+            return;
+        };
+        if pid == 0 || self.config_pid == Some(pid) {
+            return;
+        }
+        // a new process knows nothing of the reloads the last one heard
+        if self.config_pid.replace(pid).is_some() {
+            self.last_reload = None;
+        }
+        let ours = self.parts.dirs.state.join(ACTIVE_FILE);
+        if let Some(path) = (self.parts.running_config)(pid)
+            && path != ours
+        {
+            log::info(&format!("kanata runs {}, not active.kbd", path.display()));
+            self.last_reload = Some(path.to_string_lossy().into_owned());
+        }
     }
 
     /// Makes or drops the link to match the unit's state.
@@ -1269,7 +1310,10 @@ where
             tcp::Event::LayerChange { name } | tcp::Event::CurrentLayerName { name } => {
                 self.state.layer = Some(name);
             }
-            tcp::Event::ConfigFileReload { path } => self.last_reload = Some(path),
+            tcp::Event::ConfigFileReload { path } => {
+                log::info(&format!("kanata reloaded {path}"));
+                self.last_reload = Some(path);
+            }
             _ => {}
         }
     }
