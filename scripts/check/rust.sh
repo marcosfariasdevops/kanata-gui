@@ -35,7 +35,9 @@ if [ -z "$scope" ]; then cargo fmt --all --check; else cargo fmt "$@" --check; f
 # directly, both share them
 cargo-clippy clippy "$@" --all-targets --locked -- -D warnings
 # why: NO_TESTS=1 leaves the tests out, for CI's check job, which runs them once under coverage (scripts/check/coverage.sh)
-[ -n "${NO_TESTS:-}" ] || cargo test "$@" --locked
+# why: --profile dev: the test profile has the same settings but another name, and the name is part of cargo's metadata hash, so the
+# build scripts clippy built (CXX-Qt's C++ among them) would be built again for the tests (#151)
+[ -n "${NO_TESTS:-}" ] || cargo test "$@" --profile dev --locked
 # why: broken and private intra-doc links are rustdoc warnings, which pass unless they are errors
 RUSTDOCFLAGS="-D warnings" cargo doc "$@" --no-deps --locked
 # why: only the scope's QML files; the shared crates have none, and the base image no Qt tools
