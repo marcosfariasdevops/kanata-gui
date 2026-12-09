@@ -43,7 +43,10 @@ for part in $(printf '%s' "$PACKAGED_FRONTENDS" | xargs); do
 done
 
 common=$tmp/stage/$NAME-common
-[ -d "$common" ] || { sh scripts/package/stage.sh --placeholders "$tmp/stage" common; }
+# why: each loop below lints what it finds, so a manifest that lost a line would pass unchecked without this
+for f in /usr/libexec/$NAME/kanata /usr/lib/udev/rules.d/60-$NAME-uinput.rules /usr/lib/sysusers.d/$NAME.conf /usr/lib/modules-load.d/$NAME.conf; do
+  [ -f "$common$f" ] || fail "$NAME-common installs no $f"
+done
 for f in "$common"/usr/lib/udev/rules.d/*.rules; do
   [ -f "$f" ] || continue
   # why: the group is the sysusers entry's, which this machine need not have: names are checked as written, not looked up

@@ -86,4 +86,4 @@ sh scripts/dev/box sh -c 'cargo build --release -p kanata-gui-kde && cargo build
 sh scripts/dev/box sh scripts/package/stage.sh --built target target/stage
 ```
 
-`smoke.sh` also checks that the install created the group `uinput`: rpm and pacman's hook do it from the sysusers entry, and the .deb has a postinst that runs `systemd-sysusers`, as dpkg has no such hook.
+`smoke.sh` (through `scripts/package/try.sh`) also checks that the install created the group `uinput`: rpm and pacman's hook do it from the sysusers entry, and the .deb has a postinst that runs `systemd-sysusers`, as dpkg has no such hook.
