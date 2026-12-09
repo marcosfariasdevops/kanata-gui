@@ -1,20 +1,66 @@
-# kanata-gui
+# Kanata GUI
 
-A KDE (Kirigami) GUI for kanata: manage keyboard remapping configs and the kanata service.
+[![CI](https://github.com/marcosfariasdevops/kanata-gui/actions/workflows/ci.yml/badge.svg)](https://github.com/marcosfariasdevops/kanata-gui/actions/workflows/ci.yml)
+[![release](https://github.com/marcosfariasdevops/kanata-gui/actions/workflows/release.yml/badge.svg)](https://github.com/marcosfariasdevops/kanata-gui/actions/workflows/release.yml)
 
-Built with Rust, [CXX-Qt](https://github.com/KDAB/cxx-qt) and [Kirigami](https://develop.kde.org/frameworks/kirigami/).
+A KDE (Kirigami) GUI for [kanata](https://github.com/jtroo/kanata), the keyboard remapper: see your keyboard and its layers, change what a key does, and run kanata as a systemd user service, without writing the config by hand. The app drives the `kanata` program and never reimplements its config language; it validates every config with `kanata --check` before it runs it. Built with Rust, [CXX-Qt](https://github.com/KDAB/cxx-qt) and [Kirigami](https://develop.kde.org/frameworks/kirigami/).
 
-## Run
+Home: <https://marcosfarias.dev/projects/kanata-gui>
+
+## Features
+
+- A keyboard view of the active preset, with the key labels of your own layout (read from XKB), and a tab per layer.
+- A key edit panel: pick a key, change its action.
+- Pending changes: an applied change runs on trial, and the app asks you to Keep or Revert it. If you do nothing, an auto-revert timer restores the previous preset, even if the app is closed ([ADR 0012](docs/adr/0012-revert-outlives-the-app.md)).
+- A list of presets.
+- The active layer, highlighted live on the keyboard, from kanata's TCP server.
+- First-run checks and a guided setup of the access kanata needs (the `uinput` and `input` groups), through polkit, never by running the app as root ([ADR 0014](docs/adr/0014-privileged-setup.md)).
+- Diagnostics when kanata does not start: its state and the last lines of the journal.
+- Settings.
+- The text is translated: English and Portuguese (Brazil).
+
+## Status
+
+Pre-release: there is no 1.0 yet and the interface still changes. What is planned and in progress is in the [issues](https://github.com/marcosfariasdevops/kanata-gui/issues) and its [milestones](https://github.com/marcosfariasdevops/kanata-gui/milestones).
+
+## Install
+
+Packages for Fedora 45, Debian 13, Ubuntu 26.04 and Arch, for x86_64 and aarch64, come with each [release](https://github.com/marcosfariasdevops/kanata-gui/releases). A frontend package (`kanata-gui-kde`) needs the shared one (`kanata-gui-common`), which holds a kanata built from the pinned upstream source, so no other kanata is needed ([ADR 0015](docs/adr/0015-packaging.md)).
+
+Each release has `SHA256SUMS`, signed with [minisign](https://jedisct1.github.io/minisign/). Check the signature with the key in the repository (`packaging/release/minisign.pub`), then the files:
 
 ```sh
-sh scripts/dev/setup.sh            # once: builds the dev image and its toolbox
+minisign -Vm SHA256SUMS -x SHA256SUMS.sig -p minisign.pub
+sha256sum --ignore-missing -c SHA256SUMS
+```
+
+Then install with your distro's tool, for example `sudo dnf install ./kanata-gui-*.rpm` on Fedora. The first time the app starts, its setup page asks for an administrator's password once to put you in the groups kanata needs; log out and back in afterwards.
+
+## Build from source
+
+Everything builds in a toolbox made from the CI image, so the host needs only podman and toolbox:
+
+```sh
+git clone --recurse-submodules https://github.com/marcosfariasdevops/kanata-gui.git && cd kanata-gui
+sh scripts/dev/setup.sh                        # once: the image, its toolbox and the git hooks
 sh scripts/dev/box cargo run -p kanata-gui-kde
 ```
 
-## Development
+## Documentation
 
-`sh scripts/dev/setup.sh` once, then run everything in the dev box: `sh scripts/dev/box <command>`. See `AGENTS.md` for the workflow and `docs/` for the decisions behind the project.
+- [docs/adr/](docs/adr/README.md): why things are as they are.
+- [docs/testing.md](docs/testing.md): what is tested and how.
+- [docs/frontends.md](docs/frontends.md): the session every frontend talks to.
+- [docs/kanata.md](docs/kanata.md): the pinned kanata and where to read its protocol.
+- [docs/glossary.md](docs/glossary.md): the words of the UI.
+- [AGENTS.md](AGENTS.md): the working rules and the tooling.
+
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Report a vulnerability privately, as [SECURITY.md](SECURITY.md) says.
 
 ## Licence
 
 GPL-3.0-or-later: see [LICENSE](LICENSE). The bundled kanata is LGPL-3.0-only ([ADR 0015](docs/adr/0015-packaging.md)).
+
+Kanata GUI exists because of [kanata](https://github.com/jtroo/kanata), by jtroo and its contributors.

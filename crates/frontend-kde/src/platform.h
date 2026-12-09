@@ -10,8 +10,8 @@ void choose_style(const QQmlApplicationEngine& engine);
 // icons load outside Plasma (GNOME, a window manager); a no-op where Breeze is not installed. Call it once the application exists.
 void choose_icon_theme();
 
-// Triggers the first object named `name` (its objectName) under the engine's root objects, an action, as a click on it would;
-// false when there is none or it is disabled.
+// Triggers the first object named `name` (its objectName) under the engine's root objects, an action or a button, as a click on
+// it would; false when there is none or it is disabled.
 bool trigger(const QQmlApplicationEngine& engine, const QString& name);
 
 // The visible controls of the engine's windows (buttons, fields, boxes, list items...) that a screen reader would find
@@ -22,6 +22,17 @@ QString unnamed_controls(const QQmlApplicationEngine& engine);
 // Hands the activation token of a second launch to Qt, which a Wayland compositor asks for before it lets a window take the
 // focus; call it just before the window is raised.
 void set_activation_token(const QString& token);
+
+// Presses and releases the key `key` (a Qt::Key) in the engine's window, as the keyboard does: the item with the focus gets
+// it. False when there is no window.
+bool press_key(const QQmlApplicationEngine& engine, int key);
+
+// The objectName of the item with the keyboard focus in the engine's window, or of its nearest ancestor that has one; empty
+// for none.
+QString focused(const QQmlApplicationEngine& engine);
+
+// Whether an object named `name` under the engine's root objects is visible (an item, or a popup that is open).
+bool shown(const QQmlApplicationEngine& engine, const QString& name);
 
 // Whether the engine made a root object, the window: false when its QML failed to load.
 bool loaded(const QQmlApplicationEngine& engine);

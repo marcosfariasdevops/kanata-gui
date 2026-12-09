@@ -24,7 +24,7 @@ use crate::text::qt;
 const USER_ROLE: i32 = 0x0100;
 
 /// The role names the QML delegate reads, in role order.
-const ROLES: [&str; 1] = ["name"];
+const ROLES: [&str; 2] = ["name", "active"];
 
 #[cxx_qt::bridge]
 mod ffi {
@@ -205,6 +205,7 @@ impl ffi::LayersModel {
         };
         match role - USER_ROLE {
             0 => QVariant::from(&QString::from(tab.name.as_str())),
+            1 => QVariant::from(&tab.active),
             _ => QVariant::default(),
         }
     }

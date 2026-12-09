@@ -18,6 +18,9 @@ mod ffi {
         fn loaded(engine: &QQmlApplicationEngine) -> bool;
         fn unnamed_controls(engine: &QQmlApplicationEngine) -> QString;
         fn set_activation_token(token: &QString);
+        fn press_key(engine: &QQmlApplicationEngine, key: i32) -> bool;
+        fn focused(engine: &QQmlApplicationEngine) -> QString;
+        fn shown(engine: &QQmlApplicationEngine, name: &QString) -> bool;
     }
 }
 
@@ -44,6 +47,21 @@ pub fn loaded(engine: &QQmlApplicationEngine) -> bool {
 /// The visible controls of the engine's windows a screen reader would find without a name, one line each; empty for none.
 pub fn unnamed_controls(engine: &QQmlApplicationEngine) -> String {
     ffi::unnamed_controls(engine).to_string()
+}
+
+/// Presses and releases the key `key` (a `Qt::Key`) in the engine's window; false when there is none.
+pub fn press_key(engine: &QQmlApplicationEngine, key: i32) -> bool {
+    ffi::press_key(engine, key)
+}
+
+/// The `objectName` of the item with the keyboard focus, or of its nearest ancestor that has one; empty for none.
+pub fn focused(engine: &QQmlApplicationEngine) -> String {
+    ffi::focused(engine).to_string()
+}
+
+/// Whether an object named `name` is visible: an item, or a popup that is open.
+pub fn shown(engine: &QQmlApplicationEngine, name: &QString) -> bool {
+    ffi::shown(engine, name)
 }
 
 /// Triggers the action whose `objectName` is `name` in the engine's windows; false when there is none or it is disabled.

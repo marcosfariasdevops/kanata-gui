@@ -10,6 +10,7 @@ import org.kde.kirigami as Kirigami
 Item {
     id: key
 
+    objectName: "keycap"
     required property int index
     required property real keyX
     required property real keyY
@@ -34,6 +35,10 @@ Item {
     required property real unit
     // whether Tab stops on this key
     property bool tabStop: false
+    // the cap alone, as a key to pick: no action, no remapped or transparent look
+    property bool plain: false
+    // the key shows itself remapped
+    readonly property bool marked: remapped && !plain
 
     // the arrow keys ask for the key at this row
     signal moveTo(int at)
@@ -43,13 +48,13 @@ Item {
     // the space between neighbouring caps
     readonly property real gap: Kirigami.Units.smallSpacing / 2
     // why: a remapped key's fill is a light tint of the highlight, under the label, so the label keeps its contrast
-    readonly property color fill: activeFocus ? Kirigami.Theme.highlightColor : remapped ? Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.backgroundColor, Kirigami.Theme.highlightColor, 0.2) : Kirigami.Theme.backgroundColor
-    readonly property color edge: remapped || activeFocus ? Kirigami.Theme.highlightColor : Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, Kirigami.Theme.frameContrast)
+    readonly property color fill: activeFocus ? Kirigami.Theme.highlightColor : marked ? Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.backgroundColor, Kirigami.Theme.highlightColor, 0.2) : Kirigami.Theme.backgroundColor
+    readonly property color edge: marked || activeFocus ? Kirigami.Theme.highlightColor : Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, Kirigami.Theme.frameContrast)
     // why: a hairline edge, twice as thick on a remapped or focused key
-    readonly property real edgeWidth: remapped || activeFocus ? 2 : 1
+    readonly property real edgeWidth: marked || activeFocus ? 2 : 1
 
     // why: half opacity is the fade of a transparent key; Kirigami has no unit for it
-    opacity: transparent && !activeFocus ? 0.5 : 1
+    opacity: transparent && !plain && !activeFocus ? 0.5 : 1
     x: keyX * unit
     y: keyY * unit
     width: keyW * unit
@@ -60,7 +65,7 @@ Item {
     Kirigami.Theme.inherit: false
 
     Accessible.role: Accessible.ListItem
-    Accessible.name: accessibleName
+    Accessible.name: plain ? label : accessibleName
     Accessible.focusable: true
 
     Keys.onLeftPressed: key.moveTo(key.toLeft)
@@ -132,7 +137,7 @@ Item {
             Layout.fillHeight: true
             text: key.label
             color: key.activeFocus ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
-            font.bold: key.remapped
+            font.bold: key.marked
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             fontSizeMode: Text.Fit
@@ -142,7 +147,7 @@ Item {
         Controls.Label {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: key.remapped
+            visible: key.marked
             text: key.action
             color: key.activeFocus ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
             font: Kirigami.Theme.smallFont

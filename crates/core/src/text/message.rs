@@ -44,8 +44,6 @@ pub enum Message {
     ChangesReverted,
     /// Keep found a revert under way.
     ChangesReverting,
-    KeyDisable,
-    KeyReset,
     ApplyPending,
     ApplyReverted {
         detail: String,
@@ -56,6 +54,63 @@ pub enum Message {
     KeepFailed {
         detail: String,
     },
+    // The preset list (#23).
+    PagePresets,
+    GoPresets,
+    PresetsIntro,
+    NewPreset,
+    /// The name a new preset is given, made unique with a number.
+    PresetNewName,
+    /// The name a copy of the preset `name` is given, made unique with a number.
+    PresetCopyName {
+        name: String,
+    },
+    /// Make the preset the one the window shows.
+    ShowPreset,
+    DuplicatePreset,
+    RenamePreset,
+    DeletePreset,
+    /// The mark of the preset kanata runs.
+    PresetActive,
+    /// The mark of the preset the window shows.
+    PresetSelected,
+    PresetTooNew,
+    PresetUnreadable {
+        reason: String,
+    },
+    RenameTitle,
+    LabelPresetName,
+    RenameButton,
+    DeleteTitle,
+    DeleteQuestion {
+        name: String,
+    },
+    DeleteButton,
+    /// The question before another preset is shown while the shown one has changes that are not applied.
+    SelectTitle,
+    SelectQuestion {
+        name: String,
+    },
+    SelectDiscard,
+    PresetNotFound {
+        name: String,
+    },
+    PresetNameInvalid {
+        name: String,
+    },
+    PresetNameTaken {
+        name: String,
+    },
+    PresetDeleteActive {
+        name: String,
+    },
+    PresetDeleteLast,
+    PresetUnusable {
+        name: String,
+    },
+    PresetsLocked,
+    /// The page of the presets while the store has none.
+    PresetsEmpty,
     /// The button that shows the journal's last lines of a failed unit.
     ShowJournal,
     // The pages and the navigation between them.
@@ -169,6 +224,9 @@ pub enum Message {
     TooOldUnknown,
     NoAnswer {
         status: String,
+    },
+    ReloadRefused {
+        detail: String,
     },
     StoreFailed {
         detail: String,
@@ -321,6 +379,10 @@ pub enum Message {
     LabelPort,
     /// What a screen reader calls the port's field.
     PortName,
+    /// The setting that has the keyboard view switch to kanata's active layer when it changes.
+    FollowLayer,
+    /// What a layer's tab says of itself while it is the layer kanata is on.
+    LayerActive,
     UseDefaultPort,
     /// Under the port: what it is, and the one used while the settings name none.
     PortHint {
@@ -415,10 +477,15 @@ pub enum Message {
     RenameLayerTitle,
     /// The field of a layer's name, as a screen reader names it.
     LayerNameField,
+    /// The buttons that confirm the name of a new or renamed layer.
+    AddLayerConfirm,
+    RenameLayerConfirm,
     DeleteLayerTitle,
     /// The button that confirms deleting a layer that keys point at.
     DeleteLayerConfirm,
     LayerNameEmpty,
+    /// A rename to the name the layer has.
+    LayerNameUnchanged,
     /// Another layer has the name.
     LayerNameTaken {
         name: String,
@@ -430,6 +497,38 @@ pub enum Message {
         layer: String,
         count: u32,
     },
+    // The key edit panel (#19).
+    KeyEditTitle,
+    /// The button that sets the key's action.
+    KeyEditApply,
+    LabelKey,
+    LabelKanataName,
+    LabelAction,
+    LabelOutputKey,
+    LabelModifiers,
+    /// The layer a layer action points at.
+    LabelTargetLayer,
+    /// No output key picked yet.
+    NoOutputKey,
+    /// How the output key is picked.
+    PickOutputKey,
+    /// The button that picks the output key by pressing it.
+    PressIt,
+    /// The panel waits for a key to be pressed.
+    PressItWaiting,
+    /// What a pressed key is while kanata runs.
+    PressItNote,
+    /// The kinds of action the panel offers (#10's words).
+    KindKey,
+    KindKeyWithMods,
+    KindDisable,
+    KindLayerWhileHeld,
+    KindLayerSwitch,
+    KindReset,
+    /// What the reset does on the base layer.
+    ResetBase,
+    /// What the reset does on another layer.
+    ResetLayer,
 }
 
 /// A key that types no text, by what its cap says: the left and right keys of a pair share a cap, and a modifier held
@@ -567,7 +666,7 @@ impl Message {
     /// The messages that carry no value, which a frontend's page names by variant (the KDE frontend's `Words`).
     #[must_use]
     pub fn fixed() -> Vec<Self> {
-        vec![
+        let mut fixed = vec![
             Self::AppTitle,
             Self::QuitUnapplied,
             Self::ChangesUnapplied,
@@ -578,9 +677,25 @@ impl Message {
             Self::EmergencyExit,
             Self::ChangesReverted,
             Self::ChangesReverting,
-            Self::KeyDisable,
-            Self::KeyReset,
             Self::ApplyPending,
+            Self::PagePresets,
+            Self::GoPresets,
+            Self::PresetsIntro,
+            Self::NewPreset,
+            Self::ShowPreset,
+            Self::DuplicatePreset,
+            Self::RenamePreset,
+            Self::DeletePreset,
+            Self::PresetActive,
+            Self::PresetSelected,
+            Self::RenameTitle,
+            Self::LabelPresetName,
+            Self::RenameButton,
+            Self::DeleteTitle,
+            Self::DeleteButton,
+            Self::SelectTitle,
+            Self::SelectDiscard,
+            Self::PresetsEmpty,
             Self::Start,
             Self::Restart,
             Self::Stop,
@@ -605,6 +720,14 @@ impl Message {
             Self::Quit,
             Self::CopyDiagnostics,
             Self::DiagnosticsCopied,
+        ];
+        fixed.extend(Self::fixed_from_layers());
+        fixed
+    }
+
+    /// The second part of [`Message::fixed`], from the layers of a preset on, in the same order.
+    fn fixed_from_layers() -> Vec<Self> {
+        vec![
             Self::Layers,
             Self::AddLayer,
             Self::RenameLayer,
@@ -614,10 +737,25 @@ impl Message {
             Self::AddLayerTitle,
             Self::RenameLayerTitle,
             Self::LayerNameField,
+            Self::AddLayerConfirm,
+            Self::RenameLayerConfirm,
             Self::DeleteLayerTitle,
             Self::DeleteLayerConfirm,
             Self::LayerNameEmpty,
             Self::LayerNotChanged,
+            Self::KeyEditTitle,
+            Self::KeyEditApply,
+            Self::LabelKey,
+            Self::LabelKanataName,
+            Self::LabelAction,
+            Self::LabelOutputKey,
+            Self::LabelModifiers,
+            Self::LabelTargetLayer,
+            Self::NoOutputKey,
+            Self::PickOutputKey,
+            Self::PressIt,
+            Self::PressItWaiting,
+            Self::PressItNote,
             Self::PageChecks,
             Self::GoChecks,
             Self::ChecksIntro,
@@ -639,6 +777,8 @@ impl Message {
             Self::GoSettings,
             Self::LabelPort,
             Self::PortName,
+            Self::FollowLayer,
+            Self::LayerActive,
             Self::UseDefaultPort,
             Self::LabelKanataProgram,
             Self::BundledKanataChosen,
@@ -710,8 +850,6 @@ impl Message {
             ),
             Self::ChangesReverted => tr("@info:status the change was taken back", "The changes were reverted."),
             Self::ChangesReverting => tr("@info:status Keep came too late", "The changes are being reverted."),
-            Self::KeyDisable => tr("@action:inmenu make the key do nothing", "_Disable key"),
-            Self::KeyReset => tr("@action:inmenu the key does what its cap says again", "_Reset key"),
             Self::ApplyPending => tr(
                 "@info:status why an apply was refused",
                 "Keep or revert the last changes before applying again.",
@@ -731,6 +869,88 @@ impl Message {
                 "The changes could not be kept: {detail}",
             )
             .with("detail", detail),
+            Self::PagePresets => tr("@title the page of the list of presets", "Presets"),
+            Self::GoPresets => tr("@action:inmenu go to the page of the list of presets", "_Presets"),
+            Self::PresetsIntro => tr(
+                "@info what the page of the presets is for; the active one is the one kanata runs, the shown one the one the Keyboard page shows",
+                "kanata runs the active preset. The Keyboard page shows the one marked as shown, which can be another.",
+            ),
+            Self::NewPreset => tr("@action:button make a new preset that passes every key through", "_New preset"),
+            Self::PresetNewName => tr("@item the name a new preset is given; a number is added when it is taken", "New preset"),
+            Self::PresetCopyName { name } => tr(
+                "@item the name a copy of a preset is given; {name} is the preset's name, a number is added when it is taken",
+                "Copy of {name}",
+            )
+            .with("name", name),
+            Self::ShowPreset => tr("@action:button show this preset on the Keyboard page; kanata keeps running the active one", "_Show"),
+            Self::DuplicatePreset => tr("@action:button make a copy of the preset", "D_uplicate"),
+            Self::RenamePreset => tr("@action:button give the preset another name", "_Rename…"),
+            Self::DeletePreset => tr("@action:button delete the preset; asks first", "_Delete…"),
+            Self::PresetActive => tr("@info:status the mark of the preset kanata runs", "Active"),
+            Self::PresetSelected => tr("@info:status the mark of the preset the Keyboard page shows", "Shown"),
+            Self::PresetTooNew => tr(
+                "@info:status a preset this app cannot read, made by a newer one",
+                "Made by a newer version of the app",
+            ),
+            Self::PresetUnreadable { reason } => tr(
+                "@info:status a preset this app cannot read; {reason} is the parser's or the system's message",
+                "Cannot be read: {reason}",
+            )
+            .with("reason", reason),
+            Self::RenameTitle => tr("@title:window the dialog that renames a preset", "Rename preset"),
+            Self::LabelPresetName => tr("@label:textbox a preset's name", "_Name"),
+            Self::RenameButton => tr("@action:button confirm the new name of the preset", "_Rename"),
+            Self::DeleteTitle => tr("@title:window the question before a preset is deleted", "Delete preset?"),
+            Self::DeleteQuestion { name } => tr(
+                "@info the question before a preset is deleted; {name} is the preset's name",
+                "{name} is deleted with its file. This cannot be undone.",
+            )
+            .with("name", name),
+            Self::DeleteButton => tr("@action:button confirm that the preset is deleted", "_Delete"),
+            Self::SelectTitle => tr(
+                "@title:window the question before another preset is shown while this one has changes that are not applied",
+                "Discard changes?",
+            ),
+            Self::SelectQuestion { name } => tr(
+                "@info the question before another preset is shown; {name} is that preset's name",
+                "The changes that are not applied are lost when {name} is shown.",
+            )
+            .with("name", name),
+            Self::SelectDiscard => tr("@action:button drop the changes and show the other preset", "_Discard and show"),
+            Self::PresetNotFound { name } => tr(
+                "@info:status a preset is not there any more; {name} is its name",
+                "There is no preset named {name}.",
+            )
+            .with("name", name),
+            Self::PresetNameInvalid { name } => tr(
+                "@info:status a name a preset cannot have; {name} is the name typed",
+                "{name} cannot be a preset's name: it must not be empty, start with a dot, start or end with a space, or hold a slash.",
+            )
+            .with("name", name),
+            Self::PresetNameTaken { name } => tr(
+                "@info:status the name is another preset's; {name} is the name",
+                "A preset named {name} already exists.",
+            )
+            .with("name", name),
+            Self::PresetDeleteActive { name } => tr(
+                "@info:status why the preset was not deleted; {name} is its name",
+                "{name} is the active preset, so it cannot be deleted.",
+            )
+            .with("name", name),
+            Self::PresetDeleteLast => tr("@info:status why the preset was not deleted", "The last preset cannot be deleted."),
+            Self::PresetUnusable { name } => tr(
+                "@info:status why the preset cannot be shown or copied; {name} is its name",
+                "This app cannot read {name}.",
+            )
+            .with("name", name),
+            Self::PresetsLocked => tr(
+                "@info:status why the list of presets cannot change now",
+                "Keep or revert the last changes first.",
+            ),
+            Self::PresetsEmpty => tr(
+                "@info the page of the presets while there is none; New preset is the page's button",
+                "No presets yet. The first start of kanata makes the default one, and New preset makes another.",
+            ),
             Self::NoLayer => tr("@item no layer is active", "—"),
             Self::LayerName { name } => tr("@item the active layer, named by the user's config", "{name}").with("name", name),
             Self::CopyDiagnostics => tr("@action:inmenu copy the diagnostic report to the clipboard", "Copy _diagnostics"),
@@ -841,6 +1061,11 @@ impl Message {
                 "@info:status why a start failed",
                 "What listens on kanata's port is not a supported kanata; kanata was stopped",
             ),
+            Self::ReloadRefused { detail } => tr(
+                "@info:status why an apply failed; {detail} is kanata's own message",
+                "kanata kept its previous configuration: {detail}",
+            )
+            .with("detail", detail),
             Self::NoAnswer { status } => tr(
                 "@info:status why a start failed; {status} is the state of kanata's unit",
                 "kanata did not answer on its port (unit: {status})",
@@ -1103,6 +1328,8 @@ impl Message {
             Self::PageSettings => tr("@title the page of the app's settings", "Settings"),
             Self::GoSettings => tr("@action:inmenu go to the page of the app's settings", "_Settings"),
             Self::LabelPort => tr("@label:textbox the TCP port kanata listens on", "TCP _port"),
+            Self::FollowLayer => tr("@option:check keyboard view switches to the layer kanata is on", "Follow the active layer"),
+            Self::LayerActive => tr("@info:tooltip a layer's tab while kanata is on that layer", "Active in kanata"),
             Self::PortName => tr("@label the TCP port's field, as a screen reader names it", "TCP port"),
             Self::UseDefaultPort => tr("@action:button use the TCP port the app picks", "Use the _default port"),
             Self::PortHint { port } => tr(
@@ -1191,6 +1418,8 @@ impl Message {
             Self::AddLayerTitle => tr("@title:window the dialog that names a new layer", "Add a layer"),
             Self::RenameLayerTitle => tr("@title:window the dialog that renames a layer", "Rename the layer"),
             Self::LayerNameField => tr("@label a layer's name field, as a screen reader names it", "Layer name"),
+            Self::AddLayerConfirm => tr("@action:button add the layer with the name typed", "_Add"),
+            Self::RenameLayerConfirm => tr("@action:button give the layer the name typed", "_Rename"),
             Self::DeleteLayerTitle => tr("@title:window the question before deleting a layer", "Delete the layer?"),
             Self::DeleteLayerConfirm => tr("@action:button delete the layer and reset the keys that point at it", "_Delete and reset the keys"),
             Self::LayerNameEmpty => tr("@info:status a layer was not named", "A layer needs a name."),
@@ -1199,6 +1428,7 @@ impl Message {
                 "Another layer is named {name}.",
             )
             .with("name", name),
+            Self::LayerNameUnchanged => tr("@info:status a rename to the layer's own name", "The layer already has this name."),
             Self::LayerNotChanged => tr(
                 "@info:status a change to the layers was refused",
                 "The base layer stays first and cannot be deleted.",
@@ -1210,6 +1440,45 @@ impl Message {
                 *count,
             )
             .with("layer", layer),
+            Self::KeyEditTitle => tr("@title:window the panel that sets what a key does", "Change the key"),
+            Self::KeyEditApply => tr("@action:button set the key's action on the shown layer", "_Change"),
+            Self::LabelKey => tr("@label the key being changed", "Key"),
+            Self::LabelKanataName => tr("@label kanata's name of the key, as a config names it", "kanata name"),
+            Self::LabelAction => tr("@label:listbox what the key does", "_Action"),
+            Self::LabelOutputKey => tr("@label the key the changed key sends", "Output key"),
+            Self::LabelModifiers => tr("@label the modifiers held with the output key", "Modifiers"),
+            Self::LabelTargetLayer => tr("@label:listbox the layer a layer action points at", "_Layer"),
+            Self::NoOutputKey => tr("@info no output key is picked yet", "None yet"),
+            Self::PickOutputKey => tr(
+                "@info how the output key is picked",
+                "Pick the output key on the keyboard below, or press it.",
+            ),
+            Self::PressIt => tr("@action:button pick the output key by pressing it", "_Press it"),
+            Self::PressItWaiting => tr("@info:status the panel waits for a key to be pressed", "Press a key…"),
+            Self::PressItNote => tr(
+                "@info what a pressed key is picked as while kanata runs",
+                "While kanata runs it holds the keyboard: a key pressed here is what kanata sends for it, not the physical key.",
+            ),
+            Self::KindKey => tr("@item:inlistbox an action: the key sends another key", "Remap to a key"),
+            Self::KindKeyWithMods => tr(
+                "@item:inlistbox an action: the key sends another key with modifiers held",
+                "Key with modifiers",
+            ),
+            Self::KindDisable => tr("@item:inlistbox an action: the key does nothing", "Disable"),
+            Self::KindLayerWhileHeld => tr(
+                "@item:inlistbox an action: another layer is active while the key is held",
+                "Layer while held",
+            ),
+            Self::KindLayerSwitch => tr(
+                "@item:inlistbox an action: another layer becomes the active one",
+                "Switch to layer",
+            ),
+            Self::KindReset => tr("@item:inlistbox an action: what the key does by default", "Reset to default"),
+            Self::ResetBase => tr("@info what the reset does on the base layer", "The key does what its cap says."),
+            Self::ResetLayer => tr(
+                "@info what the reset does on a layer other than the base layer",
+                "The key does what it does on the base layer.",
+            ),
             Self::KeyboardTextPreset => tr(
                 "@info the active preset is a config written as text",
                 "The active preset is a config written as text, so the keyboard shows no actions.",

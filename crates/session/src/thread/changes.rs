@@ -70,7 +70,7 @@ where
 
     /// Sets what the key with evdev `code` does on the shown layer, while no change is on trial.
     fn set_key(&mut self, code: u16, action: &Action) {
-        if self.changes.busy || self.changes.revert_in.is_some() {
+        if self.changes.busy || self.changes.revert_in.is_some() || !self.shows_active() {
             return;
         }
         if let Some(edits) = &mut self.edits {
@@ -110,7 +110,8 @@ where
         &mut self,
         change: impl FnOnce(&mut Preset) -> Result<T, LayerError>,
     ) -> Option<Result<T, LayerError>> {
-        if self.changes.busy || self.changes.revert_in.is_some() {
+        // another preset shown is not run until it is switched to (#24), so its layers stay as they are
+        if self.changes.busy || self.changes.revert_in.is_some() || !self.shows_active() {
             return None;
         }
         let result = self.edits.as_mut()?.change_layers(change);
@@ -141,7 +142,8 @@ where
         let Some(edits) = &self.edits else {
             return;
         };
-        if !self.changes.offers_apply() || self.state.busy {
+        // another preset shown is not run until it is switched to (#24)
+        if !self.changes.offers_apply() || self.state.busy || !self.shows_active() {
             return;
         }
         let (name, preset) = (edits.name().to_owned(), edits.edited().clone());
@@ -168,6 +170,8 @@ where
         let countdown = Countdown {
             ctl: self.parts.ctl.clone(),
             length: apply::COUNTDOWN,
+            waits: Waits::default(),
+            last_reload: self.last_reload.clone(),
         };
         let active = self.remembered.value().active_preset.clone();
         let answer = Answer {
@@ -222,6 +226,9 @@ where
         self.changes.busy = false;
         let result = result.map(|(activated, link)| {
             log::info(&format!("applied preset {} on trial", activated.preset));
+            self.running_preset = Some(activated.preset.clone());
+            // kanata now runs active.kbd, whatever it was reloaded from before
+            self.last_reload = None;
             self.adopt(link);
             self.state.link = Link::Connected {
                 version: activated.version.clone(),
@@ -405,7 +412,7 @@ where
 
     /// Sends the changes when they differ from the ones sent last.
     pub(super) fn publish_changes(&mut self) {
-        self.changes.editable = self.edits.is_some();
+        self.changes.editable = self.edits.is_some() && self.shows_active();
         self.changes.unapplied = self.edits.as_ref().is_some_and(Edits::is_dirty);
         if self.changes_sent.as_ref() != Some(&self.changes) {
             self.changes_sent = Some(self.changes.clone());

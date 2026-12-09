@@ -1,7 +1,7 @@
 #!/bin/sh
 # Inside a container of the target distro (scripts/package/run.sh, or a release job): builds and stages a part, a frontend (default
 # kde) with NAME-common or common alone, and writes its native packages and the build's record (.buildinfo) to <outdir>.
-# The system packages come from the image when scripts/package/setup.sh made it (.forgejo/package-build.Containerfile), else
+# The system packages come from the image when scripts/package/setup.sh made it (containers/package-build.Containerfile), else
 # setup.sh installs them here; the crates come from PACKAGE_VENDOR when set (run.sh vendors them beforehand, so this runs with
 # the network off), else scripts/package/vendor.sh fetches them first. Either way the build itself is offline
 # (docs/adr/0016-reproducible-offline-builds.md). APP_VERSION is the version the packages carry (scripts/release/version.sh).

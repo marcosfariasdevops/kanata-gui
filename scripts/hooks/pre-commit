@@ -1,6 +1,6 @@
 #!/bin/sh
 # Scans the staged changes for secrets (gitleaks), the one check that must stop a commit before it exists.
-# The rest of the gate runs in CI (.forgejo/workflows/ci.yml).
+# The rest of the gate runs in CI (.github/workflows/ci.yml).
 if ! command -v gitleaks >/dev/null 2>&1; then
   echo "gitleaks is not installed; skipping the secret scan (CI still runs it)" >&2
   exit 0

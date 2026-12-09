@@ -18,8 +18,15 @@ Kirigami.ScrollablePage {
     readonly property KeyboardModel keyboard: KeyboardModel {}
     // the tabs of the active preset's layers
     readonly property LayersModel layers: LayersModel {
-        onRefused: text => (page.Controls.ApplicationWindow.window as Kirigami.ApplicationWindow)?.showPassiveNotification(text)
+        // a refused name is told in its dialog
+        onRefused: text => {
+            if (!nameDialog.opened) {
+                (page.Controls.ApplicationWindow.window as Kirigami.ApplicationWindow)?.showPassiveNotification(text);
+            }
+        }
     }
+    // the key edit panel's state
+    readonly property KeyEditor editor: KeyEditor {}
     // the preset's changes and the countdown of an applied one
     readonly property Changes changes: Changes {
         onTold: text => (page.Controls.ApplicationWindow.window as Kirigami.ApplicationWindow)?.showPassiveNotification(text)
@@ -129,9 +136,16 @@ Kirigami.ScrollablePage {
                     id: tab
 
                     required property string name
+                    // kanata is on this layer, and the preset shown is what kanata runs
+                    required property bool active
 
                     text: tab.name
                     width: tab.implicitWidth
+                    icon.name: tab.active ? "media-playback-start" : ""
+                    font.bold: tab.active
+                    Accessible.description: tab.active ? Words.layerActive : ""
+                    Controls.ToolTip.visible: tab.active && tab.hovered
+                    Controls.ToolTip.text: Words.layerActive
                 }
             }
         }
@@ -208,54 +222,44 @@ Kirigami.ScrollablePage {
                 page.ensureVisible(key, at.x - key.x, at.y - key.y);
             }
             onKeyActivated: key => {
-                if (page.changes.editable) {
-                    keyMenu.popup(key);
+                if (page.changes.editable && page.editor.openKey((key as Keycap)?.code ?? -1)) {
+                    keyDialog.open();
                 }
             }
         }
     }
 
-    // what can be done with the key focused last; the editor of every action is #19's
-    Controls.Menu {
-        id: keyMenu
+    // the key edit panel on the key activated last
+    KeyEditDialog {
+        id: keyDialog
 
-        Controls.MenuItem {
-            action: Controls.Action {
-                objectName: "keyDisable"
-                text: Words.keyDisable
-                icon.name: "dialog-cancel"
-                enabled: page.changes.editable && board.currentCode >= 0
-                onTriggered: page.changes.disableKey(board.currentCode)
-            }
-        }
-
-        Controls.MenuItem {
-            action: Controls.Action {
-                objectName: "keyReset"
-                text: Words.keyReset
-                icon.name: "edit-reset"
-                enabled: page.changes.editable && board.currentCode >= 0
-                onTriggered: page.changes.resetKey(board.currentCode)
-            }
-        }
+        editor: page.editor
+        keyboard: page.keyboard
+        // the focus goes back to the key the panel changed
+        onClosed: board.focusKey(board.current)
     }
 
-    // the name of a new layer, or the shown one's new name
+    // the name of a new layer, or the shown one's new name. The dialog stays open until the session takes the name: a name
+    // it refuses is told in the dialog, with the typed text kept (#192).
     KirigamiDialogs.PromptDialog {
         id: nameDialog
 
         property bool renaming: false
+        // the name was sent and the session has not answered yet
+        property bool waiting: false
 
         function ask(rename: bool) {
             renaming = rename;
+            waiting = false;
+            refusal.text = "";
             nameField.text = rename ? page.layers.currentName : "";
             open();
             nameField.forceActiveFocus();
         }
 
-        title: renaming ? Words.renameLayerTitle : Words.addLayerTitle
-        standardButtons: KirigamiDialogs.PromptDialog.Ok | KirigamiDialogs.PromptDialog.Cancel
-        onAccepted: {
+        function send() {
+            refusal.text = "";
+            waiting = true;
             if (renaming) {
                 page.layers.rename(page.layers.currentId, nameField.text);
             } else {
@@ -263,12 +267,53 @@ Kirigami.ScrollablePage {
             }
         }
 
-        Controls.TextField {
-            id: nameField
+        title: renaming ? Words.renameLayerTitle : Words.addLayerTitle
+        standardButtons: KirigamiDialogs.PromptDialog.Cancel
+        customFooterActions: [
+            Kirigami.Action {
+                objectName: "layerNameOk"
+                text: nameDialog.renaming ? Words.renameLayerConfirm : Words.addLayerConfirm
+                icon.name: "dialog-ok"
+                onTriggered: nameDialog.send()
+            }
+        ]
+        onClosed: waiting = false
 
-            Accessible.name: Words.layerNameField
-            placeholderText: Words.layerNameField
-            onAccepted: nameDialog.accept()
+        ColumnLayout {
+            Kirigami.InlineMessage {
+                id: refusal
+
+                Layout.fillWidth: true
+                type: Kirigami.MessageType.Error
+                visible: refusal.text !== ""
+            }
+
+            Controls.TextField {
+                id: nameField
+
+                Layout.fillWidth: true
+                Accessible.name: Words.layerNameField
+                placeholderText: Words.layerNameField
+                onAccepted: nameDialog.send()
+            }
+        }
+    }
+
+    // the session took the name: the new layer is shown, or the shown one has its new name
+    Connections {
+        target: page.layers
+
+        function onCurrentNameChanged() {
+            if (nameDialog.waiting) {
+                nameDialog.close();
+            }
+        }
+
+        function onRefused(text: string) {
+            if (nameDialog.waiting) {
+                nameDialog.waiting = false;
+                refusal.text = text;
+            }
         }
     }
 

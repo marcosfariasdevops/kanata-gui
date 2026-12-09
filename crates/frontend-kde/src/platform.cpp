@@ -6,7 +6,9 @@
 #include <QtCore/QMetaObject>
 #include <QtCore/QObject>
 #include <QtCore/QString>
+#include <QtCore/QCoreApplication>
 #include <QtGui/QAccessible>
+#include <QtGui/QKeyEvent>
 #include <QtGui/QIcon>
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
@@ -37,11 +39,44 @@ void choose_icon_theme()
     QIcon::setFallbackThemeName(QStringLiteral("breeze"));
 }
 
+namespace {
+
+// The first visible item named `name` under `item`, in the item tree: a Repeater's delegates in an open dialog are items of
+// the window's overlay, and no QObject child of the window's.
+QQuickItem* find_item(QQuickItem* item, const QString& name)
+{
+    if (!item->isVisible()) {
+        return nullptr;
+    }
+    if (item->objectName() == name) {
+        return item;
+    }
+    for (QQuickItem* child : item->childItems()) {
+        if (QQuickItem* found = find_item(child, name)) {
+            return found;
+        }
+    }
+    return nullptr;
+}
+
+} // namespace
+
 bool trigger(const QQmlApplicationEngine& engine, const QString& name)
 {
     for (QObject* root : engine.rootObjects()) {
-        if (QObject* action = root->findChild<QObject*>(name)) {
-            return action->property("enabled").toBool() && QMetaObject::invokeMethod(action, "trigger");
+        // a page made again (the drawer's) leaves its old copy, whose dialogs stay closed: the enabled one is the user's
+        QList<QObject*> found = root->findChildren<QObject*>(name);
+        if (auto* window = qobject_cast<QQuickWindow*>(root)) {
+            if (QQuickItem* item = find_item(window->contentItem(), name)) {
+                found.append(item);
+            }
+        }
+        for (QObject* object : found) {
+            if (object->property("enabled").toBool()) {
+                // an action triggers; a button that is not an action's (a radio button of a Repeater) is clicked
+                const char* press = object->metaObject()->indexOfMethod("trigger()") >= 0 ? "trigger" : "click";
+                return QMetaObject::invokeMethod(object, press);
+            }
         }
     }
     return false;
@@ -128,6 +163,58 @@ void set_activation_token(const QString& token)
 {
     // why: Qt's Wayland integration takes the token of an activation from this variable (xdg-activation-v1)
     qputenv("XDG_ACTIVATION_TOKEN", token.toUtf8());
+}
+
+namespace {
+
+QQuickWindow* window_of(const QQmlApplicationEngine& engine)
+{
+    for (QObject* root : engine.rootObjects()) {
+        if (auto* window = qobject_cast<QQuickWindow*>(root)) {
+            return window;
+        }
+    }
+    return nullptr;
+}
+
+} // namespace
+
+bool press_key(const QQmlApplicationEngine& engine, int key)
+{
+    QQuickWindow* window = window_of(engine);
+    if (window == nullptr) {
+        return false;
+    }
+    window->requestActivate();
+    const auto code = static_cast<Qt::Key>(key);
+    QKeyEvent press(QEvent::KeyPress, code, Qt::NoModifier);
+    QKeyEvent release(QEvent::KeyRelease, code, Qt::NoModifier);
+    QCoreApplication::sendEvent(window, &press);
+    QCoreApplication::sendEvent(window, &release);
+    return true;
+}
+
+QString focused(const QQmlApplicationEngine& engine)
+{
+    QQuickWindow* window = window_of(engine);
+    for (QQuickItem* item = window != nullptr ? window->activeFocusItem() : nullptr; item != nullptr; item = item->parentItem()) {
+        if (!item->objectName().isEmpty()) {
+            return item->objectName();
+        }
+    }
+    return {};
+}
+
+bool shown(const QQmlApplicationEngine& engine, const QString& name)
+{
+    for (QObject* root : engine.rootObjects()) {
+        for (QObject* object : root->findChildren<QObject*>(name)) {
+            if (object->property("visible").toBool()) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 bool loaded(const QQmlApplicationEngine& engine)

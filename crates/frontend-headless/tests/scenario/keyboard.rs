@@ -1,9 +1,10 @@
 //! The keyboard view as a user sees it: the layout of the settings with every key as its cap says until a preset remaps
 //! one, and the tabs of its layers, which the user adds, renames, moves and deletes (#20).
 
+use kanata_gui_core::key_edit::{Kind, Panel};
 use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::LayerId;
-use kanata_gui_core::preset::{Action, Preset};
+use kanata_gui_core::preset::{Action, Modifier, Preset};
 use kanata_gui_core::store::{Loaded, Store};
 use kanata_gui_session::fake::{World, hold};
 use kanata_gui_session::{Answered, Event, KeyboardView, Settings};
@@ -142,4 +143,167 @@ fn the_layers_change_by_their_tabs_and_are_kept_with_the_preset() {
         saved.layers[0].keys.get(&KEY_CAPSLOCK),
         Some(&Action::LayerWhileHeld { layer: nav })
     );
+}
+
+/// The user opens the key edit panel on a key of the shown layer, chooses in it and sets what it gives.
+fn edit(
+    app: &mut Frontend,
+    view: &KeyboardView,
+    code: u16,
+    choose: impl FnOnce(&mut Panel),
+) -> KeyboardView {
+    let mut panel = Panel::open(view, code).expect("the panel opens on the key");
+    choose(&mut panel);
+    let action = panel.action().expect("the choice is complete");
+    app.ui.set_key(code, action.clone());
+    let shown = view.layer.clone();
+    keyboard(app, "the key changed", move |v| {
+        v.layer == shown
+            && v.keys
+                .iter()
+                .any(|k| k.code == code && k.choice.action() == Some(action.clone()))
+    })
+}
+
+#[test]
+fn the_key_edit_panel_sets_every_action_on_the_shown_layer_and_apply_keeps_them() {
+    const KEY_A: u16 = 30;
+    const KEY_B: u16 = 48;
+    const KEY_H: u16 = 35;
+    const KEY_J: u16 = 36;
+    const KEY_LEFT: u16 = 105;
+    let world = World::new(hold);
+    Store::open(&world.dirs().config)
+        .unwrap()
+        .save("panel", &Preset::new(LayoutId::Ansi))
+        .unwrap();
+    let mut app = Frontend::start(&world);
+    let first = keyboard(&mut app, "the preset", |v| v.editor.is_some());
+    // one layer: no layer action is offered
+    let panel = Panel::open(&first, KEY_CAPSLOCK).unwrap();
+    assert!(!panel.editor.kinds.contains(&Kind::LayerSwitch));
+    app.ui.start_kanata();
+    app.until("the start", |e| match e {
+        Event::Started(r) => Some(r.is_ok()).filter(|ok| *ok),
+        _ => None,
+    });
+    app.ui.add_layer("nav");
+    let nav_view = keyboard(&mut app, "nav shown", |v| v.layer.as_deref() == Some("nav"));
+    let base = nav_view.layers[0].id;
+    let nav = nav_view.layers[1].id;
+
+    // on nav, a key the layer leaves transparent opens on the reset, and becomes another key, then one with modifiers
+    let h = nav_view.keys.iter().find(|k| k.code == KEY_H).unwrap();
+    assert!(h.transparent && h.choice.kind == Kind::Reset);
+    let v = edit(&mut app, &nav_view, KEY_H, |p| {
+        p.set_kind(Kind::Key);
+        assert!(p.pick(KEY_LEFT));
+    });
+    assert!(!v.keys.iter().find(|k| k.code == KEY_H).unwrap().transparent);
+    let v = edit(&mut app, &v, KEY_J, |p| {
+        p.set_kind(Kind::KeyWithMods);
+        assert!(p.press(u32::from(KEY_LEFT) + 8));
+        p.toggle(Modifier::LeftShift);
+    });
+    let v = edit(&mut app, &v, KEY_A, |p| p.set_kind(Kind::LayerSwitch));
+    assert_eq!(
+        v.keys
+            .iter()
+            .find(|k| k.code == KEY_A)
+            .unwrap()
+            .choice
+            .layer,
+        Some(base)
+    );
+
+    // on base: Caps Lock holds nav, B switches to it, A does nothing, then is reset
+    app.ui.show_layer(base);
+    let v = keyboard(&mut app, "base shown", |v| {
+        v.layer.as_deref() == Some("base")
+    });
+    let v = edit(&mut app, &v, KEY_CAPSLOCK, |p| {
+        p.set_kind(Kind::LayerWhileHeld);
+    });
+    let v = edit(&mut app, &v, KEY_B, |p| p.set_kind(Kind::LayerSwitch));
+    let v = edit(&mut app, &v, KEY_A, |p| p.set_kind(Kind::Disable));
+    edit(&mut app, &v, KEY_A, |p| p.set_kind(Kind::Reset));
+
+    // applied on trial and kept: the preset is saved with every action
+    app.ui.apply_changes();
+    let applied = app.until("the apply", |e| match e {
+        Event::Applied(r) => Some(r.is_ok()),
+        _ => None,
+    });
+    assert!(applied, "kanata runs the changes");
+    app.until("the countdown", |e| match e {
+        Event::Changes(c) if c.offers_keep() => Some(()),
+        _ => None,
+    });
+    app.ui.keep_changes();
+    app.until("the answer", |e| match e {
+        Event::Answered(Answered::Kept) => Some(()),
+        _ => None,
+    });
+    let Ok(Loaded::App(saved)) = Store::open(&world.dirs().config).unwrap().load("panel") else {
+        panic!("the preset is saved as an app preset");
+    };
+    assert_eq!(
+        saved.layers[0].keys,
+        [
+            (KEY_B, Action::LayerSwitch { layer: nav }),
+            (KEY_CAPSLOCK, Action::LayerWhileHeld { layer: nav }),
+        ]
+        .into()
+    );
+    assert_eq!(
+        saved.layers[1].keys,
+        [
+            (KEY_A, Action::LayerSwitch { layer: base }),
+            (KEY_H, Action::Key { code: KEY_LEFT }),
+            (
+                KEY_J,
+                Action::KeyWithMods {
+                    mods: [Modifier::LeftShift].into(),
+                    code: KEY_LEFT
+                }
+            ),
+        ]
+        .into()
+    );
+}
+
+/// A kanata that greets the link on its base layer and then reports the layer `nav`.
+fn goes_to_nav(conn: &mut kanata_gui_core::kanata::tcp::fake::Conn) {
+    conn.handshake();
+    conn.send("layer_change_nav");
+    conn.hold();
+}
+
+#[test]
+fn marks_the_tab_of_kanatas_layer_and_shows_it_when_asked_to_follow() {
+    let world = World::new(goes_to_nav);
+    let mut preset = Preset::new(LayoutId::Iso);
+    preset.layers.push(kanata_gui_core::preset::Layer {
+        id: LayerId(1),
+        name: "nav".to_owned(),
+        keys: std::collections::BTreeMap::new(),
+    });
+    Store::open(&world.dirs().config)
+        .unwrap()
+        .save("default", &preset)
+        .unwrap();
+    let mut app = Frontend::start(&world);
+    app.ui.start_kanata();
+    // marked, not shown: following is off
+    let marked = keyboard(&mut app, "nav marked", |v| {
+        v.layers.iter().any(|t| t.active && t.name == "nav")
+    });
+    assert!(marked.layers[0].shown);
+
+    app.ui.set_follow_layer(true);
+    keyboard(&mut app, "nav shown", |v| {
+        v.layers
+            .iter()
+            .any(|t| t.active && t.shown && t.name == "nav")
+    });
 }

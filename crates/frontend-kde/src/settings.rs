@@ -41,6 +41,7 @@ mod ffi {
         #[qproperty(QString, port_hint)]
         #[qproperty(QString, kanata_text)]
         #[qproperty(bool, custom_kanata)]
+        #[qproperty(bool, follow_layer)]
         #[qproperty(QString, refused)]
         #[qproperty(QString, problem)]
         type Settings = super::SettingsRust;
@@ -61,6 +62,10 @@ mod ffi {
         #[qinvokable]
         fn choose_kanata(self: Pin<&mut Settings>, url: &QUrl);
 
+        /// Set whether the keyboard view follows kanata's active layer.
+        #[qinvokable]
+        fn change_follow_layer(self: Pin<&mut Settings>, on: bool);
+
         /// Run the bundled kanata.
         #[qinvokable]
         fn use_bundled_kanata(self: Pin<&mut Settings>);
@@ -76,6 +81,7 @@ pub struct SettingsRust {
     port_hint: QString,
     kanata_text: QString,
     custom_kanata: bool,
+    follow_layer: bool,
     refused: QString,
     problem: QString,
     /// The port used while the settings name none.
@@ -90,6 +96,7 @@ impl Default for SettingsRust {
             port_hint: QString::default(),
             kanata_text: text(&Message::BundledKanataChosen),
             custom_kanata: false,
+            follow_layer: false,
             refused: QString::default(),
             problem: QString::default(),
             default_port: 0,
@@ -127,6 +134,11 @@ impl ffi::Settings {
         hub::with(|session| session.choose_kanata(path));
     }
 
+    fn change_follow_layer(mut self: Pin<&mut Self>, on: bool) {
+        self.as_mut().set_refused(QString::default());
+        hub::with(|session| session.set_follow_layer(on));
+    }
+
     fn use_bundled_kanata(mut self: Pin<&mut Self>) {
         self.as_mut().set_refused(QString::default());
         hub::with(Session::use_bundled_kanata);
@@ -150,6 +162,7 @@ impl ffi::Settings {
                         |path| QString::from(path.display().to_string().as_str()),
                     ));
                 self.as_mut().set_custom_kanata(settings.kanata.is_some());
+                self.as_mut().set_follow_layer(settings.follow_layer);
                 self.shown();
             }
             Event::SettingsRefused(refused) => {

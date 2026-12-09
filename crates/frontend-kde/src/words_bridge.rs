@@ -74,7 +74,7 @@ fn generate() -> String {
     for (_, snake, _) in &fixed {
         let _ = writeln!(out, "    {snake}: QString,");
     }
-    out.push_str("}\n\nimpl Default for WordsRust {\n    fn default() -> Self {\n        Self {\n");
+    out.push_str("}\n\nimpl Default for WordsRust {\n    // why: one field per message without values, generated; splitting the list would only move it\n    #[expect(\n        clippy::too_many_lines,\n        reason = \"one field per message without values\"\n    )]\n    fn default() -> Self {\n        Self {\n");
     for (_, snake, variant) in &fixed {
         let _ = writeln!(out, "            {snake}: say(&Message::{variant}),");
     }

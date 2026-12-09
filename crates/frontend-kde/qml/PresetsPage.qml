@@ -1,0 +1,260 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Controls as Controls
+import org.kde.kirigami as Kirigami
+import org.kde.kirigami.dialogs as KirigamiDialogs
+import dev.marcosfarias.kanatagui
+
+// The presets: a row each, with the active one (kanata runs it) and the shown one (the Keyboard page shows it) marked apart.
+// A click on a row shows that preset; the row's buttons copy, rename and delete it. What each row offers is the session's.
+Kirigami.ScrollablePage {
+    id: page
+
+    // the session's list and the answers to the page's commands
+    readonly property PresetsModel presets: PresetsModel {
+        onRefused: text => page.tell(text)
+        onConfirmSelect: (name, text) => {
+            selectDialog.name = name;
+            selectDialog.subtitle = text;
+            selectDialog.open();
+        }
+    }
+
+    function tell(text: string) {
+        (page.Controls.ApplicationWindow.window as Kirigami.ApplicationWindow)?.showPassiveNotification(text);
+    }
+
+    title: Words.pagePresets
+
+    actions: [
+        Kirigami.Action {
+            objectName: "newPreset"
+            text: Words.newPreset
+            icon.name: "list-add"
+            onTriggered: page.presets.create()
+        }
+    ]
+
+    header: Controls.Label {
+        padding: Kirigami.Units.largeSpacing
+        text: Words.presetsIntro
+        wrapMode: Text.Wrap
+    }
+
+    ListView {
+        id: list
+
+        model: page.presets
+        Accessible.name: Words.pagePresets
+
+        Kirigami.PlaceholderMessage {
+            anchors.centerIn: parent
+            width: parent.width - Kirigami.Units.gridUnit * 4
+            visible: list.count === 0
+            text: Words.presetsEmpty
+        }
+
+        delegate: Controls.ItemDelegate {
+            id: row
+
+            required property int index
+            required property string name
+            required property bool active
+            required property bool selected
+            required property string note
+            required property bool canSelect
+            required property bool canDuplicate
+            required property bool canRename
+            required property bool canDelete
+
+            width: ListView.view.width
+            highlighted: row.selected
+            // a preset the app cannot read is not shown; its note says why
+            hoverEnabled: row.canSelect
+            text: row.name
+            Accessible.name: row.name
+            Accessible.description: row.note
+            onClicked: {
+                if (row.canSelect && !row.selected) {
+                    page.presets.select(row.name);
+                }
+            }
+
+            contentItem: RowLayout {
+                spacing: Kirigami.Units.smallSpacing
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 0
+
+                    Controls.Label {
+                        Layout.fillWidth: true
+                        text: row.name
+                        elide: Text.ElideRight
+                        // a name is the user's own: shown as it is
+                        textFormat: Text.PlainText
+                    }
+
+                    Controls.Label {
+                        Layout.fillWidth: true
+                        visible: row.note !== ""
+                        text: row.note
+                        wrapMode: Text.Wrap
+                        color: Kirigami.Theme.negativeTextColor
+                        font: Kirigami.Theme.smallFont
+                    }
+                }
+
+                // the two marks, each in its own words
+                Kirigami.Chip {
+                    visible: row.active
+                    text: Words.presetActive
+                    icon.name: "media-playback-start"
+                    checkable: false
+                    closable: false
+                    activeFocusOnTab: false
+                }
+
+                Kirigami.Chip {
+                    visible: row.selected
+                    text: Words.presetSelected
+                    icon.name: "view-visible"
+                    checkable: false
+                    closable: false
+                    activeFocusOnTab: false
+                }
+
+                Controls.ToolButton {
+                    display: Controls.AbstractButton.IconOnly
+                    action: Kirigami.Action {
+                        text: Words.duplicatePreset
+                        icon.name: "edit-copy"
+                        enabled: row.canDuplicate
+                        onTriggered: page.presets.duplicate(row.name)
+                    }
+                    Controls.ToolTip.text: text
+                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                }
+
+                Controls.ToolButton {
+                    display: Controls.AbstractButton.IconOnly
+                    action: Kirigami.Action {
+                        text: Words.renamePreset
+                        icon.name: "edit-rename"
+                        enabled: row.canRename
+                        onTriggered: {
+                            renameDialog.from = row.name;
+                            nameField.text = row.name;
+                            renameDialog.open();
+                            nameField.selectAll();
+                            nameField.forceActiveFocus();
+                        }
+                    }
+                    Controls.ToolTip.text: text
+                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                }
+
+                Controls.ToolButton {
+                    display: Controls.AbstractButton.IconOnly
+                    action: Kirigami.Action {
+                        text: Words.deletePreset
+                        icon.name: "edit-delete"
+                        enabled: row.canDelete
+                        onTriggered: {
+                            deleteDialog.name = row.name;
+                            deleteDialog.subtitle = page.presets.deleteQuestion(row.name);
+                            deleteDialog.open();
+                        }
+                    }
+                    Controls.ToolTip.text: text
+                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                }
+            }
+        }
+    }
+
+    KirigamiDialogs.PromptDialog {
+        id: renameDialog
+
+        // the preset renamed
+        property string from: ""
+
+        title: Words.renameTitle
+        standardButtons: KirigamiDialogs.PromptDialog.Cancel
+        customFooterActions: [
+            Kirigami.Action {
+                objectName: "renameConfirmed"
+                text: Words.renameButton
+                icon.name: "edit-rename"
+                enabled: nameField.text !== "" && nameField.text !== renameDialog.from
+                onTriggered: {
+                    renameDialog.close();
+                    page.presets.rename(renameDialog.from, nameField.text);
+                }
+            }
+        ]
+
+        Kirigami.FormLayout {
+            Controls.TextField {
+                id: nameField
+
+                Kirigami.FormData.label: Words.labelPresetName
+                Accessible.name: Words.labelPresetName
+                onAccepted: {
+                    if (text !== "" && text !== renameDialog.from) {
+                        renameDialog.close();
+                        page.presets.rename(renameDialog.from, text);
+                    }
+                }
+            }
+        }
+    }
+
+    KirigamiDialogs.PromptDialog {
+        id: deleteDialog
+
+        // the preset to delete
+        property string name: ""
+
+        title: Words.deleteTitle
+        standardButtons: KirigamiDialogs.PromptDialog.Cancel
+        customFooterActions: [
+            Kirigami.Action {
+                objectName: "deleteConfirmed"
+                text: Words.deleteButton
+                icon.name: "edit-delete"
+                onTriggered: {
+                    deleteDialog.close();
+                    page.presets.remove(deleteDialog.name);
+                }
+            }
+        ]
+    }
+
+    // the session asks before the changes of the shown preset go
+    KirigamiDialogs.PromptDialog {
+        id: selectDialog
+
+        // the preset the user picked
+        property string name: ""
+
+        title: Words.selectTitle
+        standardButtons: KirigamiDialogs.PromptDialog.Cancel
+        customFooterActions: [
+            Kirigami.Action {
+                objectName: "selectConfirmed"
+                text: Words.selectDiscard
+                icon.name: "edit-delete-remove"
+                onTriggered: {
+                    selectDialog.close();
+                    page.presets.selectConfirmed(selectDialog.name);
+                }
+            }
+        ]
+    }
+}

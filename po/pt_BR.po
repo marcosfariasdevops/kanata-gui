@@ -390,16 +390,6 @@ msgid "The changes are being reverted."
 msgstr "As alterações estão sendo revertidas."
 
 #: crates/core/src/text/message.rs
-msgctxt "@action:inmenu make the key do nothing"
-msgid "_Disable key"
-msgstr "_Desativar tecla"
-
-#: crates/core/src/text/message.rs
-msgctxt "@action:inmenu the key does what its cap says again"
-msgid "_Reset key"
-msgstr "_Restaurar tecla"
-
-#: crates/core/src/text/message.rs
 msgctxt "@info:status why an apply was refused"
 msgid "Keep or revert the last changes before applying again."
 msgstr "Mantenha ou reverta as últimas alterações antes de aplicar de novo."
@@ -426,6 +416,200 @@ msgctxt ""
 "message"
 msgid "The changes could not be kept: {detail}"
 msgstr "Não foi possível manter as alterações: {detail}"
+
+#: crates/core/src/text/message.rs
+msgctxt "@title the page of the list of presets"
+msgid "Presets"
+msgstr "Predefinições"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:inmenu go to the page of the list of presets"
+msgid "_Presets"
+msgstr "_Predefinições"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info what the page of the presets is for; the active one is the one kanata "
+"runs, the shown one the one the Keyboard page shows"
+msgid ""
+"kanata runs the active preset. The Keyboard page shows the one marked as "
+"shown, which can be another."
+msgstr ""
+"O kanata executa a predefinição ativa. A página Teclado mostra a marcada "
+"como exibida, que pode ser outra."
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button make a new preset that passes every key through"
+msgid "_New preset"
+msgstr "_Nova predefinição"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item the name a new preset is given; a number is added when it is taken"
+msgid "New preset"
+msgstr "Nova predefinição"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@item the name a copy of a preset is given; {name} is the preset's name, a "
+"number is added when it is taken"
+msgid "Copy of {name}"
+msgstr "Cópia de {name}"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@action:button show this preset on the Keyboard page; kanata keeps running "
+"the active one"
+msgid "_Show"
+msgstr "_Exibir"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button make a copy of the preset"
+msgid "D_uplicate"
+msgstr "D_uplicar"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button give the preset another name"
+msgid "_Rename…"
+msgstr "_Renomear…"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button delete the preset; asks first"
+msgid "_Delete…"
+msgstr "E_xcluir…"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the mark of the preset kanata runs"
+msgid "Active"
+msgstr "Ativa"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the mark of the preset the Keyboard page shows"
+msgid "Shown"
+msgstr "Exibida"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status a preset this app cannot read, made by a newer one"
+msgid "Made by a newer version of the app"
+msgstr "Feita por uma versão mais nova do aplicativo"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a preset this app cannot read; {reason} is the parser's or the "
+"system's message"
+msgid "Cannot be read: {reason}"
+msgstr "Não pode ser lida: {reason}"
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the dialog that renames a preset"
+msgid "Rename preset"
+msgstr "Renomear predefinição"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:textbox a preset's name"
+msgid "_Name"
+msgstr "_Nome"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button confirm the new name of the preset"
+msgid "_Rename"
+msgstr "_Renomear"
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the question before a preset is deleted"
+msgid "Delete preset?"
+msgstr "Excluir predefinição?"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info the question before a preset is deleted; {name} is the preset's name"
+msgid "{name} is deleted with its file. This cannot be undone."
+msgstr "{name} será excluída com o seu arquivo. Isso não pode ser desfeito."
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button confirm that the preset is deleted"
+msgid "_Delete"
+msgstr "E_xcluir"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@title:window the question before another preset is shown while this one has "
+"changes that are not applied"
+msgid "Discard changes?"
+msgstr "Descartar alterações?"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info the question before another preset is shown; {name} is that preset's "
+"name"
+msgid "The changes that are not applied are lost when {name} is shown."
+msgstr "As alterações não aplicadas serão perdidas quando {name} for exibida."
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button drop the changes and show the other preset"
+msgid "_Discard and show"
+msgstr "_Descartar e exibir"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status a preset is not there any more; {name} is its name"
+msgid "There is no preset named {name}."
+msgstr "Não há nenhuma predefinição chamada {name}."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status a name a preset cannot have; {name} is the name typed"
+msgid ""
+"{name} cannot be a preset's name: it must not be empty, start with a dot, "
+"start or end with a space, or hold a slash."
+msgstr ""
+"{name} não pode ser o nome de uma predefinição: ele não pode ser vazio, "
+"começar com um ponto, começar ou terminar com um espaço, nem conter uma "
+"barra."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status the name is another preset's; {name} is the name"
+msgid "A preset named {name} already exists."
+msgstr "Já existe uma predefinição chamada {name}."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why the preset was not deleted; {name} is its name"
+msgid "{name} is the active preset, so it cannot be deleted."
+msgstr "{name} é a predefinição ativa, então não pode ser excluída."
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why the preset was not deleted"
+msgid "The last preset cannot be deleted."
+msgstr "A última predefinição não pode ser excluída."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why the preset cannot be shown or copied; {name} is its name"
+msgid "This app cannot read {name}."
+msgstr "Este aplicativo não consegue ler {name}."
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why the list of presets cannot change now"
+msgid "Keep or revert the last changes first."
+msgstr "Mantenha ou reverta as últimas alterações primeiro."
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info the page of the presets while there is none; New preset is the page's "
+"button"
+msgid ""
+"No presets yet. The first start of kanata makes the default one, and New "
+"preset makes another."
+msgstr ""
+"Nenhuma predefinição ainda. A primeira inicialização do kanata cria a "
+"padrão, e Nova predefinição cria outra."
 
 #: crates/core/src/text/message.rs
 msgctxt "@item no layer is active"
@@ -725,6 +909,12 @@ msgid ""
 msgstr ""
 "O que escuta na porta do kanata não é um kanata compatível; o kanata foi "
 "parado"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why an apply failed; {detail} is kanata's own message"
+msgid "kanata kept its previous configuration: {detail}"
+msgstr "O kanata manteve a configuração anterior: {detail}"
 
 #: crates/core/src/text/message.rs
 #, rust-format
@@ -1284,6 +1474,16 @@ msgid "TCP _port"
 msgstr "_Porta TCP"
 
 #: crates/core/src/text/message.rs
+msgctxt "@option:check keyboard view switches to the layer kanata is on"
+msgid "Follow the active layer"
+msgstr "Seguir a camada ativa"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:tooltip a layer's tab while kanata is on that layer"
+msgid "Active in kanata"
+msgstr "Ativa no kanata"
+
+#: crates/core/src/text/message.rs
 msgctxt "@label the TCP port's field, as a screen reader names it"
 msgid "TCP port"
 msgstr "Porta TCP"
@@ -1495,6 +1695,16 @@ msgid "Layer name"
 msgstr "Nome da camada"
 
 #: crates/core/src/text/message.rs
+msgctxt "@action:button add the layer with the name typed"
+msgid "_Add"
+msgstr "_Adicionar"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button give the layer the name typed"
+msgid "_Rename"
+msgstr "_Renomear"
+
+#: crates/core/src/text/message.rs
 msgctxt "@title:window the question before deleting a layer"
 msgid "Delete the layer?"
 msgstr "Excluir a camada?"
@@ -1516,6 +1726,11 @@ msgid "Another layer is named {name}."
 msgstr "Outra camada se chama {name}."
 
 #: crates/core/src/text/message.rs
+msgctxt "@info:status a rename to the layer's own name"
+msgid "The layer already has this name."
+msgstr "A camada já tem esse nome."
+
+#: crates/core/src/text/message.rs
 msgctxt "@info:status a change to the layers was refused"
 msgid "The base layer stays first and cannot be deleted."
 msgstr "A camada base fica em primeiro lugar e não pode ser excluída."
@@ -1529,6 +1744,115 @@ msgid "{count} key points at {layer}. Deleting the layer resets it."
 msgid_plural "{count} keys point at {layer}. Deleting the layer resets them."
 msgstr[0] "{count} tecla aponta para {layer}. Excluir a camada a redefine."
 msgstr[1] "{count} teclas apontam para {layer}. Excluir a camada as redefine."
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the panel that sets what a key does"
+msgid "Change the key"
+msgstr "Alterar a tecla"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button set the key's action on the shown layer"
+msgid "_Change"
+msgstr "_Alterar"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the key being changed"
+msgid "Key"
+msgstr "Tecla"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label kanata's name of the key, as a config names it"
+msgid "kanata name"
+msgstr "Nome no kanata"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox what the key does"
+msgid "_Action"
+msgstr "_Ação"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the key the changed key sends"
+msgid "Output key"
+msgstr "Tecla de saída"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the modifiers held with the output key"
+msgid "Modifiers"
+msgstr "Modificadores"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox the layer a layer action points at"
+msgid "_Layer"
+msgstr "_Camada"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info no output key is picked yet"
+msgid "None yet"
+msgstr "Nenhuma ainda"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info how the output key is picked"
+msgid "Pick the output key on the keyboard below, or press it."
+msgstr "Escolha a tecla de saída no teclado abaixo, ou pressione-a."
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button pick the output key by pressing it"
+msgid "_Press it"
+msgstr "_Pressionar"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the panel waits for a key to be pressed"
+msgid "Press a key…"
+msgstr "Pressione uma tecla…"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what a pressed key is picked as while kanata runs"
+msgid ""
+"While kanata runs it holds the keyboard: a key pressed here is what kanata "
+"sends for it, not the physical key."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox an action: the key sends another key"
+msgid "Remap to a key"
+msgstr "Remapear para uma tecla"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item:inlistbox an action: the key sends another key with modifiers held"
+msgid "Key with modifiers"
+msgstr "Tecla com modificadores"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox an action: the key does nothing"
+msgid "Disable"
+msgstr "Desativar"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item:inlistbox an action: another layer is active while the key is held"
+msgid "Layer while held"
+msgstr "Camada enquanto pressionada"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox an action: another layer becomes the active one"
+msgid "Switch to layer"
+msgstr "Mudar para a camada"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox an action: what the key does by default"
+msgid "Reset to default"
+msgstr "Restaurar o padrão"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the reset does on the base layer"
+msgid "The key does what its cap says."
+msgstr "A tecla faz o que sua capa indica."
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the reset does on a layer other than the base layer"
+msgid "The key does what it does on the base layer."
+msgstr "A tecla faz o que faz na camada base."
 
 #: crates/core/src/text/message.rs
 msgctxt "@info the active preset is a config written as text"

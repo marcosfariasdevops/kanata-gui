@@ -1,4 +1,4 @@
-# cargo deny check, run by CI (the deps step of .forgejo/workflows/ci.yml, and the scheduled advisories job): advisories, licences
+# cargo deny check, run by CI (the deps step of .github/workflows/ci.yml, and the scheduled advisories job): advisories, licences
 # and where the crates come from. Every list is the full standard set; a crate that trips one is fixed or replaced, and an exception
 # carries a `why:` comment.
 

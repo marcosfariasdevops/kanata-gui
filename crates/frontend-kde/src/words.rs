@@ -48,9 +48,37 @@ mod ffi {
             READ,
             CONSTANT
         )]
-        #[qproperty(QString, key_disable, cxx_name = "keyDisable", READ, CONSTANT)]
-        #[qproperty(QString, key_reset, cxx_name = "keyReset", READ, CONSTANT)]
         #[qproperty(QString, apply_pending, cxx_name = "applyPending", READ, CONSTANT)]
+        #[qproperty(QString, page_presets, cxx_name = "pagePresets", READ, CONSTANT)]
+        #[qproperty(QString, go_presets, cxx_name = "goPresets", READ, CONSTANT)]
+        #[qproperty(QString, presets_intro, cxx_name = "presetsIntro", READ, CONSTANT)]
+        #[qproperty(QString, new_preset, cxx_name = "newPreset", READ, CONSTANT)]
+        #[qproperty(QString, show_preset, cxx_name = "showPreset", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            duplicate_preset,
+            cxx_name = "duplicatePreset",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, rename_preset, cxx_name = "renamePreset", READ, CONSTANT)]
+        #[qproperty(QString, delete_preset, cxx_name = "deletePreset", READ, CONSTANT)]
+        #[qproperty(QString, preset_active, cxx_name = "presetActive", READ, CONSTANT)]
+        #[qproperty(QString, preset_selected, cxx_name = "presetSelected", READ, CONSTANT)]
+        #[qproperty(QString, rename_title, cxx_name = "renameTitle", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            label_preset_name,
+            cxx_name = "labelPresetName",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, rename_button, cxx_name = "renameButton", READ, CONSTANT)]
+        #[qproperty(QString, delete_title, cxx_name = "deleteTitle", READ, CONSTANT)]
+        #[qproperty(QString, delete_button, cxx_name = "deleteButton", READ, CONSTANT)]
+        #[qproperty(QString, select_title, cxx_name = "selectTitle", READ, CONSTANT)]
+        #[qproperty(QString, select_discard, cxx_name = "selectDiscard", READ, CONSTANT)]
+        #[qproperty(QString, presets_empty, cxx_name = "presetsEmpty", READ, CONSTANT)]
         #[qproperty(QString, start, cxx_name = "start", READ, CONSTANT)]
         #[qproperty(QString, restart, cxx_name = "restart", READ, CONSTANT)]
         #[qproperty(QString, stop, cxx_name = "stop", READ, CONSTANT)]
@@ -110,6 +138,20 @@ mod ffi {
         #[qproperty(QString, layer_name_field, cxx_name = "layerNameField", READ, CONSTANT)]
         #[qproperty(
             QString,
+            add_layer_confirm,
+            cxx_name = "addLayerConfirm",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            rename_layer_confirm,
+            cxx_name = "renameLayerConfirm",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
             delete_layer_title,
             cxx_name = "deleteLayerTitle",
             READ,
@@ -130,6 +172,31 @@ mod ffi {
             READ,
             CONSTANT
         )]
+        #[qproperty(QString, key_edit_title, cxx_name = "keyEditTitle", READ, CONSTANT)]
+        #[qproperty(QString, key_edit_apply, cxx_name = "keyEditApply", READ, CONSTANT)]
+        #[qproperty(QString, label_key, cxx_name = "labelKey", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            label_kanata_name,
+            cxx_name = "labelKanataName",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, label_action, cxx_name = "labelAction", READ, CONSTANT)]
+        #[qproperty(QString, label_output_key, cxx_name = "labelOutputKey", READ, CONSTANT)]
+        #[qproperty(QString, label_modifiers, cxx_name = "labelModifiers", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            label_target_layer,
+            cxx_name = "labelTargetLayer",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, no_output_key, cxx_name = "noOutputKey", READ, CONSTANT)]
+        #[qproperty(QString, pick_output_key, cxx_name = "pickOutputKey", READ, CONSTANT)]
+        #[qproperty(QString, press_it, cxx_name = "pressIt", READ, CONSTANT)]
+        #[qproperty(QString, press_it_waiting, cxx_name = "pressItWaiting", READ, CONSTANT)]
+        #[qproperty(QString, press_it_note, cxx_name = "pressItNote", READ, CONSTANT)]
         #[qproperty(QString, page_checks, cxx_name = "pageChecks", READ, CONSTANT)]
         #[qproperty(QString, go_checks, cxx_name = "goChecks", READ, CONSTANT)]
         #[qproperty(QString, checks_intro, cxx_name = "checksIntro", READ, CONSTANT)]
@@ -187,6 +254,8 @@ mod ffi {
         #[qproperty(QString, go_settings, cxx_name = "goSettings", READ, CONSTANT)]
         #[qproperty(QString, label_port, cxx_name = "labelPort", READ, CONSTANT)]
         #[qproperty(QString, port_name, cxx_name = "portName", READ, CONSTANT)]
+        #[qproperty(QString, follow_layer, cxx_name = "followLayer", READ, CONSTANT)]
+        #[qproperty(QString, layer_active, cxx_name = "layerActive", READ, CONSTANT)]
         #[qproperty(QString, use_default_port, cxx_name = "useDefaultPort", READ, CONSTANT)]
         #[qproperty(
             QString,
@@ -225,9 +294,25 @@ pub struct WordsRust {
     emergency_exit: QString,
     changes_reverted: QString,
     changes_reverting: QString,
-    key_disable: QString,
-    key_reset: QString,
     apply_pending: QString,
+    page_presets: QString,
+    go_presets: QString,
+    presets_intro: QString,
+    new_preset: QString,
+    show_preset: QString,
+    duplicate_preset: QString,
+    rename_preset: QString,
+    delete_preset: QString,
+    preset_active: QString,
+    preset_selected: QString,
+    rename_title: QString,
+    label_preset_name: QString,
+    rename_button: QString,
+    delete_title: QString,
+    delete_button: QString,
+    select_title: QString,
+    select_discard: QString,
+    presets_empty: QString,
     start: QString,
     restart: QString,
     stop: QString,
@@ -261,10 +346,25 @@ pub struct WordsRust {
     add_layer_title: QString,
     rename_layer_title: QString,
     layer_name_field: QString,
+    add_layer_confirm: QString,
+    rename_layer_confirm: QString,
     delete_layer_title: QString,
     delete_layer_confirm: QString,
     layer_name_empty: QString,
     layer_not_changed: QString,
+    key_edit_title: QString,
+    key_edit_apply: QString,
+    label_key: QString,
+    label_kanata_name: QString,
+    label_action: QString,
+    label_output_key: QString,
+    label_modifiers: QString,
+    label_target_layer: QString,
+    no_output_key: QString,
+    pick_output_key: QString,
+    press_it: QString,
+    press_it_waiting: QString,
+    press_it_note: QString,
     page_checks: QString,
     go_checks: QString,
     checks_intro: QString,
@@ -286,6 +386,8 @@ pub struct WordsRust {
     go_settings: QString,
     label_port: QString,
     port_name: QString,
+    follow_layer: QString,
+    layer_active: QString,
     use_default_port: QString,
     label_kanata_program: QString,
     bundled_kanata_chosen: QString,
@@ -294,6 +396,11 @@ pub struct WordsRust {
 }
 
 impl Default for WordsRust {
+    // why: one field per message without values, generated; splitting the list would only move it
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one field per message without values"
+    )]
     fn default() -> Self {
         Self {
             app_title: say(&Message::AppTitle),
@@ -306,9 +413,25 @@ impl Default for WordsRust {
             emergency_exit: say(&Message::EmergencyExit),
             changes_reverted: say(&Message::ChangesReverted),
             changes_reverting: say(&Message::ChangesReverting),
-            key_disable: say(&Message::KeyDisable),
-            key_reset: say(&Message::KeyReset),
             apply_pending: say(&Message::ApplyPending),
+            page_presets: say(&Message::PagePresets),
+            go_presets: say(&Message::GoPresets),
+            presets_intro: say(&Message::PresetsIntro),
+            new_preset: say(&Message::NewPreset),
+            show_preset: say(&Message::ShowPreset),
+            duplicate_preset: say(&Message::DuplicatePreset),
+            rename_preset: say(&Message::RenamePreset),
+            delete_preset: say(&Message::DeletePreset),
+            preset_active: say(&Message::PresetActive),
+            preset_selected: say(&Message::PresetSelected),
+            rename_title: say(&Message::RenameTitle),
+            label_preset_name: say(&Message::LabelPresetName),
+            rename_button: say(&Message::RenameButton),
+            delete_title: say(&Message::DeleteTitle),
+            delete_button: say(&Message::DeleteButton),
+            select_title: say(&Message::SelectTitle),
+            select_discard: say(&Message::SelectDiscard),
+            presets_empty: say(&Message::PresetsEmpty),
             start: say(&Message::Start),
             restart: say(&Message::Restart),
             stop: say(&Message::Stop),
@@ -342,10 +465,25 @@ impl Default for WordsRust {
             add_layer_title: say(&Message::AddLayerTitle),
             rename_layer_title: say(&Message::RenameLayerTitle),
             layer_name_field: say(&Message::LayerNameField),
+            add_layer_confirm: say(&Message::AddLayerConfirm),
+            rename_layer_confirm: say(&Message::RenameLayerConfirm),
             delete_layer_title: say(&Message::DeleteLayerTitle),
             delete_layer_confirm: say(&Message::DeleteLayerConfirm),
             layer_name_empty: say(&Message::LayerNameEmpty),
             layer_not_changed: say(&Message::LayerNotChanged),
+            key_edit_title: say(&Message::KeyEditTitle),
+            key_edit_apply: say(&Message::KeyEditApply),
+            label_key: say(&Message::LabelKey),
+            label_kanata_name: say(&Message::LabelKanataName),
+            label_action: say(&Message::LabelAction),
+            label_output_key: say(&Message::LabelOutputKey),
+            label_modifiers: say(&Message::LabelModifiers),
+            label_target_layer: say(&Message::LabelTargetLayer),
+            no_output_key: say(&Message::NoOutputKey),
+            pick_output_key: say(&Message::PickOutputKey),
+            press_it: say(&Message::PressIt),
+            press_it_waiting: say(&Message::PressItWaiting),
+            press_it_note: say(&Message::PressItNote),
             page_checks: say(&Message::PageChecks),
             go_checks: say(&Message::GoChecks),
             checks_intro: say(&Message::ChecksIntro),
@@ -367,6 +505,8 @@ impl Default for WordsRust {
             go_settings: say(&Message::GoSettings),
             label_port: say(&Message::LabelPort),
             port_name: say(&Message::PortName),
+            follow_layer: say(&Message::FollowLayer),
+            layer_active: say(&Message::LayerActive),
             use_default_port: say(&Message::UseDefaultPort),
             label_kanata_program: say(&Message::LabelKanataProgram),
             bundled_kanata_chosen: say(&Message::BundledKanataChosen),

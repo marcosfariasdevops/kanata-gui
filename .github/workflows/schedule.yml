@@ -1,0 +1,77 @@
+name: schedule
+
+# why: what can turn red without a change to the tree, or takes too long for every pull request: a RUSTSEC advisory published
+# against a crate in Cargo.lock, and the fuzz targets. Both run in the base stage of containers/ci.Containerfile, which ci.yml's image
+# job pushed to ghcr.io when the Containerfile last changed
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  # why: the images' tag, the first 12 hex digits of containers/ci.Containerfile's sha256, as in ci.yml
+  where:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.where.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: where
+        id: where
+        run: echo "tag=$(sha256sum containers/ci.Containerfile | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+  advisories:
+    needs: where
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ghcr.io/${{ github.repository }}/ci-base:${{ needs.where.outputs.tag }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: advisories
+        run: cargo deny --locked check advisories
+
+  # why: the parsers of input the app does not control (a line from kanata's TCP server, a preset file), each cargo-fuzz target for two
+  # minutes. It needs a nightly toolchain, which the image does not carry: scripts/fuzz/run.sh installs rustup, the nightly and
+  # cargo-fuzz under FUZZ_HOME, which GitHub's cache keeps between runs
+  fuzz:
+    needs: where
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ghcr.io/${{ github.repository }}/ci-base:${{ needs.where.outputs.tag }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    env:
+      FUZZ_HOME: /github/home/fuzz
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # why: the nightly and cargo-fuzz, installed once per image; nothing here publishes
+      - name: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /github/home/fuzz
+          key: fuzz-${{ needs.where.outputs.tag }}
+      - name: fuzz
+        run: sh scripts/fuzz/run.sh 120

@@ -43,6 +43,28 @@ fn diagnostic() -> Vec<Message> {
     ]
 }
 
+/// What the preset list says (#23) beside its fixed words.
+fn the_presets() -> Vec<Message> {
+    let s = |text: &str| text.to_owned();
+    vec![
+        Message::PresetNewName,
+        Message::PresetCopyName { name: s("work") },
+        Message::PresetTooNew,
+        Message::PresetUnreadable {
+            reason: s("expected value"),
+        },
+        Message::DeleteQuestion { name: s("work") },
+        Message::SelectQuestion { name: s("work") },
+        Message::PresetNotFound { name: s("work") },
+        Message::PresetNameInvalid { name: s(".work") },
+        Message::PresetNameTaken { name: s("work") },
+        Message::PresetDeleteActive { name: s("work") },
+        Message::PresetDeleteLast,
+        Message::PresetUnusable { name: s("work") },
+        Message::PresetsLocked,
+    ]
+}
+
 /// Every message the app has, one of each variant, with values that exercise its placeholders.
 fn every() -> Vec<Message> {
     let s = |text: &str| text.to_owned();
@@ -94,6 +116,9 @@ fn every() -> Vec<Message> {
         Message::NoAnswer {
             status: s("Stopped"),
         },
+        Message::ReloadRefused {
+            detail: s("bad key"),
+        },
         Message::StoreFailed {
             detail: s("denied"),
         },
@@ -131,6 +156,7 @@ fn every() -> Vec<Message> {
         Message::ConflictProcessOtherUser { pid: 7 },
         Message::Colon { label: s("Layer") },
     ]);
+    all.extend(the_presets());
     all.extend(the_layers());
     all.extend(about_the_kanata_program());
     all.extend(the_settings());

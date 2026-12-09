@@ -20,6 +20,8 @@ pub enum LayerError {
     EmptyName,
     /// Another layer has this name.
     NameTaken(String),
+    /// A rename to the name the layer has.
+    Unchanged,
 }
 
 impl LayerError {
@@ -30,6 +32,7 @@ impl LayerError {
             Self::Unknown(_) | Self::Base => Message::LayerNotChanged,
             Self::EmptyName => Message::LayerNameEmpty,
             Self::NameTaken(name) => Message::LayerNameTaken { name: name.clone() },
+            Self::Unchanged => Message::LayerNameUnchanged,
         }
     }
 }
@@ -76,10 +79,14 @@ impl Preset {
     /// Renames the layer `id`; the keys that point at it keep pointing at it.
     ///
     /// # Errors
-    /// [`LayerError::Unknown`], [`LayerError::EmptyName`] or [`LayerError::NameTaken`].
+    /// [`LayerError::Unknown`], [`LayerError::EmptyName`], [`LayerError::NameTaken`], or [`LayerError::Unchanged`] for the
+    /// name the layer has, so a rename always ends with a change or a refusal to tell.
     pub fn rename_layer(&mut self, id: LayerId, name: &str) -> Result<(), LayerError> {
         let at = self.layer_at(id).ok_or(LayerError::Unknown(id))?;
         let name = self.free_name(name, Some(id))?;
+        if self.layers[at].name == name {
+            return Err(LayerError::Unchanged);
+        }
         self.layers[at].name = name;
         Ok(())
     }

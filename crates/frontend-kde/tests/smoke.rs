@@ -1,9 +1,10 @@
 //! The smoke test of the KDE frontend: the window's QML, run offscreen on the session's fakes through what a user meets
 //! (kanata not there, the notice of a kanata used in place of the bundled one, the first-run checks with the layout picked
 //! there, every physical layout drawn, kanata running and stopped, a start that fails and a unit that failed with its
-//! journal, the settings page with a port set, put back and refused, the About page, the Quit question), logs no warning
-//! but the ones on [`KNOWN`], and quits through [`App::exec`] as `main` does, with exit code 0. The logic is the
-//! session's and the headless scenario's (docs/testing.md); this proves that the QML loads and binds.
+//! journal, the settings page with a port set, put back and refused, the Presets page with a new preset shown, the About
+//! page, the Quit question), logs no warning but the ones on [`KNOWN`], and quits through [`App::exec`] as `main` does,
+//! with exit code 0. The logic is the session's and the headless scenario's (docs/testing.md); this proves that the QML
+//! loads and binds.
 //!
 //! It starts itself again as a child with `QT_QPA_PLATFORM=offscreen` and a desktop's threaded render loop, which runs
 //! the window on its main thread and presses the window's actions by their `objectName`; then it reads what Qt logged on
@@ -63,6 +64,10 @@ const KNOWN: &[(&[&str], &str)] = &[
     ),
     (
         &["QML SettingsPage: Created graphical object was not placed in the graphics scene."],
+        "as the Keyboard page: PageRow's",
+    ),
+    (
+        &["QML PresetsPage: Created graphical object was not placed in the graphics scene."],
         "as the Keyboard page: PageRow's",
     ),
     (
@@ -294,6 +299,33 @@ impl Window {
         );
     }
 
+    /// Opens the key edit panel with the keyboard alone: Tab until a key of the keyboard view has the focus, then Enter;
+    /// then chooses the action `kind` (the panel's name of it) and sets it.
+    fn edit_key(&mut self, kind: &str) {
+        const KEY_TAB: i32 = 0x0100_0001;
+        const KEY_RETURN: i32 = 0x0100_0004;
+        for _ in 0..200 {
+            if self.app.focused() == "keycap" {
+                break;
+            }
+            assert!(self.app.press_key(KEY_TAB), "the window takes no key");
+            self.settle();
+        }
+        assert_eq!(self.app.focused(), "keycap", "Tab reaches no key");
+        assert!(self.app.press_key(KEY_RETURN));
+        self.settle();
+        assert!(self.app.shown("keyEditDialog"), "Enter opens no panel");
+        self.named("the key edit panel");
+        self.press(&format!("keyKind{kind}"));
+        self.press("keyEditApply");
+        // the panel closes after its exit transition
+        let end = Instant::now() + WAIT;
+        while self.app.shown("keyEditDialog") {
+            assert!(Instant::now() < end, "the panel stays open");
+            self.settle();
+        }
+    }
+
     /// Triggers the window's action named `name`, as a click does, and lets the window run.
     fn press(&self, name: &str) {
         assert!(
@@ -304,12 +336,11 @@ impl Window {
     }
 }
 
-/// A key changed from its menu, applied on trial and kept with the pointer alone, another discarded, and one left
-/// unapplied, which the Quit question then names.
+/// The key edit panel opened on a focused key with the keyboard only, its key disabled, applied on trial and kept; reset,
+/// then discarded; reset again and left unapplied, which the Quit question then names.
 fn changes(window: &mut Window) {
-    // a key changed from its menu, applied on trial and kept with the pointer alone; another discarded
     // the caps preset that ran is an app preset, so its keys can be changed
-    window.press("keyDisable");
+    window.edit_key("Disable");
     window.until("the unapplied change", |e| {
         matches!(e, Event::Changes(c) if c.offers_apply()).then_some(())
     });
@@ -323,7 +354,7 @@ fn changes(window: &mut Window) {
     window.until("the answer", |e| {
         matches!(e, Event::Answered(Answered::Kept)).then_some(())
     });
-    window.press("keyReset");
+    window.edit_key("Reset");
     window.until("the unapplied change", |e| {
         matches!(e, Event::Changes(c) if c.offers_apply()).then_some(())
     });
@@ -333,7 +364,7 @@ fn changes(window: &mut Window) {
     });
 
     // Quit with a change that is not applied asks first
-    window.press("keyReset");
+    window.edit_key("Reset");
     window.until("the unapplied change", |e| {
         matches!(e, Event::Changes(c) if c.offers_apply()).then_some(())
     });
@@ -346,6 +377,42 @@ fn changes(window: &mut Window) {
         .then_some(())
     });
     window.named("the Quit question");
+}
+
+/// The Presets page: a new preset made from its action, shown in place of the active one and the active one shown
+/// again, both marks on the page.
+fn presets_page(window: &mut Window) {
+    window.press("presets");
+    // the list sent last, which may have come long before the page
+    let active = window
+        .seen
+        .borrow()
+        .iter()
+        .rev()
+        .find_map(|e| match e {
+            Event::Presets(list) => list.active().map(str::to_owned),
+            _ => None,
+        })
+        .expect("an active preset");
+    window.named("the presets page");
+    window.press("newPreset");
+    window.until("the new preset", |e| {
+        matches!(e, Event::Presets(l) if l.get("New preset").is_some()).then_some(())
+    });
+    window
+        .app
+        .session(|session| session.select_preset("New preset".to_owned()));
+    window.until("the new preset shown", |e| {
+        matches!(e, Event::Presets(l) if l.selected() == Some("New preset")).then_some(())
+    });
+    window.named("the presets page with both marks");
+    window
+        .app
+        .session(|session| session.select_preset(active.clone()));
+    window.until("the active preset shown again", |e| {
+        matches!(e, Event::Presets(l) if l.selected() == Some(active.as_str())).then_some(())
+    });
+    window.press("keyboard");
 }
 
 /// The settings page: a port set and back to the default, then one another program listens on, refused.
@@ -364,6 +431,11 @@ fn settings_page(window: &mut Window) {
     window.until("the default port", |e| {
         matches!(e, Event::Settings(s) if s.port.is_none()).then_some(())
     });
+    window.app.session(|session| session.set_follow_layer(true));
+    window.until("the follow setting", |e| {
+        matches!(e, Event::Settings(s) if s.follow_layer).then_some(())
+    });
+    window.named("the settings page with the follow setting on");
     let taken = TcpListener::bind("127.0.0.1:0").expect("a port to hold");
     let port = taken.local_addr().expect("its address").port();
     window.app.session(|session| session.set_port(Some(port)));
@@ -501,6 +573,7 @@ fn child() -> ! {
     window.press("start");
     window.state("kanata running again", |s| s.unit == Unit::Running);
 
+    presets_page(&mut window);
     changes(&mut window);
     assert!(
         window.app.trigger("quitConfirmed"),

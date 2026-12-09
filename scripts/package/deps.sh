@@ -26,7 +26,8 @@ case $kind in
       common-*) toolkit= ;;
       # why: mold, which scripts/package/stage.sh links the frontend with: gold and GNU ld fail on cxx-qt's initializers (undefined
       # cxx_qt_init_*) once the frontend is a library and a binary
-      kde-deb) toolkit="g++ mold qt6-base-dev qt6-declarative-dev qt6-declarative-dev-tools" ;;
+      # why: the xkbcommon crate links libxkbcommon, which Debian's qt6-base-dev does not pull in (Fedora's and Arch's Qt packages do)
+      kde-deb) toolkit="g++ mold libxkbcommon-dev qt6-base-dev qt6-declarative-dev qt6-declarative-dev-tools" ;;
       kde-rpm) toolkit="gcc-c++ mold qt6-qtbase-devel qt6-qtdeclarative-devel" ;;
       kde-arch) toolkit="mold qt6-base qt6-declarative" ;;
       *) echo "no build dependencies for $part" >&2; exit 2 ;;
@@ -34,10 +35,11 @@ case $kind in
     echo "$common${toolkit:+ $toolkit}" ;;
   runtime)
     case $part-$format in
-      kde-deb) lines "systemd qml6-module-org-kde-kirigami qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts \
+      kde-deb) lines "systemd qml6-module-org-kde-kirigami qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-dialogs qml6-module-qtquick-layouts \
         qml6-module-qtquick-templates qml6-module-qtquick-window qml6-module-qtqml-workerscript" ;;
       kde-rpm) lines "systemd kf6-kirigami qt6-qtdeclarative" ;;
-      kde-arch) lines "systemd kirigami qt6-declarative" ;;
+      # why: the app's icon is in the hicolor theme, whose directories namcap asks the package to depend on
+      kde-arch) lines "systemd kirigami qt6-declarative hicolor-icon-theme" ;;
       # why: the .deb's postinst runs systemd-sysusers for the uinput group (scripts/package/native.sh), an alternative on one line, so not
       # through lines; the setup helper (ADR 0014) runs under pkexec and calls gpasswd
       common-deb) printf '%s\n' 'systemd | systemd-sysusers' pkexec passwd ;;
