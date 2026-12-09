@@ -645,6 +645,7 @@ dependencies = [
 name = "kanata-gui-session"
 version = "0.0.0"
 dependencies = [
+ "kanata-gui-convert",
  "kanata-gui-core",
  "serde",
  "zbus",
