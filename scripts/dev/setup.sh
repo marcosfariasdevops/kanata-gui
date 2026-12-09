@@ -1,7 +1,8 @@
 #!/bin/sh
 # Sets this machine up for the repo, idempotently: tea (the Forgejo CLI, pinned) and a login for this forge, the git
 # hooks, then the images .forgejo/ci.Containerfile describes (scripts/ci/image.sh builds the missing ones) and a toolbox
-# from the box's, named <name>-<hash> after its tag, so each version of the Containerfile has its own box. The repo's tools live in the box (scripts/dev/box), not on the host.
+# from the box's, named <name>-<hash> after its tag, so each version of the Containerfile has its own box. The repo's tools
+# live in the box (scripts/dev/box), not on the host.
 #   sh scripts/dev/setup.sh
 set -eu
 cd "$(dirname "$0")/../.."
