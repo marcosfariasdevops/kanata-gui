@@ -811,12 +811,13 @@ fn the_preset_settings_reach_the_config_and_pass_kanata_check() {
     ));
 }
 
-/// The test above has teeth: the same names in a plain quoted string, as a careless writer would have it, break the
-/// config or change it, which kanata's check sees.
+/// The test above has teeth: a name that closes its string and adds an option, in a plain quoted string as a careless
+/// writer would have it, breaks the config, which kanata's check sees. (A name with quotes alone would not: kanata reads
+/// it as several names and accepts it, which is why the writer quotes it as a raw string.)
 #[test]
 fn a_name_in_a_plain_string_would_break_the_config() {
     let good = generate(&Preset::new(LayoutId::Iso)).unwrap();
-    for name in ["Das \"Keyboard\" 4", "x\" bogus-option yes \""] {
+    for name in ["x\" bogus-option yes \""] {
         let naive = good.replacen(
             "delegate-to-first-layer yes\n",
             &format!("delegate-to-first-layer yes\n  linux-dev-names-exclude (\"{name}\")\n"),
