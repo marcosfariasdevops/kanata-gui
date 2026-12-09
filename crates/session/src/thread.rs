@@ -963,7 +963,7 @@ where
             | Input::DuplicatePreset(_)
             | Input::RenamePreset(..)
             | Input::DeletePreset(_)
-            | Input::SwitchPreset(_)) => self.handle_presets(input),
+            | Input::SwitchPreset(_)
             | Input::ImportPreset(..)
             | Input::ExportPreset(..)) => self.handle_presets(input),
             Input::LinkEnded(generation) => {
