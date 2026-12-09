@@ -28,6 +28,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::fsutil;
 use crate::layout::LayoutId;
+use crate::text::{self, Message};
 
 /// One migration: a pure function over the parsed file, from a version to the next.
 pub type Step = fn(&mut toml::Table);
@@ -160,21 +161,42 @@ impl Problem {
     }
 }
 
-impl fmt::Display for Problem {
-    // why: the settings page (#32) moves these sentences to the catalog; until then no frontend shows them
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let path = self.path().display();
+impl Problem {
+    /// What the user reads (ADR 0011).
+    #[must_use]
+    pub fn message(&self) -> Message {
+        let path = self.path().display().to_string();
         match self {
-            Self::Unreadable { reason, .. } => write!(f, "{path} cannot be read: {reason}"),
-            Self::NotToml { reason, .. } => write!(f, "{path} is not valid TOML: {reason}"),
-            Self::BadVersion { .. } => write!(f, "{path} has no valid version"),
-            Self::Newer { found, known, .. } => write!(
-                f,
-                "{path} is version {found}, from a newer app; this one knows version {known}"
-            ),
-            Self::Invalid { reason, .. } => write!(f, "{path} holds an invalid value: {reason}"),
-            Self::Unwritable { reason, .. } => write!(f, "{path} cannot be written: {reason}"),
+            Self::Unreadable { reason, .. } => Message::SettingsUnreadable {
+                path,
+                reason: reason.clone(),
+            },
+            Self::NotToml { reason, .. } => Message::SettingsNotToml {
+                path,
+                reason: reason.clone(),
+            },
+            Self::BadVersion { .. } => Message::SettingsBadVersion { path },
+            Self::Newer { found, known, .. } => Message::SettingsNewer {
+                path,
+                found: *found,
+                known: *known,
+            },
+            Self::Invalid { reason, .. } => Message::SettingsInvalid {
+                path,
+                reason: reason.clone(),
+            },
+            Self::Unwritable { reason, .. } => Message::SettingsUnwritable {
+                path,
+                reason: reason.clone(),
+            },
         }
+    }
+}
+
+// why: for a log; what the user reads is `Problem::message`
+impl fmt::Display for Problem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&text::english(&self.message()))
     }
 }
 

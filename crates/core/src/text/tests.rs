@@ -46,6 +46,31 @@ fn every() -> Vec<Message> {
             diagnostics: s("bad config"),
         },
         Message::PortTaken { port: 5829 },
+        Message::PortHint { port: 5829 },
+        Message::SettingsUnreadable {
+            path: s("/home/u/.config/kanata-gui/settings.toml"),
+            reason: s("denied"),
+        },
+        Message::SettingsNotToml {
+            path: s("/home/u/.config/kanata-gui/settings.toml"),
+            reason: s("expected a value"),
+        },
+        Message::SettingsBadVersion {
+            path: s("/home/u/.config/kanata-gui/settings.toml"),
+        },
+        Message::SettingsNewer {
+            path: s("/home/u/.config/kanata-gui/settings.toml"),
+            found: 2,
+            known: 1,
+        },
+        Message::SettingsInvalid {
+            path: s("/home/u/.config/kanata-gui/settings.toml"),
+            reason: s("port 0 is not a port"),
+        },
+        Message::SettingsUnwritable {
+            path: s("/home/u/.config/kanata-gui/settings.toml"),
+            reason: s("denied"),
+        },
         Message::TooOld {
             version: s("1.9.0"),
         },

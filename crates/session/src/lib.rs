@@ -44,7 +44,7 @@ pub use layout::{
 };
 pub use parts::{Connect, Dirs, Parts};
 pub use state::{
-    Access, Checks, Event, KanataState, KanataWords, Link, Notice, Offer, Order, QuitNote,
+    Access, Checks, Event, KanataState, KanataWords, Link, Notice, Offer, Order, QuitNote, Refused,
     Severity, StartError, StopError, Unit,
 };
 use thread::Input;
@@ -145,10 +145,23 @@ impl Session {
     }
 
     /// Make `settings` the settings. They are written when they differ from the current ones, and not at all to a
-    /// file reported untrusted; then they are sent as [`Event::Settings`]. A port, a binary or a layout applies at the
-    /// next start.
+    /// file reported untrusted; then they are sent as [`Event::Settings`]. A layout shows at once and applies at the next
+    /// start. A new port or kanata program restarts kanata when it runs, with the unit rewritten for it; a port another
+    /// program listens on is refused with [`Event::SettingsRefused`], and the settings stay as they were.
     pub fn change_settings(&self, settings: Settings) {
         self.send(Input::ChangeSettings(settings));
+    }
+
+    /// Set the port kanata listens on, `None` for the default, as [`Session::change_settings`] does with the other
+    /// settings kept.
+    pub fn set_port(&self, port: Option<u16>) {
+        self.send(Input::SetPort(port));
+    }
+
+    /// Run the kanata program at `path`, as [`Session::change_settings`] does with the other settings kept; the checks
+    /// look at it again.
+    pub fn choose_kanata(&self, path: std::path::PathBuf) {
+        self.send(Input::ChooseKanata(path));
     }
 
     /// The window's size and whether it is maximized, as it is when the window closes or Quit is chosen: report it

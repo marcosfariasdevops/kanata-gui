@@ -28,7 +28,8 @@ use kanata_gui_core::xkb::Names;
 use crate::layout::{Found, Layout};
 use crate::parts::{Find, Parts};
 use crate::state::{
-    Access, Checks, Event, KanataState, Link, Notice, Order, QuitNote, StartError, StopError, Unit,
+    Access, Checks, Event, KanataState, Link, Notice, Order, QuitNote, Refused, StartError,
+    StopError, Unit,
 };
 
 /// How often a link's thread looks whether it should stop.
@@ -57,6 +58,10 @@ pub(crate) enum Input {
     StopOther(String),
     /// Write the physical layout the user picked to the settings.
     PickLayout(LayoutId),
+    /// Set the port kanata listens on; `None` is the default.
+    SetPort(Option<u16>),
+    /// Run the kanata program at this path.
+    ChooseKanata(PathBuf),
     /// The checks' look with this generation ended: what it found, or nothing when its thread ended without an answer.
     Looked(u64, Option<(Located, Others)>),
     /// The stop of another kanata's unit ended.
@@ -195,6 +200,9 @@ struct Runner<S, E> {
     /// The port the link goes to: the one the last start used, or the setting at start-up. A change of the setting
     /// is for the next start.
     link_port: u16,
+    /// A change of the port or the kanata program came while a start or stop was under way: kanata restarts once it ends,
+    /// if it runs.
+    restart_pending: bool,
 }
 
 pub(crate) fn spawn<S, E>(parts: Parts<S>, input: Sender<Input>, inputs: Receiver<Input>, emit: E)
@@ -261,6 +269,7 @@ where
             polled: Instant::now(),
             journal_stale: true,
             link_port,
+            restart_pending: false,
             notice: None,
             settings,
             remembered,
@@ -290,6 +299,7 @@ where
         {
             (self.emit)(Event::SettingsProblem(problem.clone()));
         }
+        (self.emit)(Event::DefaultPort(self.parts.default_port));
         (self.emit)(Event::Settings(self.settings.value().clone()));
         self.read_preset();
         self.watch_layout(true);
@@ -523,8 +533,19 @@ where
         }
     }
 
+    /// Makes `settings` the settings, unless the port they name is one another program listens on. A new port or kanata
+    /// program restarts a kanata that runs, so the unit is rewritten with it; a new program is looked at again.
     fn change_settings(&mut self, settings: Settings) {
         let new_kanata = settings.kanata != self.settings.value().kanata;
+        let port = settings.port.unwrap_or(self.parts.default_port);
+        let new_port = port != self.port();
+        // the kanata that runs holds the port it was started on, so going back to it is not a conflict
+        let ours = self.state.unit.is_up() && port == self.link_port;
+        if new_port && !ours && activate::port_in_use(port) {
+            (self.emit)(Event::SettingsRefused(Refused::PortTaken(port)));
+            (self.emit)(Event::Settings(self.settings.value().clone()));
+            return;
+        }
         if let Err(problem) = self.settings.set(settings) {
             (self.emit)(Event::SettingsProblem(problem));
         }
@@ -532,6 +553,25 @@ where
         self.read_preset();
         if new_kanata {
             self.look_again();
+        }
+        if new_port || new_kanata {
+            self.restart_if_up();
+        }
+    }
+
+    /// Restarts kanata when it runs, so the unit takes the settings; after the start or stop under way, if there is one.
+    fn restart_if_up(&mut self) {
+        if self.state.busy {
+            self.restart_pending = true;
+        } else if self.state.unit.is_up() {
+            self.start();
+        }
+    }
+
+    /// Restarts kanata for a change of the settings that came while a start or stop was under way.
+    fn restart_pending_change(&mut self) {
+        if std::mem::take(&mut self.restart_pending) {
+            self.restart_if_up();
         }
     }
 
@@ -592,6 +632,14 @@ where
                 layout: Some(layout),
                 ..self.settings.value().clone()
             }),
+            Input::SetPort(port) => self.change_settings(Settings {
+                port,
+                ..self.settings.value().clone()
+            }),
+            Input::ChooseKanata(path) => self.change_settings(Settings {
+                kanata: Some(path),
+                ..self.settings.value().clone()
+            }),
             Input::StopOther(unit) => self.stop_other(unit),
             Input::Looked(generation, found) => self.looked(generation, found),
             Input::OtherStopped(unit, result) => {
@@ -622,12 +670,14 @@ where
                 self.poll();
                 self.publish();
                 (self.emit)(Event::Started(result));
+                self.restart_pending_change();
             }
             Input::Stopped(result) => {
                 self.state.busy = false;
                 self.poll();
                 self.publish();
                 (self.emit)(Event::Stopped(result));
+                self.restart_pending_change();
             }
             Input::Link(generation, event) => {
                 if self.is_current(generation) {

@@ -215,6 +215,45 @@ pub enum Message {
     },
     /// The physical layout was guessed from the desktop's and is not picked yet.
     CheckLayoutGuessed,
+    // The settings page (#32).
+    PageSettings,
+    GoSettings,
+    LabelPort,
+    UseDefaultPort,
+    /// Under the port: what it is, and the one used while the settings name none.
+    PortHint {
+        port: u16,
+    },
+    LabelKanataProgram,
+    /// Where the kanata program field shows nothing chosen.
+    BundledKanataChosen,
+    ChooseKanata,
+    ChooseKanataTitle,
+    // Why a settings or state file is not trusted, or was not written (ADR 0010); `reason` is the system's or the parser's.
+    SettingsUnreadable {
+        path: String,
+        reason: String,
+    },
+    SettingsNotToml {
+        path: String,
+        reason: String,
+    },
+    SettingsBadVersion {
+        path: String,
+    },
+    SettingsNewer {
+        path: String,
+        found: i64,
+        known: i64,
+    },
+    SettingsInvalid {
+        path: String,
+        reason: String,
+    },
+    SettingsUnwritable {
+        path: String,
+        reason: String,
+    },
     /// A config of kanata's own exists at `path`.
     CheckKanataConfig {
         path: String,
@@ -431,6 +470,14 @@ impl Message {
             Self::CheckNoOthers,
             Self::CheckOthersPartial,
             Self::CheckLayoutGuessed,
+            Self::PageSettings,
+            Self::GoSettings,
+            Self::LabelPort,
+            Self::UseDefaultPort,
+            Self::LabelKanataProgram,
+            Self::BundledKanataChosen,
+            Self::ChooseKanata,
+            Self::ChooseKanataTitle,
         ]
     }
 
@@ -769,6 +816,55 @@ impl Message {
                 "Found at {path}. The app keeps its presets apart and leaves this file as it is.",
             )
             .with("path", path),
+            Self::PageSettings => tr("@title the page of the app's settings", "Settings"),
+            Self::GoSettings => tr("@action:inmenu go to the page of the app's settings", "_Settings"),
+            Self::LabelPort => tr("@label:textbox the TCP port kanata listens on", "TCP _port"),
+            Self::UseDefaultPort => tr("@action:button use the TCP port the app picks", "Use the _default port"),
+            Self::PortHint { port } => tr(
+                "@info under the TCP port; {port} is the port used while none is set",
+                "The app reads kanata's layer through this port, on this computer only. The default is {port}. kanata restarts when it changes.",
+            )
+            .with("port", port),
+            Self::LabelKanataProgram => tr("@label the kanata program the app runs", "kanata program"),
+            Self::BundledKanataChosen => tr("@info:status no kanata program is chosen, so the bundled one runs", "The bundled kanata"),
+            Self::ChooseKanata => tr("@action:button pick another kanata program in a file chooser", "_Choose…"),
+            Self::ChooseKanataTitle => tr("@title:window the file chooser of the kanata program", "Choose the kanata program"),
+            Self::SettingsUnreadable { path, reason } => tr(
+                "@info:status a settings file cannot be read; {path} is the file, {reason} the system's message",
+                "{path} cannot be read: {reason}. The app runs on the default settings and leaves the file as it is.",
+            )
+            .with("path", path)
+            .with("reason", reason),
+            Self::SettingsNotToml { path, reason } => tr(
+                "@info:status a settings file is damaged; {path} is the file, {reason} the parser's message",
+                "{path} is not valid TOML: {reason}. The app runs on the default settings and leaves the file as it is.",
+            )
+            .with("path", path)
+            .with("reason", reason),
+            Self::SettingsBadVersion { path } => tr(
+                "@info:status a settings file has no valid version; {path} is the file",
+                "{path} has no valid version. The app runs on the default settings and leaves the file as it is.",
+            )
+            .with("path", path),
+            Self::SettingsNewer { path, found, known } => tr(
+                "@info:status a settings file comes from a newer app; {path} is the file, {found} and {known} versions",
+                "{path} is version {found}, from a newer app; this one knows version {known}. The app runs on the default settings and leaves the file as it is.",
+            )
+            .with("path", path)
+            .with("found", found)
+            .with("known", known),
+            Self::SettingsInvalid { path, reason } => tr(
+                "@info:status a settings file holds a value out of range; {path} is the file, {reason} what is wrong",
+                "{path} holds an invalid value: {reason}. The app runs on the default settings and leaves the file as it is.",
+            )
+            .with("path", path)
+            .with("reason", reason),
+            Self::SettingsUnwritable { path, reason } => tr(
+                "@info:status a settings file could not be saved; {path} is the file, {reason} the system's message",
+                "{path} cannot be written: {reason}. The change lasts until the app quits.",
+            )
+            .with("path", path)
+            .with("reason", reason),
             Self::PhysicalLayout(id) => layout_entry(*id),
             Self::Colon { label } => tr("@item a form label followed by its mark", "{label}:").with("label", label),
             Self::LabelShownLayer => tr("@label:state the layer whose actions the keyboard shows", "Shown layer"),
