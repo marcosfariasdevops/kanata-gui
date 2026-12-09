@@ -12,6 +12,7 @@ use kanata_gui_session::{Event, Parts};
 
 mod changes;
 mod checks;
+mod geometry;
 mod hub;
 mod identity;
 mod kanata;

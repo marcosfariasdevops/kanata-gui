@@ -1536,7 +1536,11 @@ where
                 settings.layout = Some(layout);
                 settings.custom_layout = None;
             }
-            Input::PickCustomLayout(id) => settings.custom_layout = Some(id),
+            Input::PickCustomLayout(id) => {
+                // a built-in layout stands behind it, so the layout counts as picked
+                settings.layout.get_or_insert(self.layout_check().current());
+                settings.custom_layout = Some(id);
+            }
             Input::SetFollowLayer(on) => settings.follow_layer = on,
             Input::SetPort(port) => settings.port = port,
             Input::ChooseKanata(path) => settings.kanata = Some(path),

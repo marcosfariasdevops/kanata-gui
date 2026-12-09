@@ -144,6 +144,19 @@ pub enum Message {
         name: String,
     },
     ImportButton,
+    /// The import of a keyboard geometry (#46): the button, the dialog and its words.
+    ImportKeyboard,
+    ImportKeyboardTitle,
+    ChooseKeyboardFile,
+    KeyboardFileTitle,
+    FilterKeyboardFile,
+    LabelKeyboardName,
+    LabelKeyboardLayout,
+    KeyboardChooseIntro,
+    KeyboardAssignIntro,
+    NoKeyCode,
+    SaveKeyboard,
+    KeyboardSaved,
     PresetImported {
         name: String,
     },
@@ -997,6 +1010,18 @@ impl Message {
             Self::FilterKbdFile,
             Self::ImportClashTitle,
             Self::ImportButton,
+            Self::ImportKeyboard,
+            Self::ImportKeyboardTitle,
+            Self::ChooseKeyboardFile,
+            Self::KeyboardFileTitle,
+            Self::FilterKeyboardFile,
+            Self::LabelKeyboardName,
+            Self::LabelKeyboardLayout,
+            Self::KeyboardChooseIntro,
+            Self::KeyboardAssignIntro,
+            Self::NoKeyCode,
+            Self::SaveKeyboard,
+            Self::KeyboardSaved,
             Self::Start,
             Self::Restart,
             Self::Stop,
@@ -1320,6 +1345,54 @@ impl Message {
                 "A preset named {name} already exists. Choose another name:",
             )
             .with("name", name),
+            Self::ImportKeyboard => tr(
+                "@action:button choose a keyboard layout file to add to the physical layouts",
+                "Import keyboard…",
+            ),
+            Self::ImportKeyboardTitle => tr(
+                "@title:window the dialog that imports a keyboard geometry",
+                "Import a keyboard",
+            ),
+            Self::ChooseKeyboardFile => tr(
+                "@action:button choose the file to import a keyboard from",
+                "Choose file…",
+            ),
+            Self::KeyboardFileTitle => tr(
+                "@title:window the dialog that picks the keyboard file",
+                "Choose a keyboard layout file",
+            ),
+            Self::FilterKeyboardFile => tr(
+                "@item file filter of the keyboard import dialog",
+                "Keyboard layout (*.json)",
+            ),
+            Self::LabelKeyboardName => tr(
+                "@label:textbox the name of an imported keyboard",
+                "Name",
+            ),
+            Self::LabelKeyboardLayout => tr(
+                "@label:listbox the layout of a QMK file that has several",
+                "Layout in the file",
+            ),
+            Self::KeyboardChooseIntro => tr(
+                "@info the first step of the keyboard import",
+                "Choose a keyboard-layout-editor file or a QMK info.json. It has the keys' positions; the next step gives each key its code.",
+            ),
+            Self::KeyboardAssignIntro => tr(
+                "@info the second step of the keyboard import",
+                "Pick the key code each key sends. Keys whose legend names the key are filled in; check them and pick the rest. Every key needs a different code.",
+            ),
+            Self::NoKeyCode => tr(
+                "@item:inlistbox no key code is picked for a key",
+                "None",
+            ),
+            Self::SaveKeyboard => tr(
+                "@action:button save the imported keyboard",
+                "Save",
+            ),
+            Self::KeyboardSaved => tr(
+                "@info:status the imported keyboard was saved",
+                "Saved. Pick it as the physical layout in the settings.",
+            ),
             Self::ImportButton => tr(
                 "@action:button import the preset under the name typed",
                 "_Import",
