@@ -32,6 +32,8 @@ ColumnLayout {
                 implicitHeight: Kirigami.Units.iconSizes.smallMedium
                 source: header.kanata.unitIcon
                 visible: !header.kanata.busy
+                // the unit's state beside it says the same
+                Accessible.ignored: true
             }
 
             Controls.BusyIndicator {

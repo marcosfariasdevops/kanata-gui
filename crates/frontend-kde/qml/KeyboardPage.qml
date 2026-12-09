@@ -47,6 +47,11 @@ Kirigami.ScrollablePage {
         KeyboardView {
             Layout.fillWidth: true
             keyboard: page.keyboard
+            // the arrow keys can reach a key out of view, at a large font size or in a small window
+            onKeyFocused: key => {
+                const at = key.mapToItem(page.flickable.contentItem, 0, 0);
+                page.ensureVisible(key, at.x - key.x, at.y - key.y);
+            }
         }
     }
 }

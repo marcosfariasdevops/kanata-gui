@@ -12,6 +12,9 @@ Item {
     required property KeyboardModel keyboard
     // the key focused last: the keyboard's one stop in the Tab chain
     property int current: 0
+
+    // a key took the focus, so the page can scroll it into view
+    signal keyFocused(Item key)
     // the size of one key unit, in pixels
     readonly property real unit: keyboard.size.width > 0 ? Math.min(width / keyboard.size.width, Kirigami.Units.gridUnit * 3) : 0
 
@@ -44,6 +47,7 @@ Item {
                 onActiveFocusChanged: {
                     if (cap.activeFocus) {
                         board.current = cap.index;
+                        board.keyFocused(cap);
                     }
                 }
                 onMoveTo: at => board.focusKey(at)

@@ -263,6 +263,7 @@ Kirigami.ApplicationWindow {
             textFormat: TextEdit.PlainText
             font: Kirigami.Theme.fixedWidthFont
             text: kanata.journal
+            Accessible.name: kanata.journalTitle
         }
     }
 

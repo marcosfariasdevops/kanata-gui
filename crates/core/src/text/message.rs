@@ -288,6 +288,8 @@ pub enum Message {
     PageSettings,
     GoSettings,
     LabelPort,
+    /// What a screen reader calls the port's field.
+    PortName,
     UseDefaultPort,
     /// Under the port: what it is, and the one used while the settings name none.
     PortHint {
@@ -551,6 +553,7 @@ impl Message {
             Self::PageSettings,
             Self::GoSettings,
             Self::LabelPort,
+            Self::PortName,
             Self::UseDefaultPort,
             Self::LabelKanataProgram,
             Self::BundledKanataChosen,
@@ -973,6 +976,7 @@ impl Message {
             Self::PageSettings => tr("@title the page of the app's settings", "Settings"),
             Self::GoSettings => tr("@action:inmenu go to the page of the app's settings", "_Settings"),
             Self::LabelPort => tr("@label:textbox the TCP port kanata listens on", "TCP _port"),
+            Self::PortName => tr("@label the TCP port's field, as a screen reader names it", "TCP port"),
             Self::UseDefaultPort => tr("@action:button use the TCP port the app picks", "Use the _default port"),
             Self::PortHint { port } => tr(
                 "@info under the TCP port; {port} is the port used while none is set",
