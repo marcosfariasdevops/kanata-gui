@@ -51,6 +51,20 @@ mod ffi {
         #[qproperty(QString, quit, cxx_name = "quit", READ, CONSTANT)]
         #[qproperty(
             QString,
+            copy_diagnostics,
+            cxx_name = "copyDiagnostics",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            diagnostics_copied,
+            cxx_name = "diagnosticsCopied",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
             label_shown_layer,
             cxx_name = "labelShownLayer",
             READ,
@@ -137,6 +151,8 @@ pub struct WordsRust {
     undo_confirm: QString,
     undo_delete_data: QString,
     quit: QString,
+    copy_diagnostics: QString,
+    diagnostics_copied: QString,
     label_shown_layer: QString,
     page_checks: QString,
     go_checks: QString,
@@ -183,6 +199,8 @@ impl Default for WordsRust {
             undo_confirm: say(&Message::UndoConfirm),
             undo_delete_data: say(&Message::UndoDeleteData),
             quit: say(&Message::Quit),
+            copy_diagnostics: say(&Message::CopyDiagnostics),
+            diagnostics_copied: say(&Message::DiagnosticsCopied),
             label_shown_layer: say(&Message::LabelShownLayer),
             page_checks: say(&Message::PageChecks),
             go_checks: say(&Message::GoChecks),
