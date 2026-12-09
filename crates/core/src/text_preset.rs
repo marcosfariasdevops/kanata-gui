@@ -78,6 +78,10 @@ fn words(text: &str) -> Vec<&str> {
         if first == b'"' {
             at = after_byte(bytes, at + 1, |b| b == b'"' || b == b'\n');
         } else if is_start(first) {
+            // an opening parenthesis is a token of its own, which `includes` needs; it is no word of the lists
+            if first == b'(' {
+                found.extend(text.get(at..=at));
+            }
             at += 1;
         } else if rest.starts_with(b";;") {
             at = after_byte(bytes, at, |b| b == b'\n');
@@ -112,6 +116,18 @@ pub fn dangers(text: &str) -> Vec<Danger> {
     found.sort_unstable();
     found.dedup();
     found
+}
+
+/// Whether `text` has kanata's `include` action: the word `include` right after an opening parenthesis, with only
+/// whitespace and comments between, read as [`dangers`] reads. An `(include other.kbd)` pulls in a file by a path that is
+/// relative to where the config is run, which the imported file's neighbours are not (#66). The word elsewhere
+/// (`(defalias include a)`, `(deflayer include …)`) is a name and not refused. A best-effort scan: kanata alone decides
+/// what the text means, and `--check` is the backstop.
+#[must_use]
+pub fn includes(text: &str) -> bool {
+    words(text)
+        .windows(2)
+        .any(|pair| matches!(pair, ["(", "include"]))
 }
 
 #[cfg(test)]

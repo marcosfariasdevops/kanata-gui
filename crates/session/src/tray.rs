@@ -11,10 +11,14 @@ use std::sync::mpsc::{Receiver, channel};
 use kanata_gui_core::service::dbus::BusAddress;
 use kanata_gui_core::tray::State;
 
+use crate::notify::{DbusNotifier, NotifierSeam};
+use crate::shortcuts::ShortcutsSeam;
+
 mod dbus;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use dbus::Nudge;
 pub use dbus::{BACKGROUND, DbusTray, background_owned};
 
 /// What the user did with the item.
@@ -52,26 +56,35 @@ pub struct TraySeam {
     pub events: Receiver<TrayEvent>,
 }
 
-impl TraySeam {
-    /// The tray of the desktop on the bus at `address`; `None` when the bus cannot be reached.
-    #[must_use]
-    pub fn system(address: &BusAddress) -> Option<Self> {
-        Self::named(address).map(|(seam, _)| seam)
-    }
-
-    /// The tray as [`TraySeam::system`] makes it, with the unique name of its connection on the bus: the connection that
-    /// owns the background name once the tray has it, which the shortcuts wait for ([`crate::ShortcutsSeam::system`]).
-    #[must_use]
-    pub fn named(address: &BusAddress) -> Option<(Self, String)> {
-        let (sender, events) = channel();
-        let tray = DbusTray::start(address, sender)?;
-        let name = tray.unique_name()?;
-        Some((
-            Self {
-                tray: Arc::new(tray),
-                events,
-            },
-            name,
-        ))
-    }
+/// The tray, the notifier and the global shortcuts of the desktop on the bus at `address`, which share one owner of the
+/// background name: the notifier shares the tray's connection, and the shortcuts register once the tray has the name
+/// ([ADR 0020](../../../docs/adr/0020-tray-and-desktop-seams.md)); `None` for all when the bus cannot be reached.
+#[must_use]
+pub fn system_seams(
+    address: &BusAddress,
+    app_id: &str,
+) -> (
+    Option<TraySeam>,
+    Option<NotifierSeam>,
+    Option<ShortcutsSeam>,
+) {
+    let (sender, events) = channel();
+    let Some(tray) = DbusTray::start(address, sender) else {
+        return (None, None, None);
+    };
+    let (notes, notifications) = channel();
+    let notifier = DbusNotifier::start(&tray, notes, app_id);
+    let (_, owned) = tray.desktop();
+    let shortcuts = ShortcutsSeam::system(address, app_id, owned);
+    (
+        Some(TraySeam {
+            tray: Arc::new(tray),
+            events,
+        }),
+        Some(NotifierSeam {
+            notifier: Arc::new(notifier),
+            events: notifications,
+        }),
+        Some(shortcuts),
+    )
 }

@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Dialogs as Dialogs
 import QtQuick.Layouts
 import QtQuick.Controls as Controls
 import org.kde.kirigami as Kirigami
@@ -217,13 +218,51 @@ Kirigami.ScrollablePage {
                 }
             }
 
-            Kirigami.SelectableLabel {
-                Layout.fillWidth: true
+            ColumnLayout {
                 Kirigami.FormData.label: Words.labelKanataConfig
-                visible: page.checks.configText !== ""
-                text: page.checks.configText
-                wrapMode: Text.Wrap
+                Layout.fillWidth: true
+
+                Kirigami.SelectableLabel {
+                    Layout.fillWidth: true
+                    visible: page.checks.configText !== ""
+                    text: page.checks.configText
+                    wrapMode: Text.Wrap
+                }
+
+                RowLayout {
+                    Controls.Button {
+                        objectName: "importFoundConfig"
+                        visible: page.checks.configPath !== ""
+                        text: Words.importConfig
+                        icon.name: "document-import"
+                        onClicked: page.checks.importConfig()
+                    }
+
+                    Controls.Button {
+                        objectName: "importConfigFile"
+                        text: Words.importPreset
+                        icon.name: "document-open"
+                        onClicked: configDialog.open()
+                    }
+                }
+
+                Controls.Label {
+                    Layout.fillWidth: true
+                    visible: page.checks.importResult !== ""
+                    text: page.checks.importResult
+                    wrapMode: Text.Wrap
+                }
             }
         }
+    }
+
+    // a kanata config of the user's to make a text preset of
+    Dialogs.FileDialog {
+        id: configDialog
+
+        title: Words.importTitle
+        fileMode: Dialogs.FileDialog.OpenFile
+        nameFilters: [Words.filterKbdFile]
+        onAccepted: page.checks.importFile(configDialog.selectedFile)
     }
 }

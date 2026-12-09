@@ -8,6 +8,7 @@
 //! calls into the session.
 
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
@@ -66,10 +67,10 @@ pub struct ShortcutsSeam {
 
 impl ShortcutsSeam {
     /// The shortcuts of the desktop on the bus at `address`, for the app `app_id` (the name the desktop lists them under).
-    /// They are registered only while the bus connection with the unique name `owner` owns the background name, which is
-    /// the tray's ([ADR 0009](../../../docs/adr/0009-frontend-identity.md)).
+    /// They are registered only once `owner` is set, which the tray does when this app owns the background name
+    /// ([ADR 0009](../../../docs/adr/0009-frontend-identity.md)).
     #[must_use]
-    pub fn system(address: &BusAddress, app_id: &str, owner: String) -> Self {
+    pub fn system(address: &BusAddress, app_id: &str, owner: Arc<AtomicBool>) -> Self {
         let (sender, events) = channel();
         Self {
             shortcuts: Arc::new(PortalShortcuts::new(

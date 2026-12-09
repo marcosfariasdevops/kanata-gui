@@ -2,8 +2,8 @@
 //! `ShortcutsChanged` ([ADR 0020](../../../../docs/adr/0020-tray-and-desktop-seams.md)). The handshake is the portals' own
 //! ([`crate::portal`]).
 //!
-//! One helper thread does it all. It connects, waits until the connection with the unique name it was given owns the
-//! background name ([ADR 0009](../../../../docs/adr/0009-frontend-identity.md)), registers the shortcuts and then forwards
+//! One helper thread does it all. It waits until this app owns the background name ([ADR 0009](../../../../docs/adr/0009-frontend-identity.md);
+//! the tray's flag says so), connects, registers the shortcuts and then forwards
 //! what the portal emits for the session it made, until the seam is dropped. The calls that can prompt (the requests and
 //! the wait for their answers) have one limit of time together, and the seam's state is `Pending` while they run. The
 //! signal streams are made with the portal's name as sender, so only its owner is heard.
@@ -22,16 +22,14 @@ use kanata_gui_core::log;
 use kanata_gui_core::service::dbus::BusAddress;
 use kanata_gui_core::text::{self, Message};
 use zbus::export::futures_core::Stream;
-use zbus::names::BusName;
 use zbus::proxy::SignalStream;
 use zbus::{
-    Connection, DeserializeDict, OwnedObjectPath, OwnedVariant, Type, Variant, block_on, fdo, proxy,
+    Connection, DeserializeDict, OwnedObjectPath, OwnedVariant, Type, Variant, block_on, proxy,
 };
 
 use super::{ShortcutAction, ShortcutEvent, Shortcuts, ShortcutsState};
-use crate::layout::follow::{self, within};
+use crate::layout::follow::within;
 use crate::portal::{self, Failure, PORTAL, PORTAL_PATH, classify, other};
-use crate::tray::BACKGROUND;
 
 const INTERFACE: &str = "org.freedesktop.portal.GlobalShortcuts";
 
@@ -147,7 +145,7 @@ async fn limited<T>(
 struct Context {
     address: BusAddress,
     app_id: String,
-    owner: String,
+    owner: Arc<AtomicBool>,
     timeout: Duration,
     actions: Vec<ShortcutAction>,
     state: Arc<Mutex<ShortcutsState>>,
@@ -178,32 +176,16 @@ struct Session {
     assigned: ShortcutsState,
 }
 
-/// Waits until the connection named `owner` owns the background name; `false` when the seam was dropped first.
-async fn owned(connection: &Connection, owner: &str, stop: &AtomicBool) -> Result<bool, Failure> {
-    let bus = fdo::DBusProxy::new(connection)
-        .await
-        .map_err(|e| classify(&e))?;
-    // why: made before the first look, so no change falls between
-    let mut changes = follow::owner_changes(connection, BACKGROUND)
-        .await
-        .map_err(|e| classify(&e))?;
-    let name = BusName::try_from(BACKGROUND).map_err(other)?;
-    loop {
+/// Waits until this app owns the background name, which the tray's flag says; `false` when the seam was dropped first.
+async fn owned(owner: &AtomicBool, stop: &AtomicBool) -> bool {
+    while !owner.load(Ordering::Relaxed) {
         if stop.load(Ordering::Relaxed) {
-            return Ok(false);
+            return false;
         }
-        if bus
-            .get_name_owner(name.clone())
-            .await
-            .is_ok_and(|current| current.as_str() == owner)
-        {
-            return Ok(true);
-        }
-        let heard = within(LOOK, poll_fn(|cx| changes.as_mut().poll_next(cx))).await;
-        if matches!(heard, Some(None)) {
-            return Err(Failure::Other("the bus went away".to_owned()));
-        }
+        // why: a timer, to look again
+        within(LOOK, std::future::pending::<()>()).await;
     }
+    !stop.load(Ordering::Relaxed)
 }
 
 /// Makes the portal's session and binds the actions: the calls that can prompt.
@@ -367,8 +349,11 @@ async fn listen(mut session: Session, context: &Context) {
     }
 }
 
-/// The whole of the helper: connect, wait for the background name, register, listen.
+/// The whole of the helper: wait for the background name, connect, register, listen.
 async fn run(context: Context) {
+    if !owned(&context.owner, &context.stop).await {
+        return;
+    }
     let connection = match limited(
         context.timeout,
         &context.stop,
@@ -381,11 +366,6 @@ async fn run(context: Context) {
         Err(Cut::TimedOut) => return context.settle(outcome(Failure::TimedOut)),
         Err(Cut::Stopped) => return,
     };
-    match owned(&connection, &context.owner, &context.stop).await {
-        Ok(true) => {}
-        Ok(false) => return,
-        Err(failure) => return context.settle(outcome(failure)),
-    }
     let registered = limited(
         context.timeout,
         &context.stop,
@@ -412,7 +392,7 @@ async fn run(context: Context) {
 pub struct PortalShortcuts {
     address: BusAddress,
     app_id: String,
-    owner: String,
+    owner: Arc<AtomicBool>,
     timeout: Duration,
     state: Arc<Mutex<ShortcutsState>>,
     events: Sender<ShortcutEvent>,
@@ -422,13 +402,13 @@ pub struct PortalShortcuts {
 }
 
 impl PortalShortcuts {
-    /// A seam on the bus at `address` for the app `app_id`, which registers once the connection named `owner` owns the
-    /// background name; each call of the portal waits at most `timeout`.
+    /// A seam on the bus at `address` for the app `app_id`, which registers once `owner` says this app owns the background
+    /// name (the tray's flag); each call of the portal waits at most `timeout`.
     #[must_use]
     pub fn new(
         address: &BusAddress,
         app_id: &str,
-        owner: String,
+        owner: Arc<AtomicBool>,
         timeout: Duration,
         events: Sender<ShortcutEvent>,
     ) -> Self {

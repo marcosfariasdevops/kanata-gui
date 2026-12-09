@@ -2,12 +2,12 @@
 //! ([ADR 0020](../../../../docs/adr/0020-tray-and-desktop-seams.md)). The bus needs `dbus-daemon`, which the CI image has.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use kanata_gui_core::text::Message;
-use zbus::fdo::RequestNameFlags;
 use zbus::message::Header;
 use zbus::{
     Connection, OwnedObjectPath, OwnedVariant, SerializeDict, Type, Variant, block_on, connection,
@@ -18,7 +18,6 @@ use super::{
     PortalShortcuts, ShortcutAction, ShortcutEvent, Shortcuts, ShortcutsSeam, ShortcutsState,
 };
 use crate::fake::PrivateBus;
-use crate::tray::BACKGROUND;
 
 const PORTAL: &str = "org.freedesktop.portal.Desktop";
 const PATH: &str = "/org/freedesktop/portal/desktop";
@@ -344,30 +343,19 @@ fn connect(bus: &PrivateBus) -> Connection {
     })
 }
 
-/// A connection that owns the background name, as the tray's does.
-fn owner(bus: &PrivateBus) -> Connection {
-    let connection = connect(bus);
-    block_on(connection.request_name_with_flags(BACKGROUND, RequestNameFlags::empty()))
-        .expect("the background name is requested");
-    connection
-}
-
-fn unique(connection: &Connection) -> String {
-    connection
-        .unique_name()
-        .expect("a unique name")
-        .as_str()
-        .to_owned()
+/// The tray's flag, set while this app owns the background name.
+fn owner(owned: bool) -> Arc<AtomicBool> {
+    Arc::new(AtomicBool::new(owned))
 }
 
 fn seam(
     bus: &PrivateBus,
-    owner: &Connection,
+    owner: &Arc<AtomicBool>,
     timeout: Duration,
 ) -> (PortalShortcuts, Receiver<ShortcutEvent>) {
     let (sender, events) = channel();
     (
-        PortalShortcuts::new(&bus.bus(), APP, unique(owner), timeout, sender),
+        PortalShortcuts::new(&bus.bus(), APP, owner.clone(), timeout, sender),
         events,
     )
 }
@@ -392,7 +380,7 @@ fn the_three_actions_are_bound_unassigned_with_their_words_and_the_assignment_is
     let bus = PrivateBus::start();
     let desktop = Desktop::start(&bus, Answer::Respond(0));
     desktop.assign("toggle", "Ctrl+Alt+K");
-    let owner = owner(&bus);
+    let owner = owner(true);
     let (seam, events) = seam(&bus, &owner, SLOW);
     assert_eq!(seam.state(), ShortcutsState::Pending);
 
@@ -444,7 +432,7 @@ fn the_three_actions_are_bound_unassigned_with_their_words_and_the_assignment_is
 fn a_press_is_reported_and_a_foreign_or_unknown_one_is_not() {
     let bus = PrivateBus::start();
     let desktop = Desktop::start(&bus, Answer::Respond(0));
-    let owner = owner(&bus);
+    let owner = owner(true);
     let intruder = connect(&bus);
     let (seam, events) = seam(&bus, &owner, SLOW);
     seam.bind(&ShortcutAction::ALL);
@@ -478,7 +466,7 @@ fn a_press_is_reported_and_a_foreign_or_unknown_one_is_not() {
 fn an_assignment_the_user_changes_is_reported() {
     let bus = PrivateBus::start();
     let desktop = Desktop::start(&bus, Answer::Respond(0));
-    let owner = owner(&bus);
+    let owner = owner(true);
     let (seam, events) = seam(&bus, &owner, SLOW);
     seam.bind(&ShortcutAction::ALL);
     assert_eq!(next(&events), ShortcutEvent::Changed(bound("", "", "")));
@@ -505,20 +493,19 @@ fn an_assignment_the_user_changes_is_reported() {
 }
 
 #[test]
-fn nothing_is_registered_until_this_connection_owns_the_background_name() {
+fn nothing_is_registered_until_this_app_owns_the_background_name() {
     let bus = PrivateBus::start();
     let desktop = Desktop::start(&bus, Answer::Respond(0));
-    // another instance owns the name; ours queues behind it
-    let first = owner(&bus);
-    let queued = owner(&bus);
-    let (seam, events) = seam(&bus, &queued, SLOW);
+    // another instance owns the name: the tray's flag is not set
+    let owner = owner(false);
+    let (seam, events) = seam(&bus, &owner, SLOW);
     seam.bind(&ShortcutAction::ALL);
     assert!(events.recv_timeout(Duration::from_millis(700)).is_err());
     assert_eq!(desktop.calls(), Vec::<String>::new());
     assert_eq!(seam.state(), ShortcutsState::Pending);
 
-    // the owner quits and the name is handed over
-    drop(first);
+    // the other owner quit and the name was handed over
+    owner.store(true, Ordering::Relaxed);
     assert_eq!(next(&events), ShortcutEvent::Changed(bound("", "", "")));
     assert_eq!(desktop.calls().len(), 3);
 }
@@ -527,7 +514,7 @@ fn nothing_is_registered_until_this_connection_owns_the_background_name() {
 fn a_portal_that_never_answers_times_out_and_the_seam_can_be_asked_again() {
     let bus = PrivateBus::start();
     let desktop = Desktop::start(&bus, Answer::Silence);
-    let owner = owner(&bus);
+    let owner = owner(true);
     let (seam, events) = seam(&bus, &owner, Duration::from_millis(500));
     seam.bind(&ShortcutAction::ALL);
     assert_eq!(seam.state(), ShortcutsState::Pending);
@@ -549,7 +536,7 @@ fn a_portal_that_never_answers_times_out_and_the_seam_can_be_asked_again() {
 fn a_no_from_the_user_or_the_desktop_is_a_refusal() {
     let bus = PrivateBus::start();
     let _desktop = Desktop::start(&bus, Answer::Respond(1));
-    let owner = owner(&bus);
+    let owner = owner(true);
     let (seam, events) = seam(&bus, &owner, SLOW);
     seam.bind(&ShortcutAction::ALL);
     assert_eq!(
@@ -561,7 +548,7 @@ fn a_no_from_the_user_or_the_desktop_is_a_refusal() {
 #[test]
 fn a_bus_without_the_portal_has_no_global_shortcuts() {
     let bus = PrivateBus::start();
-    let owner = owner(&bus);
+    let owner = owner(true);
     let (seam, events) = seam(&bus, &owner, SLOW);
     seam.bind(&ShortcutAction::ALL);
     assert_eq!(
@@ -574,7 +561,7 @@ fn a_bus_without_the_portal_has_no_global_shortcuts() {
 fn dropping_the_seam_does_not_wait_for_a_dialog() {
     let bus = PrivateBus::start();
     let _desktop = Desktop::start(&bus, Answer::Silence);
-    let owner = owner(&bus);
+    let owner = owner(true);
     let (seam, _events) = seam(&bus, &owner, Duration::from_secs(60));
     seam.bind(&ShortcutAction::ALL);
     std::thread::sleep(Duration::from_millis(500));
@@ -587,8 +574,8 @@ fn dropping_the_seam_does_not_wait_for_a_dialog() {
 fn the_system_seam_hands_out_its_events_on_the_channel_it_made() {
     let bus = PrivateBus::start();
     let _desktop = Desktop::start(&bus, Answer::Respond(0));
-    let owner = owner(&bus);
-    let made = ShortcutsSeam::system(&bus.bus(), APP, unique(&owner));
+    let owner = owner(true);
+    let made = ShortcutsSeam::system(&bus.bus(), APP, owner);
     made.shortcuts.bind(&ShortcutAction::ALL);
     assert_eq!(
         next(&made.events),

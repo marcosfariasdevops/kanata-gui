@@ -613,3 +613,63 @@ fn a_text_that_is_not_utf8_is_unusable() {
         Err(Refusal::Unusable("bin".to_owned()))
     );
 }
+
+fn kbd_file(d: &TempDir, name: &str, text: &str) -> std::path::PathBuf {
+    let path = d.path().join(name);
+    fs::write(&path, text).unwrap();
+    path
+}
+
+#[test]
+fn a_kbd_imports_as_a_text_preset_under_the_files_name() {
+    let d = TempDir::new();
+    let s = open(&d);
+    let text = "(defsrc caps)\n(deflayer base esc)\n";
+    let file = kbd_file(&d, "mine.kbd", text);
+    assert_eq!(
+        import(&s, &read_list(&s), &file, None, "x").unwrap(),
+        Imported::Done("mine".to_owned())
+    );
+    assert_eq!(s.load("mine").unwrap(), Loaded::Text(text.to_owned()));
+}
+
+#[test]
+fn a_kbd_with_cmd_imports_as_it_is() {
+    let d = TempDir::new();
+    let s = open(&d);
+    let text = "(defcfg danger-enable-cmd yes)\n(defsrc a)\n(deflayer base (cmd true))\n";
+    let file = kbd_file(&d, "run.kbd", text);
+    import(&s, &read_list(&s), &file, None, "x").unwrap();
+    assert_eq!(s.load("run").unwrap(), Loaded::Text(text.to_owned()));
+    assert!(crate::text_preset::dangers(text).contains(&crate::text_preset::Danger::Cmd));
+}
+
+#[test]
+fn a_kbd_with_include_is_refused_and_nothing_is_saved() {
+    let d = TempDir::new();
+    let s = three(&d);
+    let file = kbd_file(&d, "inc.kbd", "(include other.kbd)\n(defsrc a)\n");
+    assert_eq!(
+        import(&s, &read_list(&s), &file, None, "x"),
+        Err(Refusal::ImportInclude)
+    );
+    let bin = d.path().join("bin.kbd");
+    fs::write(&bin, [0xff, 0xfe]).unwrap();
+    assert!(matches!(
+        import(&s, &read_list(&s), &bin, None, "x"),
+        Err(Refusal::ImportInvalid(_))
+    ));
+    assert_eq!(s.list().unwrap().len(), 3);
+}
+
+#[test]
+fn a_kbd_whose_name_is_taken_is_a_clash() {
+    let d = TempDir::new();
+    let s = three(&d);
+    let file = kbd_file(&d, "work.kbd", "(defsrc a)\n(deflayer base b)\n");
+    assert!(matches!(
+        import(&s, &read_list(&s), &file, None, "x").unwrap(),
+        Imported::Clash { .. }
+    ));
+    assert_eq!(s.list().unwrap().len(), 3);
+}

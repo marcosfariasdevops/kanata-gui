@@ -25,6 +25,7 @@ mod autostart;
 pub mod fake;
 mod instance;
 mod layout;
+mod notify;
 mod parts;
 mod portal;
 mod shortcuts;
@@ -64,6 +65,7 @@ pub use layout::{
     Chain, Found, GnomeSource, KdeSource, Layout, LayoutSource, Source, SystemDefaultSource,
     TIMEOUT,
 };
+pub use notify::{DbusNotifier, Notification, NotificationId, Notifier, NotifierSeam, NotifyEvent};
 pub use parts::{Connect, Dirs, Parts, version};
 pub use shortcuts::{
     PortalShortcuts, ShortcutAction, ShortcutEvent, Shortcuts, ShortcutsSeam, ShortcutsState,
@@ -75,7 +77,7 @@ pub use state::{
     Verdict, danger_message,
 };
 use thread::Input;
-pub use tray::{BACKGROUND, DbusTray, Tray, TrayEvent, TraySeam, background_owned};
+pub use tray::{BACKGROUND, DbusTray, Tray, TrayEvent, TraySeam, background_owned, system_seams};
 
 /// The variable that sets how much the app logs on stderr: `error`, `warn`, `info` (the default) or `debug`.
 pub const LOG_VAR: &str = "KANATA_GUI_LOG";
