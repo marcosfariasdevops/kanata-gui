@@ -21,6 +21,9 @@ env:
   # why: the branch a pull request merges into, which the commits, secrets and changes steps compare with; empty on a push to dev or
   # master, where those steps have nothing to compare and the whole build runs
   BASE_REF: ${{ github.base_ref }}
+  # why: GitHub keeps 10 GB of caches per repository and evicts the least recently used past it; a pull request's caches are read by no
+  # other ref, and each one's copy of the builds evicted dev's (ADR 0020). Only a push to dev writes them; a pull request reads dev's
+  SAVE_CACHE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' }}
 
 jobs:
   # why: the images' tag, the first 12 hex digits of containers/ci.Containerfile's sha256 as scripts/ci/image.sh makes it
@@ -127,8 +130,9 @@ jobs:
         run: git submodule update --init --depth 1 third_party/kanata
       # why: the crates and the build of the last run with the same lockfile and image; nothing here publishes
       - name: cache
+        id: cache
         if: ${{ steps.changes.outputs.run == 'true' }}
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -161,6 +165,16 @@ jobs:
       - name: deps
         if: ${{ steps.changes.outputs.run == 'true' }}
         run: cargo deny --locked check
+      # why: only when the key missed, as actions/cache does, and only on a push to dev (SAVE_CACHE)
+      - name: save cache
+        if: ${{ steps.changes.outputs.run == 'true' && env.SAVE_CACHE == 'true' && steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   # why: the KDE frontend in the kde stage (the base with Qt and Kirigami): its fmt, clippy, tests, smoke test and qmllint. A pull
   # request that changes only documentation or another frontend's crate skips its steps (scripts/ci/changes.sh); the job still reports
@@ -183,6 +197,12 @@ jobs:
       CARGO_BUILD_JOBS: '4'
       LANG: C.UTF-8
       CARGO_INCREMENTAL: '0'
+      # why: cxx-qt's build script compiles the bridge's C++ again in each of clippy, test and doc (a checkout's new mtimes rerun it);
+      # ccache, kept in the job's cache with the build, serves the objects whose inputs did not change (ADR 0020)
+      CC: ccache gcc
+      CXX: ccache g++
+      CCACHE_DIR: /github/home/ccache
+      CCACHE_MAXSIZE: 1G
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -196,16 +216,30 @@ jobs:
           # why: only "nothing to build" (1) skips; any other failure fails the job instead of passing it unbuilt
           code=0; sh scripts/ci/changes.sh kde "$GITHUB_EVENT_NAME" "$BASE_REF" || code=$?
           case $code in 0) echo run=true >> "$GITHUB_OUTPUT" ;; 1) echo run=false >> "$GITHUB_OUTPUT" ;; *) exit "$code" ;; esac
+      # why: the crates, the build and ccache's objects of the last run with the same lockfile and image; nothing here publishes
       - name: cache
+        id: cache
         if: ${{ steps.changes.outputs.run == 'true' }}
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             target
+            /github/home/ccache
           key: kde-${{ needs.where.outputs.tag }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: kde-${{ needs.where.outputs.tag }}-
       - name: rust
         if: ${{ steps.changes.outputs.run == 'true' }}
         run: sh scripts/check/rust.sh kde
+      # why: only when the key missed, as actions/cache does, and only on a push to dev (SAVE_CACHE)
+      - name: save cache
+        if: ${{ steps.changes.outputs.run == 'true' && env.SAVE_CACHE == 'true' && steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+            /github/home/ccache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
