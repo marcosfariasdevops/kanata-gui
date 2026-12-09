@@ -3,6 +3,7 @@ name: release-foreign
 # Adds the aarch64 and riscv64 packages to the release of an existing v* tag, built under qemu-user-static. Run by hand
 # (workflow_dispatch), never on a tag: an emulated build takes 30-70 minutes, so release.yml keeps its fast x86_64 release
 # (docs/adr/0015-packaging.md). Same steps as release.yml: build, try in a clean container, then upload only if every try passed.
+# Only for a tag that released on Forgejo (RELEASE_ON=forgejo, docs/adr/0017-release-builds-on-github.md).
 on:
   workflow_dispatch:
     inputs:
@@ -59,6 +60,10 @@ jobs:
           # why: the tag is only resolved and checked here; the plan's scripts are the dispatched ref's, which know the foreign architectures
           sha=$(git rev-parse --verify -q "refs/tags/$TAG^{commit}") || { echo "no tag $TAG"; exit 1; }
           git merge-base --is-ancestor "$sha" origin/master || { echo "release tags must point at a commit on master"; exit 1; }
+          # why: this adds to the tag's Forgejo release and makes its SHA256SUMS again from that release, so the tag must have released
+          # here: RELEASE_ON at the tag is forgejo, or absent in a tag from before the switch (docs/adr/0017-release-builds-on-github.md)
+          on=$(git show "$sha:packaging/package.env" | sed -n 's/^RELEASE_ON=//p')
+          [ "${on:-forgejo}" = forgejo ] || { echo "$TAG released on $on (RELEASE_ON), not here: its aarch64 packages come from .github/workflows/release.yml"; exit 1; }
           matrix=$(sh scripts/release/foreign-matrix.sh "$ARCHES" "$DISTROS")
           targets=$(sh scripts/release/foreign-matrix.sh --targets "$ARCHES" "$DISTROS")
           # why: the jobs run the tag's own build.sh and try.sh, so a tag from before the foreign architectures were supported fails here, not after hours
