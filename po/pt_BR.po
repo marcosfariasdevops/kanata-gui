@@ -715,6 +715,76 @@ msgid "A preset named {name} already exists. Choose another name:"
 msgstr "Já existe uma predefinição chamada {name}. Escolha outro nome:"
 
 #: crates/core/src/text/message.rs
+#
+msgctxt ""
+"@action:button choose a keyboard layout file to add to the physical layouts"
+msgid "Import keyboard…"
+msgstr "Importar teclado…"
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the dialog that imports a keyboard geometry"
+msgid "Import a keyboard"
+msgstr "Importar um teclado"
+
+#: crates/core/src/text/message.rs
+#
+msgctxt "@action:button choose the file to import a keyboard from"
+msgid "Choose file…"
+msgstr "Escolher arquivo…"
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the dialog that picks the keyboard file"
+msgid "Choose a keyboard layout file"
+msgstr "Escolher um arquivo de layout de teclado"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item file filter of the keyboard import dialog"
+msgid "Keyboard layout (*.json)"
+msgstr "Layout de teclado (*.json)"
+
+#: crates/core/src/text/message.rs
+#
+msgctxt "@label:textbox the name of an imported keyboard"
+msgid "Name"
+msgstr "Nome"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox the layout of a QMK file that has several"
+msgid "Layout in the file"
+msgstr "Layout no arquivo"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info the first step of the keyboard import"
+msgid ""
+"Choose a keyboard-layout-editor file or a QMK info.json. It has the keys' "
+"positions; the next step gives each key its code."
+msgstr "Escolha um arquivo do keyboard-layout-editor ou um info.json do QMK. Ele tem as posições das teclas; o próximo passo dá a cada tecla o seu código."
+
+#: crates/core/src/text/message.rs
+msgctxt "@info the second step of the keyboard import"
+msgid ""
+"Pick the key code each key sends. Keys whose legend names the key are filled "
+"in; check them and pick the rest. Every key needs a different code."
+msgstr "Escolha o código de tecla que cada tecla envia. As teclas cuja legenda nomeia a tecla já vêm preenchidas; confira-as e escolha as demais. Cada tecla precisa de um código diferente."
+
+#: crates/core/src/text/message.rs
+#
+msgctxt "@item:inlistbox no key code is picked for a key"
+msgid "None"
+msgstr "Nenhum"
+
+#: crates/core/src/text/message.rs
+#
+msgctxt "@action:button save the imported keyboard"
+msgid "Save"
+msgstr "Salvar"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the imported keyboard was saved"
+msgid "Saved. Pick it as the physical layout in the settings."
+msgstr "Salvo. Escolha-o como layout físico nas configurações."
+
+#: crates/core/src/text/message.rs
 msgctxt "@action:button import the preset under the name typed"
 msgid "_Import"
 msgstr "_Importar"
@@ -774,7 +844,9 @@ msgctxt ""
 "@info:status why a keyboard geometry was not imported; {reason} says what is "
 "wrong with the file"
 msgid "This is not a keyboard-layout-editor file or a QMK info.json: {reason}."
-msgstr "Este não é um arquivo do keyboard-layout-editor nem um info.json do QMK: {reason}."
+msgstr ""
+"Este não é um arquivo do keyboard-layout-editor nem um info.json do QMK: "
+"{reason}."
 
 #: crates/core/src/text/message.rs
 msgctxt "@info:status why a keyboard geometry was not imported"
@@ -837,6 +909,14 @@ msgctxt ""
 "@info:status why a keyboard geometry was not saved; {a} and {b} are two keys"
 msgid "{a} and {b} overlap."
 msgstr "{a} e {b} se sobrepõem."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a keyboard geometry was not saved; {reason} is the system's "
+"message"
+msgid "The keyboard cannot be saved: {reason}."
+msgstr "Não foi possível salvar o teclado: {reason}."
 
 #: crates/core/src/text/message.rs
 #, rust-format
