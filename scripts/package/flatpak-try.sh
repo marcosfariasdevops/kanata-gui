@@ -28,6 +28,8 @@ flatpak run --user --command="$ctl" "$APP_ID" revert --state-dir /tmp/kanata-gui
 # why: the settings and the state every frontend shares are the host's (docs/adr/0009-frontend-identity.md), not the sandbox's own XDG
 # directories, which point into ~/.var/app/<id>: a settings file the host holds must be read from inside. The one we make names a copy of the bundled
 # kanata kept in the host's state directory, which the Flatpak reaches; the frontend's --version names the kanata the settings choose
+# why: the variables are the sandbox's, expanded by the shell inside it
+# shellcheck disable=SC2016
 flatpak run --user --command=sh "$APP_ID" -c 'echo "sandbox XDG_CONFIG_HOME=$XDG_CONFIG_HOME XDG_STATE_HOME=$XDG_STATE_HOME HOST_XDG_CONFIG_HOME=$HOST_XDG_CONFIG_HOME HOST_XDG_STATE_HOME=$HOST_XDG_STATE_HOME"'
 cfg=${XDG_CONFIG_HOME:-$HOME/.config}/$NAME state=${XDG_STATE_HOME:-$HOME/.local/state}/$NAME
 if [ -e "$cfg/settings.toml" ]; then
