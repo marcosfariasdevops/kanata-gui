@@ -47,6 +47,13 @@ fn server_messages() -> Vec<(&'static str, ServerMessage)> {
             ServerMessage::CurrentLayerName { name: "nav".into() },
         ),
         (
+            "current_layer_info",
+            ServerMessage::CurrentLayerInfo {
+                name: "nav".into(),
+                cfg_text: "(deflayer nav\n  a b\n)".into(),
+            },
+        ),
+        (
             "config_file_reload",
             ServerMessage::ConfigFileReload {
                 new: "/home/user/.config/kanata-gui/active.kbd".into(),
@@ -150,6 +157,10 @@ fn client_messages() -> Vec<(&'static str, ClientMessage)> {
         (
             "client_request_current_layer_name",
             ClientMessage::RequestCurrentLayerName {},
+        ),
+        (
+            "client_request_current_layer_info",
+            ClientMessage::RequestCurrentLayerInfo {},
         ),
         (
             "client_change_layer",

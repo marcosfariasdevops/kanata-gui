@@ -5,7 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -21,7 +21,8 @@ use kanata_gui_core::kanata::tcp::{self, KanataLink};
 use kanata_gui_core::keyboard::{KeyboardView, Mappings};
 use kanata_gui_core::layout::{Layout as Geometry, LayoutId};
 use kanata_gui_core::log;
-use kanata_gui_core::preset::{Action, LayerId};
+use kanata_gui_core::preset::{Action, LayerId, TapHoldTimings};
+use kanata_gui_core::preset_settings::View as SettingsView;
 use kanata_gui_core::sandbox::UinputSetup;
 use kanata_gui_core::service::{
     Change, Scope, Service, ServiceError, Status, Systemd, SystemdError, UNIT_NAME, UinputAccess,
@@ -30,18 +31,19 @@ use kanata_gui_core::service::{
 use kanata_gui_core::settings::{Problem, Settings, Slot, State, WindowState};
 use kanata_gui_core::setup::{Outcome, Verb};
 use kanata_gui_core::store::{Kind, Loaded, Store};
+use kanata_gui_core::templates::Template;
 use kanata_gui_core::text::{self, Message};
 use kanata_gui_core::tray::{Facts as TrayFacts, Run as TrayRun, State as TrayState};
 use kanata_gui_core::xkb::Names;
 
-use crate::autostart::{Autostart, AutostartSeam, AutostartState};
+use crate::autostart::{Autostart, AutostartState};
 use crate::layout::{Found, Layout, Source};
 use crate::parts::{Find, Parts};
 use crate::state::{
-    Access, Answered, ApplyError, Changes, Checks, Data, Event, KanataState, Link, LoginUnit,
-    Notice, Order, QuitNote, Refused, StartError, StopError, Undone, Unit,
+    Access, Answered, ApplyError, Changes, Checks, Data, Event, KanataState, LayerText, Link,
+    LoginUnit, Notice, Order, QuitNote, Refused, StartError, StopError, Undone, Unit,
 };
-use crate::tray::{Tray, TrayEvent, TraySeam};
+use crate::tray::{Tray, TrayEvent};
 
 mod changes;
 mod live;
@@ -192,9 +194,21 @@ pub(crate) enum Input {
     RenameLayer(LayerId, String),
     MoveLayer(LayerId, usize),
     DeleteLayer(LayerId),
+    /// Set the preset's `process-unmapped-keys`.
+    SetUnmappedKeys(bool),
+    /// Have kanata leave this keyboard alone, or stop doing so.
+    ExcludeKeyboard(String, bool),
+    /// Set the timings a tap-hold takes that has none of its own.
+    SetTapHoldTimings(TapHoldTimings),
+    /// Set how long a one-shot waits for the next press.
+    SetOneShotTimeout(u16),
+    /// Read the machine's keyboards again.
+    RefreshKeyboards,
     /// Show this preset; true once the user confirmed that the changes go.
     SelectPreset(String, bool),
     CreatePreset,
+    /// Make a preset from this template.
+    CreateFromTemplate(Template),
     DuplicatePreset(String),
     RenamePreset(String, String),
     DeletePreset(String),
@@ -208,6 +222,20 @@ pub(crate) enum Input {
     ImportPreset(PathBuf, Option<String>),
     /// Write the preset to this file.
     ExportPreset(String, PathBuf),
+    /// Make a text preset.
+    CreateTextPreset,
+    /// Open the text of this text preset.
+    OpenText(String),
+    /// Check this text for this text preset.
+    CheckText(String, String),
+    /// Save this text as this text preset's.
+    SaveText(String, String),
+    /// Run this text as the active text preset's.
+    RunText(String, String),
+    /// The user confirmed the question about a text that uses `cmd`: run the stored preset.
+    SwitchPresetConfirmed(String),
+    /// The same, for this draft of the active text preset.
+    RunTextConfirmed(String, String),
     Apply,
     Discard,
     Keep,
@@ -279,6 +307,8 @@ enum AfterJob {
 struct LinkHandle {
     generation: u64,
     stop: Arc<AtomicBool>,
+    /// Commands for the link's own thread to send, which owns the link.
+    ask: Sender<tcp::Command>,
 }
 
 impl Drop for LinkHandle {
@@ -299,6 +329,14 @@ impl Drop for WatchHandle {
     }
 }
 
+/// What the preset's settings told the frontend last (#31).
+#[derive(PartialEq)]
+enum SettingsSent {
+    Never,
+    NoPreset,
+    Told(SettingsView),
+}
+
 struct Runner<S, E> {
     parts: Parts<Arc<S>>,
     input: Sender<Input>,
@@ -314,6 +352,13 @@ struct Runner<S, E> {
     /// The keyboard view sent last, and whether what it is made of changed since.
     keyboard: Option<KeyboardView>,
     keyboard_stale: bool,
+    /// The machine's keyboards as last read, `None` when the list could not be read, and the settings sent last (#31).
+    keyboards: Option<Vec<String>>,
+    settings_sent: SettingsSent,
+    /// The source text of kanata's active layer, as the link last answered; shown only while kanata runs a text preset.
+    layer_text: Option<LayerText>,
+    /// The layer text sent last.
+    layer_text_sent: Option<LayerText>,
     link: Option<LinkHandle>,
     /// The keyboard access as last read.
     access: Access,
@@ -374,6 +419,8 @@ struct Runner<S, E> {
     /// While a switch of the active preset is on trial: the preset that was active (none when there was none), which a
     /// revert puts back and Keep has nothing to save for.
     switching_from: Option<SwitchFrom>,
+    /// While the draft of a text preset runs on trial: its preset's name and the text, which Keep saves and a revert drops.
+    trial_text: Option<(String, String)>,
     /// While a change is on trial: what `running_preset` and `running_kind` were before it, which a revert puts back.
     before_trial: Option<(Option<String>, Option<Kind>)>,
     /// The kind of that preset, when this session ran it: what wrote active.kbd. None while kanata runs what an earlier
@@ -400,10 +447,19 @@ struct Runner<S, E> {
     autostart: Option<Arc<dyn Autostart>>,
 }
 
-/// The parts with the systemd shared, and the seams taken out of them: the session thread holds their handles, and a
-/// forwarder hands over each one's events.
-fn take_seams<S>(parts: Parts<S>) -> (Parts<Arc<S>>, Option<TraySeam>, Option<AutostartSeam>) {
-    let (tray, autostart) = (parts.tray, parts.autostart);
+// why: the runner's fields are set one per line, and each new field of the session is one more
+#[expect(clippy::too_many_lines, reason = "one line per field of the runner")]
+pub(crate) fn spawn<S, E>(
+    parts: Parts<S>,
+    input: Sender<Input>,
+    inputs: Receiver<Input>,
+    emit: E,
+) -> thread::JoinHandle<()>
+where
+    S: Systemd + Send + Sync + 'static,
+    E: Fn(Event) + Send + 'static,
+{
+    let (seam, auto) = (parts.tray, parts.autostart);
     let parts = Parts {
         systemd: Arc::new(parts.systemd),
         sandbox: parts.sandbox,
@@ -412,6 +468,7 @@ fn take_seams<S>(parts: Parts<S>) -> (Parts<Arc<S>>, Option<TraySeam>, Option<Au
         uinput: parts.uinput,
         setup: parts.setup,
         processes: parts.processes,
+        keyboards: parts.keyboards,
         running_config: parts.running_config,
         uid: parts.uid,
         dirs: parts.dirs,
@@ -429,20 +486,6 @@ fn take_seams<S>(parts: Parts<S>) -> (Parts<Arc<S>>, Option<TraySeam>, Option<Au
         launch: parts.launch,
         start: parts.start,
     };
-    (parts, tray, autostart)
-}
-
-pub(crate) fn spawn<S, E>(
-    parts: Parts<S>,
-    input: Sender<Input>,
-    inputs: Receiver<Input>,
-    emit: E,
-) -> thread::JoinHandle<()>
-where
-    S: Systemd + Send + Sync + 'static,
-    E: Fn(Event) + Send + 'static,
-{
-    let (parts, seam, auto) = take_seams(parts);
     let mut forwarders = Vec::new();
     let tray = seam.map(|seam| {
         forwarders.push(forward(seam.events, &input, Input::Tray));
@@ -473,6 +516,10 @@ where
             preset: None,
             keyboard: None,
             keyboard_stale: true,
+            keyboards: None,
+            settings_sent: SettingsSent::Never,
+            layer_text: None,
+            layer_text_sent: None,
             link: None,
             access,
             kanata_check: KanataCheck::Unusable {
@@ -504,6 +551,7 @@ where
             presets_sent: None,
             running_preset: None,
             switching_from: None,
+            trial_text: None,
             before_trial: None,
             running_kind: None,
             trial_kind: None,
@@ -557,8 +605,10 @@ where
         self.publish_autostart();
         self.publish_unit_login(None);
         self.read_preset();
+        self.read_keyboards();
         self.watch_layout(true);
         self.publish_keyboard();
+        self.publish_preset_settings();
         self.follow_countdown();
         self.publish_changes();
         self.publish_presets();
@@ -603,6 +653,7 @@ where
             }
             self.publish();
             self.publish_keyboard();
+            self.publish_preset_settings();
             self.publish_changes();
             self.publish_presets();
             self.publish_tray();
@@ -665,18 +716,15 @@ where
     /// found and the config a first start wrote.
     fn set_unit_at_login(&self, on: bool) {
         let service = self.service();
+        let failed = |e: ServiceError| Message::LoginUnitFailed {
+            detail: e.to_string(),
+        };
         let done = if on {
             self.login_spec()
                 .ok_or(Message::LoginUnitNeedsStart)
-                .and_then(|spec| {
-                    service.enable(&spec).map_err(|e| Message::LoginUnitFailed {
-                        detail: e.to_string(),
-                    })
-                })
+                .and_then(|spec| service.enable(&spec).map_err(failed))
         } else {
-            service.disable().map_err(|e| Message::LoginUnitFailed {
-                detail: e.to_string(),
-            })
+            service.disable().map_err(failed)
         };
         if let Err(note) = &done {
             log::warn(&text::english(note));
@@ -966,6 +1014,33 @@ where
         }
     }
 
+    /// Reads the machine's keyboards, for the preset's settings page (#31); a list that cannot be read is told once in the
+    /// log and shown as unreadable.
+    fn read_keyboards(&mut self) {
+        self.keyboards = match self.parts.keyboards.keyboards() {
+            Ok(keyboards) => Some(keyboards),
+            Err(e) => {
+                log::warn(&format!("the keyboards cannot be listed: {e}"));
+                None
+            }
+        };
+    }
+
+    /// Sends the settings of the preset the window shows, with the keyboards, when they differ from the ones sent last.
+    fn publish_preset_settings(&mut self) {
+        let view = self
+            .edits
+            .as_ref()
+            .map(|edits| SettingsView::new(edits.edited(), self.keyboards.as_deref()));
+        let now = view
+            .clone()
+            .map_or(SettingsSent::NoPreset, SettingsSent::Told);
+        if self.settings_sent != now {
+            self.settings_sent = now;
+            (self.emit)(Event::PresetSettings(view.map(Box::new)));
+        }
+    }
+
     /// The port kanata listens on: the setting, or the default.
     fn port(&self) -> u16 {
         self.settings
@@ -1139,6 +1214,8 @@ where
             .in_sandbox(self.parts.sandbox.clone())
     }
 
+    // why: one arm per input; the presets' arms are already forwarded to `handle_presets`
+    #[expect(clippy::too_many_lines, reason = "one arm per input")]
     fn handle(&mut self, input: Input) {
         match input {
             Input::Start => self.start(),
@@ -1168,6 +1245,7 @@ where
             | Input::SetFollowLayer(_)
             | Input::ChooseKanata(_) => self.change_one(input),
             Input::StopOther(unit) => self.stop_other(unit),
+            Input::RefreshKeyboards => self.read_keyboards(),
             Input::Looked(generation, found) => self.looked(generation, found),
             Input::OtherStopped(unit, result) => self.other_stopped(unit, result),
             Input::SetupEnded(verb, outcome) => {
@@ -1216,6 +1294,10 @@ where
             | Input::RenameLayer(..)
             | Input::MoveLayer(..)
             | Input::DeleteLayer(_)
+            | Input::SetUnmappedKeys(_)
+            | Input::ExcludeKeyboard(..)
+            | Input::SetTapHoldTimings(_)
+            | Input::SetOneShotTimeout(_)
             | Input::Apply
             | Input::Discard
             | Input::Keep
@@ -1224,13 +1306,21 @@ where
             | Input::Answered(..)) => self.handle_changes(input),
             input @ (Input::SelectPreset(..)
             | Input::CreatePreset
+            | Input::CreateFromTemplate(_)
             | Input::DuplicatePreset(_)
             | Input::RenamePreset(..)
             | Input::DeletePreset(_)
             | Input::SwitchPreset(_)
             | Input::SwitchPresetFromTray(_)
             | Input::ImportPreset(..)
-            | Input::ExportPreset(..)) => self.handle_presets(input),
+            | Input::ExportPreset(..)
+            | Input::CreateTextPreset
+            | Input::OpenText(_)
+            | Input::CheckText(..)
+            | Input::SaveText(..)
+            | Input::RunText(..)
+            | Input::SwitchPresetConfirmed(_)
+            | Input::RunTextConfirmed(..)) => self.handle_presets(input),
             Input::LinkEnded(generation) => {
                 // the next poll makes a new one if kanata is up
                 if self.is_current(generation) {
@@ -1561,13 +1651,18 @@ where
     fn adopt(&mut self, link: BoxedLink) {
         self.generation += 1;
         let stop = Arc::new(AtomicBool::new(false));
+        let (ask, asked) = channel();
         self.link = Some(LinkHandle {
             generation: self.generation,
             stop: stop.clone(),
+            ask,
         });
         let (generation, input) = (self.generation, self.input.clone());
         thread::spawn(move || {
             while !stop.load(Ordering::Relaxed) {
+                while let Ok(command) = asked.try_recv() {
+                    link.send(command);
+                }
                 let go_on = match link.events().recv_timeout(LINK_POLL) {
                     Ok(event) => {
                         ask_layer_on_connect(&link, &event);
@@ -1597,21 +1692,58 @@ where
         self.link = None;
         self.state.link = Link::Off;
         self.state.layer = None;
+        self.layer_text = None;
+    }
+
+    /// Asks kanata for the source of its active layer, while it runs a text preset: that is what the keyboard page shows
+    /// of one, since the app does not read a text preset's layers (#29).
+    fn ask_layer_text(&self) {
+        if self.running_kind == Some(Kind::Text)
+            && let Some(link) = &self.link
+        {
+            // why: a failed send means the link's thread ended, and with it the link
+            link.ask.send(tcp::Command::RequestCurrentLayerInfo).ok();
+        }
+    }
+
+    /// Sends the layer's text when it differs from the one sent last; none unless kanata runs a text preset.
+    fn publish_layer_text(&mut self) {
+        let shown = if self.running_kind == Some(Kind::Text) {
+            self.layer_text.clone()
+        } else {
+            None
+        };
+        if shown != self.layer_text_sent {
+            self.layer_text_sent.clone_from(&shown);
+            (self.emit)(Event::LayerText(shown));
+        }
     }
 
     fn hear(&mut self, event: tcp::Event) {
         match event {
-            tcp::Event::Connected { version, .. } => self.state.link = Link::Connected { version },
+            tcp::Event::Connected { version, .. } => {
+                self.state.link = Link::Connected { version };
+                self.ask_layer_text();
+            }
             tcp::Event::Disconnected => {
                 self.state.link = Link::Lost;
                 self.state.layer = None;
+                self.layer_text = None;
             }
             tcp::Event::TooOld { version } => {
                 self.state.link = Link::Foreign { version };
                 self.state.layer = None;
+                self.layer_text = None;
             }
             tcp::Event::LayerChange { name } | tcp::Event::CurrentLayerName { name } => {
                 self.state.layer = Some(name);
+                self.ask_layer_text();
+            }
+            tcp::Event::CurrentLayerInfo { name, cfg_text } => {
+                self.layer_text = Some(LayerText {
+                    layer: name,
+                    text: cfg_text,
+                });
             }
             tcp::Event::ConfigFileReload { path } => {
                 log::info(&format!("kanata reloaded {path}"));
@@ -1623,6 +1755,7 @@ where
 
     /// Sends kanata's state when it changed since it was last sent.
     fn publish(&mut self) {
+        self.publish_layer_text();
         if self.published.as_ref() != Some(&self.state) {
             if self.published.as_ref().map(|p| &p.unit) != Some(&self.state.unit) {
                 log::info(&format!(

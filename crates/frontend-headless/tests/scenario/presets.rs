@@ -9,6 +9,8 @@ use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::{Action, Preset};
 use kanata_gui_core::revert::{self, Class};
 use kanata_gui_core::store::{Loaded, Store};
+use kanata_gui_core::templates::Template;
+use kanata_gui_core::text;
 use kanata_gui_session::fake::{World, hold};
 use kanata_gui_session::{
     Answered, Changes, Event, Order, PresetList, PresetRefusal, QuitNote, Settings,
@@ -152,6 +154,51 @@ fn presets_are_made_copied_renamed_and_deleted_by_the_rules() {
     app.ui.delete_preset("home");
     let l = list(&mut app, "home deleted", |l| l.get("home").is_none());
     assert_eq!(l.selected(), Some("default"));
+}
+
+#[test]
+fn a_preset_is_made_from_each_template_on_the_layout_in_use() {
+    let world = World::new(hold);
+    two(&world);
+    let mut app = Frontend::start(&world);
+    list(&mut app, "the list", |l| l.items.len() == 2);
+
+    for template in Template::ALL {
+        let name = text::english(&template.name());
+        app.ui.create_preset_from_template(template);
+        list(&mut app, "the preset from the template", |l| {
+            l.get(&name).is_some()
+        });
+        assert_eq!(
+            store(&world).load(&name).unwrap(),
+            Loaded::App(template.preset(LayoutId::Ansi)),
+            "{name}"
+        );
+    }
+    // the same template again gets the next free name, and the first one is left as it was
+    app.ui.create_preset_from_template(Template::CapsEscCtrl);
+    let again = format!("{} 2", text::english(&Template::CapsEscCtrl.name()));
+    let l = list(&mut app, "a second preset from the template", |l| {
+        l.get(&again).is_some()
+    });
+    assert_eq!(
+        store(&world).load(&again).unwrap(),
+        Loaded::App(Template::CapsEscCtrl.preset(LayoutId::Ansi))
+    );
+    assert_eq!(l.items.len(), 6);
+    assert_eq!(l.active(), Some("default"), "making a preset runs nothing");
+
+    // the keyboard view shows the template's key as remapped once the preset is shown
+    app.ui
+        .select_preset(&text::english(&Template::NavigationLayer.name()));
+    app.until("the navigation preset's keyboard", |e| match e {
+        Event::Keyboard(view) => view
+            .keys
+            .iter()
+            .any(|k| k.code == KEY_CAPSLOCK && k.remapped)
+            .then_some(()),
+        _ => None,
+    });
 }
 
 #[test]

@@ -11,7 +11,7 @@ import dev.marcosfarias.kanatagui
 Kirigami.ApplicationWindow {
     id: root
 
-    // The page the drawer shows as current: "checks", "keyboard", "presets", "settings", "setup" or "about".
+    // The page the drawer shows as current: "checks", "keyboard", "presets", "presetSettings", "settings", "setup" or "about".
     property string current: ""
     // True once the session said to quit, so closing the window then ends the app.
     property bool quitting: false
@@ -128,6 +128,11 @@ Kirigami.ApplicationWindow {
         id: settings
     }
 
+    // The settings of the active preset, which its page shows; here from the start, so it hears the session's first events.
+    PresetSettingsModel {
+        id: presetSettings
+    }
+
     header: KanataHeader {
         id: header
 
@@ -178,6 +183,18 @@ Kirigami.ApplicationWindow {
                 onTriggered: {
                     root.showPage("presets", presetsPage);
                     checked = Qt.binding(() => root.current === "presets");
+                }
+            },
+            Kirigami.Action {
+                objectName: "presetSettings"
+                text: presetSettings.goText
+                enabled: checks.passed
+                icon.name: "document-properties"
+                checkable: true
+                checked: root.current === "presetSettings"
+                onTriggered: {
+                    root.showPage("presetSettings", presetSettingsPage);
+                    checked = Qt.binding(() => root.current === "presetSettings");
                 }
             },
             Kirigami.Action {
@@ -300,6 +317,14 @@ Kirigami.ApplicationWindow {
         id: presetsPage
 
         PresetsPage {}
+    }
+
+    Component {
+        id: presetSettingsPage
+
+        PresetSettingsPage {
+            preset: presetSettings
+        }
     }
 
     Component {

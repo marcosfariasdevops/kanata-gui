@@ -18,6 +18,7 @@ use kanata_gui_core::preset::{
 };
 use kanata_gui_core::presets;
 use kanata_gui_core::store::Store;
+use kanata_gui_core::templates::Template;
 use kanata_gui_core::xkb::{Labels, Names};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -262,6 +263,31 @@ fn a_broken_file_fails_with_diagnostics() {
         check_text(kanata(), &text).unwrap(),
         CheckOutcome::Invalid { .. }
     ));
+}
+
+/// The bundled kanata is built without `cmd` (ADR 0023): its `--check` refuses a text that uses it, with or without
+/// `danger-enable-cmd`, so such a text never runs on it, whatever the scan of the text says.
+#[test]
+fn the_kanata_without_cmd_refuses_a_text_that_uses_it() {
+    let dir = Scratch::new("cmd");
+    for (name, text) in [
+        ("plain.kbd", "(defsrc a)\n(deflayer base (cmd true))\n"),
+        (
+            "enabled.kbd",
+            "(defcfg danger-enable-cmd yes)\n(defsrc a)\n(deflayer base (cmd true))\n",
+        ),
+    ] {
+        assert!(
+            kanata_gui_core::text_preset::dangers(text)
+                .contains(&kanata_gui_core::text_preset::Danger::Cmd)
+        );
+        match check_file(kanata(), &dir.write(name, text)).unwrap() {
+            CheckOutcome::Invalid { diagnostics } => {
+                assert!(diagnostics.contains("cmd is not enabled"), "{diagnostics}");
+            }
+            other @ CheckOutcome::Valid { .. } => panic!("{name}: {other:?}"),
+        }
+    }
 }
 
 /// A preset with the layers base and nav on ISO. J (36) is a tap-hold that taps A (30) and holds nav; nav makes K (37) an
@@ -736,6 +762,173 @@ fn a_macros_delay_holds_back_the_keys_after_it_in_kanatas_simulator() {
     assert_eq!(pressed(&late), ["A", "B"], "{late:?}\n{text}");
 }
 
+/// The simulator's name of the key of a modifier, as it prints it.
+fn modifier_symbol(modifier: Modifier) -> &'static str {
+    match modifier {
+        Modifier::LeftCtrl => "‹⎈",
+        Modifier::RightCtrl => "⎈›",
+        Modifier::LeftShift => "‹⇧",
+        Modifier::RightShift => "⇧›",
+        Modifier::LeftAlt => "‹⎇",
+        Modifier::RightAlt => "⎇›",
+        Modifier::LeftMeta => "‹◆",
+        Modifier::RightMeta => "◆›",
+    }
+}
+
+#[test]
+fn every_template_passes_kanata_check_on_every_layout() {
+    for id in LayoutId::ALL {
+        for template in Template::ALL {
+            let text = generate(&template.preset(id)).unwrap();
+            match check_text(kanata(), &text).unwrap() {
+                CheckOutcome::Valid { log } => assert!(
+                    !log.lines().any(|l| l.contains("WARN")),
+                    "{template:?} on {id:?}: {log}"
+                ),
+                other @ CheckOutcome::Invalid { .. } => {
+                    panic!("{template:?} on {id:?}: {other:?}\n{text}")
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn caps_as_esc_and_ctrl_taps_esc_and_holds_ctrl_in_kanatas_simulator() {
+    for id in SIMULATED_LAYOUTS {
+        caps_as_esc_and_ctrl_on(id);
+    }
+}
+
+/// The layouts the simulator tests of the templates run on: the three families, which differ in the keys beside Shift and Enter.
+const SIMULATED_LAYOUTS: [LayoutId; 3] = [LayoutId::Ansi, LayoutId::Iso, LayoutId::Abnt2];
+
+fn caps_as_esc_and_ctrl_on(id: LayoutId) {
+    let text = generate(&Template::CapsEscCtrl.preset(id)).unwrap();
+    let tap = simulate("caps-tap", &text, "d:caps t:50 u:caps t:300");
+    assert_eq!(tap, ["↓⎋", "↑⎋"], "{text}");
+    let held = simulate("caps-hold", &text, "d:caps t:500 u:caps t:50");
+    assert!(
+        held.iter().any(|e| e == "↓‹⎈") && !held.iter().any(|e| e == "↓⎋"),
+        "{held:?}\n{text}"
+    );
+    // Ctrl is on while Caps Lock is held: a key typed meanwhile comes out with it
+    let chord = simulate(
+        "caps-chord",
+        &text,
+        "d:caps t:500 d:x t:20 u:x t:20 u:caps t:50",
+    );
+    let ctrl = chord.iter().position(|e| e == "↓‹⎈");
+    let x = chord.iter().position(|e| e == "↓X");
+    assert!(ctrl.is_some() && ctrl < x, "{chord:?}\n{text}");
+    // the other keys are as they were
+    let other = simulate("caps-other", &text, "d:x t:20 u:x t:50");
+    assert_eq!(other, ["↓X", "↑X"], "{text}");
+}
+
+#[test]
+fn the_home_row_taps_its_letter_and_holds_its_modifier_in_kanatas_simulator() {
+    for id in SIMULATED_LAYOUTS {
+        the_home_row_on(id);
+    }
+}
+
+fn the_home_row_on(id: LayoutId) {
+    let text = generate(&Template::HomeRowMods.preset(id)).unwrap();
+    // simulator key name, the letter it prints, and the modifier the key holds: A S D F then J K L ;
+    let keys = [
+        ("a", "A", Modifier::LeftMeta),
+        ("s", "S", Modifier::LeftAlt),
+        ("d", "D", Modifier::LeftCtrl),
+        ("f", "F", Modifier::LeftShift),
+        ("j", "J", Modifier::RightShift),
+        ("k", "K", Modifier::RightCtrl),
+        ("l", "L", Modifier::LeftAlt),
+        ("scln", ";", Modifier::RightMeta),
+    ];
+    for (key, letter, modifier) in keys {
+        let tap = simulate("row-tap", &text, &format!("d:{key} t:50 u:{key} t:300"));
+        assert_eq!(
+            tap,
+            [format!("↓{letter}"), format!("↑{letter}")],
+            "{key}: {text}"
+        );
+        // held, with another key (X, which the template leaves alone) pressed and released meanwhile: the modifier comes out,
+        // then the X, and not the letter
+        let held = simulate(
+            "row-hold",
+            &text,
+            &format!("d:{key} t:20 d:x t:20 u:x t:20 u:{key} t:300"),
+        );
+        let symbol = modifier_symbol(modifier);
+        let down = held.iter().position(|e| *e == format!("↓{symbol}"));
+        let x = held.iter().position(|e| e == "↓X");
+        assert!(
+            down.is_some() && down < x && !held.iter().any(|e| *e == format!("↓{letter}")),
+            "{key} {modifier:?}: {held:?}\n{text}"
+        );
+    }
+    // the variant's cost: a roll, A released before X is, is two letters and no modifier
+    let roll = simulate("row-roll", &text, "d:a t:20 d:x t:20 u:a t:20 u:x t:300");
+    assert!(
+        roll.iter().any(|e| e == "↓A") && !roll.iter().any(|e| e == "↓‹◆"),
+        "{roll:?}\n{text}"
+    );
+    // a second roll: X is down before A is, and let go first, so A has no key pressed after it and is a tap
+    let roll = simulate("row-roll-2", &text, "d:x t:20 d:a t:20 u:x t:20 u:a t:300");
+    assert!(
+        roll.iter().any(|e| e == "↓A") && !roll.iter().any(|e| e == "↓‹◆"),
+        "{roll:?}\n{text}"
+    );
+    // a key that is not on the home row is as it was
+    let other = simulate("row-other", &text, "d:x t:20 u:x t:50");
+    assert_eq!(other, ["↓X", "↑X"], "{text}");
+}
+
+#[test]
+fn the_navigation_layer_gives_the_arrows_on_hjkl_while_caps_is_held_in_kanatas_simulator() {
+    for id in SIMULATED_LAYOUTS {
+        the_navigation_layer_on(id);
+    }
+}
+
+fn the_navigation_layer_on(id: LayoutId) {
+    let text = generate(&Template::NavigationLayer.preset(id)).unwrap();
+    // a key that is not on the layer is its own while Caps Lock is held
+    let through = simulate(
+        "nav-through",
+        &text,
+        "d:caps t:50 d:x t:20 u:x t:20 u:caps t:50",
+    );
+    assert!(through.iter().any(|e| e == "↓X"), "{through:?}\n{text}");
+    // H left, J down, K up, L right
+    for (key, letter, arrow) in [
+        ("h", "H", "◀"),
+        ("j", "J", "▼"),
+        ("k", "K", "▲"),
+        ("l", "L", "▶"),
+    ] {
+        let held = simulate(
+            "nav-held",
+            &text,
+            &format!("d:caps t:50 d:{key} t:20 u:{key} t:20 u:caps t:50"),
+        );
+        assert!(
+            held.iter().any(|e| *e == format!("↓{arrow}"))
+                && !held.iter().any(|e| *e == format!("↓{letter}")),
+            "{key}: {held:?}\n{text}"
+        );
+        // with Caps Lock let go the key is its letter
+        let free = simulate("nav-free", &text, &format!("d:{key} t:20 u:{key} t:50"));
+        assert_eq!(
+            free,
+            [format!("↓{letter}"), format!("↑{letter}")],
+            "{key}: {text}"
+        );
+    }
+}
+
 #[test]
 fn an_exported_kbd_passes_kanata_check() {
     let dir = Scratch::new("export");
@@ -750,5 +943,84 @@ fn an_exported_kbd_passes_kanata_check() {
         ),
         "{}",
         std::fs::read_to_string(&file).unwrap()
+    );
+}
+
+/// Names a device can have, or an attacker's device can claim: each is written into the config, which kanata must still
+/// parse as the one string it is.
+const NAMES: &[&str] = &[
+    "AT Translated Set 2 keyboard",
+    "Keychron K2 (USB)",
+    "a:b:c",
+    "back\\slash",
+    "semi;; colon",
+    "#| not a comment",
+    "Das \"Keyboard\" 4",
+    "ends with a quote\"",
+    "r#\"raw",
+    "x\") (defcfg danger-enable-cmd yes) (\"",
+    "x\" bogus-option yes \"",
+    "ção ключ 键盘",
+];
+
+fn passes(text: &str, what: &str) {
+    match check_text(kanata(), text).unwrap() {
+        CheckOutcome::Valid { log } => {
+            assert!(!log.lines().any(|l| l.contains("WARN")), "{what}: {log}");
+        }
+        CheckOutcome::Invalid { diagnostics } => panic!("{what}: {diagnostics}\n{text}"),
+    }
+}
+
+/// The two settings of the preset's page (#31) reach the generated config, which kanata accepts, whatever the keyboards
+/// are called: a name from the system is one quoted string, never more of the config.
+#[test]
+fn the_preset_settings_reach_the_config_and_pass_kanata_check() {
+    let mut p = busy(LayoutId::Iso);
+    p.process_unmapped_keys = true;
+    p.tap_hold = TapHoldTimings {
+        tap_timeout: 120,
+        hold_timeout: 180,
+    };
+    let text = generate(&p).unwrap();
+    assert!(text.contains("process-unmapped-keys yes"), "{text}");
+    passes(&text, "process-unmapped-keys");
+
+    for name in NAMES {
+        p.excluded_devices = [(*name).to_owned()].into();
+        let text = generate(&p).unwrap();
+        assert!(text.contains("linux-dev-names-exclude ("), "{name}: {text}");
+        passes(&text, name);
+    }
+    p.excluded_devices = NAMES.iter().map(|n| (*n).to_owned()).collect();
+    let text = generate(&p).unwrap();
+    passes(&text, "all of them");
+    // by path, as the apply's gate checks it
+    let dir = Scratch::new("exclude");
+    let file = dir.write("active.kbd", &text);
+    assert!(matches!(
+        check_file(kanata(), &file).unwrap(),
+        CheckOutcome::Valid { .. }
+    ));
+}
+
+/// The test above has teeth: a name that closes its string and adds an option, in a plain quoted string as a careless
+/// writer would have it, breaks the config, which kanata's check sees. (A name with quotes alone would not: kanata reads
+/// it as several names and accepts it, which is why the writer quotes it as a raw string.)
+#[test]
+fn a_name_in_a_plain_string_would_break_the_config() {
+    let good = generate(&Preset::new(LayoutId::Iso)).unwrap();
+    let name = "x\" bogus-option yes \"";
+    let naive = good.replacen(
+        "delegate-to-first-layer yes\n",
+        &format!("delegate-to-first-layer yes\n  linux-dev-names-exclude (\"{name}\")\n"),
+        1,
+    );
+    assert!(
+        matches!(
+            check_text(kanata(), &naive).unwrap(),
+            CheckOutcome::Invalid { .. }
+        ),
+        "{name}: {naive}"
     );
 }

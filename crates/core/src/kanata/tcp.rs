@@ -57,6 +57,8 @@ pub enum Command {
     RequestLayerNames,
     /// Answered by [`Event::CurrentLayerName`].
     RequestCurrentLayerName,
+    /// Answered by [`Event::CurrentLayerInfo`]: the active layer's name and its source text from the config.
+    RequestCurrentLayerInfo,
     /// Switches the active layer; kanata answers with a `LayerChange` push.
     ChangeLayer { name: String },
     /// Reloads the config file kanata runs, waiting up to `timeout` for kanata to finish; answered by one
@@ -98,6 +100,11 @@ pub enum Event {
     },
     CurrentLayerName {
         name: String,
+    },
+    /// The active layer and the `deflayer` text of it, as kanata read it from the config.
+    CurrentLayerInfo {
+        name: String,
+        cfg_text: String,
     },
     /// kanata reloaded its config; `path` is the file it names. The app compares it with the reloads it asked for.
     ConfigFileReload {
@@ -522,6 +529,7 @@ impl Worker {
         let message = match command {
             Command::RequestLayerNames => ClientMessage::RequestLayerNames {},
             Command::RequestCurrentLayerName => ClientMessage::RequestCurrentLayerName {},
+            Command::RequestCurrentLayerInfo => ClientMessage::RequestCurrentLayerInfo {},
             Command::ChangeLayer { name } => ClientMessage::ChangeLayer { new: name },
             Command::Reload { timeout } => {
                 if pending.is_some() {
@@ -573,6 +581,9 @@ impl Worker {
             ServerMessage::LayerChange { new } => self.emit(Event::LayerChange { name: new }),
             ServerMessage::LayerNames { names } => self.emit(Event::LayerNames { names }),
             ServerMessage::CurrentLayerName { name } => self.emit(Event::CurrentLayerName { name }),
+            ServerMessage::CurrentLayerInfo { name, cfg_text } => {
+                self.emit(Event::CurrentLayerInfo { name, cfg_text })
+            }
             ServerMessage::ConfigFileReload { new } => {
                 self.emit(Event::ConfigFileReload { path: new })
             }

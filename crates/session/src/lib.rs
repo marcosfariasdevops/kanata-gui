@@ -43,10 +43,12 @@ pub use instance::{Claim, Instance, claim, claim_session};
 /// What a start that worked reports: the preset, kanata's version and its layer.
 pub use kanata_gui_core::activate::Activated;
 pub use kanata_gui_core::autostart::{Launch, Start};
+pub use kanata_gui_core::devices::Row as KeyboardRow;
 pub use kanata_gui_core::first_run::{KanataCheck, LayoutCheck, OtherKanata, Others};
 pub use kanata_gui_core::keyboard::{KeyView, KeyboardView, LayerTab, Neighbours};
 pub use kanata_gui_core::layout::LayoutId;
-pub use kanata_gui_core::preset::{Action, LayerId};
+pub use kanata_gui_core::preset::{Action, LayerId, TapHoldTimings};
+pub use kanata_gui_core::preset_settings::View as PresetSettings;
 pub use kanata_gui_core::presets::{
     Item as PresetItem, List as PresetList, Refusal as PresetRefusal,
 };
@@ -54,15 +56,18 @@ pub use kanata_gui_core::sandbox::UinputSetup;
 pub use kanata_gui_core::service::UinputAccess;
 pub use kanata_gui_core::settings::{Problem, Settings, WindowState};
 pub use kanata_gui_core::setup::{Outcome as SetupOutcome, Verb};
+pub use kanata_gui_core::templates::Template;
+pub use kanata_gui_core::text_preset::Danger;
 pub use layout::{
     Chain, Found, GnomeSource, KdeSource, Layout, LayoutSource, Source, SystemDefaultSource,
     TIMEOUT,
 };
 pub use parts::{Connect, Dirs, Parts, version};
 pub use state::{
-    Access, Answered, ApplyError, Changes, Checks, Data, Event, ImportClash, KanataState,
-    KanataWords, Link, LoginUnit, Notice, Offer, Order, QuitNote, Refused, SelectNote, Severity,
-    StartError, StopError, Undone, Unit,
+    Access, Answered, ApplyError, Changes, Checks, DangerAsk, Data, Event, ImportClash,
+    KanataState, KanataWords, LayerText, Link, LoginUnit, Notice, Offer, Order, QuitNote, Refused,
+    SelectNote, Severity, StartError, StopError, TextChecked, TextOpened, TextWarned, Undone, Unit,
+    Verdict, danger_message,
 };
 use thread::Input;
 pub use tray::{BACKGROUND, DbusTray, Tray, TrayEvent, TraySeam, background_owned};
@@ -241,6 +246,38 @@ impl Session {
         self.send(Input::SetKey(code, action));
     }
 
+    /// Set `process-unmapped-keys` of the active preset (#31). The change stays unapplied until [`Session::apply_changes`]
+    /// and is refused, as [`Session::set_key`] is, while a change is on trial or another preset is shown; kanata reads
+    /// the option on a reload. Ends with [`Event::Changes`] and [`Event::PresetSettings`].
+    pub fn set_unmapped_keys(&self, on: bool) {
+        self.send(Input::SetUnmappedKeys(on));
+    }
+
+    /// Have kanata leave the keyboard `name` alone, or stop doing so, in the active preset (#31), as
+    /// [`Session::set_unmapped_keys`] does. A name a config cannot hold ([`KeyboardRow::excludable`]) is not excluded.
+    /// kanata reads the option only when it starts, so applying the change restarts it.
+    pub fn exclude_keyboard(&self, name: String, excluded: bool) {
+        self.send(Input::ExcludeKeyboard(name, excluded));
+    }
+
+    /// Set the timings every tap-hold of the active preset takes that has none of its own (#31), as
+    /// [`Session::set_unmapped_keys`] does; a hold timeout of 0 is raised to 1.
+    pub fn set_tap_hold_timings(&self, timings: TapHoldTimings) {
+        self.send(Input::SetTapHoldTimings(timings));
+    }
+
+    /// Set how long a one-shot of the active preset waits for the next press, in milliseconds (#31), as
+    /// [`Session::set_unmapped_keys`] does; 0 is raised to 1.
+    pub fn set_one_shot_timeout(&self, timeout: u16) {
+        self.send(Input::SetOneShotTimeout(timeout));
+    }
+
+    /// Read the machine's keyboards again, for the list of [`Event::PresetSettings`]; the session reads them once at
+    /// start-up.
+    pub fn refresh_keyboards(&self) {
+        self.send(Input::RefreshKeyboards);
+    }
+
     /// Show the layer `layer` of the active preset: the keyboard view shows its actions and [`Session::set_key`] changes
     /// it. The base layer is shown at first, after another preset becomes the active one, and in place of a layer that is
     /// gone. Ends with the keyboard view.
@@ -312,7 +349,8 @@ impl Session {
     /// [`Session::revert_changes`]. The active preset moves when the preset runs, and goes back on a revert. Ends with
     /// [`Event::Applied`], the countdown in [`Event::Changes`] and [`Event::Presets`]. Refused with
     /// [`Event::PresetRefused`] while a change is on trial, when the shown preset has changes that are not applied
-    /// ([`PresetRefusal::Unapplied`]) and for a preset the app cannot read; the active preset is a no-op.
+    /// ([`PresetRefusal::Unapplied`]) and for a preset the app cannot read; the active preset is a no-op. A text preset that uses `cmd` is asked about first when kanata is the user's own
+    /// ([`Event::ConfirmDanger`], answered by [`Session::switch_preset_confirmed`]).
     pub fn switch_preset(&self, name: String) {
         self.send(Input::SwitchPreset(name));
     }
@@ -321,6 +359,12 @@ impl Session {
     /// name is the next free one of "New preset", "New preset 2"... Ends with [`Event::Presets`].
     pub fn create_preset(&self) {
         self.send(Input::CreatePreset);
+    }
+
+    /// Make a new preset from `template` (#36), on the physical layout in use: the template's keys and nothing else. Its
+    /// name is the template's, or the next free one of it with a number. Ends with [`Event::Presets`].
+    pub fn create_preset_from_template(&self, template: Template) {
+        self.send(Input::CreateFromTemplate(template));
     }
 
     /// Copy the preset `name`, as it is stored, to the next free name of "Copy of …". Ends with [`Event::Presets`].
@@ -358,6 +402,53 @@ impl Session {
     /// Ends with [`Event::PresetExported`] or [`Event::PresetRefused`].
     pub fn export_preset(&self, name: String, path: PathBuf) {
         self.send(Input::ExportPreset(name, path));
+    }
+
+    /// Make a new text preset (#29), a config the user writes: it starts with one layer that passes a key through. Its name
+    /// is the next free one of "New text preset", "New text preset 2"... Ends with [`Event::Presets`].
+    pub fn create_text_preset(&self) {
+        self.send(Input::CreateTextPreset);
+    }
+
+    /// Open the text of the text preset `name` in the editor. Ends with [`Event::TextOpened`], or [`Event::PresetRefused`]
+    /// for a preset that has no text, or a text too large.
+    pub fn open_text(&self, name: String) {
+        self.send(Input::OpenText(name));
+    }
+
+    /// Ask what `kanata --check` says of `text`, the draft of the preset `name`: nothing is saved or run, and the text is
+    /// only read by kanata's check, on a file staged where the unit reads its config from. Ends with
+    /// [`Event::TextChecked`], which also flags a text that uses `cmd`, which the bundled kanata is built without.
+    pub fn check_text(&self, name: String, text: String) {
+        self.send(Input::CheckText(name, text));
+    }
+
+    /// Save `text` as the text of the preset `name`, whether kanata accepts it or not. Refused with
+    /// [`Event::PresetRefused`] while a change runs on trial. Ends with [`Event::TextSaved`] and [`Event::Presets`].
+    pub fn save_text(&self, name: String, text: String) {
+        self.send(Input::SaveText(name, text));
+    }
+
+    /// Run the draft `text` as the text of the active text preset `name`: kanata checks it first, and one it refuses ends with
+    /// [`Event::TextChecked`] with nothing run. Otherwise it runs by a restart, on trial behind the revert countdown like a
+    /// switch ([`Session::switch_preset`]): answer with [`Session::keep_changes`], which saves the draft as the preset's
+    /// text, or [`Session::revert_changes`], which leaves the stored text as it was. A text that uses `cmd` is flagged by
+    /// [`Event::TextWarned`] on the bundled kanata, which refuses it, and asked about by [`Event::ConfirmDanger`] on a
+    /// kanata of the user's own, which may run it; nothing runs until [`Session::run_text_confirmed`]. Ends with
+    /// [`Event::Applied`] and the countdown in [`Event::Changes`]; refused as [`Session::switch_preset`] is, and for a
+    /// preset that is not the active one.
+    pub fn run_text(&self, name: String, text: String) {
+        self.send(Input::RunText(name, text));
+    }
+
+    /// The user confirmed [`Event::ConfirmDanger`] for a switch: run the preset `name`.
+    pub fn switch_preset_confirmed(&self, name: String) {
+        self.send(Input::SwitchPresetConfirmed(name));
+    }
+
+    /// The user confirmed [`Event::ConfirmDanger`] for a run: run `text` as the active text preset `name`.
+    pub fn run_text_confirmed(&self, name: String, text: String) {
+        self.send(Input::RunTextConfirmed(name, text));
     }
 
     /// The user closed the window. When a tray host exists the window hides ([`Order::Hide`]) and the app stays in the
