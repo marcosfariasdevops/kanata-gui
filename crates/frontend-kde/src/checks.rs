@@ -5,7 +5,7 @@
 use core::pin::Pin;
 use std::path::PathBuf;
 
-use cxx_qt::Threading;
+use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QString, QStringList, QUrl};
 use kanata_gui_core::text::Message;
 use kanata_gui_session::{Checks, Event, LayoutId, Session};
@@ -284,16 +284,16 @@ impl ffi::Checks {
             Event::SetupEnded { outcome, .. } => {
                 self.as_mut().set_setup_result(text(&outcome.message()));
             }
-            Event::PresetImported(name) if self.importing => {
+            Event::PresetImported(name) if self.rust().importing => {
                 self.as_mut().rust_mut().importing = false;
                 self.set_import_result(text(&Message::PresetImported { name: name.clone() }));
             }
-            Event::PresetRefused(refusal) if self.importing => {
+            Event::PresetRefused(refusal) if self.rust().importing => {
                 self.as_mut().rust_mut().importing = false;
                 self.set_import_result(text(&refusal.message()));
             }
             // a name another preset has: the page takes the first free one, as it has no dialog for it
-            Event::ImportClash(clash) if self.importing => {
+            Event::ImportClash(clash) if self.rust().importing => {
                 let (path, name) = (clash.path.clone(), clash.suggested.clone());
                 hub::with(|session| session.import_preset_as(path, name));
             }
