@@ -1,6 +1,6 @@
 # 0001: One image for CI and the dev box
 
-Status: accepted, 2026-12-01.
+Status: accepted, 2026-12-01. Amended by [ADR 0018](0018-ci-on-github.md): on GitHub's runners the images are built in a job and pulled from ghcr.io.
 
 ## Context
 The repo's tools (compilers, libraries, linters) differ by version between machines and between a machine and CI, and installing them on the host mixes them with other projects' versions.
