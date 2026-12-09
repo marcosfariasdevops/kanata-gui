@@ -60,7 +60,7 @@ fn a_failure_is_one_notification_with_the_reason_and_a_button() {
     running(&world);
     let _app = Frontend::start(&world);
     shows(&world, Icon::On);
-    assert!(world.notifier.sent().is_empty());
+    assert_eq!(world.notifier.sent(), Vec::new());
 
     failed(&world, "exit-code");
     until(&world, "the notification", |w| {
@@ -83,7 +83,7 @@ fn a_failure_found_when_the_app_starts_is_not_told() {
     // later states pass through the same loop, so the first one has been looked at
     running(&world);
     shows(&world, Icon::On);
-    assert!(world.notifier.sent().is_empty());
+    assert_eq!(world.notifier.sent(), Vec::new());
 }
 
 #[test]
@@ -136,14 +136,14 @@ fn a_clean_stop_and_the_emergency_exit_tell_nothing() {
     // the emergency exit: SIGTERM, which leaves the unit inactive
     world.systemd.emergency_exit(UNIT_NAME);
     shows(&world, Icon::Off);
-    assert!(world.notifier.sent().is_empty());
+    assert_eq!(world.notifier.sent(), Vec::new());
 
     // the Stop action
     running(&world);
     shows(&world, Icon::On);
     world.tray.click(TrayEvent::Toggle);
     shows(&world, Icon::Off);
-    assert!(world.notifier.sent().is_empty());
+    assert_eq!(world.notifier.sent(), Vec::new());
 }
 
 #[test]
@@ -199,5 +199,5 @@ fn a_desktop_with_no_server_is_no_trouble() {
     shows(&world, Icon::On);
     failed(&world, "exit-code");
     shows(&world, Icon::Failed);
-    assert!(world.notifier.sent().is_empty());
+    assert_eq!(world.notifier.sent(), Vec::new());
 }
