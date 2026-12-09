@@ -10,6 +10,7 @@ pub mod keys;
 pub mod layout;
 pub mod preset;
 pub mod service;
+pub mod settings;
 pub mod store;
 
 /// The app's identity, the same in every frontend; each frontend adds its own app id (ADR 0009).
