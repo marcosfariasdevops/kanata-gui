@@ -2,7 +2,8 @@
 # Writes a frontend's desktop file and metainfo, or with common the polkit policies of packaging/common, with the words of the one
 # catalog (docs/adr/0011-user-facing-text-in-core.md) in every language of po/*.po: a Name[<lang>] line per entry of the desktop file
 # (msgfmt --desktop), a translated element per language in the metainfo and in each policy's description and message (msgfmt --xml).
-# The English stays as it is in packaging/<frontend>/ and packaging/common/. scripts/i18n/extract.sh puts the words in the template.
+# The English stays as it is in packaging/<frontend>/ and packaging/common/.
+# A frontend's metainfo also gets its <releases> entry (scripts/package/releases.sh). scripts/i18n/extract.sh puts the words in the template.
 # For the packages (scripts/package/stage.sh, the {GEN}/<frontend>/ and {GEN}/common/ sources of packaging/install.manifest).
 # sh scripts/package/translate.sh <frontend|common> <outdir>
 set -eu
@@ -36,3 +37,5 @@ fi
 msgfmt --desktop --keyword --keyword=Name --keyword=GenericName --keyword=Comment --keyword=Keywords \
   --template="packaging/$frontend/$APP_ID.desktop" -d "$tmp" -o "$out/$APP_ID.desktop"
 msgfmt --xml --template="packaging/$frontend/$APP_ID.metainfo.xml" -d "$tmp" -o "$out/$APP_ID.metainfo.xml"
+# why: the release entry is the tag's and the commit's date, not a line to edit at each release (docs/adr/0027-metainfo-release-entry.md)
+sh scripts/package/releases.sh "$out/$APP_ID.metainfo.xml"

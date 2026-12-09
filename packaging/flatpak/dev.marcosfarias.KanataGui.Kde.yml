@@ -63,8 +63,9 @@ modules:
       - install -Dm755 /run/build/kanata-gui/kanata-target/release/kanata /app/libexec/kanata-gui/kanata
       # the catalog (ADR 0011), which the frontend reads from KANATA_GUI_LOCALEDIR
       - sh scripts/package/catalog.sh /app/share/locale
-      # the desktop file and metainfo with the catalog's translations
-      - sh scripts/package/translate.sh kde translated
+      # the desktop file and metainfo with the catalog's translations and the release's entry, whose version and date are the build's
+      # inputs (the sandbox has no git to read them from)
+      - export APP_VERSION="$(cat input/version)" SOURCE_DATE_EPOCH="$(cat input/epoch)" && sh scripts/package/translate.sh kde translated
       - install -Dm644 translated/dev.marcosfarias.KanataGui.Kde.desktop /app/share/applications/dev.marcosfarias.KanataGui.Kde.desktop
       - install -Dm644 translated/dev.marcosfarias.KanataGui.Kde.metainfo.xml /app/share/metainfo/dev.marcosfarias.KanataGui.Kde.metainfo.xml
       - install -Dm644 packaging/kde/dev.marcosfarias.KanataGui.Kde.svg /app/share/icons/hicolor/scalable/apps/dev.marcosfarias.KanataGui.Kde.svg
