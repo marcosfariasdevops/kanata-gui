@@ -4,8 +4,8 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use kanata_gui_core::kanata::locate::Located;
@@ -14,7 +14,7 @@ use kanata_gui_core::kanata::tcp::{KanataLink, TcpLink, Timing};
 use kanata_gui_core::service::fake::{FakeSystemd, props};
 use kanata_gui_core::service::{Scope, UNIT_NAME, UinputAccess};
 
-use crate::{Dirs, Parts};
+use crate::{Dirs, Found, LayoutSource, Parts};
 
 fn fast() -> Timing {
     Timing {
@@ -57,6 +57,28 @@ pub struct World {
     dir: TempDir,
     pub systemd: Arc<FakeSystemd>,
     pub tcp: Fake,
+    /// The layout the session reads; none until a test sets one.
+    pub layout: Arc<FakeLayout>,
+}
+
+/// A layout source a test sets by hand.
+#[derive(Default)]
+pub struct FakeLayout(Mutex<Option<Found>>);
+
+impl FakeLayout {
+    /// The desktop's active layout becomes `found`; `None` is no source on the bus.
+    ///
+    /// # Panics
+    /// When another thread panicked holding the lock.
+    pub fn set(&self, found: Option<Found>) {
+        *self.0.lock().unwrap() = found;
+    }
+}
+
+impl LayoutSource for FakeLayout {
+    fn active(&self) -> Option<Found> {
+        self.0.lock().unwrap().clone()
+    }
 }
 
 impl World {
@@ -74,6 +96,7 @@ impl World {
             systemd: Arc::new(FakeSystemd::with_unit_dir(&units)),
             dir,
             tcp: Fake::start(script),
+            layout: Arc::new(FakeLayout::default()),
         }
     }
 
@@ -117,6 +140,7 @@ impl World {
             }),
             uinput: Arc::new(|| UinputAccess::Ready),
             dirs: self.dirs(),
+            layout: self.layout.clone(),
             default_port: Fake::unused_addr().port(),
             tick: Duration::from_millis(10),
             wait: Duration::from_secs(3),
