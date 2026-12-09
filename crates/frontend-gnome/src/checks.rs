@@ -158,7 +158,7 @@ impl ChecksPage {
     fn set_up(&self) {
         let imp = self.imp();
         imp.page
-            .set_description(&text::plain(&Message::ChecksIntro));
+            .set_description(&text::markup(&Message::ChecksIntro));
         let working = text::plain(&Message::LabelWorking);
         widgets::label(&*imp.busy, &working);
         widgets::label(&*imp.access_busy, &working);

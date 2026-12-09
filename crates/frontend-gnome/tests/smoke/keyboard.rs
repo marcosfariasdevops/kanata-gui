@@ -16,6 +16,7 @@ pub fn run(window: &mut Window) {
     look_at_tap_hold(window);
     look_at_macro(window);
     look_at_one_shot(window);
+    look_at_tap_dance_and_caps_word(window);
     look_at_unicode_and_mouse(window);
 
     edit_key(window, "Disable");
@@ -163,6 +164,25 @@ fn look_at_one_shot(window: &mut Window) {
     open_panel(window);
     window.press("keyKindOneShot");
     window.named("the one-shot fields");
+    leave(window);
+}
+
+/// A tap-dance and a caps-word (#71), whose fields are all named: a tap-dance with no steps cannot be applied, and has no
+/// delay to add.
+fn look_at_tap_dance_and_caps_word(window: &mut Window) {
+    open_panel(window);
+    window.press("keyKindTapDance");
+    window.named("the tap-dance fields");
+    assert!(
+        !window.app.trigger("keyEditApply"),
+        "a tap-dance with no step can be applied"
+    );
+    assert!(
+        !window.app.shown("macroAddDelay"),
+        "a tap-dance offers a delay step"
+    );
+    window.press("keyKindCapsWord");
+    window.named("the caps-word fields");
     leave(window);
 }
 

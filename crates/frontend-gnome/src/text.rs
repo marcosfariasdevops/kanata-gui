@@ -17,6 +17,12 @@ pub fn plain(message: &Message) -> String {
     adapt(&text::show(message), false)
 }
 
+/// The message plain, escaped for a label that reads Pango markup: the description of a libadwaita page, group or status
+/// page, which has no switch to read plain text.
+pub fn markup(message: &Message) -> String {
+    gtk::glib::markup_escape_text(&plain(message)).to_string()
+}
+
 /// GNOME's form of a shown message: header capitalization on the untranslated English of a title, a heading, a button
 /// or a menu item (a value filled in keeps its capitals); with `mnemonic`, `_` before the mnemonic's letter and a literal
 /// `_` written twice, in a role that takes one.

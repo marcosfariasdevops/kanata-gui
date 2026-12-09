@@ -58,6 +58,14 @@ mod imp {
         #[template_child]
         pub one_shot_timeout: TemplateChild<adw::SpinRow>,
         #[template_child]
+        pub prior_idle: TemplateChild<adw::SpinRow>,
+        #[template_child]
+        pub dance_timeout: TemplateChild<adw::SpinRow>,
+        #[template_child]
+        pub caps_toggle: TemplateChild<adw::SwitchRow>,
+        #[template_child]
+        pub caps_timeout: TemplateChild<adw::SpinRow>,
+        #[template_child]
         pub unicode_text: TemplateChild<adw::EntryRow>,
         #[template_child]
         pub unicode_code: TemplateChild<adw::ActionRow>,
@@ -159,6 +167,8 @@ const fn key(kind: Kind) -> &'static str {
         Kind::TapHold => "TapHold",
         Kind::Macro => "Macro",
         Kind::OneShot => "OneShot",
+        Kind::TapDance => "TapDance",
+        Kind::CapsWord => "CapsWord",
         Kind::Unicode => "Unicode",
         Kind::MouseButton => "MouseButton",
         Kind::MouseWheel => "MouseWheel",
@@ -359,7 +369,7 @@ impl KeyEditDialog {
         self.set_title(&text::plain(&Message::KeyEditTitle));
         imp.cancel.set_label(&text::show(&Message::Cancel));
         imp.apply.set_label(&text::show(&Message::KeyEditApply));
-        let titles: [(&adw::PreferencesRow, Message); 13] = [
+        let titles: [(&adw::PreferencesRow, Message); 17] = [
             (imp.key_row.upcast_ref(), Message::LabelKey),
             (imp.kanata_name_row.upcast_ref(), Message::LabelKanataName),
             (imp.layer_row.upcast_ref(), Message::LabelLayer),
@@ -382,6 +392,13 @@ impl KeyEditDialog {
                 Message::LabelMouseDirection,
             ),
             (imp.delay.upcast_ref(), Message::LabelMacroDelay),
+            (imp.prior_idle.upcast_ref(), Message::LabelPriorIdle),
+            (
+                imp.dance_timeout.upcast_ref(),
+                Message::LabelTapDanceTimeout,
+            ),
+            (imp.caps_toggle.upcast_ref(), Message::CapsWordToggle),
+            (imp.caps_timeout.upcast_ref(), Message::LabelCapsWordTimeout),
         ];
         for (row, message) in titles {
             row.set_title(&text::plain(&message));
@@ -392,8 +409,6 @@ impl KeyEditDialog {
             .set_title(&text::plain(&Message::LabelAction));
         imp.steps_group
             .set_title(&text::plain(&Message::LabelMacroSteps));
-        imp.steps_group
-            .set_description(Some(text::plain(&Panel::macro_limits()).as_str()));
         imp.modifiers_group
             .set_title(&text::plain(&Message::LabelModifiers));
         imp.unicode_note
@@ -485,6 +500,18 @@ impl KeyEditDialog {
         self.on_value(&imp.tap_timeout, Panel::set_tap_timeout);
         self.on_value(&imp.hold_timeout, Panel::set_hold_timeout);
         self.on_value(&imp.one_shot_timeout, Panel::set_one_shot_timeout);
+        self.on_value(&imp.prior_idle, |panel, ms| {
+            panel.set_prior_idle(ms.unwrap_or(0));
+        });
+        self.on_value(&imp.dance_timeout, Panel::set_dance_timeout);
+        self.on_value(&imp.caps_timeout, Panel::set_caps_timeout);
+        let dialog = self.downgrade();
+        imp.caps_toggle.connect_active_notify(move |row| {
+            let on = row.is_active();
+            if let Some(dialog) = dialog.upgrade() {
+                dialog.change(|panel| panel.set_caps_toggle(on));
+            }
+        });
         self.on_value(&imp.mouse_interval, Panel::set_mouse_interval);
         self.on_value(&imp.mouse_distance, Panel::set_mouse_distance);
         self.on_value(&imp.delay, |panel, ms| {
@@ -512,6 +539,9 @@ impl KeyEditDialog {
                     panel.set_tap_timeout(None);
                     panel.set_hold_timeout(None);
                     panel.set_one_shot_timeout(None);
+                    panel.set_prior_idle(0);
+                    panel.set_dance_timeout(None);
+                    panel.set_caps_timeout(None);
                     panel.clear_mouse_timings();
                 });
             }
@@ -763,8 +793,20 @@ impl KeyEditDialog {
         set_spin(&imp.hold_timeout, panel.hold_timeout());
         imp.one_shot_timeout.set_visible(one_shot);
         set_spin(&imp.one_shot_timeout, panel.one_shot_timeout());
+        imp.prior_idle.set_visible(tap_hold);
+        set_spin(&imp.prior_idle, panel.choice.prior_idle.unwrap_or(0));
+        let dance = kind == Kind::TapDance;
+        let caps = kind == Kind::CapsWord;
+        imp.dance_timeout.set_visible(dance);
+        set_spin(&imp.dance_timeout, panel.dance_timeout());
+        imp.caps_toggle.set_visible(caps);
+        if imp.caps_toggle.is_active() != panel.choice.caps_toggle {
+            imp.caps_toggle.set_active(panel.choice.caps_toggle);
+        }
+        imp.caps_timeout.set_visible(caps);
+        set_spin(&imp.caps_timeout, panel.caps_timeout());
         imp.preset_timings
-            .set_visible(tap_hold || one_shot || kind.is_pointer());
+            .set_visible(tap_hold || one_shot || dance || caps || kind.is_pointer());
         imp.preset_timings.set_sensitive(panel.has_own_timings());
     }
 
@@ -817,12 +859,23 @@ impl KeyEditDialog {
         set_spin(&imp.mouse_distance, panel.mouse_distance());
     }
 
-    /// A macro's steps, the delay the next delay step gets, and the buttons that add a step.
+    /// A macro's or a tap-dance's steps, the delay the next delay step of a macro gets, and the buttons that add a step.
     fn show_macro(&self, panel: &Panel, view: Option<&KeyboardView>) {
         let imp = self.imp();
-        let macro_kind = panel.choice.kind == Kind::Macro;
+        let dance = panel.choice.kind == Kind::TapDance;
+        let macro_kind = panel.choice.kind == Kind::Macro || dance;
         imp.steps_group.set_visible(macro_kind);
-        imp.delay_group.set_visible(macro_kind);
+        imp.steps_group.set_description(Some(
+            text::markup(&if dance {
+                Panel::tap_dance_limits()
+            } else {
+                Panel::macro_limits()
+            })
+            .as_str(),
+        ));
+        imp.delay_group
+            .set_visible(macro_kind && panel.has_delays());
+        imp.add_delay.set_visible(panel.has_delays());
         imp.macro_buttons.set_visible(macro_kind);
         let steps: Vec<String> = view.map_or_else(Vec::new, |view| words(&panel.steps(view)));
         if *imp.steps.borrow() != steps {
@@ -831,7 +884,8 @@ impl KeyEditDialog {
         set_spin(&imp.delay, panel.choice.delay);
         imp.add_key
             .set_sensitive(panel.choice.key.is_some() && !panel.macro_is_full());
-        imp.add_delay.set_sensitive(!panel.macro_is_full());
+        imp.add_delay
+            .set_sensitive(panel.has_delays() && !panel.macro_is_full());
     }
 
     /// A row per step of the macro: selected, it loads the step into the fields; its buttons move it, change it to what the

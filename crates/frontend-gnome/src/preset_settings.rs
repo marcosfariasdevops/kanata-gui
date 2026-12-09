@@ -157,7 +157,7 @@ fn titled(row: &impl IsA<adw::PreferencesRow>, message: &Message) {
 /// A group's title and the line under it.
 fn heading(group: &adw::PreferencesGroup, title: &Message, intro: &Message) {
     group.set_title(&text::plain(title));
-    group.set_description(Some(&text::plain(intro)));
+    group.set_description(Some(&text::markup(intro)));
 }
 
 /// The whole number in a spin row, as the session takes it.
@@ -191,7 +191,7 @@ impl PresetSettingsPage {
         imp.empty
             .set_title(&text::plain(&Message::NoPresetSettings));
         imp.intro_group
-            .set_description(Some(&text::plain(&Message::PresetSettingsIntro)));
+            .set_description(Some(&text::markup(&Message::PresetSettingsIntro)));
         titled(&*imp.unmapped_row, &Message::ProcessUnmappedKeys);
         heading(
             &imp.timings_group,

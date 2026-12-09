@@ -127,9 +127,50 @@ template $KanataGuiKeyEditDialog: Adw.Dialog {
                 };
               }
 
+              Adw.SpinRow prior_idle {
+                use-markup: false;
+                name: "tapHoldPriorIdle";
+
+                adjustment: Adjustment {
+                  lower: 0;
+                  upper: 65535;
+                  step-increment: 10;
+                  page-increment: 100;
+                };
+              }
+
               Adw.SpinRow one_shot_timeout {
                 use-markup: false;
                 name: "oneShotTimeout";
+
+                adjustment: Adjustment {
+                  lower: 1;
+                  upper: 65535;
+                  step-increment: 100;
+                  page-increment: 1000;
+                };
+              }
+
+              Adw.SpinRow dance_timeout {
+                use-markup: false;
+                name: "tapDanceTimeout";
+
+                adjustment: Adjustment {
+                  lower: 1;
+                  upper: 65535;
+                  step-increment: 10;
+                  page-increment: 100;
+                };
+              }
+
+              Adw.SwitchRow caps_toggle {
+                use-markup: false;
+                name: "capsWordToggle";
+              }
+
+              Adw.SpinRow caps_timeout {
+                use-markup: false;
+                name: "capsWordTimeout";
 
                 adjustment: Adjustment {
                   lower: 1;
