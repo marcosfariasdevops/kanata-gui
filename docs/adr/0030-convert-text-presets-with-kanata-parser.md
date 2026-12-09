@@ -54,7 +54,7 @@ The app does not reimplement kanata's config language ([AGENTS.md](../../AGENTS.
 - A hand-written config that fits the model can move to the visual editor once; the text preset stays, and the two are separate presets after that.
 - The meaning of a config is still kanata's: the conversion runs kanata's own parser and maps only what it compiled. A text the parser accepts and the model cannot hold is refused, never approximated.
 - A converted preset loses its aliases' names, its comments and its layout on the page: the model has none of them.
-- The frontends' binaries are GPL-3.0 only, and every build that links the session needs the submodule.
+- The frontends' binaries are `GPL-3.0-or-later AND LGPL-3.0-only`, as the decision says, and every build that links the session needs the submodule.
 - Moving the kanata pin can break the conversion's build; the break shows in one crate.
 
 ## Alternatives considered
