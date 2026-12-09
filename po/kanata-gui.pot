@@ -2297,7 +2297,8 @@ msgstr ""
 
 #: crates/core/src/text/message.rs
 msgctxt "@info:status why process-unmapped-keys cannot be turned off"
-msgid "A tap-hold that decides on another key needs it."
+msgid ""
+"A tap-hold that decides on another key, or blocking those keys, needs it."
 msgstr ""
 
 #: crates/core/src/text/message.rs
@@ -2343,6 +2344,145 @@ msgstr ""
 #: crates/core/src/text/message.rs
 msgctxt "@info what the tap-hold timings of the preset are for"
 msgid "Each tap-hold uses these unless it has timings of its own."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:group more options of the config's defcfg"
+msgid "More options"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the more options do"
+msgid ""
+"kanata reads some of these only when it starts, so a change to them restarts "
+"it."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@option:check keep kanata running when it finds no keyboard"
+msgid "Keep running when no keyboard is found"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox which devices kanata grabs when none is named"
+msgid "Devices to grab"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox kanata picks the devices to grab by its own rule"
+msgid "kanata decides"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox grab keyboards only"
+msgid "Keyboards only"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item:inlistbox grab keyboards and devices that are both keyboard and mouse"
+msgid "Keyboards and keyboard-mouse devices"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox grab every keyboard-like and mouse-like device"
+msgid "Every keyboard and mouse"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@option:check keys the layout does not have do nothing"
+msgid "Keys the layout does not have do nothing"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the pause after a rapid event, in ms"
+msgid "Pause after rapid events (ms)"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@option:check pass on the key repeat the keyboard or system makes"
+msgid "Pass on the keyboard's own key repeat"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@option:check set the X11 key repeat when kanata starts"
+msgid "Set the X11 key repeat"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the X11 key repeat delay, in ms"
+msgid "X11 repeat delay (ms)"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the X11 key repeat rate, repeats per second"
+msgid "X11 repeat rate (per second)"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:group any other option of the config's defcfg"
+msgid "Other options of kanata"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info how the other options are written"
+msgid ""
+"One option and its value per line, written as given. kanata checks them when "
+"you apply."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button take the options written in the box"
+msgid "Set the options"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info the raw options box holds text that is not set yet"
+msgid ""
+"These lines are not set yet, and Apply leaves them out. Press Set the "
+"options first."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the X11 key repeat option needs and does"
+msgid ""
+"Needs xset. Turning this off leaves the X server's key repeat as it was."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why an option is refused; {name} is its name"
+msgid "{name} is set by this app and cannot be set here."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why an option is refused; {name} is its name"
+msgid "{name} is dangerous and this app does not write it."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why an option is refused; {name} is its name"
+msgid "{name} has a setting of its own above."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why a line is refused; {name} is what was written"
+msgid "{name} is not the name of an option."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why an option is refused; {name} is its name"
+msgid "{name} needs one value: a word, a quoted text or a list in parentheses."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why an option is refused; {name} is its name"
+msgid "{name} is listed twice."
 msgstr ""
 
 #: crates/core/src/text/message.rs

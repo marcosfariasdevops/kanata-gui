@@ -31,8 +31,8 @@ use kanata_gui_core::text;
 use kanata_gui_kde::App;
 use kanata_gui_session::fake::{World, hold};
 use kanata_gui_session::{
-    Answered, Event, KanataState, Link, Order, QuitNote, Settings, ShortcutAction, ShortcutsState,
-    TapHoldTimings, Unit, Verdict,
+    Answered, DefcfgOptions, Event, KanataState, Link, Order, QuitNote, RawOption, Settings,
+    ShortcutAction, ShortcutsState, TapHoldTimings, Unit, Verdict,
 };
 
 /// Set in the child's environment: run the window.
@@ -646,6 +646,40 @@ fn preset_settings_page(window: &mut Window) {
         matches!(e, Event::Changes(c) if c.editable && !c.unapplied).then_some(())
     });
     window.named("the preset settings page without changes");
+    // the other options (#48) drawn on the page: a control of each and the raw list, dropped with Discard
+    let mark = window.next;
+    window.app.session(|session| {
+        session.set_defcfg_options(DefcfgOptions {
+            block_unmapped_keys: true,
+            rapid_event_delay: 12,
+            raw: vec![RawOption {
+                name: "log-layer-changes".to_owned(),
+                value: "no".to_owned(),
+            }],
+            ..DefcfgOptions::default()
+        });
+    });
+    window.until("the other options", |e| {
+        matches!(e, Event::PresetSettings(Some(v)) if v.defcfg.rapid_event_delay == 12 && v.defcfg.raw.len() == 1)
+            .then_some(())
+    });
+    window.named("the preset settings page with the other options");
+    // a check box of the new section and the raw list's Set button, pressed as a click would
+    window.press("continueNoDevs");
+    window.until("the box checked", |e| {
+        matches!(e, Event::PresetSettings(Some(v)) if v.defcfg.continue_if_no_devs_found)
+            .then_some(())
+    });
+    window.press("setRawOptions");
+    // the session may tell the changes before the settings, so they are looked for from the first one
+    window.next = mark;
+    window.until("the unapplied options", |e| {
+        matches!(e, Event::Changes(c) if c.offers_apply()).then_some(())
+    });
+    window.press("discardChanges");
+    window.until("the options dropped", |e| {
+        matches!(e, Event::Changes(c) if c.editable && !c.unapplied).then_some(())
+    });
     window.press("keyboard");
 }
 
