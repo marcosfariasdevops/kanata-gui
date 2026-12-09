@@ -14,6 +14,9 @@ use kanata_gui_core::kanata::tcp::{KanataLink, TcpLink, Timing};
 use kanata_gui_core::service::systemctl::Systemctl;
 use kanata_gui_core::service::{UinputAccess, default_port, uinput_access};
 
+/// Finds the kanata binary to run, given the one the settings name, if any.
+pub type Find = Arc<dyn Fn(Option<&Path>) -> Located + Send + Sync>;
+
 /// Makes a link to kanata's TCP server on a port of 127.0.0.1.
 pub type Connect = Arc<dyn Fn(u16) -> Box<dyn KanataLink + Send> + Send + Sync>;
 
@@ -56,7 +59,7 @@ pub struct Parts<S> {
     pub connect: Connect,
     /// Finds the kanata binary to run, given the one the settings name, if any; called on a start, off the UI
     /// thread, since it runs the candidates.
-    pub kanata: Arc<dyn Fn(Option<&Path>) -> Located + Send + Sync>,
+    pub kanata: Find,
     /// Whether this login session can use /dev/uinput; read on a start.
     pub uinput: Arc<dyn Fn() -> UinputAccess + Send + Sync>,
     pub dirs: Dirs,
@@ -98,15 +101,13 @@ impl Parts<Systemctl> {
                 ))
             }),
             kanata: Arc::new(move |chosen| {
-                let found = match chosen {
-                    Some(path) => vec![Candidate {
+                let found = if let Some(path) = chosen {
+                    vec![Candidate {
                         origin: Origin::Setting,
                         path: path.to_owned(),
-                    }],
-                    None => {
-                        let path = env::var_os("PATH").unwrap_or_default();
-                        candidates(&path, Some(&home))
-                    }
+                    }]
+                } else {
+                    candidates(&env::var_os("PATH").unwrap_or_default(), Some(&home))
                 };
                 locate(&found, &Version::minimum())
             }),
