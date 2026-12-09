@@ -409,6 +409,14 @@ fn a_changed_device_option_is_a_restart() {
         &generated.replace("(defcfg", "(defcfg\n  log-layer-changes no")
     ));
     assert!(!reload_is_enough(None, true, &generated, None, active));
+    // generated, but the text it holds has no defcfg block of the app's
+    assert!(!reload_is_enough(
+        Some("(defsrc a)\n(deflayer x a)\n"),
+        true,
+        &generated,
+        None,
+        active
+    ));
     // text that merely holds the app's defcfg block is not the app's own
     assert!(!reload_is_enough(
         Some(&generated),
@@ -437,7 +445,7 @@ fn a_unit_that_does_not_start_is_reverted_at_once() {
 #[test]
 fn the_config_a_kanata_was_started_with_is_read_from_its_command_line() {
     let of = |args: &[&str]| config_of_cmdline(args.join("\0").as_bytes());
-    let mine = Some(PathBuf::from("/state/active.kbd"));
+    let mine = RunningConfig::File(PathBuf::from("/state/active.kbd"));
     assert_eq!(
         of(&[
             "/usr/bin/kanata",
@@ -449,17 +457,20 @@ fn the_config_a_kanata_was_started_with_is_read_from_its_command_line() {
         mine
     );
     assert_eq!(of(&["kanata", "-c", "/state/active.kbd"]), mine);
+    assert_eq!(of(&["kanata", "-c/state/active.kbd"]), mine);
+    assert_eq!(of(&["kanata", "-c=/state/active.kbd"]), mine);
     assert_eq!(of(&["kanata", "--cfg=/state/active.kbd"]), mine);
     // the first config is the one kanata starts on
     assert_eq!(
         of(&["kanata", "-c", "/a.kbd", "/b.kbd"]),
-        Some("/a.kbd".into())
+        RunningConfig::File("/a.kbd".into())
     );
+    // no config named: kanata runs its default one, which is not ours
+    assert_eq!(of(&["kanata", "--port", "5"]), RunningConfig::Default);
+    assert_eq!(of(&["kanata", "--cfg"]), RunningConfig::Default);
+    assert_eq!(config_of_cmdline(b""), RunningConfig::Default);
     // the program name is not an argument
-    assert_eq!(of(&["--cfg", "/x.kbd"]), None);
-    assert_eq!(of(&["kanata", "--port", "5"]), None);
-    assert_eq!(of(&["kanata", "--cfg"]), None);
-    assert_eq!(config_of_cmdline(b""), None);
+    assert_eq!(of(&["--cfg", "/x.kbd"]), RunningConfig::Default);
 }
 
 #[test]
@@ -474,7 +485,11 @@ fn the_running_config_is_read_from_the_process_table() {
     .unwrap();
     assert_eq!(
         running_config(&proc, 42),
-        Some(PathBuf::from("/home/u/mine.kbd"))
+        RunningConfig::File(PathBuf::from("/home/u/mine.kbd"))
     );
-    assert_eq!(running_config(&proc, 43), None);
+    fs::create_dir_all(proc.join("44")).unwrap();
+    fs::write(proc.join("44/cmdline"), b"kanata\0--port\05\0").unwrap();
+    assert_eq!(running_config(&proc, 44), RunningConfig::Default);
+    // a process that cannot be read says nothing
+    assert_eq!(running_config(&proc, 43), RunningConfig::Unknown);
 }

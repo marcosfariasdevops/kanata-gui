@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use crate::{Chain, GnomeSource, KdeSource, LayoutSource, SystemDefaultSource, TIMEOUT};
 use kanata_gui_core::about;
-use kanata_gui_core::apply;
+use kanata_gui_core::apply::{self, RunningConfig};
 use kanata_gui_core::conflict::{ProcFs, ProcessLister};
 use kanata_gui_core::kanata::locate::{BundledProblem, Located, Version, candidates, locate};
 use kanata_gui_core::kanata::tcp::{KanataLink, TcpLink, Timing};
@@ -113,7 +113,7 @@ pub struct Parts<S> {
     pub processes: Arc<dyn ProcessLister + Send + Sync>,
     /// The config file the kanata process with this pid was started with, when that can be read (not in a Flatpak,
     /// whose pids are not the host's).
-    pub running_config: Arc<dyn Fn(u32) -> Option<PathBuf> + Send + Sync>,
+    pub running_config: Arc<dyn Fn(u32) -> RunningConfig + Send + Sync>,
     /// The user's id, which tells their processes from someone else's.
     pub uid: u32,
     pub dirs: Dirs,
@@ -187,9 +187,11 @@ impl Parts<DbusSystemd> {
             processes: Arc::new(ProcFs::new(PathBuf::from("/proc"))),
             running_config: Arc::new(move |pid| {
                 // a Flatpak's pids are its own namespace's, not the host's
-                (!in_sandbox)
-                    .then(|| apply::running_config(Path::new("/proc"), pid))
-                    .flatten()
+                if in_sandbox {
+                    RunningConfig::Unknown
+                } else {
+                    apply::running_config(Path::new("/proc"), pid)
+                }
             }),
             uid: uid(&proc_status),
             dirs,

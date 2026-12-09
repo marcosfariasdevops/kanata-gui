@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
+use kanata_gui_core::apply::RunningConfig;
 use kanata_gui_core::kanata::tcp::fake::Conn;
 use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::{Action, Layer, LayerId, Preset};
@@ -1072,7 +1073,7 @@ impl Ui {
 
 /// kanata runs the default preset on trial after a key change: the class of the apply the session made, which tells
 /// whether it reloaded kanata or restarted it.
-fn class_of_apply(world: &World, before_apply: impl FnOnce()) -> Class {
+fn class_of_apply(world: &World, before_apply: impl FnOnce(&mut Ui)) -> Class {
     const KEY_CAPSLOCK: u16 = 58;
     let mut ui = Ui::start(world.parts());
     ui.session.change_settings(Settings {
@@ -1087,7 +1088,7 @@ fn class_of_apply(world: &World, before_apply: impl FnOnce()) -> Class {
     ui.changes("an editable preset", |c| c.editable && !c.unapplied);
     ui.session.set_key(KEY_CAPSLOCK, Action::NoOp);
     ui.changes("the change", |c| c.unapplied);
-    before_apply();
+    before_apply(&mut ui);
     ui.session.apply_changes();
     let applied = ui.until("the apply", |e| match e {
         Event::Applied(r) => Some(r.is_ok()),
@@ -1100,12 +1101,14 @@ fn class_of_apply(world: &World, before_apply: impl FnOnce()) -> Class {
         .class
 }
 
-/// A kanata that tells each connection it was reloaded from a file of someone else's, a moment after the start.
+/// A kanata that tells each connection it was reloaded from a file of someone else's, a moment after the start,
+/// then moves to the layer `marker`: the session hears the two in order, so the layer shows the reload was heard.
 fn reloaded_elsewhere(conn: &mut Conn) {
     conn.handshake();
     // after the start has taken its answer: what comes later is heard by the session
     std::thread::sleep(Duration::from_millis(100));
     conn.send("config_file_reload");
+    conn.send_raw("{\"LayerChange\":{\"new\":\"marker\"}}\n");
     while let Some(line) = conn.recv() {
         if line.contains("Reload") {
             conn.send("status_ok");
@@ -1119,26 +1122,37 @@ fn reloaded_elsewhere(conn: &mut Conn) {
 #[test]
 fn a_change_to_what_the_app_started_is_reloaded() {
     let world = World::new(hold);
-    assert_eq!(class_of_apply(&world, || {}), Class::Reload);
+    assert_eq!(class_of_apply(&world, |_| {}), Class::Reload);
 }
 
 #[test]
 fn a_reload_of_another_file_heard_by_the_session_makes_the_apply_a_restart() {
     let world = World::new(reloaded_elsewhere);
-    // the session's tick asks for the layer every 10 ms: it has heard the reload by then
-    let class = class_of_apply(&world, || std::thread::sleep(Duration::from_millis(300)));
+    let class = class_of_apply(&world, |ui| {
+        ui.state("the layer after the reload", |s| {
+            s.layer.as_deref() == Some("marker")
+        });
+    });
     assert_eq!(class, Class::Restart);
 }
 
 #[test]
 fn a_kanata_started_with_another_config_makes_the_apply_a_restart() {
     let world = World::new(hold);
-    *world.running_config.lock().unwrap() = Some("/home/user/mine.kbd".into());
-    let class = class_of_apply(&world, || std::thread::sleep(Duration::from_millis(300)));
-    assert_eq!(class, Class::Restart);
+    // the start reads the process's command line before it answers
+    *world.running_config.lock().unwrap() = RunningConfig::File("/home/user/mine.kbd".into());
+    assert_eq!(class_of_apply(&world, |_| {}), Class::Restart);
 
-    // a kanata on the app's own file is not one
+    // a command line with no config is kanata's default one
     let world = World::new(hold);
-    *world.running_config.lock().unwrap() = Some(world.dirs().state.join("active.kbd"));
-    assert_eq!(class_of_apply(&world, || {}), Class::Reload);
+    *world.running_config.lock().unwrap() = RunningConfig::Default;
+    assert_eq!(class_of_apply(&world, |_| {}), Class::Restart);
+
+    // a kanata on the app's own file is not one, and a command line that cannot be read says nothing
+    let world = World::new(hold);
+    *world.running_config.lock().unwrap() =
+        RunningConfig::File(world.dirs().state.join("active.kbd"));
+    assert_eq!(class_of_apply(&world, |_| {}), Class::Reload);
+    let world = World::new(hold);
+    assert_eq!(class_of_apply(&world, |_| {}), Class::Reload);
 }

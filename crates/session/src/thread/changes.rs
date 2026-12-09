@@ -167,20 +167,9 @@ where
             self.layout_check().current(),
         );
         self.link_port = port;
-        // the app wrote active.kbd when the preset kanata runs is an app preset; a text preset's file is its own
-        let running =
-            self.running_preset
-                .as_ref()
-                .or(self.remembered.value().active_preset.as_ref());
-        let previous_generated = running.is_some_and(|running| {
-            Store::open(&self.parts.dirs.config)
-                .and_then(|store| store.list())
-                .is_ok_and(|entries| {
-                    entries
-                        .iter()
-                        .any(|e| &e.name == running && e.kind == Kind::App)
-                })
-        });
+        // the app wrote active.kbd only when the preset kanata runs is an app preset; unknown (kanata was running when
+        // the app started) is the safe answer, a restart
+        let previous_generated = self.running_kind == Some(Kind::App);
         let countdown = Countdown {
             ctl: self.parts.ctl.clone(),
             length: apply::COUNTDOWN,
@@ -242,6 +231,7 @@ where
         let result = result.map(|(activated, link)| {
             log::info(&format!("applied preset {} on trial", activated.preset));
             self.running_preset = Some(activated.preset.clone());
+            self.running_kind = Some(Kind::App);
             // kanata now runs active.kbd, whatever it was reloaded from before
             self.last_reload = None;
             self.config_pid = None;

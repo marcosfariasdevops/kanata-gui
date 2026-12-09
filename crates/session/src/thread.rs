@@ -10,6 +10,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use kanata_gui_core::activate::{self, ACTIVE_FILE, Activated, Setup, activate};
+use kanata_gui_core::apply::RunningConfig;
 use kanata_gui_core::conflict::{self, ProcessLister};
 use kanata_gui_core::diagnostics::{self, Facts};
 use kanata_gui_core::edits::Edits;
@@ -27,7 +28,7 @@ use kanata_gui_core::service::{
 };
 use kanata_gui_core::settings::{Problem, Settings, Slot, State, WindowState};
 use kanata_gui_core::setup::{Outcome, Verb};
-use kanata_gui_core::store::{Loaded, Store};
+use kanata_gui_core::store::{Kind, Loaded, Store};
 use kanata_gui_core::text::{self, Message};
 use kanata_gui_core::xkb::Names;
 
@@ -292,6 +293,9 @@ struct Runner<S, E> {
     presets_sent: Option<kanata_gui_core::presets::List>,
     /// The preset the last start or apply ran, when this session ran one; else the remembered one is what runs.
     running_preset: Option<String>,
+    /// The kind of that preset, when this session ran it: what wrote active.kbd. None while kanata runs what an earlier
+    /// run of the app started.
+    running_kind: Option<Kind>,
     /// The layer [`Runner::active_layer`] found when the keyboard view was last made.
     last_active: Option<LayerId>,
     /// The last active layer of kanata's seen, which the shown layer follows when the setting is on; cleared when the
@@ -388,6 +392,7 @@ where
             listed: None,
             presets_sent: None,
             running_preset: None,
+            running_kind: None,
             last_active: None,
             followed: None,
             changes: Changes::default(),
@@ -960,6 +965,11 @@ where
         let result = result.map(|(activated, link)| {
             self.remember(&activated.preset);
             self.running_preset = Some(activated.preset.clone());
+            self.running_kind = Store::open(&self.parts.dirs.config)
+                .and_then(|store| store.list())
+                .ok()
+                .and_then(|entries| entries.into_iter().find(|e| e.name == activated.preset))
+                .map(|e| e.kind);
             // the unit runs active.kbd now
             self.last_reload = None;
             self.config_pid = None;
@@ -1185,7 +1195,9 @@ where
     fn poll(&mut self) {
         self.polled = Instant::now();
         let service = self.service();
-        self.state.unit = match service.status() {
+        let read = service.status_with_pid();
+        let pid = read.as_ref().map_or(0, |(_, pid)| *pid);
+        self.state.unit = match read.map(|(status, _)| status) {
             Ok(status @ Status::Failed { .. }) => {
                 // the journal is read once per failure, not at every poll; a read that failed is tried again
                 let journal = match &self.state.unit {
@@ -1201,15 +1213,17 @@ where
             Err(ServiceError::Systemd(e)) => Unit::Unreachable(e),
             Err(e) => Unit::Unreachable(SystemdError(e.to_string())),
         };
-        self.read_config();
+        self.read_config(pid);
         self.settle_link();
     }
 
-    /// Finds out once per run of kanata whether it runs active.kbd or a file the app did not write (a unit edited by
-    /// hand): kanata's protocol cannot be asked, so the command line of its process is. A foreign file marks the
-    /// next apply as a restart, as a `ConfigFileReload` from elsewhere does.
-    fn read_config(&mut self) {
-        if self.state.busy {
+    /// Finds out once per process of kanata whether it runs active.kbd or a file the app did not write (a unit edited by
+    /// hand, a command line with no config): kanata's protocol cannot be asked, so the command line of its process is,
+    /// from `/proc`, which a Flatpak cannot read for the host's pids (nothing is known there). A foreign config marks
+    /// the next apply as a restart, as a `ConfigFileReload` from elsewhere does. `pid` is the unit's, from the poll's
+    /// own read; a read that said nothing is tried again at the next poll.
+    fn read_config(&mut self, pid: u32) {
+        if self.parts.sandbox.is_flatpak() || self.state.busy {
             return;
         }
         if !self.state.unit.is_up() {
@@ -1217,23 +1231,24 @@ where
             self.last_reload = None;
             return;
         }
-        // a pid of 0 is a unit that has not forked its process yet: look again at the next poll
-        let Ok(pid) = self.service().main_pid() else {
-            return;
-        };
+        // a pid of 0 is a unit that has not forked its process yet
         if pid == 0 || self.config_pid == Some(pid) {
             return;
         }
+        let foreign = match (self.parts.running_config)(pid) {
+            RunningConfig::Unknown => return,
+            RunningConfig::File(path) if path == self.parts.dirs.state.join(ACTIVE_FILE) => None,
+            RunningConfig::File(path) => Some(path.to_string_lossy().into_owned()),
+            // kanata's own default path, a name no reload of ours can match
+            RunningConfig::Default => Some("(kanata's default config)".to_owned()),
+        };
         // a new process knows nothing of the reloads the last one heard
         if self.config_pid.replace(pid).is_some() {
             self.last_reload = None;
         }
-        let ours = self.parts.dirs.state.join(ACTIVE_FILE);
-        if let Some(path) = (self.parts.running_config)(pid)
-            && path != ours
-        {
-            log::info(&format!("kanata runs {}, not active.kbd", path.display()));
-            self.last_reload = Some(path.to_string_lossy().into_owned());
+        if let Some(path) = foreign {
+            log::info(&format!("kanata runs {path}, not active.kbd"));
+            self.last_reload = Some(path);
         }
     }
 

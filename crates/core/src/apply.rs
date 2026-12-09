@@ -13,8 +13,8 @@
 //! device options as the new one, and kanata was not reloaded from elsewhere since the last apply (ADR 0003, "Reload
 //! or restart"): kanata then reloads the file over its port and the call waits for `ReloadResult`. Anything else is
 //! restart-class, the safe default: a text preset, whose `defcfg` the app does not parse, a changed device option, an
-//! unexpected `ConfigFileReload` or a kanata that was started on another file, a unit that is not running. A reload kanata refuses, does not answer, or a kanata
-//! that dies after it is reverted at once, like a unit that does not start.
+//! unexpected `ConfigFileReload` or a kanata that was started on another file, a unit that is not running. A reload
+//! kanata refuses, does not answer, or a kanata that dies after it is reverted at once, like a unit that does not start.
 
 use std::fmt;
 use std::fs;
@@ -135,29 +135,45 @@ fn reload_is_enough(
         && defcfg::device_options(previous) == defcfg::device_options(new)
 }
 
-/// The config file a kanata was started with: the first value of `--cfg` (or `-c`) in its command line, as
-/// `/proc/<pid>/cmdline` holds it, arguments separated by NUL. `None` when it names none.
+/// What a kanata's command line says about the config it runs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RunningConfig {
+    /// It was started on this file: the first value of `--cfg` (or `-c`).
+    File(PathBuf),
+    /// The command line names none: kanata looks for its own default config, which is not active.kbd.
+    Default,
+    /// The command line could not be read (no such process, another pid namespace): nothing is known.
+    Unknown,
+}
+
+/// The config a kanata was started with, from `/proc/<pid>/cmdline`'s text: arguments separated by NUL, the first
+/// of which is the program. Reads `--cfg X`, `--cfg=X`, `-c X`, `-cX` and `-c=X`.
 #[must_use]
-pub fn config_of_cmdline(cmdline: &[u8]) -> Option<PathBuf> {
+pub fn config_of_cmdline(cmdline: &[u8]) -> RunningConfig {
     use std::ffi::OsStr;
     use std::os::unix::ffi::OsStrExt;
+    let file = |v: &[u8]| RunningConfig::File(PathBuf::from(OsStr::from_bytes(v)));
     let mut args = cmdline.split(|&b| b == 0).filter(|a| !a.is_empty()).skip(1);
     while let Some(arg) = args.next() {
         if arg == b"--cfg" || arg == b"-c" {
-            return args.next().map(|v| PathBuf::from(OsStr::from_bytes(v)));
+            return args.next().map_or(RunningConfig::Default, file);
         }
         if let Some(v) = arg.strip_prefix(b"--cfg=") {
-            return Some(PathBuf::from(OsStr::from_bytes(v)));
+            return file(v);
+        }
+        if let Some(v) = arg.strip_prefix(b"-c").filter(|_| !arg.starts_with(b"--")) {
+            return file(v.strip_prefix(b"=").unwrap_or(v));
         }
     }
-    None
+    RunningConfig::Default
 }
 
-/// The config file the process `pid` runs, read from `proc_root` (`/proc`): what kanata was started with, which
+/// The config the process `pid` runs, read from `proc_root` (`/proc`): what kanata was started with, which
 /// kanata's protocol cannot be asked (it only announces a reload).
 #[must_use]
-pub fn running_config(proc_root: &Path, pid: u32) -> Option<PathBuf> {
-    config_of_cmdline(&fs::read(proc_root.join(pid.to_string()).join("cmdline")).ok()?)
+pub fn running_config(proc_root: &Path, pid: u32) -> RunningConfig {
+    fs::read(proc_root.join(pid.to_string()).join("cmdline"))
+        .map_or(RunningConfig::Unknown, |text| config_of_cmdline(&text))
 }
 
 /// The text of `path`, or `None` when there is no file.
