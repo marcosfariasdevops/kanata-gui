@@ -2,7 +2,7 @@
 //!
 //! The values come from what other modules found (the kanata binary, [`locate`](crate::kanata::locate); other kanata,
 //! [`conflict`](crate::conflict); the desktop's XKB layout, [`xkb`](crate::xkb)); this module decides whether each one
-//! passes, what the user reads of it and what the page offers. The session sequences them and adds the keyboard access.
+//! passes, what the user reads of it and what the page offers (the session words the kanata found, as a start does). The session sequences them and adds the keyboard access.
 
 use std::path::{Path, PathBuf};
 
@@ -15,14 +15,11 @@ use crate::xkb::Names;
 /// The kanata binary the app would run.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum KanataCheck {
-    /// A kanata new enough and with its TCP server. `bundled_problem` says why the one the package brings was passed
-    /// over, when this is another: the installation is broken although this one runs.
-    Ready {
-        version: String,
-        bundled_problem: Option<String>,
-    },
+    /// A kanata new enough and with its TCP server. One found in place of a broken bundled kanata passes too: the
+    /// session's notice of the installation says so.
+    Ready { version: String },
     /// No usable kanata: what the search found. `chosen` when it is the binary the settings name, which the bundled one
-    /// can replace; otherwise the package's own kanata cannot be used, a broken installation.
+    /// can replace; otherwise what the package brings cannot be used (`Located::BrokenInstall`), or nothing was found.
     Unusable { located: Located, chosen: bool },
 }
 
@@ -34,11 +31,9 @@ impl KanataCheck {
             Located::Found {
                 version,
                 tcp_server: true,
-                bundled_problem,
                 ..
             } => Self::Ready {
                 version: version.to_string(),
-                bundled_problem,
             },
             located => Self::Unusable { located, chosen },
         }
@@ -53,52 +48,6 @@ impl KanataCheck {
     #[must_use]
     pub const fn offers_bundled(&self) -> bool {
         matches!(self, Self::Unusable { chosen: true, .. })
-    }
-
-    /// What the user reads of it.
-    #[must_use]
-    pub fn message(&self) -> Message {
-        match self {
-            Self::Ready {
-                version,
-                bundled_problem: None,
-            } => Message::CheckKanataReady {
-                version: version.clone(),
-            },
-            Self::Ready {
-                version,
-                bundled_problem: Some(reason),
-            } => Message::CheckKanataBundledBroken {
-                version: version.clone(),
-                reason: reason.clone(),
-            },
-            Self::Unusable {
-                located: Located::Broken { path, reason },
-                chosen: false,
-            } => Message::CheckBrokenInstall {
-                path: path.display().to_string(),
-                reason: reason.clone(),
-            },
-            Self::Unusable { located, .. } => match located {
-                Located::NotFound { .. } => Message::KanataNotFound,
-                Located::Found { path, .. } => Message::KanataNoTcpServer {
-                    path: path.display().to_string(),
-                },
-                Located::TooOld {
-                    path,
-                    version,
-                    minimum,
-                } => Message::KanataTooOld {
-                    path: path.display().to_string(),
-                    version: version.to_string(),
-                    minimum: minimum.to_string(),
-                },
-                Located::Broken { path, reason } => Message::KanataBroken {
-                    path: path.display().to_string(),
-                    reason: reason.clone(),
-                },
-            },
-        }
     }
 }
 
@@ -198,7 +147,7 @@ pub fn kanata_config(dir: &Path) -> Option<PathBuf> {
 mod tests {
     use super::*;
     use crate::conflict::{Finding, Kind};
-    use crate::kanata::locate::Version;
+    use crate::kanata::locate::{BundledProblem, Version};
     use crate::service::Scope;
 
     fn version(text: &str) -> Version {
@@ -206,100 +155,68 @@ mod tests {
     }
 
     #[test]
-    fn a_kanata_with_its_tcp_server_passes() {
-        let check = KanataCheck::new(
-            Located::Found {
+    fn a_kanata_with_its_tcp_server_passes_even_in_place_of_a_broken_bundled_one() {
+        for bundled_problem in [
+            None,
+            Some(BundledProblem::Missing {
                 path: "/usr/libexec/kanata-gui/kanata".into(),
-                version: version("1.12.0"),
-                tcp_server: true,
-                bundled_problem: None,
-            },
-            false,
-        );
-        assert!(check.passed());
-        assert!(!check.offers_bundled());
-        assert_eq!(
-            check.message(),
-            Message::CheckKanataReady {
-                version: "1.12.0".into()
-            }
-        );
+            }),
+        ] {
+            let check = KanataCheck::new(
+                Located::Found {
+                    path: "/usr/bin/kanata".into(),
+                    version: version("1.12.0"),
+                    tcp_server: true,
+                    bundled_problem,
+                },
+                false,
+            );
+            assert_eq!(
+                check,
+                KanataCheck::Ready {
+                    version: "1.12.0".into()
+                }
+            );
+            assert!(check.passed());
+            assert!(!check.offers_bundled());
+        }
     }
 
     #[test]
-    fn a_broken_bundled_kanata_is_a_broken_installation_even_when_another_runs() {
+    fn a_broken_installation_fails_and_offers_nothing_to_replace_it() {
         let check = KanataCheck::new(
-            Located::Broken {
+            Located::BrokenInstall(BundledProblem::Missing {
                 path: "/usr/libexec/kanata-gui/kanata".into(),
-                reason: "missing".into(),
-            },
+            }),
             false,
         );
         assert!(!check.passed());
         assert!(!check.offers_bundled());
-        assert!(matches!(
-            check.message(),
-            Message::CheckBrokenInstall { .. }
-        ));
-        let other = KanataCheck::new(
-            Located::Found {
-                path: "/usr/bin/kanata".into(),
-                version: version("1.12.0"),
-                tcp_server: true,
-                bundled_problem: Some("missing".into()),
-            },
-            false,
-        );
-        assert!(other.passed());
-        assert!(matches!(
-            other.message(),
-            Message::CheckKanataBundledBroken { .. }
-        ));
     }
 
     #[test]
-    fn a_chosen_kanata_too_old_or_without_its_tcp_server_offers_the_bundled_one() {
-        let too_old = KanataCheck::new(
+    fn a_chosen_kanata_too_old_without_its_tcp_server_or_broken_offers_the_bundled_one() {
+        for located in [
             Located::TooOld {
                 path: "/opt/kanata".into(),
                 version: version("1.6.0"),
                 minimum: version("1.12.0"),
             },
-            true,
-        );
-        assert!(!too_old.passed());
-        assert!(too_old.offers_bundled());
-        assert_eq!(
-            too_old.message(),
-            Message::KanataTooOld {
-                path: "/opt/kanata".into(),
-                version: "1.6.0".into(),
-                minimum: "1.12.0".into()
-            }
-        );
-        let no_tcp = KanataCheck::new(
             Located::Found {
                 path: "/opt/kanata".into(),
                 version: version("1.12.0"),
                 tcp_server: false,
                 bundled_problem: None,
             },
-            true,
-        );
-        assert!(!no_tcp.passed());
-        assert!(no_tcp.offers_bundled());
-        assert!(matches!(
-            no_tcp.message(),
-            Message::KanataNoTcpServer { .. }
-        ));
-        let broken = KanataCheck::new(
             Located::Broken {
                 path: "/opt/kanata".into(),
                 reason: "exec format error".into(),
             },
-            true,
-        );
-        assert!(matches!(broken.message(), Message::KanataBroken { .. }));
+        ] {
+            let check = KanataCheck::new(located, true);
+            assert!(!check.passed());
+            assert!(check.offers_bundled());
+        }
     }
 
     #[test]

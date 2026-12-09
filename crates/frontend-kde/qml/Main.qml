@@ -134,6 +134,7 @@ Kirigami.ApplicationWindow {
 
         actions: [
             Kirigami.Action {
+                objectName: "checks"
                 text: Words.goChecks
                 icon.name: "checkmark"
                 checkable: true
@@ -144,6 +145,7 @@ Kirigami.ApplicationWindow {
                 }
             },
             Kirigami.Action {
+                objectName: "keyboard"
                 text: Words.goKeyboard
                 // the main page waits for the checks
                 enabled: checks.passed
@@ -159,6 +161,7 @@ Kirigami.ApplicationWindow {
                 separator: true
             },
             Kirigami.Action {
+                objectName: "about"
                 text: Words.goAbout
                 icon.name: "help-about"
                 checkable: true
@@ -169,6 +172,7 @@ Kirigami.ApplicationWindow {
                 }
             },
             Kirigami.Action {
+                objectName: "quit"
                 text: Words.quit
                 icon.name: "application-exit"
                 shortcut: StandardKey.Quit
@@ -188,6 +192,7 @@ Kirigami.ApplicationWindow {
         standardButtons: KirigamiDialogs.PromptDialog.Cancel
         customFooterActions: [
             Kirigami.Action {
+                objectName: "quitConfirmed"
                 text: Words.quitButton
                 icon.name: "application-exit"
                 onTriggered: {

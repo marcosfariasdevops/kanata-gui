@@ -183,7 +183,7 @@ impl ffi::Checks {
     fn show(mut self: Pin<&mut Self>, checks: &Checks) {
         self.as_mut().set_kanata_passed(checks.kanata.passed());
         self.as_mut()
-            .set_kanata_text(text(&checks.kanata.message()));
+            .set_kanata_text(text(&checks.kanata_message()));
         self.as_mut()
             .set_offers_bundled(checks.kanata.offers_bundled());
         self.as_mut()

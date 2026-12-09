@@ -567,6 +567,48 @@ msgstr ""
 
 #: crates/core/src/text/message.rs
 msgctxt ""
+"@info:status the package's own kanata cannot be used and no other was found"
+msgid ""
+"The installation is broken: the kanata that comes with the app cannot be "
+"used. Reinstall the app's package."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a notice; {path} is a file; the kanata that comes with the app "
+"cannot be used"
+msgid ""
+"The kanata that comes with the app cannot be used, so the app uses the one "
+"at {path}. Reinstall the app's package to use its own."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why the kanata that comes with the app cannot be used; {path} "
+"is a file"
+msgid "{path} is missing or cannot be run"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why the kanata that comes with the app cannot be used; {path} "
+"is a file, the others kanata versions"
+msgid "{path} is kanata {version}; the app needs {minimum} or newer"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why the kanata that comes with the app cannot be used; {path} "
+"is a file, {reason} the system's own message"
+msgid "{path} does not run: {reason}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
 "@info:status where the key labels come from: the desktop does not report its "
 "keyboard layout"
 msgid ""
@@ -797,26 +839,6 @@ msgstr ""
 #, rust-format
 msgctxt "@info:status kanata can run; {version} is its version"
 msgid "kanata {version} is ready"
-msgstr ""
-
-#: crates/core/src/text/message.rs
-#, rust-format
-msgctxt ""
-"@info:status another kanata runs in place of the bundled one; {version} is "
-"its version, {reason} why the bundled one cannot be used, in English"
-msgid ""
-"kanata {version} is ready, but the installation is broken: the kanata it "
-"brings cannot be used ({reason}). Reinstall the package kanata-gui-common."
-msgstr ""
-
-#: crates/core/src/text/message.rs
-#, rust-format
-msgctxt ""
-"@info:status the bundled kanata cannot be used; {path} is a file, {reason} "
-"why, in English"
-msgid ""
-"The installation is broken: the kanata at {path} cannot be used ({reason}). "
-"Reinstall the package kanata-gui-common."
 msgstr ""
 
 #: crates/core/src/text/message.rs

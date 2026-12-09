@@ -29,7 +29,7 @@ use kanata_gui_core::xkb::Names;
 use crate::layout::{Found, Layout};
 use crate::parts::{Find, Parts};
 use crate::state::{
-    Access, Checks, Event, KanataState, Link, Order, QuitNote, StartError, StopError, Unit,
+    Access, Checks, Event, KanataState, Link, Notice, Order, QuitNote, StartError, StopError, Unit,
 };
 
 /// How often a link's thread looks whether it should stop.
@@ -57,7 +57,7 @@ pub(crate) enum Input {
     /// Write the physical layout the user picked to the settings.
     PickLayout(LayoutId),
     /// The checks' look with this generation ended: what it found, or nothing when its thread ended without an answer.
-    Looked(u64, Option<(KanataCheck, Vec<OtherKanata>)>),
+    Looked(u64, Option<(Located, Vec<OtherKanata>)>),
     /// The stop of another kanata's unit ended.
     OtherStopped(String, Result<(), SystemdError>),
     /// The session was dropped.
@@ -168,9 +168,12 @@ struct Runner<S, E> {
     stop_failed: Option<Message>,
     /// kanata's own config, as last looked for.
     kanata_config: Option<std::path::PathBuf>,
-    /// The generation of the look under way, and whether one (or a stop of another kanata) is.
+    /// The generation of the last look, whose answer is the one that counts, and of the last one answered: a look is
+    /// under way while they differ.
     look: u64,
-    looking: bool,
+    answered: u64,
+    /// A stop of another kanata's unit is under way.
+    stopping: bool,
     /// The checks sent last.
     checks: Option<Checks>,
     generation: u64,
@@ -186,6 +189,8 @@ struct Runner<S, E> {
     remembered: Slot<State>,
     /// The frontend's own window, when it keeps one.
     window: Option<Slot<WindowState>>,
+    /// The notice about the kanata program sent last.
+    notice: Option<Notice>,
     /// The port the link goes to: the one the last start used, or the setting at start-up. A change of the setting
     /// is for the next start.
     link_port: u16,
@@ -246,7 +251,8 @@ where
             stop_failed: None,
             kanata_config: None,
             look: 0,
-            looking: false,
+            answered: 0,
+            stopping: false,
             checks: None,
             generation: 0,
             watch: None,
@@ -254,6 +260,7 @@ where
             polled: Instant::now(),
             journal_stale: true,
             link_port,
+            notice: None,
             settings,
             remembered,
             window,
@@ -289,18 +296,24 @@ where
         self.read_access();
         // the first checks are whole before the window shows, so the frontend knows whether its main page waits
         self.kanata_config = first_run::kanata_config(&self.parts.dirs.kanata_config);
-        (self.kanata_check, self.others) = look(
+        let chosen = self.settings.value().kanata.clone();
+        let (found, others) = look(
             &self.parts.kanata,
-            self.settings.value().kanata.as_deref(),
+            chosen.as_deref(),
             &*self.parts.systemd,
             &*self.parts.processes,
             self.parts.uid,
         );
+        self.kanata_check = KanataCheck::new(found.clone(), chosen.is_some());
+        self.others = others;
         self.publish_checks();
         if let Some(window) = &self.window {
             (self.emit)(Event::Window(Order::Restore(*window.value())));
         }
         (self.emit)(Event::Window(Order::Show));
+        // the first one is told even when there is nothing to show: the frontend knows the search ended
+        self.notice = Notice::of(&found);
+        (self.emit)(Event::Installation(self.notice.clone()));
         loop {
             let left = self.parts.tick.saturating_sub(self.ticked.elapsed());
             match inputs.recv_timeout(left) {
@@ -338,7 +351,7 @@ where
             stop_failed: self.stop_failed.clone(),
             layout: self.layout_check(),
             config: self.kanata_config.clone(),
-            busy: self.looking,
+            busy: self.look != self.answered || self.stopping,
         };
         if self.checks.as_ref() != Some(&checks) {
             self.checks = Some(checks.clone());
@@ -347,12 +360,8 @@ where
     }
 
     /// Looks again, on its own thread, for the kanata to run and for other kanata; kanata's own config is looked for at
-    /// once. Ignored while a look or a stop of another kanata runs.
+    /// once. A look under way is left to end, and its answer ignored.
     fn look_again(&mut self) {
-        if self.looking {
-            return;
-        }
-        self.looking = true;
         self.look += 1;
         self.kanata_config = first_run::kanata_config(&self.parts.dirs.kanata_config);
         let (find, chosen, systemd, processes, uid, generation) = (
@@ -375,10 +384,10 @@ where
 
     /// Stops and disables another kanata's user unit on its own thread, then looks again.
     fn stop_other(&mut self, unit: String) {
-        if self.looking {
+        if self.stopping {
             return;
         }
-        self.looking = true;
+        self.stopping = true;
         let systemd = self.parts.systemd.clone();
         let answer = Answer {
             input: self.input.clone(),
@@ -483,6 +492,15 @@ where
             .unwrap_or(self.parts.default_port)
     }
 
+    /// Tells the frontend what a search found, when it is not what it was told before.
+    fn tell_installation(&mut self, found: &Located) {
+        let notice = Notice::of(found);
+        if self.notice != notice {
+            self.notice.clone_from(&notice);
+            (self.emit)(Event::Installation(notice));
+        }
+    }
+
     fn change_settings(&mut self, settings: Settings) {
         let new_kanata = settings.kanata != self.settings.value().kanata;
         if let Err(problem) = self.settings.set(settings) {
@@ -557,15 +575,17 @@ where
             Input::StopOther(unit) => self.stop_other(unit),
             Input::Looked(generation, found) => {
                 if generation == self.look {
-                    self.looking = false;
-                    if let Some((kanata, others)) = found {
-                        self.kanata_check = kanata;
+                    self.answered = generation;
+                    if let Some((found, others)) = found {
+                        let chosen = self.settings.value().kanata.is_some();
+                        self.kanata_check = KanataCheck::new(found.clone(), chosen);
                         self.others = others;
+                        self.tell_installation(&found);
                     }
                 }
             }
             Input::OtherStopped(unit, result) => {
-                self.looking = false;
+                self.stopping = false;
                 self.stop_failed = result.err().map(|e| Message::CheckStopFailed {
                     unit,
                     detail: e.to_string(),
@@ -874,8 +894,7 @@ fn look<S: Systemd>(
     systemd: &S,
     processes: &(dyn ProcessLister + Send + Sync),
     uid: u32,
-) -> (KanataCheck, Vec<OtherKanata>) {
-    let kanata = KanataCheck::new(find(chosen), chosen.is_some());
+) -> (Located, Vec<OtherKanata>) {
     let others = first_run::others(&conflict::detect(systemd, processes, uid, &[]));
-    (kanata, others)
+    (find(chosen), others)
 }

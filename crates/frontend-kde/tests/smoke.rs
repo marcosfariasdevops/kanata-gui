@@ -1,0 +1,377 @@
+//! The smoke test of the KDE frontend: the window's QML, run offscreen on the session's fakes through what a user meets
+//! (kanata not there, the notice of a kanata used in place of the bundled one, the first-run checks with the layout picked
+//! there, every physical layout drawn, kanata
+//! running and stopped, a start that fails and a unit that failed with its journal, the About page, the Quit question),
+//! logs no warning but the ones on [`KNOWN`]. The logic is the session's and the headless scenario's (docs/testing.md);
+//! this proves that the QML loads and binds.
+//!
+//! It starts itself again as a child with `QT_QPA_PLATFORM=offscreen`, which runs the window on its main thread and
+//! presses the window's actions by their `objectName`; then it reads what Qt logged on the child's stderr, each message
+//! headed by [`MARK`] (`QT_MESSAGE_PATTERN`).
+
+use std::cell::RefCell;
+use std::io::Read as _;
+use std::path::PathBuf;
+use std::process::{Command, ExitCode, Stdio};
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use kanata_gui_core::kanata::locate::{BundledProblem, Located};
+use kanata_gui_core::layout::LayoutId;
+use kanata_gui_core::preset::{Action, Preset};
+use kanata_gui_core::store::Store;
+use kanata_gui_kde::App;
+use kanata_gui_session::fake::{World, hold};
+use kanata_gui_session::{Event, KanataState, Link, Order, Settings, Unit};
+
+/// Set in the child's environment: run the window.
+const CHILD: &str = "KANATA_GUI_SMOKE_CHILD";
+/// What heads each message Qt logs in the child.
+const MARK: &str = "qt-log";
+/// A guard against a hang, never the rule under test: far longer than a loaded machine needs.
+const WAIT: Duration = Duration::from_secs(60);
+/// The same guard on the whole child, its teardown included.
+const CHILD_WAIT: Duration = Duration::from_secs(180);
+/// How long the window runs after a step, for the bindings, the layouts and the page transitions it starts.
+const SETTLE: Duration = Duration::from_millis(150);
+
+/// Warnings that are not the app's, each as the parts a message holds and why it is not ours: Kirigami's own, on a
+/// window that uses it as documented, and the offscreen platform's. Any other warning fails the test. The parts leave out
+/// line numbers, which move with Kirigami's version.
+const KNOWN: &[(&[&str], &str)] = &[
+    (
+        &["QML KeyboardPage: Created graphical object was not placed in the graphics scene."],
+        "the page is the app's, the warning PageRow's: pageStack.push(component) has Kirigami create the page with a \
+         parent that is not an Item and only then place it, the documented way to push a page",
+    ),
+    (
+        &["QML AboutPage: Created graphical object was not placed in the graphics scene."],
+        "as the Keyboard page: PageRow's",
+    ),
+    (
+        &["QML ChecksPage: Created graphical object was not placed in the graphics scene."],
+        "as the Keyboard page: PageRow's",
+    ),
+    (
+        &["This plugin does not support raise()"],
+        "the offscreen platform the test runs on has no window stacking; the window raises itself when the session says to show",
+    ),
+    (
+        &[
+            "kirigami/templates/Avatar.qml",
+            "Unable to assign double to QSizeF",
+        ],
+        "Kirigami's Avatar assigns a number to its image's sourceSize (AboutPage's authors)",
+    ),
+    (
+        &[
+            "Could not find any constructor for value type QQmlSizeFValueType to call with value QVariant(double, ",
+        ],
+        "the same assignment of Avatar's, as the QML engine reports it",
+    ),
+    (
+        &[
+            "kirigami/AboutItem.qml",
+            "Binding loop detected for property \"implicitHeight\"",
+        ],
+        "AboutItem's licence sheet sizes itself from its own content",
+    ),
+    (
+        &[
+            "kirigami/templates/OverlaySheet.qml",
+            "Binding loop detected for property \"shortHeaderMargins\"",
+        ],
+        "OverlaySheet's header button, in AboutItem's licence sheet",
+    ),
+    (
+        &[
+            "kirigami/AboutItem.qml",
+            "TypeError: Cannot read property 'height' of null",
+        ],
+        "AboutItem's licence sheet reads its header before it has one",
+    ),
+];
+
+const KEY_CAPSLOCK: u16 = 58;
+const KEY_ESC: u16 = 1;
+
+fn main() -> ExitCode {
+    if std::env::var_os(CHILD).is_some() {
+        child();
+    }
+    parent()
+}
+
+/// Runs the child and fails on a warning it logged that is not on [`KNOWN`].
+fn parent() -> ExitCode {
+    let exe = std::env::current_exe().expect("the test's own path");
+    let mut child = Command::new(exe)
+        .env(CHILD, "1")
+        .env("QT_QPA_PLATFORM", "offscreen")
+        // why: without it Qt logs to the journal, not stderr, when stderr is not a terminal
+        .env("QT_FORCE_STDERR_LOGGING", "1")
+        .env(
+            "QT_MESSAGE_PATTERN",
+            format!("{MARK} %{{type}}: %{{if-category}}%{{category}}: %{{endif}}%{{message}}"),
+        )
+        // why: a developer's own settings would hide warnings or change what is drawn
+        .env_remove("QT_LOGGING_RULES")
+        .env_remove("QT_FATAL_WARNINGS")
+        .env_remove("QT_QPA_PLATFORMTHEME")
+        .env_remove("QT_QUICK_CONTROLS_STYLE")
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("the child starts");
+    let mut pipe = child.stderr.take().expect("the child's stderr");
+    let reader = std::thread::spawn(move || {
+        let mut text = Vec::new();
+        // why: a read that fails ends what is read; what came before it is still shown
+        pipe.read_to_end(&mut text).ok();
+        String::from_utf8_lossy(&text).into_owned()
+    });
+    let end = Instant::now() + CHILD_WAIT;
+    let status = loop {
+        if let Some(status) = child.try_wait().expect("the child's status") {
+            break Some(status);
+        }
+        if Instant::now() >= end {
+            // why: the child is stopped because it hangs; a kill that fails finds it already gone
+            child.kill().ok();
+            child.wait().ok();
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    let stderr = reader.join().expect("the child's stderr is read");
+    let Some(status) = status.filter(std::process::ExitStatus::success) else {
+        eprintln!("smoke: the window's run failed or hung ({status:?}):\n{stderr}");
+        return ExitCode::FAILURE;
+    };
+    let unexpected = unexpected(&stderr);
+    if unexpected.is_empty() {
+        println!("smoke: the window ran ({status}) with no warning of its own");
+        return ExitCode::SUCCESS;
+    }
+    eprintln!(
+        "smoke: {} warnings that are not on KNOWN:",
+        unexpected.len()
+    );
+    for message in unexpected {
+        eprintln!("{message}");
+    }
+    ExitCode::FAILURE
+}
+
+/// The messages in `stderr` that fail the test: every one but Qt's debug and info and the known warnings. A line that
+/// does not start with [`MARK`] goes on the message before it, or is a message of its own (output that is not Qt's).
+fn unexpected(stderr: &str) -> Vec<String> {
+    let mut messages: Vec<String> = Vec::new();
+    for line in stderr.lines() {
+        match messages.last_mut() {
+            Some(last) if !line.starts_with(MARK) => {
+                last.push('\n');
+                last.push_str(line);
+            }
+            _ => messages.push(line.to_owned()),
+        }
+    }
+    let quiet = [format!("{MARK} debug: "), format!("{MARK} info: ")];
+    messages
+        .into_iter()
+        .filter(|m| !quiet.iter().any(|q| m.starts_with(q.as_str())))
+        .filter(|m| {
+            !KNOWN
+                .iter()
+                .any(|(parts, _)| parts.iter().all(|part| m.contains(part)))
+        })
+        .collect()
+}
+
+/// The window on its fakes, and the session's events as its bridges got them.
+struct Window {
+    app: App,
+    seen: Rc<RefCell<Vec<Event>>>,
+    /// Where [`Window::until`] looks next in `seen`.
+    next: usize,
+}
+
+impl Window {
+    fn open(world: &World) -> Self {
+        // the bundled kanata is missing and the one the world has is used in its place: the header's notice shows
+        let mut parts = world.parts();
+        let locate = parts.kanata.clone();
+        parts.kanata = Arc::new(move |chosen| match locate(chosen) {
+            Located::Found {
+                path,
+                version,
+                tcp_server,
+                ..
+            } => Located::Found {
+                path,
+                version,
+                tcp_server,
+                bundled_problem: Some(BundledProblem::Missing {
+                    path: PathBuf::from("/usr/libexec/kanata-gui/kanata"),
+                }),
+            },
+            other => other,
+        });
+        let app = App::new(parts);
+        assert!(app.loaded(), "the window's QML did not load");
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        let log = seen.clone();
+        app.listen(move |event| {
+            log.borrow_mut().push(event.clone());
+            true
+        });
+        Self { app, seen, next: 0 }
+    }
+
+    /// Runs the window until an event `wanted` takes, after the one the last call found.
+    fn until<T>(&mut self, what: &str, wanted: impl Fn(&Event) -> Option<T>) -> T {
+        let end = Instant::now() + WAIT;
+        loop {
+            loop {
+                // why: a statement of its own, so the borrow ends before the window runs and its listener pushes
+                let event = self.seen.borrow().get(self.next).cloned();
+                let Some(event) = event else { break };
+                self.next += 1;
+                if let Some(found) = wanted(&event) {
+                    self.settle();
+                    return found;
+                }
+            }
+            assert!(Instant::now() < end, "no {what} within {WAIT:?}");
+            self.app.process_events();
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    fn state(&mut self, what: &str, wanted: impl Fn(&KanataState) -> bool) -> KanataState {
+        self.until(what, |event| match event {
+            Event::Kanata(state) if !state.busy && wanted(state) => Some(state.clone()),
+            _ => None,
+        })
+    }
+
+    /// Runs the window for [`SETTLE`].
+    fn settle(&self) {
+        let end = Instant::now() + SETTLE;
+        while Instant::now() < end {
+            self.app.process_events();
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// Triggers the window's action named `name`, as a click does, and lets the window run.
+    fn press(&self, name: &str) {
+        assert!(
+            self.app.trigger(name),
+            "the window has no enabled action {name}"
+        );
+        self.settle();
+    }
+}
+
+/// The window's run: each step waits for the session's event that the QML then shows.
+fn child() -> ! {
+    // a panic on any thread, the session's included, ends the run, so the parent sees it fail
+    let report = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        report(info);
+        std::process::exit(101);
+    }));
+    let world = World::new(hold);
+    world.systemd.set_journal(&["kanata[1]: error in config"]);
+    let mut window = Window::open(&world);
+
+    // start-up: kanata is not there, and the window opens on the checks, since the layout is not picked yet
+    window.state("the first state", |s| s.unit == Unit::NotInstalled);
+    window.until("the window to show", |e| {
+        matches!(e, Event::Window(Order::Show)).then_some(())
+    });
+    window.until("the notice of the kanata found", |e| {
+        matches!(e, Event::Installation(Some(_))).then_some(())
+    });
+
+    // the checks: run again, the guessed layout kept, then on to the keyboard page
+    window.press("checkAgain");
+    window.until("the checks run again", |e| {
+        matches!(e, Event::Checks(c) if !c.busy).then_some(())
+    });
+    window.press("useThisLayout");
+    window.until("the checks passed", |e| {
+        matches!(e, Event::Checks(c) if c.passed()).then_some(())
+    });
+    window.press("checksContinue");
+
+    // every physical layout drawn, the one picked on the checks (ANSI, from the fallback layout) last again
+    for layout in LayoutId::ALL.into_iter().skip(1).chain([LayoutId::Ansi]) {
+        window.app.session(|session| {
+            session.change_settings(Settings {
+                layout: Some(layout),
+                ..Settings::default()
+            });
+        });
+        window.until("the settings", |e| {
+            matches!(e, Event::Settings(s) if s.layout == Some(layout)).then_some(())
+        });
+        window.until("the keyboard", |e| {
+            matches!(e, Event::Keyboard(_)).then_some(())
+        });
+    }
+
+    // a preset that remaps a key, running: the remapped key drawn as such
+    let mut preset = Preset::new(LayoutId::Iso);
+    preset.layers[0]
+        .keys
+        .insert(KEY_CAPSLOCK, Action::Key { code: KEY_ESC });
+    Store::open(&world.dirs().config)
+        .and_then(|store| store.save("caps", &preset))
+        .expect("the preset is saved");
+    window.press("start");
+    window.state("kanata running", |s| {
+        s.unit == Unit::Running && matches!(s.link, Link::Connected { .. })
+    });
+    window.until("the preset's keyboard", |e| {
+        matches!(e, Event::Keyboard(view) if view.layer.is_some()).then_some(())
+    });
+
+    window.press("stop");
+    window.state("kanata stopped", |s| s.unit == Unit::Stopped);
+
+    // a start that fails, then the unit failed after systemd's retries, with its journal
+    world.systemd.set_crashing(true);
+    window.press("start");
+    window.until("the failed start", |e| {
+        matches!(e, Event::Started(Err(_))).then_some(())
+    });
+    for _ in 0..4 {
+        world.systemd.advance();
+    }
+    window.state("kanata failed", |s| matches!(s.unit, Unit::Failed { .. }));
+    window.press("showJournal");
+
+    // the pages of the drawer
+    window.press("about");
+    window.press("checks");
+    window.press("keyboard");
+
+    // Quit while kanata runs asks first
+    world.systemd.set_crashing(false);
+    window.press("start");
+    window.state("kanata running again", |s| s.unit == Unit::Running);
+    window.press("quit");
+    window.until("the Quit question", |e| {
+        matches!(e, Event::Window(Order::ConfirmQuit(_))).then_some(())
+    });
+    window.press("quitConfirmed");
+    window.until("the order to quit", |e| {
+        matches!(e, Event::Window(Order::Quit { .. })).then_some(())
+    });
+    // why: the window and the application go before the process ends; exiting with them alive crashes in Qt's teardown
+    drop(window);
+    std::process::exit(0)
+}

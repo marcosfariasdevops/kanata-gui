@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use kanata_gui_core::activate::{self, Activated};
 use kanata_gui_core::first_run::{KanataCheck, LayoutCheck, OtherKanata};
-use kanata_gui_core::kanata::locate::Located;
+use kanata_gui_core::kanata::locate::{BundledProblem, Located};
 use kanata_gui_core::keyboard::KeyboardView;
 use kanata_gui_core::sandbox::UinputSetup;
 use kanata_gui_core::service::{FailReason, ServiceError, Status, SystemdError, UinputAccess};
@@ -265,6 +265,7 @@ impl StartError {
                 path: path.display().to_string(),
                 reason: reason.clone(),
             },
+            Self::NoKanata(Located::BrokenInstall(problem)) => bundled_message(problem),
             Self::Activate(e) => e.message(),
             Self::Interrupted => Message::StartInterrupted,
         }
@@ -366,6 +367,19 @@ impl Checks {
             && self.layout.passed()
     }
 
+    /// What the user reads of the kanata a start would run: that it is ready, or why not, as a start would say.
+    #[must_use]
+    pub fn kanata_message(&self) -> Message {
+        match &self.kanata {
+            KanataCheck::Ready { version } => Message::CheckKanataReady {
+                version: version.clone(),
+            },
+            KanataCheck::Unusable { located, .. } => {
+                StartError::NoKanata(located.clone()).message()
+            }
+        }
+    }
+
     /// What the user reads of the keyboard access: as [`Access::message`], and that it is ready once it is.
     #[must_use]
     pub fn access_message(&self) -> Message {
@@ -422,11 +436,83 @@ impl QuitNote {
     }
 }
 
+/// Why the bundled kanata cannot be used.
+fn bundled_message(problem: &BundledProblem) -> Message {
+    match problem {
+        BundledProblem::Missing { path } => Message::BundledMissing {
+            path: path.display().to_string(),
+        },
+        BundledProblem::TooOld {
+            path,
+            version,
+            minimum,
+        } => Message::BundledTooOld {
+            path: path.display().to_string(),
+            version: version.to_string(),
+            minimum: minimum.to_string(),
+        },
+        BundledProblem::Broken { path, reason } => Message::BundledBroken {
+            path: path.display().to_string(),
+            reason: reason.clone(),
+        },
+    }
+}
+
+/// How much a notice matters.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Severity {
+    /// Something works, but not as the user installed it.
+    Warning,
+    /// Something cannot work.
+    Error,
+}
+
+/// What the session tells of the kanata program the app found, when it is not the bundled one in good order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Notice {
+    pub severity: Severity,
+    /// What is the matter and what to do about it.
+    pub message: Message,
+    /// Why, in the words of the problem.
+    pub detail: Message,
+}
+
+impl Notice {
+    /// What the user is told of what the search for kanata found; `None` when nothing is the matter, or when it is
+    /// something a start reports by itself (no kanata at all, one too old, one that does not run).
+    #[must_use]
+    pub fn of(found: &Located) -> Option<Self> {
+        match found {
+            Located::BrokenInstall(problem) => Some(Self {
+                severity: Severity::Error,
+                message: Message::InstallBroken,
+                detail: bundled_message(problem),
+            }),
+            Located::Found {
+                path,
+                bundled_problem: Some(problem),
+                ..
+            } => Some(Self {
+                severity: Severity::Warning,
+                message: Message::KanataInstead {
+                    path: path.display().to_string(),
+                },
+                detail: bundled_message(problem),
+            }),
+            _ => None,
+        }
+    }
+}
+
 /// What the session tells the frontend.
 #[derive(Clone, Debug)]
 pub enum Event {
     /// kanata's state, whenever any of it changes.
     Kanata(KanataState),
+    /// What the search for the kanata program found, once it ended (after [`Order::Show`], and again after a change
+    /// of the kanata setting): the notice to show, or `None` when there is none. The first one is always sent; later
+    /// ones only when they differ from the one before.
+    Installation(Option<Notice>),
     /// A start ended: kanata runs the preset, or why not.
     Started(Result<Activated, StartError>),
     /// A stop ended.

@@ -3,14 +3,13 @@
 use std::fs;
 
 use kanata_gui_core::conflict::Process;
+use kanata_gui_core::kanata::locate::{BundledProblem, Located};
 use kanata_gui_core::service::Scope;
 use kanata_gui_core::service::fake::props;
 use kanata_gui_core::text::Message;
 use kanata_gui_core::xkb::Names;
 use kanata_gui_session::fake::{World, hold};
-use kanata_gui_session::{
-    Checks, Event, Found, KanataCheck, LayoutId, Order, Settings, Source, UinputAccess,
-};
+use kanata_gui_session::{Checks, Event, Found, LayoutId, Order, Settings, Source, UinputAccess};
 
 use crate::common::Frontend;
 
@@ -69,13 +68,11 @@ fn the_checks_come_before_the_window_shows_and_the_layout_is_picked_from_a_guess
 #[test]
 fn a_chosen_kanata_too_old_offers_the_bundled_one() {
     let world = world();
-    world
-        .kanata
-        .set_chosen(Some(kanata_gui_core::kanata::locate::Located::TooOld {
-            path: "/opt/kanata".into(),
-            version: "1.6.0".parse().unwrap(),
-            minimum: "1.12.0".parse().unwrap(),
-        }));
+    world.kanata.set_chosen(Some(Located::TooOld {
+        path: "/opt/kanata".into(),
+        version: "1.6.0".parse().unwrap(),
+        minimum: "1.12.0".parse().unwrap(),
+    }));
     let mut app = Frontend::start(&world);
     first(&mut app);
     app.ui.change_settings(Settings {
@@ -88,7 +85,7 @@ fn a_chosen_kanata_too_old_offers_the_bundled_one() {
     });
     assert!(too_old.kanata.offers_bundled());
     assert!(matches!(
-        too_old.kanata.message(),
+        too_old.kanata_message(),
         Message::KanataTooOld { .. }
     ));
 
@@ -104,20 +101,16 @@ fn a_broken_bundled_kanata_is_a_broken_installation() {
     let world = world();
     world
         .kanata
-        .set_bundled(Some(kanata_gui_core::kanata::locate::Located::Broken {
+        .set_bundled(Some(Located::BrokenInstall(BundledProblem::Missing {
             path: "/usr/libexec/kanata-gui/kanata".into(),
-            reason: "missing".into(),
-        }));
+        })));
     let mut app = Frontend::start(&world);
     let checks = first(&mut app);
-    assert!(matches!(
-        checks.kanata,
-        KanataCheck::Unusable { chosen: false, .. }
-    ));
+    assert!(!checks.kanata.passed());
     assert!(!checks.kanata.offers_bundled());
     assert!(matches!(
-        checks.kanata.message(),
-        Message::CheckBrokenInstall { .. }
+        checks.kanata_message(),
+        Message::BundledMissing { .. }
     ));
 }
 

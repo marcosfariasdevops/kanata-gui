@@ -576,6 +576,55 @@ msgstr "{path} não executa: {reason}"
 
 #: crates/core/src/text/message.rs
 msgctxt ""
+"@info:status the package's own kanata cannot be used and no other was found"
+msgid ""
+"The installation is broken: the kanata that comes with the app cannot be "
+"used. Reinstall the app's package."
+msgstr ""
+"A instalação está danificada: o kanata que acompanha o aplicativo não pode "
+"ser usado. Reinstale o pacote do aplicativo."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a notice; {path} is a file; the kanata that comes with the app "
+"cannot be used"
+msgid ""
+"The kanata that comes with the app cannot be used, so the app uses the one "
+"at {path}. Reinstall the app's package to use its own."
+msgstr ""
+"O kanata que acompanha o aplicativo não pode ser usado, então o aplicativo "
+"usa o que está em {path}. Reinstale o pacote do aplicativo para usar o seu "
+"próprio."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why the kanata that comes with the app cannot be used; {path} "
+"is a file"
+msgid "{path} is missing or cannot be run"
+msgstr "{path} está ausente ou não pode ser executado"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why the kanata that comes with the app cannot be used; {path} "
+"is a file, the others kanata versions"
+msgid "{path} is kanata {version}; the app needs {minimum} or newer"
+msgstr ""
+"{path} é o kanata {version}; o aplicativo precisa da versão {minimum} ou "
+"mais recente"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why the kanata that comes with the app cannot be used; {path} "
+"is a file, {reason} the system's own message"
+msgid "{path} does not run: {reason}"
+msgstr "{path} não executa: {reason}"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
 "@info:status where the key labels come from: the desktop does not report its "
 "keyboard layout"
 msgid ""
@@ -762,7 +811,9 @@ msgctxt ""
 msgid ""
 "Your service {unit} runs another kanata, or starts one at login. Stop and "
 "disable it so it does not fight this one for the keyboard."
-msgstr "Seu serviço {unit} executa outro kanata, ou inicia um ao entrar na sessão. Pare-o e desative-o para que não dispute o teclado com este."
+msgstr ""
+"Seu serviço {unit} executa outro kanata, ou inicia um ao entrar na sessão. "
+"Pare-o e desative-o para que não dispute o teclado com este."
 
 #: crates/core/src/text/message.rs
 msgctxt "@title the page of what kanata needs before it can run"
@@ -779,7 +830,9 @@ msgctxt "@info what the page of the checks is for"
 msgid ""
 "kanata needs these before it can remap the keyboard. Each one says what is "
 "missing and how to fix it."
-msgstr "O kanata precisa destes itens antes de poder remapear o teclado. Cada um diz o que falta e como corrigir."
+msgstr ""
+"O kanata precisa destes itens antes de poder remapear o teclado. Cada um diz "
+"o que falta e como corrigir."
 
 #: crates/core/src/text/message.rs
 msgctxt "@label:state whether kanata can use the keyboards"
@@ -841,26 +894,6 @@ msgid "kanata {version} is ready"
 msgstr "O kanata {version} está pronto"
 
 #: crates/core/src/text/message.rs
-#, rust-format
-msgctxt ""
-"@info:status another kanata runs in place of the bundled one; {version} is "
-"its version, {reason} why the bundled one cannot be used, in English"
-msgid ""
-"kanata {version} is ready, but the installation is broken: the kanata it "
-"brings cannot be used ({reason}). Reinstall the package kanata-gui-common."
-msgstr "O kanata {version} está pronto, mas a instalação está danificada: o kanata que ela traz não pode ser usado ({reason}). Reinstale o pacote kanata-gui-common."
-
-#: crates/core/src/text/message.rs
-#, rust-format
-msgctxt ""
-"@info:status the bundled kanata cannot be used; {path} is a file, {reason} "
-"why, in English"
-msgid ""
-"The installation is broken: the kanata at {path} cannot be used ({reason}). "
-"Reinstall the package kanata-gui-common."
-msgstr "A instalação está danificada: o kanata em {path} não pode ser usado ({reason}). Reinstale o pacote kanata-gui-common."
-
-#: crates/core/src/text/message.rs
 msgctxt "@info:status this session can use the keyboards"
 msgid "This session can use the keyboards"
 msgstr "Esta sessão pode usar os teclados"
@@ -882,13 +915,17 @@ msgstr "Não foi possível parar {unit}: {detail}"
 msgctxt "@info the physical layout was guessed and is not picked yet"
 msgid ""
 "Guessed from the desktop's keyboard layout. Pick the keyboard you type on."
-msgstr "Deduzido do layout de teclado da área de trabalho. Escolha o teclado em que você digita."
+msgstr ""
+"Deduzido do layout de teclado da área de trabalho. Escolha o teclado em que "
+"você digita."
 
 #: crates/core/src/text/message.rs
 #, rust-format
 msgctxt "@info:status a config of kanata's own exists; {path} is the file"
 msgid "{path}. The app keeps its presets apart and leaves this file as it is."
-msgstr "{path}. O aplicativo mantém suas predefinições à parte e deixa este arquivo como está."
+msgstr ""
+"{path}. O aplicativo mantém suas predefinições à parte e deixa este arquivo "
+"como está."
 
 #: crates/core/src/text/message.rs
 #, rust-format

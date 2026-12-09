@@ -124,6 +124,25 @@ pub enum Message {
         path: String,
         reason: String,
     },
+    // The bundled kanata, which the package installs.
+    /// The installation is broken: the bundled kanata cannot be used and nothing else was found.
+    InstallBroken,
+    /// Another kanata is used because the bundled one cannot be.
+    KanataInstead {
+        path: String,
+    },
+    BundledMissing {
+        path: String,
+    },
+    BundledTooOld {
+        path: String,
+        version: String,
+        minimum: String,
+    },
+    BundledBroken {
+        path: String,
+        reason: String,
+    },
     JournalOnHost {
         command: String,
     },
@@ -184,16 +203,6 @@ pub enum Message {
     ChecksContinue,
     CheckKanataReady {
         version: String,
-    },
-    /// A kanata other than the bundled one runs, and the bundled one cannot be used; `reason` is in English.
-    CheckKanataBundledBroken {
-        version: String,
-        reason: String,
-    },
-    /// The kanata the package brings cannot be used; `reason` is in English.
-    CheckBrokenInstall {
-        path: String,
-        reason: String,
     },
     CheckAccessReady,
     CheckNoOthers,
@@ -588,6 +597,33 @@ impl Message {
             )
             .with("path", path)
             .with("reason", reason),
+            Self::InstallBroken => tr(
+                "@info:status the package's own kanata cannot be used and no other was found",
+                "The installation is broken: the kanata that comes with the app cannot be used. Reinstall the app's package.",
+            ),
+            Self::KanataInstead { path } => tr(
+                "@info:status a notice; {path} is a file; the kanata that comes with the app cannot be used",
+                "The kanata that comes with the app cannot be used, so the app uses the one at {path}. Reinstall the app's package to use its own.",
+            )
+            .with("path", path),
+            Self::BundledMissing { path } => tr(
+                "@info:status why the kanata that comes with the app cannot be used; {path} is a file",
+                "{path} is missing or cannot be run",
+            )
+            .with("path", path),
+            Self::BundledTooOld { path, version, minimum } => tr(
+                "@info:status why the kanata that comes with the app cannot be used; {path} is a file, the others kanata versions",
+                "{path} is kanata {version}; the app needs {minimum} or newer",
+            )
+            .with("path", path)
+            .with("version", version)
+            .with("minimum", minimum),
+            Self::BundledBroken { path, reason } => tr(
+                "@info:status why the kanata that comes with the app cannot be used; {path} is a file, {reason} the system's own message",
+                "{path} does not run: {reason}",
+            )
+            .with("path", path)
+            .with("reason", reason),
             Self::LayoutSystemDefault => tr(
                 "@info:status where the key labels come from: the desktop does not report its keyboard layout",
                 "Your desktop does not report its keyboard layout, so the keys are labeled with the system's default layout.",
@@ -709,18 +745,6 @@ impl Message {
                 "kanata {version} is ready",
             )
             .with("version", version),
-            Self::CheckKanataBundledBroken { version, reason } => tr(
-                "@info:status another kanata runs in place of the bundled one; {version} is its version, {reason} why the bundled one cannot be used, in English",
-                "kanata {version} is ready, but the installation is broken: the kanata it brings cannot be used ({reason}). Reinstall the package kanata-gui-common.",
-            )
-            .with("version", version)
-            .with("reason", reason),
-            Self::CheckBrokenInstall { path, reason } => tr(
-                "@info:status the bundled kanata cannot be used; {path} is a file, {reason} why, in English",
-                "The installation is broken: the kanata at {path} cannot be used ({reason}). Reinstall the package kanata-gui-common.",
-            )
-            .with("path", path)
-            .with("reason", reason),
             Self::CheckAccessReady => tr("@info:status this session can use the keyboards", "This session can use the keyboards"),
             Self::CheckNoOthers => tr("@info:status no other kanata runs or starts at login", "No other kanata runs"),
             Self::CheckStopFailed { unit, detail } => tr(

@@ -20,12 +20,14 @@ Kirigami.ScrollablePage {
 
     actions: [
         Kirigami.Action {
+            objectName: "checkAgain"
             text: Words.checkAgain
             icon.name: "view-refresh"
             enabled: !page.checks.busy
             onTriggered: page.checks.checkAgain()
         },
         Kirigami.Action {
+            objectName: "checksContinue"
             text: Words.checksContinue
             icon.name: "go-next"
             enabled: page.checks.passed
@@ -207,6 +209,7 @@ Kirigami.ScrollablePage {
                 Controls.Button {
                     visible: !page.checks.layoutPassed
                     action: Kirigami.Action {
+                        objectName: "useThisLayout"
                         text: Words.useThisLayout
                         icon.name: "dialog-ok-apply"
                         onTriggered: page.checks.pickLayout(layoutBox.currentIndex)
