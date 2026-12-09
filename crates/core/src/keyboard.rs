@@ -3,13 +3,13 @@
 //! [`KeyboardView::new`] takes the layout's geometry ([`crate::layout`]), what each key types in the user's XKB layout
 //! ([`crate::xkb`]) and the active preset, and gives, per key, its rectangles, its label, its action on the shown layer,
 //! whether it is remapped or transparent, what a screen reader calls it and which key the arrow keys move to from it; and
-//! for an app preset the tabs of its layers (#20), with what each offers. A frontend only draws it: every decision about
-//! what a key or a tab shows is here.
+//! for an app preset the tabs of its layers (#20), with what each offers, its chords (#43) and its leader sequences (#70). A frontend only draws it:
+//! every decision about what a key, a tab or a chord shows is here.
 
-use crate::key_edit::{Choice, Editor, Target, button_message, direction_message};
+use crate::key_edit::{Choice, Editor, Kind, Target, button_message, direction_message};
 use crate::keys;
 use crate::layout::{Layout, Rect};
-use crate::preset::{Action, Hold, LayerId, Modifier, Preset, unicode_char};
+use crate::preset::{Action, Chord, Hold, LayerId, Modifier, Preset, Sequence, unicode_char};
 use crate::text::{self, Cap, Message};
 use crate::xkb::Labels;
 use std::collections::BTreeSet;
@@ -89,6 +89,39 @@ pub struct KeyboardView {
     /// cannot be changed.
     pub editor: Option<Editor>,
     pub keys: Vec<KeyView>,
+    /// The app preset's chords (#43), in the list's order; empty without an app preset.
+    pub chords: Vec<ChordView>,
+    /// What the key edit panel offers for a chord's action: every layer as a target, and no reset, since a chord cannot
+    /// be transparent; `None` without an app preset.
+    pub chord_editor: Option<Editor>,
+    /// The app preset's leader sequences (#70), in the list's order; empty without an app preset.
+    pub sequences: Vec<SequenceView>,
+    /// What the user is told of the sequences: there are some, but no key is the leader key that starts one.
+    pub sequences_note: Option<Message>,
+}
+
+/// A leader sequence of the app preset (#70), as the list shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SequenceView {
+    pub sequence: Sequence,
+    /// Its keys, in order, in words.
+    pub keys: Message,
+    /// What it does, in words.
+    pub action: Message,
+}
+
+/// A chord of the app preset (#43), as the list beside the keyboard shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ChordView {
+    pub chord: Chord,
+    /// Its keys, pressed together, in words.
+    pub keys: Message,
+    /// What it does, in words.
+    pub action: Message,
+    /// What the user is warned of: a key of the chord is a tap-hold on a layer, which the chord may take the hold from.
+    pub warning: Option<Message>,
+    /// Whether the chord is on, per layer of the preset, in the preset's order.
+    pub layers: Vec<bool>,
 }
 
 /// Whose actions the keys show.
@@ -164,7 +197,7 @@ impl KeyboardView {
         let (width, height) = all.fold((0.0_f32, 0.0_f32), |(w, h), r| {
             (w.max(r.x + r.w), h.max(r.y + r.h))
         });
-        Self {
+        let mut view = Self {
             width,
             height,
             layer: shown.map(|(preset, at)| preset.layers[at].name.clone()),
@@ -172,8 +205,78 @@ impl KeyboardView {
             layers: shown.map_or_else(Vec::new, |(preset, at)| tabs(preset, at)),
             editor: shown.map(|(preset, at)| editor(preset, at)),
             keys,
+            chords: Vec::new(),
+            chord_editor: shown.map(|(preset, _)| chord_editor(preset)),
+            sequences: Vec::new(),
+            sequences_note: None,
+        };
+        if let Some((preset, _)) = shown {
+            view.chords = chord_views(preset, &view, labels);
+            view.sequences = sequence_views(preset, &view, labels);
+            view.sequences_note = (!preset.sequences.is_empty()
+                && !preset.actions().any(|action| *action == Action::Leader))
+            .then_some(Message::SequencesNoLeader);
         }
+        view
     }
+}
+
+/// The preset's chords as the list shows them, their keys in the words of `view`.
+fn chord_views(preset: &Preset, view: &KeyboardView, labels: &Labels) -> Vec<ChordView> {
+    preset
+        .chords
+        .iter()
+        .map(|chord| {
+            let tap_hold = chord.keys.iter().copied().find(|code| {
+                preset
+                    .layers
+                    .iter()
+                    .any(|layer| matches!(layer.keys.get(code), Some(Action::TapHold { .. })))
+            });
+            ChordView {
+                chord: chord.clone(),
+                keys: crate::chords::together(view, chord.keys.iter().copied()),
+                action: describe(&chord.action, labels, preset).unwrap_or(Message::ActionNothing),
+                warning: tap_hold.map(|code| Message::ChordTapHold {
+                    key: words(&cap(labels, code)),
+                }),
+                layers: preset
+                    .layers
+                    .iter()
+                    .map(|layer| !chord.disabled_layers.contains(&layer.id))
+                    .collect(),
+            }
+        })
+        .collect()
+}
+
+/// The preset's leader sequences as the list shows them, their keys in the words of `view`.
+fn sequence_views(preset: &Preset, view: &KeyboardView, labels: &Labels) -> Vec<SequenceView> {
+    preset
+        .sequences
+        .iter()
+        .map(|sequence| SequenceView {
+            sequence: sequence.clone(),
+            keys: crate::chords::in_order(view, sequence.keys.iter().copied()),
+            action: describe(&sequence.action, labels, preset).unwrap_or(Message::ActionNothing),
+        })
+        .collect()
+}
+
+/// What the key edit panel offers for a chord's action: every layer as a target, and no reset.
+fn chord_editor(preset: &Preset) -> Editor {
+    let targets = preset
+        .layers
+        .iter()
+        .map(|layer| Target {
+            id: layer.id,
+            name: layer.name.clone(),
+        })
+        .collect();
+    let mut editor = Editor::new(true, targets, preset.tap_hold, preset.one_shot_timeout)
+        .with_mouse(preset.mouse);
+    editor.kinds.retain(|kind| *kind != Kind::Reset);
+    editor
 }
 
 /// The preset and the index of the layer shown: `layer` when the preset has it, else the base layer. `None` for a
@@ -356,6 +459,7 @@ fn describe(action: &Action, labels: &Labels, preset: &Preset) -> Option<Message
             count: u32::try_from(steps.len()).unwrap_or(u32::MAX),
         },
         Action::CapsWord { .. } => Message::ActionCapsWord,
+        Action::Leader => Message::ActionLeader,
         Action::OneShot { effect, .. } => Message::ActionOneShot {
             effect: held(effect),
         },

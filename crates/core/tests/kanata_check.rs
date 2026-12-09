@@ -13,9 +13,9 @@ use kanata_gui_core::keyboard::{KeyboardView, Mappings};
 use kanata_gui_core::layout::Layout;
 use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::{
-    Action, Hold, Layer, LayerId, MACRO_MAX_DELAY_MS, MACRO_MAX_STEPS, MOUSE_MAX_DISTANCE,
-    MacroStep, Modifier, MouseButton, MouseDirection, MouseTimings, Preset, TapHoldTimings,
-    TapHoldVariant,
+    Action, Chord, ChordRelease, Hold, Layer, LayerId, MACRO_MAX_DELAY_MS, MACRO_MAX_STEPS,
+    MOUSE_MAX_DISTANCE, MacroStep, Modifier, MouseButton, MouseDirection, MouseTimings, Preset,
+    Sequence, SequenceInputMode, TapHoldTimings, TapHoldVariant,
 };
 use kanata_gui_core::presets;
 use kanata_gui_core::store::Store;
@@ -1465,4 +1465,169 @@ fn a_raw_defcfg_option_is_for_kanata_check_to_judge() {
         };
         assert!(!diagnostics.trim().is_empty(), "{name} {value}");
     }
+}
+
+/// A preset on `layout` with a second layer and chords of J and K: one per action of `actions`, each on keys of its own
+/// (J K, then J K and one more key each).
+fn chords_on_jk(layout: LayoutId, actions: &[Action]) -> Preset {
+    let mut p = Preset::new(layout);
+    p.layers.push(Layer {
+        id: LayerId(1),
+        name: "nav".to_owned(),
+        keys: BTreeMap::new(),
+    });
+    let extra = [None, Some(38), Some(30), Some(31), Some(32), Some(33)];
+    p.chords = actions
+        .iter()
+        .zip(extra)
+        .map(|(action, more)| {
+            let keys = [36, 37].into_iter().chain(more).collect();
+            Chord::new(keys, action.clone())
+        })
+        .collect();
+    p
+}
+
+#[test]
+fn every_chord_passes_kanata_check() {
+    let actions = [
+        Action::Key { code: 45 },
+        Action::KeyWithMods {
+            mods: [Modifier::LeftCtrl].into_iter().collect(),
+            code: 46,
+        },
+        Action::LayerSwitch { layer: LayerId(1) },
+        Action::Macro {
+            steps: vec![MacroStep::Key { code: 30 }, MacroStep::Key { code: 31 }],
+        },
+        Action::OneShot {
+            effect: Hold::Modifier {
+                modifier: Modifier::LeftShift,
+            },
+            timeout: None,
+        },
+        Action::NoOp,
+    ];
+    for id in LayoutId::ALL {
+        for release in ChordRelease::ALL {
+            let mut p = chords_on_jk(id, &actions);
+            for chord in &mut p.chords {
+                chord.release = release;
+                chord.timeout = 65535;
+            }
+            p.chords[0].disabled_layers.insert(LayerId(1));
+            p.chords_min_idle = 30;
+            let json = serde_json::to_string(&p).unwrap();
+            assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
+            let text = generate(&p).unwrap();
+            assert!(
+                matches!(
+                    check_text(kanata(), &text).unwrap(),
+                    CheckOutcome::Valid { .. }
+                ),
+                "{id:?} {release:?}:\n{text}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_chord_fires_when_its_keys_are_pressed_together_in_kanatas_simulator() {
+    let text = generate(&chords_on_jk(LayoutId::Iso, &[Action::Key { code: 45 }])).unwrap();
+    // J and K within the chord's timeout give X alone
+    let together = simulate(
+        "chord-together",
+        &text,
+        "d:j t:10 d:k t:30 u:j t:10 u:k t:200",
+    );
+    assert_eq!(pressed(&together), ["X"], "{together:?}\n{text}");
+    // pressed apart, each types itself
+    let apart = simulate(
+        "chord-apart",
+        &text,
+        "d:j t:20 u:j t:200 d:k t:20 u:k t:200",
+    );
+    assert_eq!(pressed(&apart), ["J", "K"], "{apart:?}\n{text}");
+    // the second key after the timeout: no chord
+    let late = simulate("chord-late", &text, "d:j t:150 d:k t:20 u:k u:j t:200");
+    assert!(
+        !pressed(&late).contains(&"X".to_owned()),
+        "{late:?}\n{text}"
+    );
+}
+
+/// A preset on `layout` with the leader on Caps Lock and the sequences J K giving `action` and J L giving Z.
+fn sequences_on_caps(layout: LayoutId, action: Action) -> Preset {
+    let mut p = Preset::new(layout);
+    p.layers[0].keys.insert(58, Action::Leader);
+    p.sequences = vec![
+        Sequence {
+            keys: vec![36, 37],
+            action,
+        },
+        Sequence {
+            keys: vec![36, 38],
+            action: Action::Key { code: 44 },
+        },
+    ];
+    p
+}
+
+#[test]
+fn every_leader_sequence_passes_kanata_check() {
+    let actions = [
+        Action::Key { code: 45 },
+        Action::Macro {
+            steps: vec![MacroStep::Key { code: 2 }, MacroStep::Key { code: 3 }],
+        },
+        Action::NoOp,
+        Action::Unicode { codepoint: 0xE9 },
+    ];
+    for id in LayoutId::ALL {
+        for (action, mode) in actions.iter().zip(SequenceInputMode::ALL.iter().cycle()) {
+            let mut p = sequences_on_caps(id, action.clone());
+            p.sequence_input_mode = *mode;
+            p.sequence_timeout = 600;
+            p.sequences.push(Sequence {
+                keys: vec![2, 11],
+                action: Action::Key { code: 46 },
+            });
+            let json = serde_json::to_string(&p).unwrap();
+            assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
+            let text = generate(&p).unwrap();
+            assert!(
+                matches!(
+                    check_text(kanata(), &text).unwrap(),
+                    CheckOutcome::Valid { .. }
+                ),
+                "{id:?} {mode:?}:\n{text}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_leader_sequence_gives_its_action_in_kanatas_simulator() {
+    let text = generate(&sequences_on_caps(LayoutId::Iso, Action::Key { code: 45 })).unwrap();
+    // the leader, then J K: X alone, the keys typed into the sequence hidden
+    let typed = simulate(
+        "sequence",
+        &text,
+        "d:caps t:20 u:caps t:20 d:j t:20 u:j t:20 d:k t:20 u:k t:300",
+    );
+    assert_eq!(pressed(&typed), ["X"], "{typed:?}\n{text}");
+    // the other sequence gives its own action
+    let other = simulate(
+        "sequence-other",
+        &text,
+        "d:caps t:20 u:caps t:20 d:j t:20 u:j t:20 d:l t:20 u:l t:300",
+    );
+    assert_eq!(pressed(&other), ["Z"], "{other:?}\n{text}");
+    // without the leader, the keys type themselves
+    let plain = simulate(
+        "sequence-none",
+        &text,
+        "d:j t:20 u:j t:20 d:k t:20 u:k t:300",
+    );
+    assert_eq!(pressed(&plain), ["J", "K"], "{plain:?}\n{text}");
 }

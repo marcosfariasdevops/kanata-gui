@@ -9,8 +9,8 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use kanata_gui_session::{
-    Action, DefcfgOptions, Event, Instance, Job, LayerId, LayoutId, MouseTimings, Order, Parts,
-    Session, Settings, TapHoldTimings, Template, WindowState,
+    Action, ChordChange, DefcfgOptions, Event, Instance, Job, LayerId, LayoutId, MouseTimings,
+    Order, Parts, SequenceChange, Session, Settings, TapHoldTimings, Template, WindowState,
 };
 
 /// What the window is, as the orders of the session left it.
@@ -249,6 +249,27 @@ impl Headless {
     /// The user set the preset's other `defcfg` options and its raw list.
     pub fn set_defcfg_options(&self, options: DefcfgOptions) {
         self.session.set_defcfg_options(options);
+    }
+
+    /// The user started recording a macro by typing it (#69): kanata pauses while the keys are read.
+    pub fn start_recording(&self) {
+        self.session.start_recording();
+    }
+
+    /// The user ended the recording: kanata runs again if it ran before.
+    pub fn stop_recording(&self) {
+        self.session.stop_recording();
+    }
+
+    /// The user changed the preset's chords: added one, changed or removed one, or set their idle time (#43).
+    pub fn change_chord(&self, change: ChordChange) {
+        self.session.change_chord(change);
+    }
+
+    /// The user changed the preset's leader sequences: added, changed or removed one, or set their timeout or input mode
+    /// (#70).
+    pub fn change_sequence(&self, change: SequenceChange) {
+        self.session.change_sequence(change);
     }
 
     /// The user set the interval and the distance of the preset's wheel and pointer keys.

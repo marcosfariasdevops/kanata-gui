@@ -46,12 +46,17 @@ pub use instance::{Claim, Instance, claim, claim_session};
 /// What a start that worked reports: the preset, kanata's version and its layer.
 pub use kanata_gui_core::activate::Activated;
 pub use kanata_gui_core::autostart::{Launch, Start};
+pub use kanata_gui_core::chords::{ChordChange, SequenceChange};
 pub use kanata_gui_core::defcfg_options::{DefcfgOptions, DetectMode, RawOption, RepeatRate};
 pub use kanata_gui_core::devices::Row as KeyboardRow;
 pub use kanata_gui_core::first_run::{KanataCheck, LayoutCheck, OtherKanata, Others};
-pub use kanata_gui_core::keyboard::{KeyView, KeyboardView, LayerTab, Neighbours};
+pub use kanata_gui_core::keyboard::{
+    ChordView, KeyView, KeyboardView, LayerTab, Neighbours, SequenceView,
+};
 pub use kanata_gui_core::layout::LayoutId;
-pub use kanata_gui_core::preset::{Action, LayerId, MouseTimings, TapHoldTimings};
+pub use kanata_gui_core::preset::{
+    Action, Chord, ChordRelease, LayerId, MouseTimings, SequenceInputMode, TapHoldTimings,
+};
 pub use kanata_gui_core::preset_settings::View as PresetSettings;
 pub use kanata_gui_core::presets::{
     Item as PresetItem, List as PresetList, Refusal as PresetRefusal,
@@ -74,8 +79,8 @@ pub use shortcuts::{
 pub use state::{
     Access, Answered, ApplyError, Changes, Checks, CustomLayout, DangerAsk, Data, Event,
     GeometryDraft, GeometryRow, ImportClash, KanataState, KanataWords, LayerText, Link, LoginUnit,
-    Notice, Offer, Order, QuitNote, Refused, SelectNote, Severity, StartError, StopError,
-    TextChecked, TextOpened, TextWarned, Undone, Unit, Verdict, danger_message,
+    Notice, Offer, Order, QuitNote, Recording, Refused, SelectNote, Severity, StartError,
+    StopError, TextChecked, TextOpened, TextWarned, Undone, Unit, Verdict, danger_message,
 };
 use thread::Input;
 pub use tray::{BACKGROUND, DbusTray, Tray, TrayEvent, TraySeam, background_owned, system_seams};
@@ -160,6 +165,19 @@ impl Session {
     /// Stop kanata.
     pub fn stop_kanata(&self) {
         self.send(Input::Stop);
+    }
+
+    /// Start recording a macro by typing it (#69, [ADR 0034](../../../docs/adr/0034-record-macros-with-kanata-paused.md)):
+    /// kanata, which grabs the keyboard, is stopped so that the window reads the keys as the keyboard sends them. Told with
+    /// [`Event::Recording`]: `Pausing` while kanata stops, then `On`; at once `On` when kanata does not run. Ignored while
+    /// a start or a stop runs, or while recording already.
+    pub fn start_recording(&self) {
+        self.send(Input::StartRecording);
+    }
+
+    /// End the recording: kanata starts again if the recording stopped it, and [`Event::Recording`] tells `Off`.
+    pub fn stop_recording(&self) {
+        self.send(Input::StopRecording);
     }
 
     /// Ask for the keyboard access: the setup helper adds the user to the `input` and `uinput` groups, behind an
@@ -313,6 +331,22 @@ impl Session {
     /// option when the change is applied, and a refusal there keeps the old config.
     pub fn set_defcfg_options(&self, options: DefcfgOptions) {
         self.send(Input::SetDefcfgOptions(Box::new(options)));
+    }
+
+    /// Change the active preset's chords (#43): add one, change its action, timeout, release or layers, remove one, or
+    /// set the chords' idle time. The change stays unapplied until [`Session::apply_changes`] and is refused, as
+    /// [`Session::set_key`] is, while a change is on trial or another preset is shown; one the preset cannot hold is
+    /// refused with [`Event::ChordRefused`]. Ends with the keyboard view, whose chords list the change, and
+    /// [`Event::PresetSettings`].
+    pub fn change_chord(&self, change: ChordChange) {
+        self.send(Input::ChangeChord(Box::new(change)));
+    }
+
+    /// Change the active preset's leader sequences (#70): add one, change its action, remove one, or set their timeout or
+    /// input mode, as [`Session::change_chord`] changes the chords; one the preset cannot hold is refused with
+    /// [`Event::SequenceRefused`].
+    pub fn change_sequence(&self, change: SequenceChange) {
+        self.send(Input::ChangeSequence(Box::new(change)));
     }
 
     /// Read the machine's keyboards again, for the list of [`Event::PresetSettings`]; the session reads them once at

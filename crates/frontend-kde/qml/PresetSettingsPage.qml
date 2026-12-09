@@ -44,6 +44,18 @@ Kirigami.ScrollablePage {
             oneShotTimeout.value = page.preset.oneShotTimeout;
         }
 
+        function onChordsMinIdleChanged() {
+            chordsMinIdle.value = page.preset.chordsMinIdle;
+        }
+
+        function onSequenceTimeoutChanged() {
+            sequenceTimeout.value = page.preset.sequenceTimeout;
+        }
+
+        function onSequenceModeChanged() {
+            sequenceMode.currentIndex = page.preset.sequenceMode;
+        }
+
         function onContinueNoDevsChanged() {
             continueNoDevs.checked = page.preset.continueNoDevs;
         }
@@ -254,6 +266,72 @@ Kirigami.ScrollablePage {
                     value: page.preset.oneShotTimeout
                     enabled: page.changes.editable
                     onValueModified: page.preset.changeOneShotTimeout(oneShotTimeout.value)
+                }
+
+                // the chords (#43): their idle time, and concurrent-tap-hold, which they need and so lock on
+                Controls.SpinBox {
+                    id: chordsMinIdle
+
+                    Kirigami.FormData.label: page.preset.chordsMinIdleLabel
+                    objectName: "chordsMinIdle"
+                    Accessible.name: page.preset.chordsMinIdleLabel
+                    Accessible.description: page.preset.chordsMinIdleHint
+                    from: 5
+                    to: 65535
+                    editable: true
+                    value: page.preset.chordsMinIdle
+                    enabled: page.changes.editable
+                    onValueModified: page.preset.changeChordsMinIdle(chordsMinIdle.value)
+                }
+
+                Controls.Label {
+                    Layout.fillWidth: true
+                    text: page.preset.chordsMinIdleHint
+                    wrapMode: Text.Wrap
+                    font: Kirigami.Theme.smallFont
+                }
+
+                // the leader sequences (#70): how long the next key may take, and what the keys typed into one do
+                Controls.SpinBox {
+                    id: sequenceTimeout
+
+                    Kirigami.FormData.label: page.preset.sequenceTimeoutLabel
+                    objectName: "sequenceTimeout"
+                    Accessible.name: page.preset.sequenceTimeoutLabel
+                    from: 1
+                    to: 65535
+                    editable: true
+                    value: page.preset.sequenceTimeout
+                    enabled: page.changes.editable
+                    onValueModified: page.preset.changeSequenceTimeout(sequenceTimeout.value)
+                }
+
+                Controls.ComboBox {
+                    id: sequenceMode
+
+                    Kirigami.FormData.label: page.preset.sequenceModeLabel
+                    objectName: "sequenceMode"
+                    Accessible.name: page.preset.sequenceModeLabel
+                    model: page.preset.sequenceModes
+                    currentIndex: page.preset.sequenceMode
+                    enabled: page.changes.editable
+                    onActivated: index => page.preset.changeSequenceMode(index)
+                }
+
+                Controls.CheckBox {
+                    objectName: "concurrentTapHold"
+                    text: page.preset.concurrentLabel
+                    checked: page.preset.concurrentTapHold
+                    enabled: false
+                    Accessible.description: page.preset.concurrentHint
+                }
+
+                Controls.Label {
+                    Layout.fillWidth: true
+                    visible: page.preset.concurrentTapHold
+                    text: page.preset.concurrentHint
+                    wrapMode: Text.Wrap
+                    font: Kirigami.Theme.smallFont
                 }
 
                 Kirigami.Separator {

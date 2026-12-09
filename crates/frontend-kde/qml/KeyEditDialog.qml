@@ -18,7 +18,8 @@ KirigamiDialogs.Dialog {
     property bool listening: false
 
     objectName: "keyEditDialog"
-    title: Words.keyEditTitle
+    // a key's or a chord's (#43)
+    title: dialog.editor.title
     padding: Kirigami.Units.largeSpacing
     preferredWidth: Kirigami.Units.gridUnit * 40
     standardButtons: KirigamiDialogs.Dialog.Cancel
@@ -75,8 +76,10 @@ KirigamiDialogs.Dialog {
                 font: Kirigami.Theme.fixedWidthFont
             }
 
+            // a chord is the preset's, not a layer's
             Controls.Label {
                 Kirigami.FormData.label: Words.labelLayer
+                visible: dialog.editor.layerName !== ""
                 text: dialog.editor.layerName
             }
 
@@ -515,6 +518,52 @@ KirigamiDialogs.Dialog {
                     enabled: dialog.editor.opened && !dialog.editor.macroFull
                     onClicked: dialog.editor.addDelayStep()
                 }
+
+                // records the keys typed as steps (#69, ADR 0034): kanata stops meanwhile; the recording ends where the
+                // focus leaves the button, on Esc or when it is clicked again
+                Controls.Button {
+                    readonly property bool active: dialog.editor.recording || dialog.editor.recordPausing
+
+                    objectName: "macroRecord"
+                    text: active ? dialog.editor.stopRecordText : dialog.editor.recordText
+                    icon.name: active ? "media-playback-stop" : "media-record"
+                    checkable: true
+                    checked: active
+                    enabled: dialog.editor.opened && (active || !dialog.editor.macroFull)
+                    onClicked: dialog.editor.record(!active)
+                    onActiveFocusChanged: {
+                        if (!activeFocus && active) {
+                            dialog.editor.record(false);
+                        }
+                    }
+                    Keys.onPressed: event => {
+                        if (!dialog.editor.recording) {
+                            return;
+                        }
+                        event.accepted = true;
+                        if (event.key === Qt.Key_Escape) {
+                            dialog.editor.record(false);
+                        } else if (!event.isAutoRepeat) {
+                            dialog.editor.recordPress(event.nativeScanCode);
+                        }
+                    }
+                    Keys.onReleased: event => {
+                        if (!dialog.editor.recording) {
+                            return;
+                        }
+                        event.accepted = true;
+                        if (!event.isAutoRepeat) {
+                            dialog.editor.recordRelease(event.nativeScanCode);
+                        }
+                    }
+                }
+            }
+
+            Controls.Label {
+                Layout.fillWidth: true
+                visible: dialog.editor.macroKind && (dialog.editor.recording || dialog.editor.recordPausing)
+                text: dialog.editor.recording ? dialog.editor.recordingNote : dialog.editor.recordPausingText
+                wrapMode: Text.Wrap
             }
 
             RowLayout {

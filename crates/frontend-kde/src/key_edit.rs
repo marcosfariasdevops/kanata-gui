@@ -1,19 +1,21 @@
 //! The key edit panel (#19) as a `QObject`, for the Keyboard page: core's [`Panel`] open on one key of the keyboard view
-//! the session sent last, its state converted for the QML, and the action it gives forwarded to the session (ADR 0008).
-//! Every decision is the panel's: this converts rows and names and decides nothing.
+//! the session sent last, or on a chord (#43), its state converted for the QML, and the change it gives forwarded to the
+//! session (ADR 0008). The keys of a new chord are picked first, with core's [`Picker`]. Every decision is the panel's
+//! and the picker's: this converts rows and names and decides nothing.
 
 use core::pin::Pin;
 
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QString, QStringList};
+use kanata_gui_core::chords::Picker;
 use kanata_gui_core::key_edit::{
-    HoldChoice, Kind, MODIFIERS, Panel, button_message, direction_message, variant_message,
+    HoldChoice, Kind, MODIFIERS, Outcome, Panel, button_message, direction_message, variant_message,
 };
 use kanata_gui_core::preset::{
     MACRO_MAX_DELAY_MS, MOUSE_MAX_DISTANCE, MouseButton, MouseDirection, TapHoldVariant,
 };
 use kanata_gui_core::text::Message;
-use kanata_gui_session::{Event, KeyboardView};
+use kanata_gui_session::{Event, KeyboardView, Recording, Session};
 
 use crate::hub;
 use crate::text::qt;
@@ -49,9 +51,14 @@ mod ffi {
         /// A tap-hold also has `priorIdle`, the time in ms typing must have paused for it to be a hold (0 is off; #68), and
         /// `labelPriorIdle`. A tap-dance (`tapDance`, #71) uses the steps of a macro, with no delays (`hasDelays`), and has its
         /// `danceTimeout` in ms; a caps-word (`capsWord`) has `capsToggle` and its `capsTimeout` in ms.
+        /// `title` is the panel's: it changes a key, a chord (#43) or a leader sequence (#70). While the keys of a new chord
+        /// or sequence (`pickingSequence`) are picked on the keyboard (`picking`), `picked` says them and `pickReady`
+        /// whether there are enough to choose the action.
         /// For a macro or a tap-dance (`macroKind`): `stepNames` the steps in words and their number (`stepCount`), the `delay` the next delay step gets and the longest one (`maxDelay`),
         /// whether the macro is full (`macroFull`) and a key can be added (`canAddKey`), its limits in words
-        /// (`macroLimits`) and the words of its fields.
+        /// (`macroLimits`) and the words of its fields. Its steps can be recorded by typing them (#69, ADR 0034): while
+        /// kanata stops (`recordPausing`, with `recordPausingText`) and then while the keys are read (`recording`, with
+        /// `recordingNote`); `recordText` and `stopRecordText` are the button's words.
         #[qobject]
         #[qml_element]
         #[qproperty(bool, opened)]
@@ -139,7 +146,59 @@ mod ffi {
         #[qproperty(QString, label_mouse_direction)]
         #[qproperty(QString, label_mouse_interval)]
         #[qproperty(QString, label_mouse_distance)]
+        #[qproperty(QString, title)]
+        #[qproperty(bool, picking)]
+        #[qproperty(QString, picked)]
+        #[qproperty(bool, pick_ready)]
+        #[qproperty(bool, picking_sequence)]
+        #[qproperty(bool, recording)]
+        #[qproperty(bool, record_pausing)]
+        #[qproperty(QString, record_text)]
+        #[qproperty(QString, stop_record_text)]
+        #[qproperty(QString, record_pausing_text)]
+        #[qproperty(QString, recording_note)]
         type KeyEditor = super::KeyEditorRust;
+
+        /// Start recording the macro's steps by typing them (kanata stops meanwhile), or end the recording.
+        #[qinvokable]
+        fn record(self: Pin<&mut KeyEditor>, on: bool);
+
+        /// While recording, the key with native scan code `scan_code` (the XKB keycode) went down; whether it made a step.
+        #[qinvokable]
+        fn record_press(self: Pin<&mut KeyEditor>, scan_code: i32) -> bool;
+
+        /// While recording, the key with native scan code `scan_code` went up; whether it made a step.
+        #[qinvokable]
+        fn record_release(self: Pin<&mut KeyEditor>, scan_code: i32) -> bool;
+
+        /// Open the panel on the leader sequence of the row `row` of the sequences' list; false when there is none.
+        #[qinvokable]
+        fn open_sequence(self: Pin<&mut KeyEditor>, row: i32) -> bool;
+
+        /// Start picking the keys of a new leader sequence on the keyboard, in order.
+        #[qinvokable]
+        fn start_sequence(self: Pin<&mut KeyEditor>);
+
+        /// Open the panel on the chord of the row `row` of the chords' list; false when the view has none there.
+        #[qinvokable]
+        fn open_chord(self: Pin<&mut KeyEditor>, row: i32) -> bool;
+
+        /// Start picking the keys of a new chord on the keyboard.
+        #[qinvokable]
+        fn start_chord(self: Pin<&mut KeyEditor>);
+
+        /// Click the key with evdev `code` while picking: it is taken in, or out again; false when it cannot be.
+        #[qinvokable]
+        fn click_key(self: Pin<&mut KeyEditor>, code: i32) -> bool;
+
+        /// Stop picking and open the panel on the new chord or sequence of the keys picked; false while there are not
+        /// enough.
+        #[qinvokable]
+        fn pick_done(self: Pin<&mut KeyEditor>) -> bool;
+
+        /// Stop picking and add nothing.
+        #[qinvokable]
+        fn cancel_pick(self: Pin<&mut KeyEditor>);
 
         /// Open the panel on the key with evdev `code`; false when the keyboard view cannot change it.
         #[qinvokable]
@@ -365,6 +424,21 @@ pub struct KeyEditorRust {
     view: Option<KeyboardView>,
     /// The panel while it is open.
     panel: Option<Panel>,
+    title: QString,
+    picking: bool,
+    picked: QString,
+    pick_ready: bool,
+    picking_sequence: bool,
+    /// The keys of a new chord or leader sequence while they are picked.
+    picker: Option<Picker>,
+    /// A recording was asked for and not ended yet, so that ending the panel ends it, even before the session answers.
+    record_asked: bool,
+    recording: bool,
+    record_pausing: bool,
+    record_text: QString,
+    stop_record_text: QString,
+    record_pausing_text: QString,
+    recording_note: QString,
 }
 
 impl Default for KeyEditorRust {
@@ -466,6 +540,19 @@ impl Default for KeyEditorRust {
             label_mouse_distance: words(&Message::LabelWheelDistance),
             view: None,
             panel: None,
+            title: words(&Message::KeyEditTitle),
+            picking: false,
+            picked: QString::default(),
+            pick_ready: false,
+            picking_sequence: false,
+            picker: None,
+            record_asked: false,
+            recording: false,
+            record_pausing: false,
+            record_text: words(&Message::RecordKeys),
+            stop_record_text: words(&Message::StopRecording),
+            record_pausing_text: words(&Message::RecordingPausing),
+            recording_note: words(&Message::RecordingOn),
         }
     }
 }
@@ -484,6 +571,7 @@ const fn key(kind: Kind) -> &'static str {
         Kind::OneShot => "OneShot",
         Kind::TapDance => "TapDance",
         Kind::CapsWord => "CapsWord",
+        Kind::Leader => "Leader",
         Kind::Unicode => "Unicode",
         Kind::MouseButton => "MouseButton",
         Kind::MouseWheel => "MouseWheel",
@@ -656,6 +744,51 @@ impl ffi::KeyEditor {
         self.change(|panel| panel.set_delay(u16::try_from(ms).unwrap_or(u16::MAX)));
     }
 
+    fn record(mut self: Pin<&mut Self>, on: bool) {
+        let asked = self.rust().record_asked;
+        if on {
+            hub::with(Session::start_recording);
+        } else if asked {
+            hub::with(Session::stop_recording);
+        }
+        self.as_mut().rust_mut().record_asked = on;
+        if let Some(panel) = self.as_mut().rust_mut().panel.as_mut() {
+            panel.reset_recorder();
+        }
+    }
+
+    fn record_press(self: Pin<&mut Self>, scan_code: i32) -> bool {
+        if !self.rust().recording {
+            return false;
+        }
+        let mut added = false;
+        self.change(|panel| {
+            added = u32::try_from(scan_code).is_ok_and(|code| panel.record_press(code));
+        });
+        added
+    }
+
+    fn record_release(self: Pin<&mut Self>, scan_code: i32) -> bool {
+        if !self.rust().recording {
+            return false;
+        }
+        let mut added = false;
+        self.change(|panel| {
+            added = u32::try_from(scan_code).is_ok_and(|code| panel.record_release(code));
+        });
+        added
+    }
+
+    /// Runs on the UI thread: where the recording stands.
+    fn hear_recording(mut self: Pin<&mut Self>, recording: Recording) {
+        if recording == Recording::Off {
+            self.as_mut().rust_mut().record_asked = false;
+        }
+        self.as_mut()
+            .set_record_pausing(recording == Recording::Pausing);
+        self.set_recording(recording == Recording::On);
+    }
+
     fn add_key_step(self: Pin<&mut Self>) {
         self.change(|panel| {
             panel.add_key_step();
@@ -713,14 +846,126 @@ impl ffi::KeyEditor {
     }
 
     fn accept(mut self: Pin<&mut Self>) {
+        self.as_mut().record(false);
         let panel = self.as_mut().rust_mut().panel.take();
-        if let Some((code, action)) = panel.and_then(|p| p.action().map(|a| (p.code, a))) {
-            hub::with(|session| session.set_key(code, action));
+        match panel.and_then(|p| p.outcome()) {
+            Some(Outcome::Key { code, action }) => {
+                hub::with(|session| session.set_key(code, action))
+            }
+            Some(Outcome::Chord(change)) => hub::with(|session| session.change_chord(change)),
+            Some(Outcome::Sequence(change)) => {
+                hub::with(|session| session.change_sequence(change));
+            }
+            None => {}
         }
         self.show();
     }
 
+    fn open_chord(mut self: Pin<&mut Self>, row: i32) -> bool {
+        let panel = usize::try_from(row).ok().and_then(|at| {
+            self.rust()
+                .view
+                .as_ref()
+                .and_then(|view| Panel::open_chord(view, at))
+        });
+        let opened = panel.is_some();
+        self.as_mut().rust_mut().panel = panel;
+        self.show();
+        opened
+    }
+
+    fn start_chord(mut self: Pin<&mut Self>) {
+        self.as_mut().rust_mut().picker = Some(Picker::chord());
+        self.show_pick();
+    }
+
+    fn start_sequence(mut self: Pin<&mut Self>) {
+        self.as_mut().rust_mut().picker = Some(Picker::sequence());
+        self.show_pick();
+    }
+
+    fn open_sequence(mut self: Pin<&mut Self>, row: i32) -> bool {
+        let panel = usize::try_from(row).ok().and_then(|at| {
+            self.rust()
+                .view
+                .as_ref()
+                .and_then(|view| Panel::open_sequence(view, at))
+        });
+        let opened = panel.is_some();
+        self.as_mut().rust_mut().panel = panel;
+        self.show();
+        opened
+    }
+
+    fn click_key(mut self: Pin<&mut Self>, code: i32) -> bool {
+        let clicked = {
+            let mut this = self.as_mut().rust_mut();
+            let this = &mut *this;
+            match (
+                this.picker.as_mut(),
+                this.view.as_ref(),
+                u16::try_from(code),
+            ) {
+                (Some(picker), Some(view), Ok(code)) => picker.click(view, code),
+                _ => false,
+            }
+        };
+        self.show_pick();
+        clicked
+    }
+
+    fn pick_done(mut self: Pin<&mut Self>) -> bool {
+        let panel = {
+            let this = self.rust();
+            this.picker
+                .as_ref()
+                .filter(|picker| picker.ready())
+                .zip(this.view.as_ref())
+                .and_then(|(picker, view)| {
+                    if picker.is_sequence() {
+                        Panel::new_sequence(view, picker.keys().to_vec())
+                    } else {
+                        Panel::new_chord(view, picker.keys().iter().copied().collect())
+                    }
+                })
+        };
+        let Some(panel) = panel else {
+            return false;
+        };
+        self.as_mut().rust_mut().picker = None;
+        self.as_mut().rust_mut().panel = Some(panel);
+        self.as_mut().show_pick();
+        self.show();
+        true
+    }
+
+    fn cancel_pick(mut self: Pin<&mut Self>) {
+        self.as_mut().rust_mut().picker = None;
+        self.show_pick();
+    }
+
+    /// Sets the properties of the keys being picked.
+    fn show_pick(mut self: Pin<&mut Self>) {
+        let (picking, ready, picked, sequence) = {
+            let this = self.rust();
+            match (this.picker.as_ref(), this.view.as_ref()) {
+                (Some(picker), Some(view)) => (
+                    true,
+                    picker.ready(),
+                    words(&picker.words(view)),
+                    picker.is_sequence(),
+                ),
+                _ => (false, false, QString::default(), false),
+            }
+        };
+        self.as_mut().set_picking_sequence(sequence);
+        self.as_mut().set_picked(picked);
+        self.as_mut().set_pick_ready(ready);
+        self.set_picking(picking);
+    }
+
     fn cancel(mut self: Pin<&mut Self>) {
+        self.as_mut().record(false);
         self.as_mut().rust_mut().panel = None;
         self.show();
     }
@@ -751,6 +996,7 @@ impl ffi::KeyEditor {
             .enumerate()
             .filter(|(_, m)| panel.choice.mods.contains(m))
             .fold(0, |bits, (at, _)| bits | (1 << at));
+        self.as_mut().set_title(words(&panel.title()));
         self.as_mut().set_key_label(words(&panel.label));
         self.as_mut()
             .set_kanata_name(QString::from(panel.kanata_name.as_str()));
@@ -918,7 +1164,10 @@ impl ffi::KeyEditor {
             this.view = Some(view);
         }
         if open {
-            self.show();
+            self.as_mut().show();
+        }
+        if self.rust().picker.is_some() {
+            self.show_pick();
         }
     }
 }
@@ -926,13 +1175,19 @@ impl ffi::KeyEditor {
 impl cxx_qt::Initialize for ffi::KeyEditor {
     fn initialize(self: Pin<&mut Self>) {
         let object = self.qt_thread();
-        hub::listen(move |event| {
-            let Event::Keyboard(view) = event else {
-                return true;
-            };
-            let view = (**view).clone();
-            // a failed queue means the object is gone, and with it the page: the hub drops this listener
-            object.queue(move |object| object.hear(view)).is_ok()
+        hub::listen(move |event| match event {
+            Event::Keyboard(view) => {
+                let view = (**view).clone();
+                // a failed queue means the object is gone, and with it the page: the hub drops this listener
+                object.queue(move |object| object.hear(view)).is_ok()
+            }
+            Event::Recording(recording) => {
+                let recording = *recording;
+                object
+                    .queue(move |object| object.hear_recording(recording))
+                    .is_ok()
+            }
+            _ => true,
         });
     }
 }

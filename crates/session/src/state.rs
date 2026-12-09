@@ -883,6 +883,18 @@ pub struct LoginUnit {
     pub note: Option<Message>,
 }
 
+/// Where the recording of a macro by typing it stands (#69, [ADR 0034](../../../docs/adr/0034-record-macros-with-kanata-paused.md)).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Recording {
+    /// Not recording.
+    #[default]
+    Off,
+    /// kanata is being stopped, so that the window reads the keys as the keyboard sends them.
+    Pausing,
+    /// The window reads the keys: kanata is stopped until the recording ends, when it starts again if it ran before.
+    On,
+}
+
 /// What the session tells the frontend.
 #[derive(Clone, Debug)]
 pub enum Event {
@@ -950,6 +962,15 @@ pub enum Event {
     /// A change to the active preset's layers was refused, and why: a name that is empty or another layer's, or a place
     /// that is the base layer's.
     LayerRefused(Message),
+    /// A change to the active preset's chords was refused, and why: too few or too many keys, the keys of another chord,
+    /// or a chord that is gone (#43).
+    ChordRefused(Message),
+    /// A change to the active preset's leader sequences was refused, and why: no key or too many, or keys that start,
+    /// or are the start of, another sequence's (#70).
+    SequenceRefused(Message),
+    /// The recording of a macro (#69) changed: kanata is being paused, it is paused and the keys are read, or the
+    /// recording ended.
+    Recording(Recording),
     /// The presets, with the active one and the selected one marked: once at start-up, after the changes, and whenever
     /// the list, a mark or whether it is locked changes.
     Presets(Box<PresetList>),

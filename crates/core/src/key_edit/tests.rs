@@ -191,6 +191,7 @@ fn layer_actions_are_offered_only_with_another_layer() {
             Kind::OneShot,
             Kind::TapDance,
             Kind::CapsWord,
+            Kind::Leader,
             Kind::Unicode,
             Kind::MouseButton,
             Kind::MouseWheel,
@@ -208,7 +209,7 @@ fn layer_actions_are_offered_only_with_another_layer() {
             .editor
             .kinds
             .len(),
-        15
+        16
     );
 }
 
@@ -804,4 +805,143 @@ fn a_wheel_and_a_pointer_action_take_the_presets_values_or_their_own() {
     panel.set_kind(Kind::Key);
     panel.set_mouse_interval(Some(9));
     assert!(!panel.has_own_timings());
+}
+
+#[test]
+fn a_chord_panel_offers_every_layer_and_no_reset_and_gives_a_chord_change() {
+    let (mut p, nav) = preset();
+    let jk: BTreeSet<u16> = [36, 37].into();
+    let v = view(&p, Some(nav));
+    let mut panel = Panel::new_chord(&v, jk.clone()).unwrap();
+    assert_eq!(panel.title(), Message::ChordEditTitle);
+    assert_eq!(panel.kanata_name, "j k");
+    assert!(!panel.editor.kinds.contains(&Kind::Reset));
+    assert_eq!(panel.editor.targets.len(), 2);
+    assert_eq!(panel.choice.kind, Kind::Key);
+    assert_eq!(panel.outcome(), None);
+    assert!(panel.pick(KEY_B));
+    let added = ChordChange::Add {
+        keys: jk.clone(),
+        action: Action::Key { code: KEY_B },
+    };
+    assert_eq!(panel.outcome(), Some(Outcome::Chord(added.clone())));
+
+    p.change_chord(added).unwrap();
+    let v = view(&p, None);
+    let mut open = Panel::open_chord(&v, 0).unwrap();
+    assert_eq!(open.choice.kind, Kind::Key);
+    open.set_kind(Kind::LayerSwitch);
+    open.set_layer(LayerId(0));
+    assert_eq!(
+        open.outcome(),
+        Some(Outcome::Chord(ChordChange::Action {
+            at: 0,
+            action: Action::LayerSwitch { layer: LayerId(0) }
+        }))
+    );
+    assert!(open.follow(&v));
+    assert!(Panel::open_chord(&v, 1).is_none());
+
+    // the chord is gone: the panel closes
+    p.change_chord(ChordChange::Remove { at: 0 }).unwrap();
+    assert!(!open.follow(&view(&p, None)));
+    assert!(panel.follow(&view(&p, None)));
+}
+
+#[test]
+fn a_key_panel_gives_the_keys_change() {
+    let (p, _) = preset();
+    let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    assert_eq!(panel.title(), Message::KeyEditTitle);
+    panel.set_kind(Kind::Disable);
+    assert_eq!(
+        panel.outcome(),
+        Some(Outcome::Key {
+            code: KEY_A,
+            action: Action::NoOp
+        })
+    );
+}
+
+#[test]
+fn a_sequence_panel_offers_no_leader_and_gives_a_sequence_change() {
+    let (mut p, _) = preset();
+    let kj = vec![37, 36];
+    let v = view(&p, None);
+    assert!(v.editor.as_ref().unwrap().kinds.contains(&Kind::Leader));
+    let mut panel = Panel::new_sequence(&v, kj.clone()).unwrap();
+    assert_eq!(panel.title(), Message::SequenceEditTitle);
+    assert_eq!(panel.kanata_name, "k j");
+    assert!(!panel.editor.kinds.contains(&Kind::Leader));
+    assert!(!panel.editor.kinds.contains(&Kind::Reset));
+    assert!(panel.pick(KEY_B));
+    let added = SequenceChange::Add {
+        keys: kj,
+        action: Action::Key { code: KEY_B },
+    };
+    assert_eq!(panel.outcome(), Some(Outcome::Sequence(added.clone())));
+
+    p.change_sequence(added).unwrap();
+    let v = view(&p, None);
+    assert_eq!(v.sequences_note, Some(Message::SequencesNoLeader));
+    let mut open = Panel::open_sequence(&v, 0).unwrap();
+    open.set_kind(Kind::Disable);
+    assert_eq!(
+        open.outcome(),
+        Some(Outcome::Sequence(SequenceChange::Action {
+            at: 0,
+            action: Action::NoOp
+        }))
+    );
+    p.layers[0].keys.insert(KEY_A, Action::Leader);
+    let v = view(&p, None);
+    assert_eq!(v.sequences_note, None);
+    assert!(open.follow(&v));
+    let leader = Panel::open(&v, KEY_A).unwrap();
+    assert_eq!(leader.choice.kind, Kind::Leader);
+    assert_eq!(leader.action(), Some(Action::Leader));
+}
+
+#[test]
+fn a_recording_makes_steps_of_the_keys_typed_with_the_modifiers_held() {
+    const XKB: u32 = 8;
+    const KEY_LEFTSHIFT: u16 = 42;
+    const KEY_LEFTCTRL: u16 = 29;
+    let (p, _) = preset();
+    let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    // not a macro: nothing is recorded
+    assert!(!panel.record_press(u32::from(KEY_B) + XKB));
+    panel.set_kind(Kind::Macro);
+    panel.reset_recorder();
+    // b, then Shift+a, then Ctrl alone
+    assert!(panel.record_press(u32::from(KEY_B) + XKB));
+    assert!(!panel.record_release(u32::from(KEY_B) + XKB));
+    assert!(!panel.record_press(u32::from(KEY_LEFTSHIFT) + XKB));
+    assert!(panel.record_press(u32::from(KEY_A) + XKB));
+    assert!(!panel.record_release(u32::from(KEY_A) + XKB));
+    assert!(!panel.record_release(u32::from(KEY_LEFTSHIFT) + XKB));
+    assert!(!panel.record_press(u32::from(KEY_LEFTCTRL) + XKB));
+    assert!(panel.record_release(u32::from(KEY_LEFTCTRL) + XKB));
+    // a keycode with no evdev code is ignored
+    assert!(!panel.record_press(3));
+    assert_eq!(
+        panel.choice.steps,
+        [
+            MacroStep::Key { code: KEY_B },
+            MacroStep::KeyWithMods {
+                mods: [Modifier::LeftShift].into(),
+                code: KEY_A
+            },
+            MacroStep::Key { code: KEY_LEFTCTRL },
+        ]
+    );
+    assert_eq!(
+        panel.action(),
+        Some(Action::Macro {
+            steps: panel.choice.steps.clone()
+        })
+    );
+    // a full macro takes no more
+    while panel.record_press(u32::from(KEY_B) + XKB) {}
+    assert!(panel.macro_is_full());
 }

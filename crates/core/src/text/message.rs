@@ -940,6 +940,93 @@ pub enum Message {
     MouseTimingInvalid,
     MouseTitle,
     MouseIntro,
+    // The chords of a preset (#43).
+    Chords,
+    ChordsIntro,
+    ChordsEmpty,
+    AddChord,
+    /// What to do while the keys of a new chord are picked on the keyboard.
+    ChordPickIntro,
+    /// The button that goes on from the keys picked to the chord's action.
+    ChordPickNext,
+    /// The button that stops picking keys and adds nothing.
+    CancelPick,
+    /// No key is picked yet.
+    NoKeysPicked,
+    ChordEditTitle,
+    EditChord,
+    RemoveChord,
+    LabelChordTimeout,
+    LabelChordRelease,
+    LabelChordLayers,
+    ChordReleaseFirst,
+    ChordReleaseAll,
+    /// Keys pressed together: the keys before, and one more, both already in words.
+    ChordKeys {
+        keys: String,
+        key: String,
+    },
+    /// A key of a chord is a tap-hold on a layer: the key, already in words.
+    ChordTapHold {
+        key: String,
+    },
+    /// A change to the chords that the preset refused.
+    ChordNotChanged,
+    ChordKeysTaken,
+    /// A chord has too few or too many keys, or one the keyboard does not have.
+    ChordKeyCount {
+        min: u32,
+        max: u32,
+    },
+    /// The generator refused the chord with this number, counted from 1.
+    ChordInvalid {
+        number: u32,
+    },
+    LabelChordsMinIdle,
+    ChordsMinIdleHint,
+    /// kanata's `concurrent-tap-hold`, which the preset's chords turn on.
+    ConcurrentTapHold,
+    ConcurrentTapHoldHint,
+    // The leader key and the leader sequences of a preset (#70).
+    KindLeader,
+    ActionLeader,
+    Sequences,
+    SequencesIntro,
+    SequencesEmpty,
+    AddSequence,
+    /// What to do while the keys of a new leader sequence are picked on the keyboard.
+    SequencePickIntro,
+    SequenceEditTitle,
+    /// There are leader sequences, but no key is the leader key.
+    SequencesNoLeader,
+    /// Keys typed in order: the keys before, and one more, both already in words.
+    SequenceKeys {
+        keys: String,
+        key: String,
+    },
+    /// A change to the leader sequences that the preset refused.
+    SequenceNotChanged,
+    SequenceKeysTaken,
+    /// A sequence has no key, or more than `max`.
+    SequenceKeyCount {
+        max: u32,
+    },
+    /// The generator refused the leader sequence with this number, counted from 1.
+    SequenceInvalid {
+        number: u32,
+    },
+    LabelSequenceTimeout,
+    LabelSequenceInputMode,
+    SequenceModeHidden,
+    SequenceModeVisible,
+    SequenceModeDelay,
+    // Recording a macro by typing it (#69).
+    RecordKeys,
+    StopRecording,
+    /// kanata is being stopped so that the keys can be read.
+    RecordingPausing,
+    /// The keys typed are read, and kanata is stopped.
+    RecordingOn,
 }
 
 /// A key that types no text, by what its cap says: the left and right keys of a pair share a cap, and a modifier held
@@ -2414,6 +2501,89 @@ impl Message {
             .with("preset", preset),
             Self::NotifyFailedTitle => tr("@title:notification kanata stopped because of an error", "kanata failed"),
             Self::NotifyShow => tr("@action:button on a notification: show the window with the journal", "Show"),
+            Self::Chords => tr("@title:group the preset's chords: keys pressed together", "Chords"),
+            Self::ChordsIntro => tr("@info what a chord is", "Keys pressed together that do something of their own. Pressed apart, each key does what its layer says."),
+            Self::ChordsEmpty => tr("@info the preset has no chords", "No chords yet."),
+            Self::AddChord => tr("@action:button add a chord to the preset", "Add _chord…"),
+            Self::ChordPickIntro => tr("@info how the keys of a new chord are picked", "Click the keys of the chord on the keyboard, then choose what it does."),
+            Self::ChordPickNext => tr("@action:button go on from the chord's keys to its action", "C_hoose action…"),
+            Self::CancelPick => tr("@action:button stop picking keys, add nothing", "_Cancel"),
+            Self::NoKeysPicked => tr("@info no key is picked yet", "No keys yet"),
+            Self::ChordEditTitle => tr("@title:window the panel that sets what a chord does", "Change the chord"),
+            Self::EditChord => tr("@action:button change what the chord does", "Change _action…"),
+            Self::RemoveChord => tr("@action:button remove the chord from the preset", "_Remove"),
+            Self::LabelChordTimeout => tr("@label:spinbox the time within which all keys of a chord are pressed", "Press _within (ms)"),
+            Self::LabelChordRelease => tr("@label:listbox when the chord's action is released", "Release _when"),
+            Self::LabelChordLayers => tr("@label the layers the chord is on", "On layers"),
+            Self::ChordReleaseFirst => tr("@item:inlistbox the chord's action is released with its first key", "The first key is released"),
+            Self::ChordReleaseAll => tr("@item:inlistbox the chord's action is released with its last key", "All keys are released"),
+            Self::ChordKeys { keys, key } => tr(
+                "@item keys pressed together; {keys} are the keys before, {key} one more",
+                "{keys} + {key}",
+            )
+            .with("keys", keys)
+            .with("key", key),
+            Self::ChordTapHold { key } => tr(
+                "@info:status a key of a chord is a tap-hold; {key} is the key",
+                "{key} is also a tap-hold: pressed with the chord's other keys it gives the chord, not its hold.",
+            )
+            .with("key", key),
+            Self::ChordNotChanged => tr("@info:status a change to the chords was refused", "The chord was not changed."),
+            Self::ChordKeysTaken => tr("@info:status another chord has the same keys", "Another chord has these keys."),
+            Self::ChordKeyCount { min, max } => tr(
+                "@info:status how many keys a chord has; {min} and {max} are numbers",
+                "A chord is {min} to {max} keys of the keyboard.",
+            )
+            .with("min", min)
+            .with("max", max),
+            Self::ChordInvalid { number } => tr(
+                "@info:status why a start failed: a chord kanata does not take; {number} is its place in the list",
+                "Chord {number} cannot run: check its keys and its action.",
+            )
+            .with("number", number),
+            Self::LabelChordsMinIdle => tr("@label:spinbox the chords' idle time of the preset", "Chord _idle time (ms)"),
+            Self::ChordsMinIdleHint => tr("@info what the chords' idle time does", "After a key that is no part of a chord, chords wait this long before they can fire, so fast typing sets none off."),
+            Self::ConcurrentTapHold => tr("@option:check kanata's concurrent-tap-hold, locked on by the chords", "Tap-holds decide _together"),
+            Self::ConcurrentTapHoldHint => tr("@info why concurrent-tap-hold is on and locked", "On while the preset has chords, which need it."),
+            Self::KindLeader => tr("@item:inlistbox an action: the leader key, which starts a leader sequence", "Leader key"),
+            Self::ActionLeader => tr("@item the action of a key: the leader key, which starts a leader sequence", "Leader key"),
+            Self::Sequences => tr("@title:group the preset's leader sequences", "Leader sequences"),
+            Self::SequencesIntro => tr("@info what a leader sequence is", "After the leader key, keys typed one after another that do something of their own."),
+            Self::SequencesEmpty => tr("@info the preset has no leader sequences", "No leader sequences yet."),
+            Self::AddSequence => tr("@action:button add a leader sequence to the preset", "Add _sequence…"),
+            Self::SequencePickIntro => tr("@info how the keys of a new leader sequence are picked", "Click the keys of the sequence on the keyboard in order, then choose what it does."),
+            Self::SequenceEditTitle => tr("@title:window the panel that sets what a leader sequence does", "Change the leader sequence"),
+            Self::SequencesNoLeader => tr("@info:status no key starts the leader sequences", "No key is the leader key yet: make one a leader key to type these sequences."),
+            Self::SequenceKeys { keys, key } => tr(
+                "@item keys typed in order; {keys} are the keys before, {key} the next one",
+                "{keys}, {key}",
+            )
+            .with("keys", keys)
+            .with("key", key),
+            Self::SequenceNotChanged => tr("@info:status a change to the leader sequences was refused", "The leader sequence was not changed."),
+            Self::SequenceKeysTaken => tr("@info:status another leader sequence starts with the same keys", "Another leader sequence starts with these keys, or these keys start it."),
+            Self::SequenceKeyCount { max } => tr(
+                "@info:status how many keys a leader sequence has; {max} is a number",
+                "A leader sequence is 1 to {max} keys.",
+            )
+            .with("max", max),
+            Self::SequenceInvalid { number } => tr(
+                "@info:status why a start failed: a leader sequence kanata does not take; {number} is its place in the list",
+                "Leader sequence {number} cannot run: check its keys and its action.",
+            )
+            .with("number", number),
+            Self::LabelSequenceTimeout => tr("@label:spinbox the time within which the next key of a leader sequence is typed", "Leader sequence _timeout (ms)"),
+            Self::LabelSequenceInputMode => tr("@label:listbox what a leader sequence does with the keys typed into it", "Keys typed in a _sequence"),
+            Self::SequenceModeHidden => tr("@item:inlistbox the keys typed into a leader sequence are not typed", "Not typed"),
+            Self::SequenceModeVisible => tr("@item:inlistbox the keys typed into a leader sequence are typed, then erased", "Typed, then erased when it matches"),
+            Self::SequenceModeDelay => tr("@item:inlistbox the keys typed into a leader sequence are typed only when none matches", "Typed when no sequence matches"),
+            Self::RecordKeys => tr("@action:button record the steps of a macro by typing them", "Re_cord keys"),
+            Self::StopRecording => tr("@action:button stop recording the steps of a macro", "Stop recordin_g"),
+            Self::RecordingPausing => tr("@info:status kanata is being stopped before a macro is recorded", "Stopping kanata to read the keys…"),
+            Self::RecordingOn => tr(
+                "@info what to do while a macro is recorded",
+                "Type the keys: each one is a step, with the modifiers held. kanata is stopped until the recording ends, then runs again.",
+            ),
         }
     }
 }
