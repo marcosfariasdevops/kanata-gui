@@ -100,6 +100,8 @@ where
         let countdown = Countdown {
             ctl: self.parts.ctl.clone(),
             length: apply::COUNTDOWN,
+            waits: Waits::default(),
+            last_reload: self.last_reload.take(),
         };
         let active = self.remembered.value().active_preset.clone();
         let answer = Answer {

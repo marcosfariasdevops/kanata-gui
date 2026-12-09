@@ -170,6 +170,9 @@ pub enum Message {
     NoAnswer {
         status: String,
     },
+    ReloadRefused {
+        detail: String,
+    },
     StoreFailed {
         detail: String,
     },
@@ -799,6 +802,11 @@ impl Message {
                 "@info:status why a start failed",
                 "What listens on kanata's port is not a supported kanata; kanata was stopped",
             ),
+            Self::ReloadRefused { detail } => tr(
+                "@info:status why an apply failed; {detail} is kanata's own message",
+                "kanata kept its previous configuration: {detail}",
+            )
+            .with("detail", detail),
             Self::NoAnswer { status } => tr(
                 "@info:status why a start failed; {status} is the state of kanata's unit",
                 "kanata did not answer on its port (unit: {status})",

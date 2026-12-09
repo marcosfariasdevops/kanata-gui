@@ -94,6 +94,9 @@ fn every() -> Vec<Message> {
         Message::NoAnswer {
             status: s("Stopped"),
         },
+        Message::ReloadRefused {
+            detail: s("bad key"),
+        },
         Message::StoreFailed {
             detail: s("denied"),
         },

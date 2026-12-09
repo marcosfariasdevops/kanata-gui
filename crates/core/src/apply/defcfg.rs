@@ -1,0 +1,164 @@
+//! What of a config's `defcfg` decides between a reload and a restart (ADR 0003, "Reload or restart").
+//!
+//! kanata's live reload does not read the options that build the input and output devices. This reads just those out
+//! of a config's text, to compare the running config's with the new one's. It is not a parser of the config language
+//! (the app never reimplements that): it splits the text into parentheses, atoms and strings, skips comments, and reads
+//! the pairs of the first top-level `defcfg`.
+
+use std::collections::BTreeMap;
+
+/// The device and output options of ADR 0003's list, with their values as written (a list's items joined by a space).
+pub type DeviceOptions = BTreeMap<String, String>;
+
+/// Whether kanata reads the option only at startup (ADR 0003): `linux-dev*` (which covers `linux-device-detect-mode`),
+/// `linux-output-device-*`, `linux-continue-if-no-devs-found`, `linux-use-trackpoint-property` and
+/// `allow-hardware-repeat`.
+fn is_device_option(name: &str) -> bool {
+    name.starts_with("linux-dev")
+        || name.starts_with("linux-output-device-")
+        || matches!(
+            name,
+            "linux-continue-if-no-devs-found"
+                | "linux-use-trackpoint-property"
+                | "allow-hardware-repeat"
+        )
+}
+
+#[derive(Debug, PartialEq)]
+enum Token {
+    Open,
+    Close,
+    Atom(String),
+}
+
+/// Splits `text` into tokens; `;;` comments to the end of the line and `#| |#` comments are skipped, a `"string"` is
+/// one atom.
+fn tokens(text: &str) -> Vec<Token> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        match chars[i] {
+            '(' => {
+                out.push(Token::Open);
+                i += 1;
+            }
+            ')' => {
+                out.push(Token::Close);
+                i += 1;
+            }
+            c if c.is_whitespace() => i += 1,
+            ';' if chars.get(i + 1) == Some(&';') => {
+                while i < chars.len() && chars[i] != '\n' {
+                    i += 1;
+                }
+            }
+            '#' if chars.get(i + 1) == Some(&'|') => {
+                i += 2;
+                while i < chars.len() && !(chars[i] == '|' && chars.get(i + 1) == Some(&'#')) {
+                    i += 1;
+                }
+                i += 2;
+            }
+            '"' => {
+                let mut atom = String::new();
+                i += 1;
+                while i < chars.len() && chars[i] != '"' {
+                    if chars[i] == '\\' && i + 1 < chars.len() {
+                        i += 1;
+                    }
+                    atom.push(chars[i]);
+                    i += 1;
+                }
+                i += 1;
+                out.push(Token::Atom(atom));
+            }
+            _ => {
+                let start = i;
+                while i < chars.len() && !chars[i].is_whitespace() && !matches!(chars[i], '(' | ')')
+                {
+                    i += 1;
+                }
+                out.push(Token::Atom(chars[start..i].iter().collect()));
+            }
+        }
+    }
+    out
+}
+
+/// The device options `text` sets in its `defcfg`; empty when it has none or no `defcfg`.
+#[must_use]
+pub fn device_options(text: &str) -> DeviceOptions {
+    let tokens = tokens(text);
+    let mut depth = 0_usize;
+    let mut start = None;
+    for (i, token) in tokens.iter().enumerate() {
+        match token {
+            Token::Open => {
+                if depth == 0 && tokens.get(i + 1) == Some(&Token::Atom("defcfg".to_owned())) {
+                    start = Some(i + 2);
+                    break;
+                }
+                depth += 1;
+            }
+            Token::Close => depth = depth.saturating_sub(1),
+            Token::Atom(_) => {}
+        }
+    }
+    let Some(start) = start else {
+        return DeviceOptions::new();
+    };
+    // the items of the defcfg: an atom, or a list flattened to its atoms joined by a space
+    let mut items = Vec::new();
+    let mut list: Option<(usize, Vec<String>)> = None;
+    for token in &tokens[start..] {
+        match (token, &mut list) {
+            (Token::Open, None) => list = Some((1, Vec::new())),
+            (Token::Open, Some((n, _))) => *n += 1,
+            (Token::Atom(a), None) => items.push(a.clone()),
+            (Token::Atom(a), Some((_, atoms))) => atoms.push(a.clone()),
+            (Token::Close, Some((n, atoms))) => {
+                *n -= 1;
+                if *n == 0 {
+                    items.push(atoms.join(" "));
+                    list = None;
+                }
+            }
+            (Token::Close, None) => break,
+        }
+    }
+    items
+        .chunks(2)
+        .filter(|pair| is_device_option(&pair[0]))
+        .map(|pair| (pair[0].clone(), pair.get(1).cloned().unwrap_or_default()))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_device_options_and_only_those() {
+        let text = "(defcfg\n  process-unmapped-keys no\n  linux-dev (/dev/input/a /dev/input/b)\n  allow-hardware-repeat no\n  linux-output-device-name \"my kbd\"\n)\n(defsrc a)\n(deflayer x a)";
+        let got = device_options(text);
+        assert_eq!(got.len(), 3, "{got:?}");
+        assert_eq!(got["linux-dev"], "/dev/input/a /dev/input/b");
+        assert_eq!(got["allow-hardware-repeat"], "no");
+        assert_eq!(got["linux-output-device-name"], "my kbd");
+    }
+
+    #[test]
+    fn comments_and_a_second_form_named_defcfg_do_not_count() {
+        let text = ";; (defcfg linux-dev x)\n#| (defcfg linux-dev y) |#\n(defalias (defcfg) z)\n(defcfg linux-device-detect-mode any)";
+        let got = device_options(text);
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert_eq!(got["linux-device-detect-mode"], "any");
+    }
+
+    #[test]
+    fn no_defcfg_is_no_options() {
+        assert!(device_options("(defsrc a)").is_empty());
+        assert!(device_options("").is_empty());
+    }
+}
