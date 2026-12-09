@@ -308,6 +308,8 @@ printf 'RELEASE_ON=github\n' > "$on/packaging/package.env"
 expect 'release-on: the chosen forge builds' ok 'true' sh "$on/scripts/release/release-on.sh" github
 expect 'release-on: the other forge skips' ok 'false' sh "$on/scripts/release/release-on.sh" forgejo
 expect 'release-on: an unknown forge' fail 'usage' sh "$on/scripts/release/release-on.sh" gitlab
+: > "$on/packaging/package.env"
+expect 'release-on: a tag from before the switch released on Forgejo' ok 'true' sh "$on/scripts/release/release-on.sh" forgejo
 printf 'RELEASE_ON=gitlab\n' > "$on/packaging/package.env"
 expect 'release-on: an unknown RELEASE_ON' fail "is 'gitlab', not github or forgejo" sh "$on/scripts/release/release-on.sh" github
 expect 'release-on: the tree names a forge' ok '' sh scripts/release/release-on.sh github

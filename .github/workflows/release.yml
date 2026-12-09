@@ -285,7 +285,7 @@ jobs:
         with:
           path: packages
       # why: SHA256SUMS is made over the files this job uploads, so the file the user checks is the file the user downloads; signed
-      # when RELEASE_SIGNING_KEY holds a minisign key, and then checked against the committed public key, which the user verifies with
+      # with RELEASE_SIGNING_KEY and checked against the committed public key, which the user verifies with
       - name: publish
         env:
           MINISIGN_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
@@ -299,13 +299,8 @@ jobs:
           rm -rf "$dir" && mkdir -p "$dir"
           # shellcheck disable=SC2086
           cp $files "$dir"
+          # why: a release is always signed; a missing secret stops it before anything is published
+          [ -n "$MINISIGN_KEY" ] || { echo "RELEASE_SIGNING_KEY is not set: the release would be unsigned" >&2; exit 1; }
           sh scripts/release/checksums.sh "$dir" "$PWD/packaging/release/minisign.pub" >/dev/null
-          DELETE_ASSETS=
-          if [ -f "$dir/SHA256SUMS.sig" ]; then
-            minisign -Vm "$dir/SHA256SUMS" -x "$dir/SHA256SUMS.sig" -p packaging/release/minisign.pub
-          else
-            # why: an earlier run's signature or key must not stay beside sums this run did not sign
-            DELETE_ASSETS="SHA256SUMS.sig minisign.pub"
-          fi
-          export DELETE_ASSETS
+          minisign -Vm "$dir/SHA256SUMS" -x "$dir/SHA256SUMS.sig" -p packaging/release/minisign.pub
           sh scripts/release/github.sh "$CI_COMMIT_TAG" "$dir"/*
