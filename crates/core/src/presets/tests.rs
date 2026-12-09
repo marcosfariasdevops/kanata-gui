@@ -641,7 +641,7 @@ fn a_kbd_with_cmd_imports_as_it_is() {
     let file = kbd_file(&d, "run.kbd", text);
     import(&s, &read_list(&s), &file, None, "x").unwrap();
     assert_eq!(s.load("run").unwrap(), Loaded::Text(text.to_owned()));
-    assert!(!crate::text_preset::dangers(text).is_empty());
+    assert!(crate::text_preset::dangers(text).contains(&crate::text_preset::Danger::Cmd));
 }
 
 #[test]
