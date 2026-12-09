@@ -197,6 +197,22 @@ fn lock_file(state_dir: &Path) -> Result<File, Error> {
         .map_err(io_at(&path))
 }
 
+/// Tries the lock without waiting for its holder, but rides out a release that is not visible yet: a flock lives as long
+/// as any duplicate of the descriptor, and a process forked by another thread holds one between its fork and its exec
+/// (the descriptor is close-on-exec). A real holder (a revert, an apply) keeps the lock far longer than this wait.
+/// Returns whether the lock was taken.
+fn try_lock_settled(lock: &File) -> io::Result<bool> {
+    let deadline = Instant::now() + Duration::from_millis(250);
+    loop {
+        match lock.try_lock() {
+            Ok(()) => return Ok(true),
+            Err(TryLockError::Error(e)) => return Err(e),
+            Err(TryLockError::WouldBlock) if Instant::now() >= deadline => return Ok(false),
+            Err(TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(5)),
+        }
+    }
+}
+
 /// Makes the revert timer: after `length` the user manager runs `<ctl> revert --state-dir <state_dir>`. `ctl` is the path
 /// the host's manager runs, resolved by the caller at each apply (in a Flatpak, the host's path through `current/active`).
 /// Write the record first: the timer reverts what it holds.
@@ -233,10 +249,8 @@ pub fn keep<S: Systemd>(state_dir: &Path, systemd: &S) -> Result<Kept, Error> {
         return Ok(Kept::NothingPending);
     }
     let lock = lock_file(state_dir)?;
-    match lock.try_lock() {
-        Ok(()) => {}
-        Err(TryLockError::WouldBlock) => return Ok(Kept::Reverting),
-        Err(TryLockError::Error(e)) => return Err(io_at(&state_dir.join(LOCK_FILE))(e)),
+    if !try_lock_settled(&lock).map_err(io_at(&state_dir.join(LOCK_FILE)))? {
+        return Ok(Kept::Reverting);
     }
     if read(state_dir)?.is_none() {
         return Ok(Kept::NothingPending);
@@ -294,10 +308,9 @@ pub fn orphaned<S: Systemd>(state_dir: &Path, systemd: &S) -> Result<bool, Error
     if read(state_dir)?.is_none() {
         return Ok(false);
     }
-    match lock_file(state_dir)?.try_lock() {
-        Ok(()) => {}
-        Err(TryLockError::WouldBlock) => return Ok(false),
-        Err(TryLockError::Error(e)) => return Err(io_at(&state_dir.join(LOCK_FILE))(e)),
+    let lock = lock_file(state_dir)?;
+    if !try_lock_settled(&lock).map_err(io_at(&state_dir.join(LOCK_FILE)))? {
+        return Ok(false);
     }
     let timer = systemd.properties(Scope::User, REVERT_TIMER)?;
     let service = systemd.properties(Scope::User, REVERT_SERVICE)?;
