@@ -530,6 +530,26 @@ msgid "{path} does not run: {reason}"
 msgstr "{path} não executa: {reason}"
 
 #: crates/core/src/text/message.rs
+msgctxt ""
+"@info:status where the key labels come from: the desktop does not report its "
+"keyboard layout"
+msgid ""
+"Your desktop does not report its keyboard layout, so the keys are labeled "
+"with the system's default layout."
+msgstr ""
+"Seu ambiente de trabalho não informa o layout do teclado, então as teclas "
+"usam o layout padrão do sistema."
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:status where the key labels come from: no keyboard layout was found"
+msgid ""
+"No keyboard layout was found, so the keys are labeled for the US layout."
+msgstr ""
+"Nenhum layout de teclado foi encontrado, então as teclas usam o layout "
+"americano."
+
+#: crates/core/src/text/message.rs
 #, rust-format
 msgctxt ""
 "@info:status the journal cannot be read from a Flatpak; {command} is a "
