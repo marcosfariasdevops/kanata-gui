@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use kanata_gui_core::activate::{self, Activated};
 use kanata_gui_core::kanata::locate::Located;
+use kanata_gui_core::keyboard::KeyboardView;
 use kanata_gui_core::service::{FailReason, ServiceError, Status, SystemdError};
 use kanata_gui_core::settings::{Problem, Settings, WindowState};
 use kanata_gui_core::text::{self, Message};
@@ -351,4 +352,8 @@ pub enum Event {
     /// The active keyboard layout and what its keys type: once at start-up, after the settings, and whenever the
     /// source's answer changes. The source is [`crate::Source::Fallback`] when none answered.
     Layout(Box<crate::Layout>),
+    /// What the keyboard view shows: once at start-up, after the layout, and when the layout's labels, kanata's layer or
+    /// the settings change it, or a start ran another preset; the active preset is read at those times. Sent only when it
+    /// differs from the one before.
+    Keyboard(Box<KeyboardView>),
 }

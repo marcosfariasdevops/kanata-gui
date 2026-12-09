@@ -17,6 +17,157 @@ msgstr ""
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
 #: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Escape key"
+msgid "Esc"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@item:keycap a function key; {number} is its number"
+msgid "F{number}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Backspace key"
+msgid "Backspace"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Tab key"
+msgid "Tab"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Caps Lock key"
+msgid "Caps Lock"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Enter key"
+msgid "Enter"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Shift key"
+msgid "Shift"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the right Shift key, held in a chord"
+msgid "Right Shift"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Control key"
+msgid "Ctrl"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the right Control key, held in a chord"
+msgid "Right Ctrl"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Alt key"
+msgid "Alt"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the right Alt key, held in a chord"
+msgid "AltGr"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Super (Meta, Windows) key"
+msgid "Super"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the right Super key, held in a chord"
+msgid "Right Super"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Menu key"
+msgid "Menu"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the space bar"
+msgid "Space"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Print Screen key"
+msgid "PrtSc"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Scroll Lock key"
+msgid "ScrLk"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Pause key"
+msgid "Pause"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Insert key"
+msgid "Ins"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Delete key"
+msgid "Del"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Home key"
+msgid "Home"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the End key"
+msgid "End"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Page Up key"
+msgid "PgUp"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Page Down key"
+msgid "PgDn"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Up arrow key"
+msgid "↑"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Down arrow key"
+msgid "↓"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Left arrow key"
+msgid "←"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Right arrow key"
+msgid "→"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Num Lock key"
+msgid "Num Lock"
+msgstr ""
+
+#: crates/core/src/text/message.rs
 msgctxt "@title:window the name of the app"
 msgid "Kanata"
 msgstr ""
@@ -370,6 +521,25 @@ msgid "{path} does not run: {reason}"
 msgstr ""
 
 #: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status the journal cannot be read from a Flatpak; {command} is a "
+"command to run on the host"
+msgid "The journal is not available in a Flatpak. On the host, run: {command}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a Flatpak cannot set up keyboard access; {commands} are shell "
+"commands, one per line"
+msgid ""
+"A Flatpak cannot set up keyboard access. Run these commands on the host, "
+"then log out and back in:\n"
+"{commands}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
 msgctxt "@info:status why a start failed"
 msgid "The start ended without an answer; look at kanata's state"
 msgstr ""
@@ -426,4 +596,58 @@ msgstr ""
 #, rust-format
 msgctxt "@item a form label followed by its mark"
 msgid "{label}:"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:state the layer whose actions the keyboard shows"
+msgid "Shown layer"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@item:keycap what a key types, or kanata's name for it"
+msgid "{text}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@item:keycap a key pressed with a modifier held; {modifier} and {key} are "
+"keys"
+msgid "{modifier}+{key}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item the action of a key that does nothing"
+msgid "Nothing"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@item the action of a key: {layer}, a layer's name, is active while the key "
+"is held"
+msgid "{layer} while held"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@item the action of a key: it makes {layer}, a layer's name, the active layer"
+msgid "To layer {layer}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info what a screen reader says of a remapped key; {key} is the key, "
+"{action} its action"
+msgid "{key}, remapped to {action}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info the active preset is a config written as text"
+msgid ""
+"The active preset is a config written as text, so the keyboard shows no "
+"actions."
 msgstr ""

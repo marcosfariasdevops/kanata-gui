@@ -12,7 +12,8 @@ use crate::{Chain, LayoutSource};
 use kanata_gui_core::about;
 use kanata_gui_core::kanata::locate::{Located, Version, candidates, locate};
 use kanata_gui_core::kanata::tcp::{KanataLink, TcpLink, Timing};
-use kanata_gui_core::service::systemctl::Systemctl;
+use kanata_gui_core::sandbox::{FLATPAK_INFO, Sandbox};
+use kanata_gui_core::service::dbus::DbusSystemd;
 use kanata_gui_core::service::{UinputAccess, default_port, uinput_access};
 
 /// Where the package installs the bundled kanata ([ADR 0015](../../../docs/adr/0015-packaging.md)). A build for
@@ -62,6 +63,19 @@ impl Dirs {
         }
     }
 
+    /// The same directories with the unit's in the host's user config: a Flatpak writes the unit through
+    /// `--filesystem=xdg-config/systemd:create`, which is the host's `~/.config/systemd` and not the sandbox's own
+    /// `XDG_CONFIG_HOME` ([ADR 0006](../../../docs/adr/0006-flatpak-sandbox.md)). `host_config_home` is Flatpak's
+    /// `HOST_XDG_CONFIG_HOME`; a missing or relative one falls back to `~/.config`.
+    #[must_use]
+    pub fn with_host_units(mut self, home: &Path, host_config_home: Option<PathBuf>) -> Self {
+        let host = host_config_home
+            .filter(|p| p.is_absolute())
+            .unwrap_or_else(|| home.join(".config"));
+        self.units = host.join("systemd/user");
+        self
+    }
+
     /// The same directories, and the window state of the frontend whose binary is `frontend` (`kanata-gui-kde`) in its
     /// own directory beside the shared state one.
     #[must_use]
@@ -75,6 +89,8 @@ impl Dirs {
 pub struct Parts<S> {
     /// The user's systemd.
     pub systemd: S,
+    /// What the app runs in; a Flatpak's unit runs the kanata of the Flatpak's files on the host.
+    pub sandbox: Sandbox,
     /// Makes the link to kanata.
     pub connect: Connect,
     /// Finds the kanata binary to run, given the one the settings name, if any; called on a start, off the UI
@@ -102,8 +118,8 @@ pub const WAIT: Duration = Duration::from_secs(15);
 /// The journal lines a real failed unit carries.
 pub const JOURNAL_LINES: usize = 10;
 
-impl Parts<Systemctl> {
-    /// `systemctl --user`, a real TCP link, the chosen kanata, the bundled one (`BUNDLED_KANATA`) or the one on `PATH` or in `~/.cargo/bin`, the user's XDG directories
+impl Parts<DbusSystemd> {
+    /// The user manager over D-Bus, a real TCP link, the chosen kanata, the bundled one (`BUNDLED_KANATA`) or the one on `PATH` or in `~/.cargo/bin`, the user's XDG directories
     /// and default port, for the frontend whose binary is `frontend` (its window's directory). The port, the binary and
     /// the layout come from the settings.
     #[must_use]
@@ -115,9 +131,19 @@ impl Parts<Systemctl> {
             env::var_os("XDG_STATE_HOME").map(PathBuf::from),
         )
         .with_window(frontend);
+        let sandbox = Sandbox::detect(fs::read_to_string(FLATPAK_INFO).ok().as_deref());
+        let dirs = if sandbox.is_flatpak() {
+            dirs.with_host_units(
+                &home,
+                env::var_os("HOST_XDG_CONFIG_HOME").map(PathBuf::from),
+            )
+        } else {
+            dirs
+        };
         let proc_status = fs::read_to_string("/proc/self/status").unwrap_or_default();
         Self {
-            systemd: Systemctl::default(),
+            systemd: DbusSystemd::new(sandbox.clone()),
+            sandbox,
             connect: Arc::new(|port| {
                 Box::new(TcpLink::connect(
                     SocketAddr::from(([127, 0, 0, 1], port)),
@@ -183,6 +209,20 @@ mod tests {
         assert_eq!(d.window, None);
         let d = d.with_window("kanata-gui-kde");
         assert_eq!(d.window.as_deref(), Some(Path::new("/s/kanata-gui-kde")));
+    }
+
+    #[test]
+    fn a_flatpak_writes_its_unit_to_the_hosts_config() {
+        let home = Path::new("/home/u");
+        let sandbox_config = Some("/home/u/.var/app/x/config".into());
+        let d = Dirs::xdg(home, sandbox_config.clone(), None);
+        assert_eq!(d.units, Path::new("/home/u/.var/app/x/config/systemd/user"));
+        let d = d.with_host_units(home, Some("/home/u/.cfg".into()));
+        assert_eq!(d.units, Path::new("/home/u/.cfg/systemd/user"));
+        let d = Dirs::xdg(home, sandbox_config, None).with_host_units(home, None);
+        assert_eq!(d.units, Path::new("/home/u/.config/systemd/user"));
+        // the app's own files stay in the sandbox's config
+        assert_eq!(d.config, Path::new("/home/u/.var/app/x/config/kanata-gui"));
     }
 
     #[test]

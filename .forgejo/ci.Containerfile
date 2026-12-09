@@ -3,8 +3,8 @@
 #   no toolkit runs here, so the image itself holds the frontend boundary.
 # - kde: base with Qt and Kirigami, where the KDE frontend's job runs. A new frontend is a stage FROM base.
 # - box: the last stage, built from every frontend's stage, the dev toolbox's; it keeps running everything.
-# scripts/ci/image.sh builds each on the runner's host under the tag .forgejo/workflows/ci.yml names for it
-# (localhost/kanata-gui-ci-<stage>:<n>, the box localhost/kanata-gui-ci:<n>); bump <n> in ci.yml with any change here.
+# scripts/ci/image.sh builds each on the runner's host as localhost/kanata-gui-ci-<stage>:<hash>, the box localhost/kanata-gui-ci:<hash>,
+# <hash> being this file's; after a change here, sh scripts/ci/image.sh --pin writes the new tag into the workflows.
 FROM registry.fedoraproject.org/fedora-toolbox:45 AS base
 # why: a pipe in a RUN fails when any command in it fails, not only the last (hadolint DL4006)
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -16,7 +16,8 @@ RUN curl -fsSL -o /tmp/actionlint.tar.gz https://github.com/rhysd/actionlint/rel
  && tar -xzf /tmp/actionlint.tar.gz -C /usr/local/bin actionlint && rm /tmp/actionlint.tar.gz \
  && echo 'zizmor==1.33.1 --hash=sha256:49eb92a95347e7da58c3123e4d5b297dbb6fe8ecc328e9db68df14c08e25e151' \
       | pip install --quiet --no-cache-dir --no-deps --break-system-packages --require-hashes -r /dev/stdin
-RUN dnf install -y --setopt=install_weak_deps=False rust cargo clippy rustfmt gcc mold && dnf clean all
+# why: dbus-daemon is the private bus the D-Bus seam's tests run against (crates/core/src/service/dbus/tests.rs)
+RUN dnf install -y --setopt=install_weak_deps=False rust cargo clippy rustfmt gcc mold dbus-daemon && dnf clean all
 # why: sccache, the compiler cache CI's jobs share on the runner's cache volume (RUSTC_WRAPPER in .forgejo/workflows/ci.yml): it keys
 # on the content of the sources and compiler flags, so two pull requests' runs reuse each other's crates without sharing a target dir.
 # The dev box does not use it

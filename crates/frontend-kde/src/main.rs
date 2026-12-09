@@ -5,8 +5,10 @@ use cxx_qt_lib_extras::QApplication;
 use kanata_gui_core::about;
 use kanata_gui_core::text::Message;
 
+mod hub;
 mod identity;
 mod kanata;
+mod keyboard;
 mod platform;
 mod text;
 mod words;

@@ -7,6 +7,6 @@ The pinned tag is the version the app is tested against and the oldest it suppor
 ## Moving to a new release
 
 1. `git -C third_party/kanata fetch --tags` and `git -C third_party/kanata checkout v<version>`.
-2. Set `PINNED_VERSION` in `crates/core/src/kanata.rs` and the `--branch` tag in `.forgejo/ci.Containerfile`; bump the image tag in `.forgejo/workflows/ci.yml`.
+2. Set `PINNED_VERSION` in `crates/core/src/kanata.rs` and the `--branch` tag in `.forgejo/ci.Containerfile`; run `sh scripts/ci/image.sh --pin` for the image's new tag.
 3. Read upstream's changelog for changes to the TCP protocol, the key names or `--check`, and recapture any fixture taken from the binary.
 4. `sh scripts/dev/box cargo test --workspace`: the tests in `crates/core/src/kanata.rs` fail while the submodule, the constant and the image disagree.

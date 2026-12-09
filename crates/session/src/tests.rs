@@ -1,21 +1,24 @@
 //! The session against core's fake systemd and fake kanata, on a UI thread that is the test's own.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
+use kanata_gui_core::kanata::tcp::fake::Conn;
 use kanata_gui_core::layout::LayoutId;
-use kanata_gui_core::preset::Preset;
+use kanata_gui_core::preset::{Action, Layer, LayerId, Preset};
 use kanata_gui_core::service::fake::FakeSystemd;
 use kanata_gui_core::service::{FailReason, ServiceError};
 use kanata_gui_core::store::Store;
 
 use crate::fake::{FakeLayout, World, hold};
 use crate::{
-    Chain, Event, Found, Job, KanataState, LayoutSource, Link, Offer, Order, Parts, QuitNote,
-    Session, Settings, Source, StartError, Unit, WindowState,
+    Chain, Event, Found, Job, KanataState, KeyboardView, LayoutSource, Link, Offer, Order, Parts,
+    QuitNote, Session, Settings, Source, StartError, Unit, WindowState,
 };
+use kanata_gui_core::text::Message;
 use kanata_gui_core::xkb::Names;
 
 const WAIT: Duration = Duration::from_secs(5);
@@ -507,4 +510,71 @@ fn the_words_of_a_state_are_messages_the_headless_frontend_gets_too() {
     );
     assert_eq!(KanataState::default().words().layer, Message::NoLayer);
     assert_eq!(words.journal_title, Message::JournalTitle { count: 0 });
+}
+
+/// A kanata that greets the link on its base layer and then reports the layer `nav`.
+fn goes_to_nav(conn: &mut Conn) {
+    conn.handshake();
+    conn.send("layer_change_nav");
+    conn.hold();
+}
+
+impl Ui {
+    fn keyboard(&mut self, what: &str, wanted: impl Fn(&KeyboardView) -> bool) -> KeyboardView {
+        self.until(what, |e| match e {
+            Event::Keyboard(view) if wanted(view) => Some((**view).clone()),
+            _ => None,
+        })
+    }
+}
+
+#[test]
+fn the_keyboard_follows_the_layout_and_shows_the_active_preset_on_kanatas_layer() {
+    const KEY_H: u16 = 35;
+    const KEY_LEFT: u16 = 105;
+    let world = World::new(goes_to_nav);
+    let mut preset = Preset::new(LayoutId::Iso);
+    preset.layers.push(Layer {
+        id: LayerId(1),
+        name: "nav".to_owned(),
+        keys: BTreeMap::from([(KEY_H, Action::Key { code: KEY_LEFT })]),
+    });
+    Store::open(&world.dirs().config)
+        .unwrap()
+        .save("default", &preset)
+        .unwrap();
+    let mut ui = Ui::start(world.parts());
+    // the labels come first, then the keyboard drawn with them
+    ui.layout();
+    let first = ui.keyboard("the first keyboard", |_| true);
+    assert_eq!(first.keys.len(), 105);
+    assert_eq!(first.layer.as_deref(), Some("base"));
+    assert!(first.keys.iter().all(|k| !k.remapped));
+
+    ui.session.start_kanata();
+    let nav = ui.keyboard("the layer nav", |v| v.layer.as_deref() == Some("nav"));
+    let h = nav.keys.iter().find(|k| k.code == KEY_H).unwrap();
+    assert!(h.remapped);
+
+    // a German layout: the key that types Y on a US one types Z
+    world.layout.set(Some(found(Source::Kde, "de", "")));
+    let de = ui.keyboard("the German labels", |v| {
+        v.keys
+            .iter()
+            .any(|k| k.code == 21 && k.label == Message::KeyText { text: "Z".into() })
+    });
+    assert_eq!(de.layer.as_deref(), Some("nav"));
+}
+
+#[test]
+fn without_a_preset_the_keyboard_is_the_layout_of_the_settings() {
+    let world = World::new(hold);
+    let mut ui = Ui::start(world.parts());
+    assert_eq!(ui.keyboard("the first keyboard", |_| true).keys.len(), 104);
+    ui.session.change_settings(Settings {
+        layout: LayoutId::Abnt2,
+        ..Settings::default()
+    });
+    let abnt2 = ui.keyboard("the ABNT2 keyboard", |_| true);
+    assert_eq!((abnt2.keys.len(), abnt2.layer), (107, None));
 }
