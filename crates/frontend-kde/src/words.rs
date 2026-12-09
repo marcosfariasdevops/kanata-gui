@@ -272,6 +272,7 @@ mod ffi {
             READ,
             CONSTANT
         )]
+        #[qproperty(QString, import_config, cxx_name = "importConfig", READ, CONSTANT)]
         #[qproperty(
             QString,
             use_bundled_kanata,
@@ -512,6 +513,7 @@ pub struct WordsRust {
     label_others: QString,
     label_physical_layout: QString,
     label_kanata_config: QString,
+    import_config: QString,
     use_bundled_kanata: QString,
     set_up_access: QString,
     stop_and_disable: QString,
@@ -661,6 +663,7 @@ impl Default for WordsRust {
             label_others: say(&Message::LabelOthers),
             label_physical_layout: say(&Message::LabelPhysicalLayout),
             label_kanata_config: say(&Message::LabelKanataConfig),
+            import_config: say(&Message::ImportConfig),
             use_bundled_kanata: say(&Message::UseBundledKanata),
             set_up_access: say(&Message::SetUpAccess),
             stop_and_disable: say(&Message::StopAndDisable),

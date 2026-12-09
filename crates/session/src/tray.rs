@@ -11,10 +11,13 @@ use std::sync::mpsc::{Receiver, channel};
 use kanata_gui_core::service::dbus::BusAddress;
 use kanata_gui_core::tray::State;
 
+use crate::notify::{DbusNotifier, NotifierSeam};
+
 mod dbus;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use dbus::Nudge;
 pub use dbus::{BACKGROUND, DbusTray, background_owned};
 
 /// What the user did with the item.
@@ -52,15 +55,28 @@ pub struct TraySeam {
     pub events: Receiver<TrayEvent>,
 }
 
-impl TraySeam {
-    /// The tray of the desktop on the bus at `address`; `None` when the bus cannot be reached.
-    #[must_use]
-    pub fn system(address: &BusAddress) -> Option<Self> {
-        let (sender, events) = channel();
-        let tray = DbusTray::start(address, sender)?;
-        Some(Self {
+/// The tray and the notifier of the desktop on the bus at `address`, which share one connection and so one owner of the
+/// background name ([ADR 0020](../../../docs/adr/0020-tray-and-desktop-seams.md)); `None` for both when the bus cannot be
+/// reached.
+#[must_use]
+pub fn system_seams(
+    address: &BusAddress,
+    app_id: &str,
+) -> (Option<TraySeam>, Option<NotifierSeam>) {
+    let (sender, events) = channel();
+    let Some(tray) = DbusTray::start(address, sender) else {
+        return (None, None);
+    };
+    let (notes, notifications) = channel();
+    let notifier = DbusNotifier::start(&tray, notes, app_id);
+    (
+        Some(TraySeam {
             tray: Arc::new(tray),
             events,
-        })
-    }
+        }),
+        Some(NotifierSeam {
+            notifier: Arc::new(notifier),
+            events: notifications,
+        }),
+    )
 }

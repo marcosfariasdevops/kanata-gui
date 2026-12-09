@@ -6,6 +6,7 @@ use kanata_gui_core::conflict::Process;
 use kanata_gui_core::kanata::locate::{BundledProblem, Located};
 use kanata_gui_core::service::Scope;
 use kanata_gui_core::service::fake::props;
+use kanata_gui_core::store::{Loaded, Store};
 use kanata_gui_core::text::Message;
 use kanata_gui_core::xkb::Names;
 use kanata_gui_session::fake::{World, hold};
@@ -235,6 +236,35 @@ fn kanatas_own_config_is_noticed_when_the_checks_run_again() {
     app.ui.check_again();
     let again = checks(&mut app, "the config noticed", |c| c.config.is_some());
     assert_eq!(again.config, Some(dir.join("kanata.kbd")));
+}
+
+/// The first-run page offers kanata's own config, which is made a text preset as it is (#66); the page says no more than
+/// the config's path, and a name another preset has is not asked here.
+#[test]
+fn the_config_noticed_on_the_first_run_imports_as_a_text_preset() {
+    let world = world();
+    let dir = world.dirs().kanata_config;
+    fs::create_dir_all(&dir).unwrap();
+    let text = "(defsrc caps)\n(deflayer base esc)\n";
+    fs::write(dir.join("kanata.kbd"), text).unwrap();
+    let mut app = Frontend::start(&world);
+    let found = first(&mut app).config.unwrap();
+    assert_eq!(found, dir.join("kanata.kbd"));
+    app.ui.import_preset(&found);
+    let name = app.until("the import", |e| match e {
+        Event::PresetImported(name) => Some(name.clone()),
+        _ => None,
+    });
+    assert_eq!(name, "kanata");
+    assert_eq!(
+        Store::open(&world.dirs().config)
+            .unwrap()
+            .load("kanata")
+            .unwrap(),
+        Loaded::Text(text.to_owned())
+    );
+    // the file is left as it was
+    assert_eq!(fs::read_to_string(&found).unwrap(), text);
 }
 
 #[test]

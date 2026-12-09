@@ -79,6 +79,8 @@ pub enum Refusal {
     ImportTooNew(u64),
     /// The file to import is not a preset the app can use; why.
     ImportInvalid(String),
+    /// The .kbd to import includes another file.
+    ImportInclude,
     /// A text preset exports only as a .kbd.
     ExportKind(String),
     /// The file to write is in the store's own directory, where it would be taken for a preset.
@@ -113,6 +115,7 @@ impl Refusal {
             Self::ImportInvalid(reason) => Message::ImportInvalid {
                 reason: reason.clone(),
             },
+            Self::ImportInclude => Message::ImportInclude,
             Self::ExportKind(name) => Message::ExportKind { name: name.clone() },
             Self::ExportInStore => Message::ExportInStore,
             Self::NotText(name) => Message::PresetNotText { name: name.clone() },
@@ -125,6 +128,7 @@ impl Refusal {
             ImportError::TooBig => Self::ImportTooBig,
             ImportError::TooNew(found) => Self::ImportTooNew(found),
             ImportError::Invalid(why) => Self::ImportInvalid(why),
+            ImportError::Include => Self::ImportInclude,
             ImportError::Io(detail) => Self::Store(detail),
         }
     }
@@ -489,13 +493,14 @@ pub enum Imported {
     Clash { name: String, suggested: String },
 }
 
-/// Imports the JSON preset at `path` as the preset `name`, or, with no name, as the file's own name ([`transfer::stem`], else
+/// Imports the file at `path` as the preset `name`, or, with no name, as the file's own name ([`transfer::stem`], else
 /// `fallback`), which another preset may have: then it is a [`Imported::Clash`] and nothing is saved. A name given and taken
-/// is `Taken`. The file is checked as [`transfer::parse`] does. The list may grow while a change runs on trial, as it does
+/// is `Taken`. A `.kbd` is a text preset, checked as [`transfer::parse_kbd`] does (nothing runs it: a run is checked by
+/// kanata first, #29); any other file is JSON, checked as [`transfer::parse`] does. The list may grow while a change runs on trial, as it does
 /// for a new preset.
 ///
 /// # Errors
-/// `ImportTooBig`, `ImportTooNew`, `ImportInvalid`, `InvalidName`, `Taken`, or `Store`.
+/// `ImportTooBig`, `ImportTooNew`, `ImportInvalid`, `ImportInclude`, `InvalidName`, `Taken`, or `Store`.
 pub fn import(
     store: &Store,
     list: &List,
@@ -504,7 +509,10 @@ pub fn import(
     fallback: &str,
 ) -> Result<Imported, Refusal> {
     let bytes = transfer::read(path).map_err(Refusal::of_import)?;
-    let preset = transfer::parse(&bytes).map_err(Refusal::of_import)?;
+    let content = match Format::of(path) {
+        Format::Kbd => Loaded::Text(transfer::parse_kbd(bytes).map_err(Refusal::of_import)?),
+        Format::Json => Loaded::App(transfer::parse(&bytes).map_err(Refusal::of_import)?),
+    };
     let name = match name {
         Some(name) if list.get(name).is_some() => return Err(Refusal::Taken(name.to_owned())),
         Some(name) => name.to_owned(),
@@ -519,7 +527,11 @@ pub fn import(
     };
     // why: the store has no save that fails on an existing name, and does not lock (its module docs); the list was read just
     // before this, and the app is a single instance (#67)
-    store.save(&name, &preset).map_err(Refusal::of)?;
+    match &content {
+        Loaded::App(preset) => store.save(&name, preset),
+        Loaded::Text(text) => store.save_text(&name, text),
+    }
+    .map_err(Refusal::of)?;
     Ok(Imported::Done(name))
 }
 

@@ -103,3 +103,28 @@ fn a_danger_names_its_word() {
     assert_eq!(Danger::EnableCmd.word(), "danger-enable-cmd");
     assert_eq!(Danger::Cmd.word(), "cmd");
 }
+
+#[test]
+fn include_is_the_action_when_it_heads_a_list() {
+    assert!(includes("(include other.kbd)"));
+    assert!(includes("(defsrc a)\n(  include \"other.kbd\")"));
+    // only whitespace and comments between the parenthesis and the word
+    assert!(includes("( ;; why\n include other.kbd)"));
+    assert!(includes("(#| why |# include other.kbd)"));
+    // a name that is the word is not the action
+    assert!(!includes("(defalias include a)"));
+    assert!(!includes("(deflayer include a b)"));
+    assert!(!includes("(defsrc a) include"));
+}
+
+#[test]
+fn include_hidden_from_kanatas_reader_is_not_found() {
+    assert!(!includes(";; (include x)\n(defsrc a)"));
+    assert!(!includes("#| (include x) |# (defsrc a)"));
+    assert!(!includes("(macro r#\"(include x)\"#)"));
+    assert!(!includes("(macro \"(include x)\")"));
+    // an unclosed block comment reaches the end
+    assert!(!includes("#| (include x)"));
+    // a string that is not closed ends with its line, so the next line is read
+    assert!(includes("(macro \"oops\n(include x)"));
+}

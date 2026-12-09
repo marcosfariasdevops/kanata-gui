@@ -9,8 +9,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::{
-    AutostartSeam, Chain, GnomeSource, KdeSource, LayoutSource, SystemDefaultSource, TIMEOUT,
-    TraySeam,
+    AutostartSeam, Chain, GnomeSource, KdeSource, LayoutSource, NotifierSeam, SystemDefaultSource,
+    TIMEOUT, TraySeam, system_seams,
 };
 use kanata_gui_core::about;
 use kanata_gui_core::apply::{self, RunningConfig};
@@ -157,10 +157,19 @@ pub struct Parts<S> {
     pub monotonic: Arc<dyn Fn() -> Duration + Send + Sync>,
     /// How many journal lines a failed unit carries.
     pub journal_lines: usize,
+    /// How long kanata runs on, after a failure, before the next failure is a new burst and the notification of the last
+    /// one goes.
+    pub calm: Duration,
+    /// How long after a notification that was not shown the next try is made, while the unit is still failed.
+    pub retry: Duration,
     /// The tray ([ADR 0020](../../../docs/adr/0020-tray-and-desktop-seams.md)) and the channel its clicks come on; `None`
     /// where the desktop serves none (no session bus). The seam shows nothing unless this app owns the background name
     /// ([ADR 0009](../../../docs/adr/0009-frontend-identity.md)).
     pub tray: Option<TraySeam>,
+    /// The notifier for a failed kanata ([ADR 0020](../../../docs/adr/0020-tray-and-desktop-seams.md)) and the channel its
+    /// answers come on; `None` where the desktop serves none. Like the tray it speaks only as the owner of the background
+    /// name.
+    pub notifier: Option<NotifierSeam>,
     /// Starting the app at login and the channel the portal's answers come on (ADR 0020); `None` for a frontend that
     /// does not offer it.
     pub autostart: Option<AutostartSeam>,
@@ -178,6 +187,10 @@ pub const SAFETY: Duration = Duration::from_secs(30);
 pub const WAIT: Duration = Duration::from_secs(15);
 /// The journal lines a real failed unit carries.
 pub const JOURNAL_LINES: usize = 10;
+/// How long a real kanata runs on after a failure before the burst of failures is over.
+pub const CALM: Duration = Duration::from_secs(30);
+/// How long a real session waits before it tries a notification again.
+pub const RETRY: Duration = Duration::from_secs(5);
 
 impl Parts<DbusSystemd> {
     /// The user manager over D-Bus, a real TCP link, the chosen kanata, the bundled one (`BUNDLED_KANATA`) or the one on `PATH` or in `~/.cargo/bin`, the user's XDG directories
@@ -217,6 +230,7 @@ impl Parts<DbusSystemd> {
             app_id,
             remembered,
         );
+        let (tray, notifier) = system_seams(&BusAddress::Session, app_id);
         Self {
             systemd: DbusSystemd::new(sandbox.clone()),
             sandbox,
@@ -250,7 +264,10 @@ impl Parts<DbusSystemd> {
             ctl,
             monotonic: Arc::new(revert::monotonic_now),
             journal_lines: JOURNAL_LINES,
-            tray: TraySeam::system(&BusAddress::Session),
+            calm: CALM,
+            retry: RETRY,
+            tray,
+            notifier,
             autostart: Some(autostart),
             launch: Launch {
                 program: launch_program(in_sandbox, frontend),

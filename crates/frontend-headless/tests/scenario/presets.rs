@@ -321,15 +321,58 @@ fn a_preset_is_exported_and_imported_back_equal() {
     };
     assert_eq!(got, want);
 
-    // the generated config is one way: it is written, and it is not a preset to import
-    let kbd = dir.join("work.kbd");
+    // the generated config is written, and importing it makes a text preset of it (#66)
+    let kbd = dir.join("config.kbd");
     app.ui.export_preset("work", &kbd);
     app.until("the config export", |e| {
         matches!(e, Event::PresetExported { path, .. } if *path == kbd).then_some(())
     });
-    assert!(std::fs::read_to_string(&kbd).unwrap().contains("defsrc"));
+    let written = std::fs::read_to_string(&kbd).unwrap();
+    assert!(written.contains("defsrc"));
     app.ui.import_preset(&kbd);
-    assert!(matches!(refused(&mut app), PresetRefusal::ImportInvalid(_)));
+    assert_eq!(imported(&mut app), "config");
+    list(&mut app, "config listed", |l| l.get("config").is_some());
+    assert_eq!(store(&world).load("config").unwrap(), Loaded::Text(written));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A .kbd is imported as a text preset, as written, whatever it uses (`cmd` is flagged where it runs); one that includes
+/// another file is refused and nothing is saved (#66).
+#[test]
+fn a_kbd_imports_as_a_text_preset_unless_it_includes_a_file() {
+    let world = World::new(hold);
+    two(&world);
+    let mut app = Frontend::start(&world);
+    list(&mut app, "the list", |l| l.items.len() == 2);
+    let dir = files("kbd");
+    let write = |name: &str, text: &str| {
+        let path = dir.join(name);
+        std::fs::write(&path, text).unwrap();
+        path
+    };
+
+    let plain = "(defsrc caps)\n(deflayer base esc)\n";
+    app.ui.import_preset(&write("plain.kbd", plain));
+    assert_eq!(imported(&mut app), "plain");
+    let cmd = "(defcfg danger-enable-cmd yes)\n(defsrc a)\n(deflayer base (cmd true))\n";
+    app.ui.import_preset(&write("runs.kbd", cmd));
+    assert_eq!(imported(&mut app), "runs");
+    list(&mut app, "both listed", |l| {
+        l.get("plain").is_some() && l.get("runs").is_some()
+    });
+    assert_eq!(
+        store(&world).load("plain").unwrap(),
+        Loaded::Text(plain.to_owned())
+    );
+    assert_eq!(
+        store(&world).load("runs").unwrap(),
+        Loaded::Text(cmd.to_owned())
+    );
+
+    app.ui
+        .import_preset(&write("inc.kbd", "(include other.kbd)\n(defsrc a)\n"));
+    assert_eq!(refused(&mut app), PresetRefusal::ImportInclude);
+    assert_eq!(store(&world).list().unwrap().len(), 4);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

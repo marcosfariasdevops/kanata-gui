@@ -96,6 +96,7 @@ fn the_presets() -> Vec<Message> {
         Message::ImportInvalid {
             reason: s("expected value"),
         },
+        Message::ImportInclude,
         Message::ExportKind { name: s("work") },
         Message::ExportInStore,
     ]
@@ -303,6 +304,8 @@ fn outside_the_window() -> Vec<Message> {
         Message::TrayTooltipPreset {
             preset: "work".to_owned(),
         },
+        Message::NotifyFailedTitle,
+        Message::NotifyShow,
     ]);
     all.extend(the_setup());
     all

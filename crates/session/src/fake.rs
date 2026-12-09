@@ -25,8 +25,8 @@ use kanata_gui_core::service::{REVERT_TIMER, Scope, UNIT_NAME, UinputAccess};
 use kanata_gui_core::setup::{Outcome, Verb};
 
 use crate::{
-    Autostart, AutostartSeam, AutostartState, Dirs, Found, LayoutSource, Parts, Tray, TrayEvent,
-    TraySeam,
+    Autostart, AutostartSeam, AutostartState, Dirs, Found, LayoutSource, Notification,
+    NotificationId, Notifier, NotifierSeam, NotifyEvent, Parts, Tray, TrayEvent, TraySeam,
 };
 use kanata_gui_core::autostart::{Launch, Start};
 
@@ -87,6 +87,107 @@ pub struct World {
     pub tray: Arc<FakeTray>,
     /// Starting the app at login: off, and answering at once, until a test says otherwise.
     pub autostart: Arc<FakeAutostart>,
+    /// The notification server: it shows what the session sends and numbers it, until a test says otherwise.
+    pub notifier: Arc<FakeNotifier>,
+}
+
+/// A notification server a test looks at: it records what the session sent and closed, hands out ids and, as a real
+/// server does, gives a notification that replaces one the id of the one it replaced.
+pub struct FakeNotifier {
+    sent: Mutex<Vec<Notification>>,
+    closed: Mutex<Vec<NotificationId>>,
+    next: AtomicU32,
+    attempts: AtomicU32,
+    shown: AtomicBool,
+    events: Mutex<Option<Sender<NotifyEvent>>>,
+}
+
+impl Default for FakeNotifier {
+    fn default() -> Self {
+        Self {
+            sent: Mutex::new(Vec::new()),
+            closed: Mutex::new(Vec::new()),
+            next: AtomicU32::new(1),
+            attempts: AtomicU32::new(0),
+            shown: AtomicBool::new(true),
+            events: Mutex::new(None),
+        }
+    }
+}
+
+impl FakeNotifier {
+    /// Every notification the session sent, in order.
+    ///
+    /// # Panics
+    /// When another thread panicked holding the lock.
+    #[must_use]
+    pub fn sent(&self) -> Vec<Notification> {
+        self.sent.lock().unwrap().clone()
+    }
+
+    /// How many times the session tried to show a notification, whether or not the server showed it.
+    #[must_use]
+    pub fn attempts(&self) -> u32 {
+        self.attempts.load(Ordering::Relaxed)
+    }
+
+    /// Every notification the session closed, in order.
+    ///
+    /// # Panics
+    /// When another thread panicked holding the lock.
+    #[must_use]
+    pub fn closed(&self) -> Vec<NotificationId> {
+        self.closed.lock().unwrap().clone()
+    }
+
+    /// Whether the desktop has a server that shows notifications; with none, the session's call gets `None`.
+    pub fn set_shown(&self, shown: bool) {
+        self.shown.store(shown, Ordering::Relaxed);
+    }
+
+    /// The user does `event` with a notification. An event from a foreign sender is the real seam's to refuse, and a
+    /// test of it sends one on a private bus.
+    ///
+    /// # Panics
+    /// When no session was started on these parts yet.
+    pub fn raise(&self, event: NotifyEvent) {
+        self.events
+            .lock()
+            .unwrap()
+            .as_ref()
+            .expect("a session was started on these parts")
+            .send(event)
+            .expect("the session is running");
+    }
+
+    /// The seam of a session: its events come on a new channel.
+    fn seam(self: &Arc<Self>) -> NotifierSeam {
+        let (sender, events) = channel();
+        *self.events.lock().unwrap() = Some(sender);
+        NotifierSeam {
+            notifier: self.clone(),
+            events,
+        }
+    }
+}
+
+impl Notifier for FakeNotifier {
+    fn notify(&self, notification: &Notification) -> Option<NotificationId> {
+        self.attempts.fetch_add(1, Ordering::Relaxed);
+        if !self.shown.load(Ordering::Relaxed) {
+            return None;
+        }
+        self.sent.lock().unwrap().push(notification.clone());
+        Some(
+            notification
+                .replaces
+                .unwrap_or_else(|| NotificationId(self.next.fetch_add(1, Ordering::Relaxed))),
+        )
+    }
+
+    fn close(&self, id: NotificationId) {
+        self.closed.lock().unwrap().push(id);
+    }
 }
 
 /// The desktop's start at login, as a test sets it: it records each call with the command it was given, and can hold the
@@ -467,6 +568,7 @@ impl World {
             }),
             tray: Arc::new(FakeTray::default()),
             autostart: Arc::new(FakeAutostart::default()),
+            notifier: Arc::new(FakeNotifier::default()),
         }
     }
 
@@ -557,8 +659,12 @@ impl World {
                 Arc::new(move || systemd.monotonic())
             },
             journal_lines: 10,
+            // short, so a test sees the burst end without waiting for a real session's half minute
+            calm: Duration::from_millis(200),
+            retry: Duration::from_millis(50),
             tray: Some(self.tray.seam()),
             autostart: Some(self.autostart.seam()),
+            notifier: Some(self.notifier.seam()),
             launch: Launch {
                 program: "kanata-gui-fake".to_owned(),
             },

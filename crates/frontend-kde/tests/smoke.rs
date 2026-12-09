@@ -552,6 +552,19 @@ fn presets_page(window: &mut Window) {
     });
     window.named("the presets page with an imported preset and the name question");
     std::fs::remove_file(&file).unwrap();
+    // a .kbd imported as a text preset (#66)
+    let kbd_stem = format!("kanata-gui-smoke-kbd-{}", std::process::id());
+    let kbd = std::env::temp_dir().join(format!("{kbd_stem}.kbd"));
+    std::fs::write(&kbd, kanata_gui_core::text_preset::STARTER).unwrap();
+    let again = kbd.clone();
+    window.app.session(|session| session.import_preset(again));
+    window.until("the imported config", |e| {
+        matches!(e, Event::PresetImported(name) if *name == kbd_stem).then_some(())
+    });
+    window.until("the imported config listed", |e| {
+        matches!(e, Event::Presets(l) if l.get(&kbd_stem).is_some()).then_some(())
+    });
+    std::fs::remove_file(&kbd).unwrap();
     window.press("keyboard");
 }
 
@@ -627,7 +640,10 @@ fn text_editor(window: &mut Window) {
     window.until("the new text preset", |e| {
         matches!(e, Event::Presets(l) if l.get("New text preset").is_some()).then_some(())
     });
-    window.press("editText");
+    // the page's Edit text button is on each text preset's row, and the imported config has one too
+    window
+        .app
+        .session(|session| session.open_text("New text preset".to_owned()));
     window.until("the text", |e| {
         matches!(e, Event::TextOpened(o) if o.name == "New text preset").then_some(())
     });
@@ -651,6 +667,16 @@ fn text_editor(window: &mut Window) {
         assert!(Instant::now() < end, "the editor stays open");
         window.settle();
     }
+}
+
+/// kanata's own config, offered on the checks page and made a text preset (#66). It is the first preset, so it is the active
+/// one, which the text editor step below does not use.
+fn first_run_import(window: &mut Window) {
+    window.press("importFoundConfig");
+    window.until("kanata's own config imported", |e| {
+        matches!(e, Event::PresetImported(name) if *name == "kanata").then_some(())
+    });
+    window.named("the checks page with kanata's config imported");
 }
 
 /// The settings page: a port set and back to the default, then one another program listens on, refused.
@@ -729,6 +755,14 @@ fn child() -> ! {
     }));
     let world = World::new(hold);
     world.systemd.set_journal(&["kanata[1]: error in config"]);
+    // kanata's own config, which the checks page notices and offers to make a preset of (#66)
+    let config_dir = world.dirs().kanata_config;
+    std::fs::create_dir_all(&config_dir).unwrap();
+    std::fs::write(
+        config_dir.join("kanata.kbd"),
+        kanata_gui_core::text_preset::STARTER,
+    )
+    .unwrap();
     let mut window = Window::open(&world);
 
     // start-up: kanata is not there, and the window opens on the checks, since the layout is not picked yet
@@ -749,6 +783,7 @@ fn child() -> ! {
     window.until("the checks run again", |e| {
         matches!(e, Event::Checks(c) if !c.busy).then_some(())
     });
+    first_run_import(&mut window);
     window.press("useThisLayout");
     window.until("the checks passed", |e| {
         matches!(e, Event::Checks(c) if c.passed()).then_some(())
