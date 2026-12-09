@@ -6,11 +6,11 @@ Each record says what was decided and why. A later record that changes one says 
 |---|---|---|
 | [0001](0001-dev-box.md) | One image for CI and the dev box | Accepted, partly superseded |
 | [0002](0002-stack.md) | Rust, CXX-Qt and Kirigami | Accepted |
-| [0003](0003-drive-kanata.md) | Drive kanata through its CLI, a user unit and its TCP port | Accepted |
+| [0003](0003-drive-kanata.md) | Drive kanata through its CLI, a user unit and its TCP port | Accepted, partly superseded |
 | [0004](0004-config-ownership.md) | The app owns the configs it writes; imported .kbd files are text presets | Accepted, partly superseded |
 | [0005](0005-keyboard-layouts.md) | Keyboard layout format and the key-name table | Accepted |
 | [0006](0006-flatpak-sandbox.md) | What the app can reach from a Flatpak sandbox | Accepted |
-| [0007](0007-user-unit-and-foreign-kanata.md) | The unit's settings, its lifecycle, and other kanatas | Accepted |
+| [0007](0007-user-unit-and-foreign-kanata.md) | The unit's settings, its lifecycle, and other kanatas | Accepted, partly superseded |
 | [0008](0008-session-and-frontends.md) | The logic is shared crates behind one session, frontends are thin, and one has no toolkit | Accepted |
 | [0009](0009-frontend-identity.md) | Each frontend is its own application; kanata's data is shared | Accepted |
 | [0010](0010-settings-and-state.md) | Settings and state are versioned TOML files that only the shared crates touch | Accepted |
@@ -32,3 +32,6 @@ Each record says what was decided and why. A later record that changes one says 
 | [0026](0026-release-rebuilds-beside-the-build.md) | The release's second builds run beside the first | Accepted |
 | [0027](0027-metainfo-release-entry.md) | The metainfo's release entry is written at build time | Accepted |
 | [0028](0028-screenshots-in-the-tree.md) | The screenshots are made by a program and kept in the tree | Accepted |
+| [0029](0029-a-preset-per-keyboard.md) | A preset per keyboard: one templated unit, an instance per keyboard and a default one | Accepted |
+| [0030](0030-convert-text-presets-with-kanata-parser.md) | A text preset converts to an app preset through upstream's kanata-parser, linked from the submodule | Accepted |
+| [0031](0031-gnome-frontend-stack.md) | The GNOME frontend is gtk4-rs and libadwaita-rs, with its UI in Blueprint, on the same session | Accepted |
