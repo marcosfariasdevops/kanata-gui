@@ -331,3 +331,55 @@ fn every_key_of_every_layout_is_reachable_with_the_arrow_keys() {
         assert!(missed.is_empty(), "{id:?}: unreachable keys {missed:?}");
     }
 }
+
+#[test]
+fn the_chords_are_listed_with_their_keys_action_layers_and_tap_hold_warning() {
+    let mut preset = nav_preset();
+    preset.layers[1].keys.insert(
+        KEY_W,
+        Action::TapHold {
+            variant: crate::preset::TapHoldVariant::TapHold,
+            tap: KEY_W,
+            hold: Hold::Modifier {
+                modifier: Modifier::LeftShift,
+            },
+            tap_timeout: None,
+            hold_timeout: None,
+            prior_idle: None,
+        },
+    );
+    let mut plain = Chord::new([KEY_Q, KEY_A].into(), Action::Key { code: KEY_ESC });
+    plain.disabled_layers.insert(LayerId(1));
+    preset.chords = vec![
+        plain,
+        Chord::new(
+            [KEY_Q, KEY_W].into(),
+            Action::LayerSwitch { layer: LayerId(1) },
+        ),
+    ];
+    let view = KeyboardView::new(
+        &Layout::builtin(LayoutId::Ansi),
+        &us(),
+        Mappings::Preset {
+            preset: &preset,
+            layer: None,
+        },
+    );
+    assert_eq!(view.chords.len(), 2);
+    assert_eq!(english(&view.chords[0].keys), "Q + A");
+    assert_eq!(english(&view.chords[0].action), "Esc");
+    assert_eq!(view.chords[0].layers, [true, false]);
+    assert_eq!(view.chords[0].warning, None);
+    assert_eq!(
+        view.chords[1].warning,
+        Some(Message::ChordTapHold {
+            key: "W".to_owned()
+        })
+    );
+    let editor = view.chord_editor.unwrap();
+    assert_eq!(editor.targets.len(), 2);
+    assert!(!editor.kinds.contains(&Kind::Reset));
+
+    let identity = KeyboardView::new(&Layout::builtin(LayoutId::Ansi), &us(), Mappings::Identity);
+    assert!(identity.chords.is_empty() && identity.chord_editor.is_none());
+}

@@ -15,7 +15,10 @@
 //! tap-dance (#71) is built the same way, from keys only and a list of its own, one step for each count of taps; a
 //! caps-word (#71) is a timeout and whether pressing it again ends it. A tap-hold (#68) can be one of the opposite-hand
 //! variants, and wait for typing to pause (`prior_idle`).
+//! The same panel sets a chord's action (#43): it opens on a chord of the list, or on the keys of a new one, offers every
+//! layer as a target and no reset, and its [`Panel::outcome`] is the change for the session to make.
 
+use crate::chords::ChordChange;
 use crate::keyboard::{KeyboardView, chord, modifier_cap};
 use crate::keys;
 use crate::preset::{
@@ -536,7 +539,27 @@ impl Choice {
     }
 }
 
-/// The panel open on one key of the shown layer.
+/// What the panel changes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Subject {
+    /// A key of the shown layer.
+    Key,
+    /// The chord at this place of the list, which has these keys (#43).
+    Chord(usize, BTreeSet<u16>),
+    /// A new chord of these keys.
+    NewChord(BTreeSet<u16>),
+}
+
+/// The change an accepted panel makes, for the session.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// What the key with evdev `code` does on the shown layer.
+    Key { code: u16, action: Action },
+    /// A change to the chords.
+    Chord(ChordChange),
+}
+
+/// The panel open on one key of the shown layer, or on a chord.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Panel {
     /// The key changed, by evdev code.
@@ -549,6 +572,7 @@ pub struct Panel {
     pub layer: String,
     pub editor: Editor,
     pub choice: Choice,
+    pub subject: Subject,
 }
 
 impl Panel {
@@ -565,27 +589,101 @@ impl Panel {
             layer: view.layer.clone().unwrap_or_default(),
             editor,
             choice: key.choice.clone(),
+            subject: Subject::Key,
         })
     }
 
-    /// The panel keeps its choice on a new view of the same key: the labels and the targets are the new view's.
-    /// `false` when the new view no longer has the key or the layer, and the panel is to close.
+    /// The panel on the chord at `at` of the view's list (#43), its choice the chord's action. `None` for a chord the
+    /// view does not have.
+    #[must_use]
+    pub fn open_chord(view: &KeyboardView, at: usize) -> Option<Self> {
+        let chord = view.chords.get(at)?;
+        Some(Self {
+            choice: Choice::of(&chord.chord.action),
+            subject: Subject::Chord(at, chord.chord.keys.clone()),
+            ..Self::chord_panel(view, &chord.chord.keys)?
+        })
+    }
+
+    /// The panel on a new chord of `keys` (#43), its choice a key to pick. `None` for a view without an app preset.
+    #[must_use]
+    pub fn new_chord(view: &KeyboardView, codes: BTreeSet<u16>) -> Option<Self> {
+        let mut panel = Self {
+            subject: Subject::NewChord(codes.clone()),
+            ..Self::chord_panel(view, &codes)?
+        };
+        panel.set_kind(Kind::Key);
+        Some(panel)
+    }
+
+    /// A panel on the chord of `codes`, with no choice yet.
+    fn chord_panel(view: &KeyboardView, codes: &BTreeSet<u16>) -> Option<Self> {
+        let names: Vec<&str> = codes
+            .iter()
+            .filter_map(|code| keys::kanata_name(*code))
+            .collect();
+        Some(Self {
+            code: 0,
+            label: crate::chords::together(view, codes.iter().copied()),
+            kanata_name: names.join(" "),
+            layer: String::new(),
+            editor: view.chord_editor.clone()?,
+            choice: Choice::of(&Action::Passthrough),
+            subject: Subject::NewChord(codes.clone()),
+        })
+    }
+
+    /// The panel keeps its choice on a new view of the same key or chord: the labels and the targets are the new view's.
+    /// `false` when the new view no longer has the key, the layer or the chord, and the panel is to close.
     pub fn follow(&mut self, view: &KeyboardView) -> bool {
-        let Some(mut fresh) = Self::open(view, self.code) else {
+        let fresh = match &self.subject {
+            Subject::Key => Self::open(view, self.code).filter(|fresh| fresh.layer == self.layer),
+            // the chord at the same place, with the same keys: after a removal another chord may be there
+            Subject::Chord(at, _) => {
+                Self::open_chord(view, *at).filter(|fresh| fresh.subject == self.subject)
+            }
+            Subject::NewChord(codes) => Self::new_chord(view, codes.clone()),
+        };
+        let Some(mut fresh) = fresh else {
             return false;
         };
-        if fresh.layer != self.layer {
-            return false;
-        }
         fresh.choice = self.choice.clone();
         if fresh.editor.kinds.contains(&fresh.choice.kind) {
             // a layer kind whose layer is gone points at the first target again
             fresh.set_kind(fresh.choice.kind);
-        } else {
+        } else if fresh.editor.kinds.contains(&Kind::Reset) {
             fresh.choice.kind = Kind::Reset;
+        } else {
+            fresh.choice.kind = Kind::Key;
         }
         *self = fresh;
         true
+    }
+
+    /// The change the panel makes when accepted; `None` while the choice is not complete.
+    #[must_use]
+    pub fn outcome(&self) -> Option<Outcome> {
+        let action = self.action()?;
+        Some(match &self.subject {
+            Subject::Key => Outcome::Key {
+                code: self.code,
+                action,
+            },
+            Subject::Chord(at, _) => Outcome::Chord(ChordChange::Action { at: *at, action }),
+            Subject::NewChord(keys) => Outcome::Chord(ChordChange::Add {
+                keys: keys.clone(),
+                action,
+            }),
+        })
+    }
+
+    /// The panel's title: it changes a key or a chord.
+    #[must_use]
+    pub fn title(&self) -> Message {
+        match self.subject {
+            Subject::Key => Message::KeyEditTitle,
+            Subject::Chord(..) | Subject::NewChord(_) => Message::ChordEditTitle,
+        }
     }
 
     /// Whether the choice points at a layer: a layer kind, or a tap-hold that holds one.

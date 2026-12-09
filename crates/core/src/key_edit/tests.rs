@@ -805,3 +805,59 @@ fn a_wheel_and_a_pointer_action_take_the_presets_values_or_their_own() {
     panel.set_mouse_interval(Some(9));
     assert!(!panel.has_own_timings());
 }
+
+#[test]
+fn a_chord_panel_offers_every_layer_and_no_reset_and_gives_a_chord_change() {
+    let (mut p, nav) = preset();
+    let jk: BTreeSet<u16> = [36, 37].into();
+    let v = view(&p, Some(nav));
+    let mut panel = Panel::new_chord(&v, jk.clone()).unwrap();
+    assert_eq!(panel.title(), Message::ChordEditTitle);
+    assert_eq!(panel.kanata_name, "j k");
+    assert!(!panel.editor.kinds.contains(&Kind::Reset));
+    assert_eq!(panel.editor.targets.len(), 2);
+    assert_eq!(panel.choice.kind, Kind::Key);
+    assert_eq!(panel.outcome(), None);
+    assert!(panel.pick(KEY_B));
+    let added = ChordChange::Add {
+        keys: jk.clone(),
+        action: Action::Key { code: KEY_B },
+    };
+    assert_eq!(panel.outcome(), Some(Outcome::Chord(added.clone())));
+
+    p.change_chord(added).unwrap();
+    let v = view(&p, None);
+    let mut open = Panel::open_chord(&v, 0).unwrap();
+    assert_eq!(open.choice.kind, Kind::Key);
+    open.set_kind(Kind::LayerSwitch);
+    open.set_layer(LayerId(0));
+    assert_eq!(
+        open.outcome(),
+        Some(Outcome::Chord(ChordChange::Action {
+            at: 0,
+            action: Action::LayerSwitch { layer: LayerId(0) }
+        }))
+    );
+    assert!(open.follow(&v));
+    assert!(Panel::open_chord(&v, 1).is_none());
+
+    // the chord is gone: the panel closes
+    p.change_chord(ChordChange::Remove { at: 0 }).unwrap();
+    assert!(!open.follow(&view(&p, None)));
+    assert!(panel.follow(&view(&p, None)));
+}
+
+#[test]
+fn a_key_panel_gives_the_keys_change() {
+    let (p, _) = preset();
+    let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    assert_eq!(panel.title(), Message::KeyEditTitle);
+    panel.set_kind(Kind::Disable);
+    assert_eq!(
+        panel.outcome(),
+        Some(Outcome::Key {
+            code: KEY_A,
+            action: Action::NoOp
+        })
+    );
+}

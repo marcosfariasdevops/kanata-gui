@@ -4,6 +4,7 @@ pub mod activate;
 pub mod apply;
 pub mod autostart;
 pub mod check;
+pub mod chords;
 pub mod conflict;
 pub mod defcfg_options;
 pub mod devices;

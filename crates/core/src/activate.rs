@@ -131,6 +131,9 @@ impl Error {
             }
             Self::Generate(GenerateError::InvalidUnicode { .. }) => Message::UnicodeInvalid,
             Self::Generate(GenerateError::InvalidMouse { .. }) => Message::MouseTimingInvalid,
+            Self::Generate(GenerateError::InvalidChord { chord }) => Message::ChordInvalid {
+                number: u32::try_from(*chord).map_or(u32::MAX, |at| at.saturating_add(1)),
+            },
             Self::Generate(e) => Message::GenerateFailed {
                 detail: e.to_string(),
             },
