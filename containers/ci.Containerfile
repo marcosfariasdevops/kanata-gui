@@ -3,8 +3,8 @@
 #   no toolkit runs here, so the image itself holds the frontend boundary.
 # - kde: base with Qt and Kirigami, where the KDE frontend's job runs. A new frontend is a stage FROM base.
 # - box: the last stage, built from every frontend's stage, the dev toolbox's; it keeps running everything.
-# CI's image job (.github/workflows/ci.yml) builds base and kde as ghcr.io/<repository>/ci-<stage>:<hash>, and scripts/ci/image.sh the
-# box as localhost/kanata-gui-ci:<hash>, <hash> being the first 12 hex digits of this file's sha256, so a change here makes new images.
+# scripts/ci/image.sh builds each on the runner's host as localhost/kanata-gui-ci-<stage>:<hash>, the box localhost/kanata-gui-ci:<hash>,
+# <hash> being this file's; after a change here, sh scripts/ci/image.sh --pin writes the new tag into the workflows.
 FROM registry.fedoraproject.org/fedora-toolbox:45 AS base
 # why: a pipe in a RUN fails when any command in it fails, not only the last (hadolint DL4006)
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -18,6 +18,10 @@ RUN curl -fsSL -o /tmp/actionlint.tar.gz https://github.com/rhysd/actionlint/rel
       | pip install --quiet --no-cache-dir --no-deps --break-system-packages --require-hashes -r /dev/stdin
 # why: dbus-daemon is the private bus the D-Bus seam's tests run against (crates/core/src/service/dbus/tests.rs)
 RUN dnf install -y --setopt=install_weak_deps=False rust cargo clippy rustfmt gcc mold dbus-daemon && dnf clean all
+# why: sccache, the compiler cache CI's jobs share on the runner's cache volume (RUSTC_WRAPPER in .forgejo/workflows/ci.yml): it keys
+# on the content of the sources and compiler flags, so two pull requests' runs reuse each other's crates without sharing a target dir.
+# The dev box does not use it
+RUN dnf install -y --setopt=install_weak_deps=False sccache && dnf clean all
 # kanata at the tag third_party/kanata pins (docs/kanata.md), for the tests that run the real binary. Default features,
 # so the TCP server is in and cmd is not.
 RUN git clone -q --depth 1 --branch v1.12.0 https://github.com/jtroo/kanata /tmp/kanata \
@@ -43,7 +47,7 @@ RUN dnf install -y --setopt=install_weak_deps=False llvm \
  && echo '1e0ed5c64f11e9217f7b9d7c776b3125eab26f27d49313919c909881a2fc7cff  /tmp/llvm-cov.tar.gz' | sha256sum -c - \
  && tar -xzf /tmp/llvm-cov.tar.gz -C /usr/local/bin cargo-llvm-cov && rm /tmp/llvm-cov.tar.gz && dnf clean all
 ENV LLVM_COV=/usr/bin/llvm-cov LLVM_PROFDATA=/usr/bin/llvm-profdata
-# why: the SBOMs of a release (scripts/release/sbom.sh), made in the box as the release workflow's sbom job makes them
+# why: the SBOMs of a release (scripts/release/sbom.sh, run by .forgejo/workflows/release.yml's sbom job in this image)
 RUN dnf install -y --setopt=install_weak_deps=False cargo-cyclonedx && dnf clean all
 
 FROM base AS kde
