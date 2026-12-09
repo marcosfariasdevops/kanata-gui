@@ -1,22 +1,28 @@
 //! The one session of the KDE frontend, and the bridges that hear it (ADR 0008).
 //!
-//! The first bridge QML creates starts the session ([`start`]); its closures for the UI thread go through that object's
-//! queue, and there each event goes to every bridge that listens ([`listen`]). A page's bridge is created after the
+//! The first bridge QML creates starts the session ([`start`]) on the parts the app gave ([`prepare`]); its closures for
+//! the UI thread go through that object's queue, and there each event goes to every bridge that listens ([`listen`]). A page's bridge is created after the
 //! session's first events, so the hub keeps the last keyboard view and hands it to a listener that comes later. The hub
 //! lives on the UI thread alone: no lock, and nothing shared between threads.
 
 use std::cell::RefCell;
 
 use cxx_qt::{CxxQtThread, Threading};
-use kanata_gui_session::{Event, Instance, Parts, Session};
+use kanata_gui_core::service::Systemd;
+use kanata_gui_session::{Event, Instance, Job, Parts, Session};
 
 /// A bridge that takes the session's events; false once its object is gone, which drops it. It queues the event on its
 /// object and returns: it runs while the hub dispatches, so it calls nothing of the hub's.
 type Listener = Box<dyn Fn(&Event) -> bool>;
 
+/// Starts the session on the parts it holds; its argument runs a job on the UI thread.
+type Starter = Box<dyn FnOnce(Box<dyn Fn(Job) + Send>) -> Session>;
+
 #[derive(Default)]
 struct Hub {
     session: Option<Session>,
+    /// What starts the session, until it is started.
+    starter: Option<Starter>,
     listeners: Vec<Listener>,
     /// The last keyboard view, for a listener that comes later.
     keyboard: Option<Event>,
@@ -33,19 +39,28 @@ pub fn keep(instance: Instance) {
     HUB.with(|hub| hub.borrow_mut().instance = Some(instance));
 }
 
+/// The parts the session starts on; called before the QML is loaded.
+pub fn prepare<S>(parts: Parts<S>)
+where
+    S: Systemd + Send + Sync + 'static,
+{
+    let starter: Starter = Box::new(move |ui| Session::start(parts, ui, |event| dispatch(&event)));
+    HUB.with(|hub| hub.borrow_mut().starter = Some(starter));
+}
+
 /// Starts the session, once; every closure it has for the UI thread is queued on `object`'s.
 pub fn start<T: Threading + 'static>(object: CxxQtThread<T>) {
-    if HUB.with(|hub| hub.borrow().session.is_some()) {
+    let Some(starter) = HUB.with(|hub| hub.borrow_mut().starter.take()) else {
+        debug_assert!(
+            HUB.with(|hub| hub.borrow().session.is_some()),
+            "a bridge was created before App::new prepared the session"
+        );
         return;
-    }
-    let session = Session::start(
-        Parts::system(env!("CARGO_PKG_NAME")),
-        move |job| {
-            // why: a failed queue means the object is gone, and with it the window
-            object.queue(move |_| job()).ok();
-        },
-        |event| dispatch(&event),
-    );
+    };
+    let session = starter(Box::new(move |job| {
+        // why: a failed queue means the object is gone, and with it the window
+        object.queue(move |_| job()).ok();
+    }));
     if let Some(instance) = HUB.with(|hub| hub.borrow_mut().instance.take()) {
         session.serve(instance);
     }

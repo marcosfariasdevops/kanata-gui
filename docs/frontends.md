@@ -4,7 +4,7 @@ A frontend is the toolkit's side of the app: windows, pages, dialogs, bindings a
 
 | Crate | What |
 |---|---|
-| `crates/frontend-kde` | The KDE app: CXX-Qt bridges, the Kirigami QML, `main` |
+| `crates/frontend-kde` | The KDE app: CXX-Qt bridges, the Kirigami QML, the `App` that runs them (a library, so the smoke test runs it on the fakes), `main` |
 | `crates/frontend-headless` | A frontend with no toolkit, driven by scenario tests; never packaged |
 | crates/frontend-gnome | The GNOME app, after the first release (#105) |
 

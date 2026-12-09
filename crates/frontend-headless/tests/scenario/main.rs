@@ -3,6 +3,7 @@
 
 mod access;
 mod common;
+mod installation;
 mod instance;
 mod kanata;
 mod keyboard;

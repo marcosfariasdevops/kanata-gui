@@ -123,6 +123,25 @@ pub enum Message {
         path: String,
         reason: String,
     },
+    // The bundled kanata, which the package installs.
+    /// The installation is broken: the bundled kanata cannot be used and nothing else was found.
+    InstallBroken,
+    /// Another kanata is used because the bundled one cannot be.
+    KanataInstead {
+        path: String,
+    },
+    BundledMissing {
+        path: String,
+    },
+    BundledTooOld {
+        path: String,
+        version: String,
+        minimum: String,
+    },
+    BundledBroken {
+        path: String,
+        reason: String,
+    },
     JournalOnHost {
         command: String,
     },
@@ -479,6 +498,33 @@ impl Message {
             .with("minimum", minimum),
             Self::KanataBroken { path, reason } => tr(
                 "@info:status why a start failed; {path} is a file, {reason} the system's own message",
+                "{path} does not run: {reason}",
+            )
+            .with("path", path)
+            .with("reason", reason),
+            Self::InstallBroken => tr(
+                "@info:status the package's own kanata cannot be used and no other was found",
+                "The installation is broken: the kanata that comes with the app cannot be used. Reinstall the app's package.",
+            ),
+            Self::KanataInstead { path } => tr(
+                "@info:status a notice; {path} is a file; the kanata that comes with the app cannot be used",
+                "The kanata that comes with the app cannot be used, so the app uses the one at {path}. Reinstall the app's package to use its own.",
+            )
+            .with("path", path),
+            Self::BundledMissing { path } => tr(
+                "@info:status why the kanata that comes with the app cannot be used; {path} is a file",
+                "{path} is missing or cannot be run",
+            )
+            .with("path", path),
+            Self::BundledTooOld { path, version, minimum } => tr(
+                "@info:status why the kanata that comes with the app cannot be used; {path} is a file, the others kanata versions",
+                "{path} is kanata {version}; the app needs {minimum} or newer",
+            )
+            .with("path", path)
+            .with("version", version)
+            .with("minimum", minimum),
+            Self::BundledBroken { path, reason } => tr(
+                "@info:status why the kanata that comes with the app cannot be used; {path} is a file, {reason} the system's own message",
                 "{path} does not run: {reason}",
             )
             .with("path", path)

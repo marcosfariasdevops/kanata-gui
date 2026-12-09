@@ -1,4 +1,4 @@
-//! Qt calls with no cxx-qt-lib binding: the choice of the `QtQuick` Controls style.
+//! Qt calls with no cxx-qt-lib binding: the choice of the `QtQuick` Controls style, and triggering an action by its name.
 
 use cxx_qt_lib::{QQmlApplicationEngine, QString};
 
@@ -7,11 +7,13 @@ mod ffi {
     unsafe extern "C++" {
         include!("cxx-qt-lib/qqmlapplicationengine.h");
         type QQmlApplicationEngine = cxx_qt_lib::QQmlApplicationEngine;
+        include!("cxx-qt-lib/qstring.h");
+        type QString = cxx_qt_lib::QString;
         include!("src/platform.h");
 
         fn choose_style(engine: &QQmlApplicationEngine);
-        include!("cxx-qt-lib/qstring.h");
-        type QString = cxx_qt_lib::QString;
+        fn trigger(engine: &QQmlApplicationEngine, name: &QString) -> bool;
+        fn loaded(engine: &QQmlApplicationEngine) -> bool;
         fn set_activation_token(token: &QString);
     }
 }
@@ -24,4 +26,14 @@ pub fn choose_style(engine: &QQmlApplicationEngine) {
 /// Call just before raising the window for a second launch: its activation token, which the compositor wants for the focus.
 pub fn set_activation_token(token: &str) {
     ffi::set_activation_token(&QString::from(token));
+}
+
+/// Whether the engine made a window: false when its QML failed to load.
+pub fn loaded(engine: &QQmlApplicationEngine) -> bool {
+    ffi::loaded(engine)
+}
+
+/// Triggers the action whose `objectName` is `name` in the engine's windows; false when there is none or it is disabled.
+pub fn trigger(engine: &QQmlApplicationEngine, name: &QString) -> bool {
+    ffi::trigger(engine, name)
 }
