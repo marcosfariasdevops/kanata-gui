@@ -134,6 +134,11 @@ impl Error {
             Self::Generate(GenerateError::InvalidChord { chord }) => Message::ChordInvalid {
                 number: u32::try_from(*chord).map_or(u32::MAX, |at| at.saturating_add(1)),
             },
+            Self::Generate(GenerateError::InvalidSequence { sequence }) => {
+                Message::SequenceInvalid {
+                    number: u32::try_from(*sequence).map_or(u32::MAX, |at| at.saturating_add(1)),
+                }
+            }
             Self::Generate(e) => Message::GenerateFailed {
                 detail: e.to_string(),
             },

@@ -191,6 +191,7 @@ fn layer_actions_are_offered_only_with_another_layer() {
             Kind::OneShot,
             Kind::TapDance,
             Kind::CapsWord,
+            Kind::Leader,
             Kind::Unicode,
             Kind::MouseButton,
             Kind::MouseWheel,
@@ -208,7 +209,7 @@ fn layer_actions_are_offered_only_with_another_layer() {
             .editor
             .kinds
             .len(),
-        15
+        16
     );
 }
 
@@ -860,4 +861,43 @@ fn a_key_panel_gives_the_keys_change() {
             action: Action::NoOp
         })
     );
+}
+
+#[test]
+fn a_sequence_panel_offers_no_leader_and_gives_a_sequence_change() {
+    let (mut p, _) = preset();
+    let kj = vec![37, 36];
+    let v = view(&p, None);
+    assert!(v.editor.as_ref().unwrap().kinds.contains(&Kind::Leader));
+    let mut panel = Panel::new_sequence(&v, kj.clone()).unwrap();
+    assert_eq!(panel.title(), Message::SequenceEditTitle);
+    assert_eq!(panel.kanata_name, "k j");
+    assert!(!panel.editor.kinds.contains(&Kind::Leader));
+    assert!(!panel.editor.kinds.contains(&Kind::Reset));
+    assert!(panel.pick(KEY_B));
+    let added = SequenceChange::Add {
+        keys: kj,
+        action: Action::Key { code: KEY_B },
+    };
+    assert_eq!(panel.outcome(), Some(Outcome::Sequence(added.clone())));
+
+    p.change_sequence(added).unwrap();
+    let v = view(&p, None);
+    assert_eq!(v.sequences_note, Some(Message::SequencesNoLeader));
+    let mut open = Panel::open_sequence(&v, 0).unwrap();
+    open.set_kind(Kind::Disable);
+    assert_eq!(
+        open.outcome(),
+        Some(Outcome::Sequence(SequenceChange::Action {
+            at: 0,
+            action: Action::NoOp
+        }))
+    );
+    p.layers[0].keys.insert(KEY_A, Action::Leader);
+    let v = view(&p, None);
+    assert_eq!(v.sequences_note, None);
+    assert!(open.follow(&v));
+    let leader = Panel::open(&v, KEY_A).unwrap();
+    assert_eq!(leader.choice.kind, Kind::Leader);
+    assert_eq!(leader.action(), Some(Action::Leader));
 }

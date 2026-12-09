@@ -44,7 +44,8 @@ impl Preset {
         self.layers.iter().position(|layer| layer.id == id)
     }
 
-    /// How many keys of the other layers, and chords (#43), point at the layer `id`: what a delete resets or removes.
+    /// How many keys of the other layers, chords (#43) and leader sequences (#70) point at the layer `id`: what a delete
+    /// resets or removes.
     #[must_use]
     pub fn references(&self, id: LayerId) -> usize {
         self.layers
@@ -52,6 +53,7 @@ impl Preset {
             .filter(|layer| layer.id != id)
             .flat_map(|layer| layer.keys.values())
             .chain(self.chords.iter().map(|chord| &chord.action))
+            .chain(self.sequences.iter().map(|sequence| &sequence.action))
             .filter(|action| points_at(action, id))
             .count()
     }
@@ -131,6 +133,10 @@ impl Preset {
         for chord in &mut self.chords {
             chord.disabled_layers.remove(&id);
         }
+        let before = self.sequences.len();
+        self.sequences
+            .retain(|sequence| !points_at(&sequence.action, id));
+        reset += before - self.sequences.len();
         Ok(reset)
     }
 

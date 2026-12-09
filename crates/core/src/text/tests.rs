@@ -272,6 +272,28 @@ fn the_chords() -> Vec<Message> {
         Message::ChordsMinIdleHint,
         Message::ConcurrentTapHold,
         Message::ConcurrentTapHoldHint,
+        Message::KindLeader,
+        Message::ActionLeader,
+        Message::Sequences,
+        Message::SequencesIntro,
+        Message::SequencesEmpty,
+        Message::AddSequence,
+        Message::SequencePickIntro,
+        Message::SequenceEditTitle,
+        Message::SequencesNoLeader,
+        Message::SequenceKeys {
+            keys: s("J"),
+            key: s("K"),
+        },
+        Message::SequenceNotChanged,
+        Message::SequenceKeysTaken,
+        Message::SequenceKeyCount { max: 8 },
+        Message::SequenceInvalid { number: 2 },
+        Message::LabelSequenceTimeout,
+        Message::LabelSequenceInputMode,
+        Message::SequenceModeHidden,
+        Message::SequenceModeVisible,
+        Message::SequenceModeDelay,
     ]
 }
 

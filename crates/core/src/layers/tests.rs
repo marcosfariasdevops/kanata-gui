@@ -168,3 +168,21 @@ fn deleting_a_layer_removes_the_chords_that_point_at_it_and_turns_it_off_in_none
     assert_eq!(p.chords[0].disabled_layers, [sym].into());
     assert!(generate(&p).is_ok());
 }
+
+#[test]
+fn deleting_a_layer_removes_the_sequences_that_point_at_it() {
+    let (mut p, nav, _) = preset();
+    p.sequences = vec![
+        crate::preset::Sequence {
+            keys: vec![36],
+            action: Action::LayerSwitch { layer: nav },
+        },
+        crate::preset::Sequence {
+            keys: vec![37],
+            action: Action::Key { code: 45 },
+        },
+    ];
+    assert_eq!(p.references(nav), 3);
+    assert_eq!(p.delete_layer(nav), Ok(3));
+    assert_eq!(p.sequences.len(), 1);
+}

@@ -987,6 +987,39 @@ pub enum Message {
     /// kanata's `concurrent-tap-hold`, which the preset's chords turn on.
     ConcurrentTapHold,
     ConcurrentTapHoldHint,
+    // The leader key and the leader sequences of a preset (#70).
+    KindLeader,
+    ActionLeader,
+    Sequences,
+    SequencesIntro,
+    SequencesEmpty,
+    AddSequence,
+    /// What to do while the keys of a new leader sequence are picked on the keyboard.
+    SequencePickIntro,
+    SequenceEditTitle,
+    /// There are leader sequences, but no key is the leader key.
+    SequencesNoLeader,
+    /// Keys typed in order: the keys before, and one more, both already in words.
+    SequenceKeys {
+        keys: String,
+        key: String,
+    },
+    /// A change to the leader sequences that the preset refused.
+    SequenceNotChanged,
+    SequenceKeysTaken,
+    /// A sequence has no key, or more than `max`.
+    SequenceKeyCount {
+        max: u32,
+    },
+    /// The generator refused the leader sequence with this number, counted from 1.
+    SequenceInvalid {
+        number: u32,
+    },
+    LabelSequenceTimeout,
+    LabelSequenceInputMode,
+    SequenceModeHidden,
+    SequenceModeVisible,
+    SequenceModeDelay,
 }
 
 /// A key that types no text, by what its cap says: the left and right keys of a pair share a cap, and a modifier held
@@ -2505,6 +2538,38 @@ impl Message {
             Self::ChordsMinIdleHint => tr("@info what the chords' idle time does", "After a key that is no part of a chord, chords wait this long before they can fire, so fast typing sets none off."),
             Self::ConcurrentTapHold => tr("@option:check kanata's concurrent-tap-hold, locked on by the chords", "Tap-holds decide _together"),
             Self::ConcurrentTapHoldHint => tr("@info why concurrent-tap-hold is on and locked", "On while the preset has chords, which need it."),
+            Self::KindLeader => tr("@item:inlistbox an action: the leader key, which starts a leader sequence", "Leader key"),
+            Self::ActionLeader => tr("@item the action of a key: the leader key, which starts a leader sequence", "Leader key"),
+            Self::Sequences => tr("@title:group the preset's leader sequences", "Leader sequences"),
+            Self::SequencesIntro => tr("@info what a leader sequence is", "After the leader key, keys typed one after another that do something of their own."),
+            Self::SequencesEmpty => tr("@info the preset has no leader sequences", "No leader sequences yet."),
+            Self::AddSequence => tr("@action:button add a leader sequence to the preset", "Add _sequence…"),
+            Self::SequencePickIntro => tr("@info how the keys of a new leader sequence are picked", "Click the keys of the sequence on the keyboard in order, then choose what it does."),
+            Self::SequenceEditTitle => tr("@title:window the panel that sets what a leader sequence does", "Change the leader sequence"),
+            Self::SequencesNoLeader => tr("@info:status no key starts the leader sequences", "No key is the leader key yet: make one a leader key to type these sequences."),
+            Self::SequenceKeys { keys, key } => tr(
+                "@item keys typed in order; {keys} are the keys before, {key} the next one",
+                "{keys}, {key}",
+            )
+            .with("keys", keys)
+            .with("key", key),
+            Self::SequenceNotChanged => tr("@info:status a change to the leader sequences was refused", "The leader sequence was not changed."),
+            Self::SequenceKeysTaken => tr("@info:status another leader sequence starts with the same keys", "Another leader sequence starts with these keys, or these keys start it."),
+            Self::SequenceKeyCount { max } => tr(
+                "@info:status how many keys a leader sequence has; {max} is a number",
+                "A leader sequence is 1 to {max} keys.",
+            )
+            .with("max", max),
+            Self::SequenceInvalid { number } => tr(
+                "@info:status why a start failed: a leader sequence kanata does not take; {number} is its place in the list",
+                "Leader sequence {number} cannot run: check its keys and its action.",
+            )
+            .with("number", number),
+            Self::LabelSequenceTimeout => tr("@label:spinbox the time within which the next key of a leader sequence is typed", "Leader sequence _timeout (ms)"),
+            Self::LabelSequenceInputMode => tr("@label:listbox what a leader sequence does with the keys typed into it", "Keys typed in a _sequence"),
+            Self::SequenceModeHidden => tr("@item:inlistbox the keys typed into a leader sequence are not typed", "Not typed"),
+            Self::SequenceModeVisible => tr("@item:inlistbox the keys typed into a leader sequence are typed, then erased", "Typed, then erased when it matches"),
+            Self::SequenceModeDelay => tr("@item:inlistbox the keys typed into a leader sequence are typed only when none matches", "Typed when no sequence matches"),
         }
     }
 }

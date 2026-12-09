@@ -28,8 +28,8 @@ use crate::keys;
 use crate::layout::Layout;
 use crate::preset::{
     Action, CAPS_WORD_TIMEOUT, CHORDS_MIN_IDLE, Hold, LayerId, MacroStep, MouseDirection, Preset,
-    SCHEMA, TAP_DANCE_TIMEOUT, TapHoldVariant, dance_fits, macro_fits, mouse_distance_fits,
-    unicode_char,
+    SCHEMA, SEQUENCE_TIMEOUT, SequenceInputMode, TAP_DANCE_TIMEOUT, TapHoldVariant, dance_fits,
+    macro_fits, mouse_distance_fits, unicode_char,
 };
 use std::collections::{BTreeSet, HashMap};
 use std::fmt;
@@ -152,6 +152,11 @@ pub enum GenerateError {
     InvalidChord { chord: usize },
     /// The preset's `chords-v2-min-idle` is below [`CHORDS_MIN_IDLE`], which kanata does not take (#43).
     InvalidChordsIdle,
+    /// The leader sequence at this place of the list has no key or too many, passthrough or the leader as its action, an
+    /// invalid action, or keys that start, or are the start of, an earlier sequence's (#70).
+    InvalidSequence { sequence: usize },
+    /// The preset's `sequence-timeout` is 0, which kanata does not take (#70).
+    InvalidSequenceTimeout,
 }
 
 impl fmt::Display for GenerateError {
@@ -224,6 +229,14 @@ impl fmt::Display for GenerateError {
             ),
             GenerateError::InvalidChordsIdle => {
                 write!(f, "the chords' idle time is below {CHORDS_MIN_IDLE} ms")
+            }
+            GenerateError::InvalidSequence { sequence } => write!(
+                f,
+                "leader sequence {} has no keys or too many, an invalid action, or keys that clash with another sequence",
+                sequence + 1
+            ),
+            GenerateError::InvalidSequenceTimeout => {
+                write!(f, "the leader sequences' timeout is 0")
             }
         }
     }
@@ -407,7 +420,7 @@ pub fn generate_on(preset: &Preset, layout: &Layout) -> Result<String, GenerateE
             &preset.excluded_devices,
             &preset.defcfg,
         )?,
-        &chord_options(preset)?,
+        &extra_options(preset)?,
     ));
     if preset.needs_hands() {
         out.push('\n');
@@ -424,23 +437,85 @@ pub fn generate_on(preset: &Preset, layout: &Layout) -> Result<String, GenerateE
         out.push_str(")\n");
     }
     out.push_str(&chords_text(preset, layout, &by_id)?);
+    out.push_str(&sequences_text(preset, &by_id)?);
     Ok(out)
 }
 
 /// The `defcfg` lines the chords need (#43): `concurrent-tap-hold yes`, which kanata requires of `defchordsv2`, and the
-/// idle time when it is not kanata's own; none without a chord.
-fn chord_options(preset: &Preset) -> Result<Vec<String>, GenerateError> {
-    if preset.chords.is_empty() {
-        return Ok(Vec::new());
+/// idle time when it is not kanata's own, none without a chord; then the leader sequences' timeout and input mode (#70)
+/// where they are not kanata's own.
+fn extra_options(preset: &Preset) -> Result<Vec<String>, GenerateError> {
+    let mut lines = Vec::new();
+    if !preset.chords.is_empty() {
+        if preset.chords_min_idle < CHORDS_MIN_IDLE {
+            return Err(GenerateError::InvalidChordsIdle);
+        }
+        lines.push("concurrent-tap-hold yes".to_owned());
+        if preset.chords_min_idle != CHORDS_MIN_IDLE {
+            lines.push(format!("chords-v2-min-idle {}", preset.chords_min_idle));
+        }
     }
-    if preset.chords_min_idle < CHORDS_MIN_IDLE {
-        return Err(GenerateError::InvalidChordsIdle);
+    if preset.sequence_timeout == 0 {
+        return Err(GenerateError::InvalidSequenceTimeout);
     }
-    let mut lines = vec!["concurrent-tap-hold yes".to_owned()];
-    if preset.chords_min_idle != CHORDS_MIN_IDLE {
-        lines.push(format!("chords-v2-min-idle {}", preset.chords_min_idle));
+    if preset.sequence_timeout != SEQUENCE_TIMEOUT {
+        lines.push(format!("sequence-timeout {}", preset.sequence_timeout));
+    }
+    if preset.sequence_input_mode != SequenceInputMode::default() {
+        lines.push(format!(
+            "sequence-input-mode {}",
+            preset.sequence_input_mode.kanata_name()
+        ));
     }
     Ok(lines)
+}
+
+/// The leader sequences (#70): a virtual key of each one's action (`defvirtualkeys`, named `seq-1` on), and the
+/// sequences that press them (`defseq`), after a blank line; nothing without a sequence.
+fn sequences_text(
+    preset: &Preset,
+    layers: &HashMap<LayerId, &str>,
+) -> Result<String, GenerateError> {
+    if preset.sequences.is_empty() {
+        return Ok(String::new());
+    }
+    let mut keys_out = String::from("\n(defvirtualkeys\n");
+    let mut seqs_out = String::from("\n(defseq\n");
+    for (n, sequence) in preset.sequences.iter().enumerate() {
+        if !sequence.fits()
+            || preset.sequences[..n]
+                .iter()
+                .any(|earlier| earlier.conflicts(sequence))
+        {
+            return Err(GenerateError::InvalidSequence { sequence: n });
+        }
+        let action = action_text(&sequence.action, layers, preset).map_err(|e| match e {
+            GenerateError::UnknownLayer(_) | GenerateError::UnnamedKey(_) => e,
+            _ => GenerateError::InvalidSequence { sequence: n },
+        })?;
+        let names = sequence
+            .keys
+            .iter()
+            .map(|&code| sequence_key(code))
+            .collect::<Result<Vec<_>, _>>()?;
+        let name = format!("seq-{}", n + 1);
+        keys_out.push_str(&format!("  {name} {action}\n"));
+        seqs_out.push_str(&format!("  {name} ({})\n", names.join(" ")));
+    }
+    keys_out.push_str(")\n");
+    seqs_out.push_str(")\n");
+    Ok(keys_out + &seqs_out)
+}
+
+/// A key of a leader sequence as `defseq` names it: kanata reads the list as a macro's, where a bare digit would be a
+/// number, so the digit keys go by their other name.
+fn sequence_key(code: u16) -> Result<String, GenerateError> {
+    keys::kanata_name(code)
+        .map(|name| match name.as_bytes() {
+            [digit] if digit.is_ascii_digit() => format!("Digit{name}"),
+            _ => name.to_owned(),
+        })
+        .ok_or(GenerateError::UnnamedKey(code))
 }
 
 /// A `defcfg` with `lines` added at its end.
@@ -556,6 +631,7 @@ fn action_text(
         )?,
         Action::TapDance { steps, timeout } => tap_dance_text(steps, *timeout)?,
         Action::CapsWord { toggle, timeout } => caps_word_text(*toggle, *timeout)?,
+        Action::Leader => "sldr".to_owned(),
         Action::OneShot { effect, timeout } => {
             let effect = hold_text(*effect, layers)?;
             let timeout = timeout.unwrap_or(preset.one_shot_timeout);
@@ -1911,6 +1987,89 @@ mod tests {
         assert_eq!(
             generate_on(&idle, &t).unwrap_err(),
             GenerateError::InvalidChordsIdle
+        );
+    }
+
+    fn sequence(keys: &[u16], action: Action) -> crate::preset::Sequence {
+        crate::preset::Sequence {
+            keys: keys.to_vec(),
+            action,
+        }
+    }
+
+    #[test]
+    fn leader_sequences_are_virtual_keys_pressed_by_a_defseq() {
+        let t = tiny();
+        let mut p = preset(vec![layer(0, "base", &[(1, Action::Leader)])]);
+        let plain = generate_on(&p, &t).unwrap();
+        assert!(plain.contains(" sldr "), "{plain}");
+        assert!(
+            !plain.contains("defseq") && !plain.contains("sequence-"),
+            "{plain}"
+        );
+
+        p.sequences = vec![
+            sequence(&[30, 31], Action::Key { code: 2 }),
+            sequence(&[2, 3], Action::LayerSwitch { layer: LayerId(0) }),
+        ];
+        p.sequence_timeout = 600;
+        p.sequence_input_mode = SequenceInputMode::VisibleBackspaced;
+        let text = generate_on(&p, &t).unwrap();
+        assert!(
+            text.contains("  sequence-timeout 600\n  sequence-input-mode visible-backspaced\n)\n"),
+            "{text}"
+        );
+        assert!(
+            text.ends_with(
+                "\n(defvirtualkeys\n  seq-1 1\n  seq-2 (layer-switch base)\n)\n\n(defseq\n  seq-1 (a s)\n  seq-2 (Digit1 Digit2)\n)\n"
+            ),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_sequence_kanata_would_refuse_is_an_error() {
+        let t = tiny();
+        let base = preset(vec![layer(0, "base", &[])]);
+        let with = |sequences: Vec<crate::preset::Sequence>| {
+            let mut p = base.clone();
+            p.sequences = sequences;
+            generate_on(&p, &t).unwrap_err()
+        };
+        let one = GenerateError::InvalidSequence { sequence: 0 };
+        let two = GenerateError::InvalidSequence { sequence: 1 };
+        let key = Action::Key { code: 1 };
+        assert_eq!(with(vec![sequence(&[], key.clone())]), one);
+        assert_eq!(with(vec![sequence(&[30; 9], key.clone())]), one);
+        assert_eq!(with(vec![sequence(&[30], Action::Leader)]), one);
+        assert_eq!(with(vec![sequence(&[30], Action::Passthrough)]), one);
+        assert_eq!(
+            with(vec![
+                sequence(&[30, 31], key.clone()),
+                sequence(&[30], key.clone())
+            ]),
+            two
+        );
+        assert_eq!(
+            with(vec![
+                sequence(&[30], key.clone()),
+                sequence(&[30, 31], key.clone())
+            ]),
+            two
+        );
+        assert_eq!(
+            with(vec![sequence(&[30], Action::Macro { steps: Vec::new() })]),
+            one
+        );
+        assert_eq!(
+            with(vec![sequence(&[0], key.clone())]),
+            GenerateError::UnnamedKey(0)
+        );
+        let mut zero = base.clone();
+        zero.sequence_timeout = 0;
+        assert_eq!(
+            generate_on(&zero, &t).unwrap_err(),
+            GenerateError::InvalidSequenceTimeout
         );
     }
 }

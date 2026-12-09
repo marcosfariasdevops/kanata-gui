@@ -11,7 +11,7 @@
 //! one-shot action and the preset's one-shot timeout, schema 4 (#35) the macro action, schema 5 (#31) the preset's
 //! `process-unmapped-keys` setting and its keyboards to leave alone, schema 6 (#41, #42) the Unicode and the mouse
 //! actions and the preset's mouse timings, schema 7 (#48) the preset's other `defcfg` options, schema 8 (#46) the preset's own imported keyboard geometry, `custom_layout`, and schema 9 (#68, #71) the
-//! opposite-hand tap-holds, a tap-hold's prior-idle time, the tap-dance action and the caps-word action, and schema 10 (#43, #70) the chords, the virtual keys and the leader
+//! opposite-hand tap-holds, a tap-hold's prior-idle time, the tap-dance action and the caps-word action, and schema 10 (#43, #70) the chords, the leader
 //! sequences with their settings and the leader action: an older app sees a file of a newer schema as too new and offers
 //! it read-only, where it would otherwise call it invalid.
 
@@ -44,6 +44,12 @@ pub const CHORD_TIMEOUT: u16 = 50;
 
 /// kanata's `chords-v2-min-idle` when the config sets none, and the least it takes, in milliseconds (#43).
 pub const CHORDS_MIN_IDLE: u16 = 5;
+
+/// kanata's `sequence-timeout` when the config sets none, in milliseconds (#70).
+pub const SEQUENCE_TIMEOUT: u16 = 1000;
+
+/// The most keys of a leader sequence: more than that are not remembered.
+pub const SEQUENCE_MAX_KEYS: usize = 8;
 
 /// The fewest keys of a chord: kanata's own least.
 pub const CHORD_MIN_KEYS: usize = 2;
@@ -495,6 +501,9 @@ pub enum Action {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         timeout: Option<u16>,
     },
+    /// Starts a leader sequence (#70, kanata's `sldr`): the keys typed next, within the preset's sequence timeout, are
+    /// matched against its [`Sequence`]s.
+    Leader,
     /// One Unicode character, by codepoint (`unicode`, #41). kanata types it through the Ctrl+Shift+U input method
     /// of Linux, which the focused application must take: on Wayland it may not work at all. Checked by
     /// [`unicode_char`] when the config is generated.
@@ -619,6 +628,97 @@ impl Chord {
     }
 }
 
+/// What a leader sequence does with the keys typed into it (#70): kanata's `sequence-input-mode`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SequenceInputMode {
+    /// `hidden-suppressed`: the keys are not typed.
+    #[default]
+    HiddenSuppressed,
+    /// `visible-backspaced`: the keys are typed, and erased when the sequence matches.
+    VisibleBackspaced,
+    /// `hidden-delay-type`: the keys are held back, and typed when no sequence matches.
+    HiddenDelayType,
+}
+
+impl SequenceInputMode {
+    /// The modes, in the order the settings offer them.
+    pub const ALL: [SequenceInputMode; 3] = [
+        SequenceInputMode::HiddenSuppressed,
+        SequenceInputMode::VisibleBackspaced,
+        SequenceInputMode::HiddenDelayType,
+    ];
+
+    /// The mode's name in a config.
+    #[must_use]
+    pub const fn kanata_name(self) -> &'static str {
+        match self {
+            SequenceInputMode::HiddenSuppressed => "hidden-suppressed",
+            SequenceInputMode::VisibleBackspaced => "visible-backspaced",
+            SequenceInputMode::HiddenDelayType => "hidden-delay-type",
+        }
+    }
+
+    /// The mode a config names, if any.
+    #[must_use]
+    pub fn from_kanata_name(name: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|mode| mode.kanata_name() == name)
+    }
+}
+
+/// Keys typed one after another after the leader key that give an action (#70, kanata's `defseq` on a virtual key of
+/// `defvirtualkeys`). The generator makes a virtual key of each sequence's action; the model holds the action on the
+/// sequence, since a virtual key here is only ever a sequence's.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Sequence {
+    /// The keys, by evdev code, in order: 1 to [`SEQUENCE_MAX_KEYS`], each one kanata has a name for.
+    pub keys: Vec<u16>,
+    /// What the sequence does; never passthrough or the leader action.
+    pub action: Action,
+}
+
+impl Sequence {
+    /// Whether kanata takes the sequence and the model allows it: the count of its keys within its limits and an action
+    /// other than passthrough or the leader. Whether two sequences conflict is the preset's to say.
+    #[must_use]
+    pub fn fits(&self) -> bool {
+        (1..=SEQUENCE_MAX_KEYS).contains(&self.keys.len())
+            && !matches!(self.action, Action::Passthrough | Action::Leader)
+    }
+
+    /// Whether one of the two sequences starts with the other, which kanata refuses: the shorter would always match
+    /// first.
+    #[must_use]
+    pub fn conflicts(&self, other: &Sequence) -> bool {
+        self.keys.starts_with(&other.keys) || other.keys.starts_with(&self.keys)
+    }
+}
+
+fn default_sequence_timeout() -> u16 {
+    SEQUENCE_TIMEOUT
+}
+
+// why: serde's skip_serializing_if passes a reference
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if passes a reference"
+)]
+fn is_default_sequence_timeout(ms: &u16) -> bool {
+    *ms == SEQUENCE_TIMEOUT
+}
+
+// why: serde's skip_serializing_if passes a reference
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if passes a reference"
+)]
+fn is_default_input_mode(mode: &SequenceInputMode) -> bool {
+    *mode == SequenceInputMode::default()
+}
+
 fn default_chords_min_idle() -> u16 {
     CHORDS_MIN_IDLE
 }
@@ -688,6 +788,18 @@ pub struct Preset {
         skip_serializing_if = "is_default_chords_min_idle"
     )]
     pub chords_min_idle: u16,
+    /// The leader sequences (#70), in the order the list shows them; left out of the file while there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sequences: Vec<Sequence>,
+    /// kanata's `sequence-timeout` (#70): the milliseconds within which the next key of a sequence is typed; at least 1.
+    #[serde(
+        default = "default_sequence_timeout",
+        skip_serializing_if = "is_default_sequence_timeout"
+    )]
+    pub sequence_timeout: u16,
+    /// kanata's `sequence-input-mode` (#70).
+    #[serde(default, skip_serializing_if = "is_default_input_mode")]
+    pub sequence_input_mode: SequenceInputMode,
 }
 
 // why: serde's skip_serializing_if passes a reference
@@ -720,15 +832,19 @@ impl Preset {
             defcfg: DefcfgOptions::default(),
             chords: Vec::new(),
             chords_min_idle: CHORDS_MIN_IDLE,
+            sequences: Vec::new(),
+            sequence_timeout: SEQUENCE_TIMEOUT,
+            sequence_input_mode: SequenceInputMode::HiddenSuppressed,
         }
     }
 
-    /// Every action of the preset: each key's on each layer, then each chord's.
+    /// Every action of the preset: each key's on each layer, then each chord's, then each leader sequence's.
     pub fn actions(&self) -> impl Iterator<Item = &Action> {
         self.layers
             .iter()
             .flat_map(|layer| layer.keys.values())
             .chain(self.chords.iter().map(|chord| &chord.action))
+            .chain(self.sequences.iter().map(|sequence| &sequence.action))
     }
 
     /// The physical layout the preset is on: its own imported geometry, or the built-in one `layout` names.

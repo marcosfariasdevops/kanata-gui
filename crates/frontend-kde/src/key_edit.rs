@@ -523,6 +523,7 @@ const fn key(kind: Kind) -> &'static str {
         Kind::OneShot => "OneShot",
         Kind::TapDance => "TapDance",
         Kind::CapsWord => "CapsWord",
+        Kind::Leader => "Leader",
         Kind::Unicode => "Unicode",
         Kind::MouseButton => "MouseButton",
         Kind::MouseWheel => "MouseWheel",

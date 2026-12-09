@@ -18,7 +18,7 @@
 //! The same panel sets a chord's action (#43): it opens on a chord of the list, or on the keys of a new one, offers every
 //! layer as a target and no reset, and its [`Panel::outcome`] is the change for the session to make.
 
-use crate::chords::ChordChange;
+use crate::chords::{ChordChange, SequenceChange};
 use crate::keyboard::{KeyboardView, chord, modifier_cap};
 use crate::keys;
 use crate::preset::{
@@ -59,6 +59,8 @@ pub enum Kind {
     TapDance,
     /// Capitals for the word typed next.
     CapsWord,
+    /// The leader key: the keys typed next are matched against the leader sequences (#70).
+    Leader,
     /// One Unicode character.
     Unicode,
     /// A mouse button, held while the key is.
@@ -89,6 +91,7 @@ impl Kind {
             Self::OneShot => Message::KindOneShot,
             Self::TapDance => Message::KindTapDance,
             Self::CapsWord => Message::KindCapsWord,
+            Self::Leader => Message::KindLeader,
             Self::Unicode => Message::KindUnicode,
             Self::MouseButton => Message::KindMouseButton,
             Self::MouseWheel => Message::KindMouseWheel,
@@ -230,6 +233,7 @@ impl Editor {
             Kind::OneShot,
             Kind::TapDance,
             Kind::CapsWord,
+            Kind::Leader,
             Kind::Unicode,
             Kind::MouseButton,
             Kind::MouseWheel,
@@ -365,6 +369,7 @@ impl Choice {
                 choice.mods.clone_from(mods);
             }
             Action::NoOp => choice.kind = Kind::Disable,
+            Action::Leader => choice.kind = Kind::Leader,
             Action::LayerWhileHeld { layer } => {
                 choice.kind = Kind::LayerWhileHeld;
                 choice.layer = Some(*layer);
@@ -532,6 +537,7 @@ impl Choice {
                 distance: self.move_distance,
             },
             Kind::Disable => Action::NoOp,
+            Kind::Leader => Action::Leader,
             Kind::LayerWhileHeld => Action::LayerWhileHeld { layer: self.layer? },
             Kind::LayerSwitch => Action::LayerSwitch { layer: self.layer? },
             Kind::Reset => Action::Passthrough,
@@ -548,6 +554,10 @@ pub enum Subject {
     Chord(usize, BTreeSet<u16>),
     /// A new chord of these keys.
     NewChord(BTreeSet<u16>),
+    /// The leader sequence at this place of the list, which has these keys (#70).
+    Sequence(usize, Vec<u16>),
+    /// A new leader sequence of these keys, in order.
+    NewSequence(Vec<u16>),
 }
 
 /// The change an accepted panel makes, for the session.
@@ -557,6 +567,8 @@ pub enum Outcome {
     Key { code: u16, action: Action },
     /// A change to the chords.
     Chord(ChordChange),
+    /// A change to the leader sequences.
+    Sequence(SequenceChange),
 }
 
 /// The panel open on one key of the shown layer, or on a chord.
@@ -616,6 +628,44 @@ impl Panel {
         Some(panel)
     }
 
+    /// The panel on the leader sequence at `at` of the view's list (#70), its choice the sequence's action. `None` for a
+    /// sequence the view does not have.
+    #[must_use]
+    pub fn open_sequence(view: &KeyboardView, at: usize) -> Option<Self> {
+        let sequence = view.sequences.get(at)?;
+        Some(Self {
+            choice: Choice::of(&sequence.sequence.action),
+            subject: Subject::Sequence(at, sequence.sequence.keys.clone()),
+            ..Self::sequence_panel(view, &sequence.sequence.keys)?
+        })
+    }
+
+    /// The panel on a new leader sequence of `codes`, in order (#70), its choice a key to pick. `None` for a view
+    /// without an app preset.
+    #[must_use]
+    pub fn new_sequence(view: &KeyboardView, codes: Vec<u16>) -> Option<Self> {
+        let mut panel = Self {
+            subject: Subject::NewSequence(codes.clone()),
+            ..Self::sequence_panel(view, &codes)?
+        };
+        panel.set_kind(Kind::Key);
+        Some(panel)
+    }
+
+    /// A panel on the sequence of `codes`: a chord's, but a sequence's keys in order, and no leader action.
+    fn sequence_panel(view: &KeyboardView, codes: &[u16]) -> Option<Self> {
+        let mut panel = Self::chord_panel(view, &BTreeSet::new())?;
+        let names: Vec<&str> = codes
+            .iter()
+            .filter_map(|code| keys::kanata_name(*code))
+            .collect();
+        panel.label = crate::chords::in_order(view, codes.iter().copied());
+        panel.kanata_name = names.join(" ");
+        panel.editor.kinds.retain(|kind| *kind != Kind::Leader);
+        panel.subject = Subject::NewSequence(codes.to_vec());
+        Some(panel)
+    }
+
     /// A panel on the chord of `codes`, with no choice yet.
     fn chord_panel(view: &KeyboardView, codes: &BTreeSet<u16>) -> Option<Self> {
         let names: Vec<&str> = codes
@@ -643,6 +693,10 @@ impl Panel {
                 Self::open_chord(view, *at).filter(|fresh| fresh.subject == self.subject)
             }
             Subject::NewChord(codes) => Self::new_chord(view, codes.clone()),
+            Subject::Sequence(at, _) => {
+                Self::open_sequence(view, *at).filter(|fresh| fresh.subject == self.subject)
+            }
+            Subject::NewSequence(codes) => Self::new_sequence(view, codes.clone()),
         };
         let Some(mut fresh) = fresh else {
             return false;
@@ -674,6 +728,13 @@ impl Panel {
                 keys: keys.clone(),
                 action,
             }),
+            Subject::Sequence(at, _) => {
+                Outcome::Sequence(SequenceChange::Action { at: *at, action })
+            }
+            Subject::NewSequence(keys) => Outcome::Sequence(SequenceChange::Add {
+                keys: keys.clone(),
+                action,
+            }),
         })
     }
 
@@ -683,6 +744,7 @@ impl Panel {
         match self.subject {
             Subject::Key => Message::KeyEditTitle,
             Subject::Chord(..) | Subject::NewChord(_) => Message::ChordEditTitle,
+            Subject::Sequence(..) | Subject::NewSequence(_) => Message::SequenceEditTitle,
         }
     }
 

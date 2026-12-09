@@ -142,3 +142,82 @@ fn the_picker_toggles_a_chords_keys() {
     assert_eq!(picker.keys(), [KEY_J, KEY_K]);
     assert_eq!(text::english(&picker.words(&v)), "J + K");
 }
+
+fn add_sequence(p: &mut Preset, keys: &[u16], action: Action) -> Result<bool, SequenceError> {
+    p.change_sequence(SequenceChange::Add {
+        keys: keys.to_vec(),
+        action,
+    })
+}
+
+#[test]
+fn a_leader_sequence_is_added_changed_and_removed_and_a_clash_refused() {
+    let (mut p, nav) = with_nav();
+    let key = Action::Key { code: KEY_X };
+    assert_eq!(add_sequence(&mut p, &[KEY_J, KEY_K], key.clone()), Ok(true));
+    assert_eq!(
+        add_sequence(&mut p, &[KEY_J], key.clone()),
+        Err(SequenceError::Taken)
+    );
+    assert_eq!(
+        add_sequence(&mut p, &[KEY_J, KEY_K, KEY_L], key.clone()),
+        Err(SequenceError::Taken)
+    );
+    assert_eq!(add_sequence(&mut p, &[KEY_J, KEY_L], key.clone()), Ok(true));
+    assert_eq!(
+        add_sequence(&mut p, &[], key.clone()),
+        Err(SequenceError::Keys)
+    );
+    assert_eq!(
+        add_sequence(&mut p, &[KEY_K; 9], key.clone()),
+        Err(SequenceError::Keys)
+    );
+    assert_eq!(
+        add_sequence(&mut p, &[KEY_K], Action::Leader),
+        Err(SequenceError::Action)
+    );
+    let to_nav = Action::LayerSwitch { layer: nav };
+    assert_eq!(
+        p.change_sequence(SequenceChange::Action {
+            at: 1,
+            action: to_nav.clone()
+        }),
+        Ok(true)
+    );
+    assert_eq!(p.sequences[1].action, to_nav);
+    assert_eq!(
+        p.change_sequence(SequenceChange::Timeout(0)),
+        Err(SequenceError::Timeout)
+    );
+    assert_eq!(p.change_sequence(SequenceChange::Timeout(700)), Ok(true));
+    let mode = SequenceInputMode::HiddenDelayType;
+    assert_eq!(p.change_sequence(SequenceChange::InputMode(mode)), Ok(true));
+    p.layers[0].keys.insert(58, Action::Leader);
+    assert!(generate(&p).is_ok());
+    assert_eq!(
+        p.change_sequence(SequenceChange::Remove { at: 0 }),
+        Ok(true)
+    );
+    assert_eq!(
+        p.change_sequence(SequenceChange::Remove { at: 5 }),
+        Err(SequenceError::Unknown)
+    );
+    assert_eq!(p.sequences.len(), 1);
+    assert_ne!(
+        SequenceError::Keys.message(),
+        SequenceError::Taken.message()
+    );
+}
+
+#[test]
+fn the_picker_keeps_a_sequences_keys_in_order() {
+    let (p, _) = with_nav();
+    let v = view(&p);
+    let mut picker = Picker::sequence();
+    assert!(picker.is_sequence());
+    assert!(!picker.ready());
+    assert!(picker.click(&v, KEY_K) && picker.click(&v, KEY_J) && picker.click(&v, KEY_K));
+    assert_eq!(picker.keys(), [KEY_K, KEY_J, KEY_K]);
+    assert!(picker.ready());
+    assert_eq!(text::english(&picker.words(&v)), "K, J, K");
+}

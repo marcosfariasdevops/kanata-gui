@@ -281,8 +281,9 @@ fn v8_to_v9(v: Value) -> Result<Value, String> {
     Ok(v)
 }
 
-/// Schema 10 added the chords and their `chords-v2-min-idle` (#43). That option has a setting of its own now, so a raw
-/// entry of it (#48) moves to the setting; a value the setting cannot hold stays raw, where the generator refuses it as it
+/// Schema 10 added the chords and their `chords-v2-min-idle` (#43), and the leader sequences with `sequence-timeout` and
+/// `sequence-input-mode` (#70). Those options have a setting of their own now, so a raw entry of one (#48) moves to the
+/// setting; a value the setting cannot hold stays raw, where the generator refuses it as it
 /// refuses any raw entry of an option with a setting of its own.
 #[expect(
     clippy::unnecessary_wraps,
@@ -323,6 +324,13 @@ fn moved_setting(name: &str, value: &str) -> Option<(&'static str, Value)> {
             .ok()
             .filter(|ms| *ms >= crate::preset::CHORDS_MIN_IDLE)
             .map(|ms| ("chords_min_idle", Value::from(ms))),
+        "sequence-timeout" => value
+            .parse::<u16>()
+            .ok()
+            .filter(|ms| *ms > 0)
+            .map(|ms| ("sequence_timeout", Value::from(ms))),
+        "sequence-input-mode" => crate::preset::SequenceInputMode::from_kanata_name(value)
+            .map(|mode| ("sequence_input_mode", Value::from(mode.kanata_name()))),
         _ => None,
     }
 }
@@ -1552,18 +1560,23 @@ mod tests {
     }
 
     #[test]
-    fn schema_10_moves_a_raw_chords_idle_to_its_setting() {
+    fn schema_10_moves_the_raw_chords_and_sequence_options_to_their_settings() {
         let v9 = json!({
             "schema": 9,
             "layout": "iso",
             "layers": [{ "id": 0, "name": "base", "keys": {} }],
             "defcfg": { "raw": [
                 { "name": "chords-v2-min-idle", "value": " 30 " },
+                { "name": "sequence-timeout", "value": "600" },
+                { "name": "sequence-input-mode", "value": "visible-backspaced" },
                 { "name": "linux-use-trackpoint-property", "value": "yes" }
             ] }
         });
         let v10 = v9_to_v10(v9).unwrap();
         assert_eq!(v10["chords_min_idle"], json!(30));
+        assert_eq!(v10["sequence_timeout"], json!(600));
+        assert_eq!(v10["sequence_input_mode"], json!("visible-backspaced"));
+
         assert_eq!(
             v10["defcfg"]["raw"],
             json!([{ "name": "linux-use-trackpoint-property", "value": "yes" }])
