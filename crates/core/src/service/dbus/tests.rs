@@ -89,7 +89,7 @@ fn failure(e: &impl ToString) -> fdo::Error {
 }
 
 /// What a test does between a job being queued and the manager announcing it ended.
-type Hook = Arc<dyn Fn() + Send + Sync>;
+type Hook = Arc<dyn Fn() -> bool + Send + Sync>;
 
 struct FakeManager {
     fake: Arc<FakeSystemd>,
@@ -176,7 +176,7 @@ impl FakeManager {
         force: bool,
     ) -> fdo::Result<(bool, Vec<Change>)> {
         // what `systemctl enable` sends
-        assert!(!runtime && force);
+        assert!(!runtime && !force);
         for f in files {
             self.fake
                 .action(Scope::User, Action::Enable, &f)
@@ -261,12 +261,11 @@ impl FakeManager {
             Ok(()) => "done",
             Err(_) => "failed",
         };
-        if let Some(hook) = &self.before_announcing {
-            hook();
+        if self.before_announcing.as_ref().is_none_or(|hook| hook()) {
+            Self::job_removed(emitter, id, job.clone(), name.to_owned(), result.to_owned())
+                .await
+                .map_err(|e| failure(&e))?;
         }
-        Self::job_removed(emitter, id, job.clone(), name.to_owned(), result.to_owned())
-            .await
-            .map_err(|e| failure(&e))?;
         Ok(job)
     }
 }
@@ -670,6 +669,7 @@ fn a_job_result_from_another_connection_is_ignored() {
     let hook: Hook = Arc::new(move || {
         queued.send(()).unwrap();
         std::thread::sleep(Duration::from_millis(400));
+        true
     });
     let rig = Rig::with("forged", Some(hook), Sandbox::None);
     address.send(rig.bus.address.clone()).unwrap();
@@ -708,4 +708,41 @@ fn property_changes_come_only_from_the_owner_of_the_name() {
     );
     announce(&rig.manager);
     assert!(watch.wait(Duration::from_secs(3)));
+}
+
+#[test]
+fn a_job_that_is_never_announced_ends_with_the_timeout() {
+    let hook: Hook = Arc::new(|| false);
+    let rig = Rig::with("silent", Some(hook), Sandbox::None);
+    let client = DbusSystemd::on(
+        rig.bus.address(),
+        rig.bus.address(),
+        Sandbox::None,
+        "journalctl-not-run".into(),
+    )
+    .with_job_timeout(Duration::from_millis(300));
+    let err = client
+        .action(Scope::User, Action::Start, UNIT_NAME)
+        .unwrap_err();
+    assert!(err.0.contains("timeout"), "{}", err.0);
+}
+
+#[test]
+fn a_failed_start_in_a_flatpak_carries_the_host_command_as_its_journal() {
+    let rig = Rig::with(
+        "flatpak-failed",
+        None,
+        Sandbox::detect(Some("[Instance]\napp-path=/x/files\n")),
+    );
+    rig.fake.set_crashing(true);
+    let err = rig.service().start(&spec(21000), &OK).unwrap_err();
+    let crate::service::ServiceError::StartFailed { journal, .. } = err else {
+        panic!("a start that fails is StartFailed: {err:?}");
+    };
+    assert!(
+        journal
+            .join("\n")
+            .contains("journalctl --user -u kanata-gui-kanata.service"),
+        "{journal:?}"
+    );
 }

@@ -63,6 +63,19 @@ impl Dirs {
         }
     }
 
+    /// The same directories with the unit's in the host's user config: a Flatpak writes the unit through
+    /// `--filesystem=xdg-config/systemd:create`, which is the host's `~/.config/systemd` and not the sandbox's own
+    /// `XDG_CONFIG_HOME` ([ADR 0006](../../../docs/adr/0006-flatpak-sandbox.md)). `host_config_home` is Flatpak's
+    /// `HOST_XDG_CONFIG_HOME`; a missing or relative one falls back to `~/.config`.
+    #[must_use]
+    pub fn with_host_units(mut self, home: &Path, host_config_home: Option<PathBuf>) -> Self {
+        let host = host_config_home
+            .filter(|p| p.is_absolute())
+            .unwrap_or_else(|| home.join(".config"));
+        self.units = host.join("systemd/user");
+        self
+    }
+
     /// The same directories, and the window state of the frontend whose binary is `frontend` (`kanata-gui-kde`) in its
     /// own directory beside the shared state one.
     #[must_use]
@@ -118,8 +131,16 @@ impl Parts<DbusSystemd> {
             env::var_os("XDG_STATE_HOME").map(PathBuf::from),
         )
         .with_window(frontend);
-        let proc_status = fs::read_to_string("/proc/self/status").unwrap_or_default();
         let sandbox = Sandbox::detect(fs::read_to_string(FLATPAK_INFO).ok().as_deref());
+        let dirs = if sandbox.is_flatpak() {
+            dirs.with_host_units(
+                &home,
+                env::var_os("HOST_XDG_CONFIG_HOME").map(PathBuf::from),
+            )
+        } else {
+            dirs
+        };
+        let proc_status = fs::read_to_string("/proc/self/status").unwrap_or_default();
         Self {
             systemd: DbusSystemd::new(sandbox.clone()),
             sandbox,
@@ -188,6 +209,20 @@ mod tests {
         assert_eq!(d.window, None);
         let d = d.with_window("kanata-gui-kde");
         assert_eq!(d.window.as_deref(), Some(Path::new("/s/kanata-gui-kde")));
+    }
+
+    #[test]
+    fn a_flatpak_writes_its_unit_to_the_hosts_config() {
+        let home = Path::new("/home/u");
+        let sandbox_config = Some("/home/u/.var/app/x/config".into());
+        let d = Dirs::xdg(home, sandbox_config.clone(), None);
+        assert_eq!(d.units, Path::new("/home/u/.var/app/x/config/systemd/user"));
+        let d = d.with_host_units(home, Some("/home/u/.cfg".into()));
+        assert_eq!(d.units, Path::new("/home/u/.cfg/systemd/user"));
+        let d = Dirs::xdg(home, sandbox_config, None).with_host_units(home, None);
+        assert_eq!(d.units, Path::new("/home/u/.config/systemd/user"));
+        // the app's own files stay in the sandbox's config
+        assert_eq!(d.config, Path::new("/home/u/.var/app/x/config/kanata-gui"));
     }
 
     #[test]

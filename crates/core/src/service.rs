@@ -433,6 +433,13 @@ impl<S: Systemd> Service<S> {
         Ok(self.systemd.journal(UNIT_NAME, lines)?)
     }
 
+    /// The last `lines` journal lines, or, where they cannot be read, the reason as the one line (in a Flatpak it names the
+    /// host command): what a failure carries, so that it never shows an empty journal without saying why.
+    #[must_use]
+    pub fn journal_or_reason(&self, lines: usize) -> Vec<String> {
+        self.journal(lines).unwrap_or_else(|e| vec![e.to_string()])
+    }
+
     fn start_job(&self, action: Action) -> Result<(), ServiceError> {
         if matches!(self.status()?, Status::Failed { .. }) {
             // after the start limit systemd refuses to start the unit until the failed state is cleared
@@ -444,7 +451,7 @@ impl<S: Systemd> Service<S> {
             .map_err(|e| ServiceError::StartFailed {
                 message: e.0,
                 status: self.status().unwrap_or(Status::NotInstalled),
-                journal: self.journal(FAILURE_JOURNAL_LINES).unwrap_or_default(),
+                journal: self.journal_or_reason(FAILURE_JOURNAL_LINES),
             })
     }
 

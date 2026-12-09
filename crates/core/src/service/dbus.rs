@@ -16,7 +16,6 @@ use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use zbus::export::futures_core::Stream;
-use zbus::proxy::CacheProperties;
 use zbus::{Connection, OwnedObjectPath};
 
 use super::journalctl;
@@ -91,17 +90,22 @@ impl Bus {
         Ok(c)
     }
 
-    /// Forgets a connection whose call failed with an I/O error, so the next call connects again.
+    /// Forgets the connection after anything but an answer of systemd's (an error reply says the bus works), so the
+    /// next call connects again.
     fn forget_if_broken(&self, e: &zbus::Error) {
-        if matches!(e, zbus::Error::InputOutput(_)) {
+        if !matches!(e, zbus::Error::MethodError(..)) {
             *self.slot() = None;
         }
     }
 
-    fn mark_subscribed(&self) -> bool {
-        self.slot()
-            .as_mut()
-            .is_some_and(|(_, done)| std::mem::replace(done, true))
+    fn subscribed(&self) -> bool {
+        self.slot().as_ref().is_some_and(|(_, done)| *done)
+    }
+
+    fn set_subscribed(&self) {
+        if let Some((_, done)) = self.slot().as_mut() {
+            *done = true;
+        }
     }
 }
 
@@ -128,7 +132,12 @@ pub struct DbusSystemd {
     system: Bus,
     sandbox: Sandbox,
     journalctl: PathBuf,
+    job_timeout: Duration,
 }
+
+/// How long a start, stop or restart job is waited for: past systemd's own `TimeoutStartSec` of 90 seconds, so that a
+/// job systemd gives up on is reported by systemd, and a lost announcement does not hold the caller for ever.
+pub const JOB_TIMEOUT: Duration = Duration::from_secs(120);
 
 fn failed(e: &zbus::Error) -> SystemdError {
     // why: a D-Bus error carries the member and a message; the message is what systemd says
@@ -143,7 +152,9 @@ async fn next<S: Stream + Unpin>(stream: &mut S) -> Option<S::Item> {
 }
 
 impl DbusSystemd {
-    /// Starts following a unit's properties. The listener ends with the watch, at the next change after it was dropped.
+    /// Starts following a unit's properties; a change between the unit being loaded and the watch starting is missed,
+    /// so the caller reads [`Systemd::properties`] once after this returns. The listener thread ends at the first change
+    /// after the watch was dropped.
     ///
     /// # Errors
     /// When the manager cannot be reached.
@@ -207,7 +218,15 @@ impl DbusSystemd {
             system: Bus::new(system),
             sandbox,
             journalctl,
+            job_timeout: JOB_TIMEOUT,
         }
+    }
+
+    /// The same with another wait for jobs.
+    #[must_use]
+    pub fn with_job_timeout(mut self, timeout: Duration) -> Self {
+        self.job_timeout = timeout;
+        self
     }
 
     fn bus(&self, scope: Scope) -> Result<&Bus, SystemdError> {
@@ -247,22 +266,34 @@ impl DbusSystemd {
         Fut: Future<Output = zbus::Result<OwnedObjectPath>>,
     {
         let bus = self.bus(Scope::User)?;
+        let timeout = self.job_timeout;
         let outcome = self.with_manager(Scope::User, |_, manager| async move {
-            if !bus.mark_subscribed() {
+            if !bus.subscribed() {
                 manager.subscribe().await?;
+                bus.set_subscribed();
             }
             // the stream must exist before the job is queued: a quick job can end before the call returns
             let mut removed = manager.receive_job_removed().await?;
             let job = queue(manager.clone()).await?;
-            while let Some(signal) = next(&mut removed).await {
-                let args = signal.args()?;
-                if args.job == job {
-                    return Ok(args.result);
+            let wait = async {
+                while let Some(signal) = next(&mut removed).await {
+                    let args = signal.args()?;
+                    if args.job == job {
+                        return Ok(args.result);
+                    }
                 }
+                Err(zbus::Error::Failure(
+                    "the connection closed before the job ended".to_owned(),
+                ))
+            };
+            match zruntime::SharedRuntime::current()
+                .map_err(zbus::Error::from)?
+                .timeout(timeout, wait)
+                .await
+            {
+                Ok(outcome) => outcome,
+                Err(_) => Ok("timeout".to_owned()),
             }
-            Err(zbus::Error::Failure(
-                "the connection closed before the job ended".to_owned(),
-            ))
         })?;
         if outcome == "done" {
             Ok(())
@@ -318,7 +349,7 @@ impl Systemd for DbusSystemd {
             }),
             // like `systemctl enable` and `disable`: change the links, then reload
             Action::Enable => self.with_manager(scope, |_, m| async move {
-                m.enable_unit_files(&[&unit_name], false, true).await?;
+                m.enable_unit_files(&[&unit_name], false, false).await?;
                 m.reload().await
             }),
             Action::Disable => self.with_manager(scope, |_, m| async move {
@@ -333,29 +364,25 @@ impl Systemd for DbusSystemd {
         self.with_manager(scope, |conn, manager| async move {
             // LoadUnit answers for a unit that was never loaded too: its LoadState is `not-found`
             let path = manager.load_unit(&unit).await?;
-            // why: no cache: a proxy that caches subscribes to the unit's PropertiesChanged and these live for one read
-            let u = UnitProxy::builder(&conn)
-                .path(&path)
-                .cache_properties(CacheProperties::No)
-                .build()
-                .await?;
-            let s = ServiceProxy::builder(&conn)
-                .path(&path)
-                .cache_properties(CacheProperties::No)
-                .build()
-                .await?;
-            Ok(UnitProperties {
+            // each proxy reads all the properties of its interface in one call and answers from that snapshot
+            let u = UnitProxy::builder(&conn).path(&path).build().await?;
+            let mut p = UnitProperties {
                 id: u.id().await?,
                 load_state: u.load_state().await?,
                 active_state: u.active_state().await?,
                 sub_state: u.sub_state().await?,
                 unit_file_state: u.unit_file_state().await?,
                 need_daemon_reload: u.need_daemon_reload().await?,
-                // a unit that is not a service has none of these
-                result: s.result().await.unwrap_or_default(),
-                main_pid: s.main_pid().await.unwrap_or_default(),
-                exec_start: exec_text(&s.exec_start().await.unwrap_or_default()),
-            })
+                ..UnitProperties::default()
+            };
+            // only a service has the rest
+            if unit.ends_with(".service") {
+                let s = ServiceProxy::builder(&conn).path(&path).build().await?;
+                p.result = s.result().await?;
+                p.main_pid = s.main_pid().await?;
+                p.exec_start = exec_text(&s.exec_start().await?);
+            }
+            Ok(p)
         })
     }
 
@@ -401,9 +428,12 @@ impl Systemd for DbusSystemd {
 
     fn journal(&self, unit: &str, lines: usize) -> Result<Vec<String>, SystemdError> {
         if self.sandbox.is_flatpak() {
-            return Err(SystemdError(text::english(&Message::JournalOnHost {
-                command: Sandbox::journal_command(),
-            })));
+            return Err(SystemdError(
+                text::show(&Message::JournalOnHost {
+                    command: Sandbox::journal_command(),
+                })
+                .text,
+            ));
         }
         journalctl::run(&self.journalctl, &journalctl::journal_args(unit, lines))
             .map(|t| t.lines().map(str::to_owned).collect())

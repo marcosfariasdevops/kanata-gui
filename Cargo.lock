@@ -474,6 +474,7 @@ dependencies = [
  "toml",
  "xkbcommon",
  "zbus",
+ "zruntime",
 ]
 
 [[package]]

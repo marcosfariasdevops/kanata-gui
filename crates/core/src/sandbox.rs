@@ -80,10 +80,11 @@ impl Sandbox {
     #[must_use]
     pub fn host_path(&self, path: &Path) -> PathBuf {
         match self {
-            Self::Flatpak { files } => path
+            // an info file without the app's path leaves nothing to map to
+            Self::Flatpak { files } if !files.as_os_str().is_empty() => path
                 .strip_prefix(APP_PREFIX)
                 .map_or_else(|_| path.to_path_buf(), |rest| files.join(rest)),
-            Self::None => path.to_path_buf(),
+            Self::Flatpak { .. } | Self::None => path.to_path_buf(),
         }
     }
 

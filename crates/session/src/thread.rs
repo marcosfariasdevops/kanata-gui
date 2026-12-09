@@ -390,9 +390,7 @@ where
                     Unit::Failed { journal, .. } if !self.journal_stale && !journal.is_empty() => {
                         journal.clone()
                     }
-                    _ => service
-                        .journal(self.parts.journal_lines)
-                        .unwrap_or_default(),
+                    _ => service.journal_or_reason(self.parts.journal_lines),
                 };
                 self.journal_stale = false;
                 Unit::from_status(status, journal)
