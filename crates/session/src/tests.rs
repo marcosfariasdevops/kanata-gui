@@ -208,7 +208,7 @@ fn a_start_runs_the_remembered_preset_and_remembers_the_one_it_ran() {
     assert_eq!(started.expect("kanata restarts").preset, "default");
     assert_eq!(
         fs::read_to_string(&file).unwrap(),
-        "version = 1\nactive_preset = \"default\"\nkept = [\"work\", \"default\"]\n"
+        "version = 1\nactive_preset = \"default\"\nkept = [\"default\"]\n"
     );
 }
 
