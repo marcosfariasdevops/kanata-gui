@@ -8,12 +8,12 @@ use crate::fsutil::testutil::TempDir;
 use crate::kanata::tcp::fake::{Conn, Fake};
 use crate::kanata::tcp::{TcpLink, Timing};
 use crate::preset::Preset;
-use crate::service::Status;
 use crate::service::fake::{FakeSystemd, props};
+use crate::service::{Status, UNIT_NAME};
 use crate::store::{Loaded, Store};
 
-const RESTART: &str = "user restart kanata-gui-kanata.service";
-const STOP: &str = "user stop kanata-gui-kanata.service";
+const RESTART: &str = "user restart kanata-gui-kanata@default.service";
+const STOP: &str = "user stop kanata-gui-kanata@default.service";
 const STOP_TIMER: &str = "user stop kanata-gui-revert.timer";
 const RELOAD: &str = "user daemon-reload";
 const OLD: &str = "(defsrc a)\n(deflayer base a)\n";
@@ -92,6 +92,7 @@ impl Rig {
     /// The record the apply wrote.
     fn record(&self, class: Class) -> Record {
         Record {
+            instance: Some(InstanceId::Default),
             active: self.state().join("active.kbd"),
             previous_text: Some(OLD.to_owned()),
             previous_preset: Some("old".to_owned()),
@@ -184,7 +185,8 @@ fn the_record_round_trips_with_a_version_and_mode_0600() {
     write(&rig.state(), &record).unwrap();
     let path = rig.state().join(RECORD_FILE);
     let text = fs::read_to_string(&path).unwrap();
-    assert!(text.starts_with("version = 1\n"), "{text}");
+    assert!(text.starts_with("version = 2\n"), "{text}");
+    assert!(text.contains("instance = \"default\""), "{text}");
     assert!(text.contains("class = \"restart\""), "{text}");
     assert_eq!(
         fs::metadata(&path).unwrap().permissions().mode() & 0o777,
@@ -411,7 +413,7 @@ fn keep_and_revert_leave_the_marker_of_their_record() {
 fn a_record_of_a_newer_version_or_without_one_is_not_read() {
     let rig = Rig::new("reload_result_ok");
     let path = rig.state().join(RECORD_FILE);
-    fs::write(&path, "version = 2\n").unwrap();
+    fs::write(&path, "version = 3\n").unwrap();
     assert!(
         matches!(read(&rig.state()), Err(Error::Record { reason, .. }) if reason.contains("newer"))
     );
@@ -680,7 +682,10 @@ fn a_unit_that_failed_with_the_new_config_is_restarted_on_the_old_one() {
     rig.fire().unwrap();
     assert_eq!(
         rig.fake.calls(),
-        ["user reset-failed kanata-gui-kanata.service", RESTART]
+        [
+            "user reset-failed kanata-gui-kanata@default.service",
+            RESTART
+        ]
     );
     assert_eq!(
         Status::from_properties(&rig.fake.properties(Scope::User, UNIT_NAME).unwrap()),
@@ -710,4 +715,59 @@ fn the_monotonic_clock_moves_forward() {
     let a = monotonic_now();
     let b = monotonic_now();
     assert!(a > Duration::ZERO && b >= a);
+}
+
+/// ADR 0029: a version 1 record is the single unit's, and its revert restarts that unit and puts back `active_preset`.
+#[test]
+fn a_version_1_record_reverts_the_single_unit() {
+    let rig = Rig::new("reload_result_ok");
+    rig.fake.add(
+        Scope::User,
+        LEGACY_UNIT_NAME,
+        props("active", "running", "success", 4242, "enabled", ""),
+    );
+    let mut record = rig.record(Class::Restart);
+    record.instance = None;
+    rig.apply(&record);
+    let path = rig.state().join(RECORD_FILE);
+    let text = fs::read_to_string(&path).unwrap();
+    fs::write(&path, text.replacen("version = 2", "version = 1", 1)).unwrap();
+    assert_eq!(read(&rig.state()).unwrap().unwrap().instance, None);
+    rig.fake.clear_calls();
+    assert_eq!(rig.fire().unwrap(), Reverted::Reverted);
+    assert!(
+        rig.fake
+            .calls()
+            .contains(&"user restart kanata-gui-kanata.service".to_owned()),
+        "{:?}",
+        rig.fake.calls()
+    );
+    assert_eq!(rig.active().as_deref(), Some(OLD));
+    assert_eq!(rig.preset().as_deref(), Some("old"));
+}
+
+/// A keyboard's record restores that instance's preset and brings that instance back, leaving the default one alone.
+#[test]
+fn a_keyboards_record_reverts_its_instance_only() {
+    let rig = Rig::new("reload_result_ok");
+    rig.unit("active", "running");
+    rig.fake.add(
+        Scope::User,
+        "kanata-gui-kanata@1.service",
+        props("active", "running", "success", 4243, "enabled", ""),
+    );
+    let mut record = rig.record(Class::Restart);
+    record.instance = Some(InstanceId::Keyboard(1));
+    rig.apply(&record);
+    rig.fake.clear_calls();
+    assert_eq!(rig.fire().unwrap(), Reverted::Reverted);
+    let calls = rig.fake.calls();
+    assert!(
+        calls.contains(&"user restart kanata-gui-kanata@1.service".to_owned()),
+        "{calls:?}"
+    );
+    assert!(!calls.iter().any(|c| c.ends_with(UNIT_NAME)), "{calls:?}");
+    let state = Slot::<State>::open(&rig.state()).value().clone();
+    assert_eq!(state.active(InstanceId::Keyboard(1)), Some("old"));
+    assert_eq!(state.active_preset.as_deref(), Some("new"));
 }
