@@ -91,7 +91,8 @@ find crates/core/src crates/session/src crates/frontend-*/src -name '*.rs' -not 
             /^[ \t]*\/\// { marked = ($0 ~ /i18n: not shown/); next }
             skipping { if ($0 ~ /\);|\),?[ \t]*$/) skipping = 0; marked = 0; next }
             /(log::|eprintln!|println!|panic!|unreachable!|assert|expect\(|reason *=|#\[|write!|writeln!|write_str\()/ {
-                if ($0 !~ /\);|\)\)?,?[ \t]*$/) skipping = 1
+                # an attribute closed on its own line (#[derive(...)]) opens nothing to skip
+                if ($0 !~ /\);|\)\)?,?[ \t]*$|\][ \t]*$/) skipping = 1
                 marked = 0
                 next
             }
