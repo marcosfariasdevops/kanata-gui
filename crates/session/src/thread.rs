@@ -10,6 +10,7 @@ use kanata_gui_core::activate::{self, Activated, Setup, activate};
 use kanata_gui_core::kanata::locate::Located;
 use kanata_gui_core::kanata::tcp::{self, KanataLink};
 use kanata_gui_core::service::{Service, ServiceError, Status, Systemd, SystemdError};
+use kanata_gui_core::settings::{Settings, Slot, State};
 use kanata_gui_core::store::Store;
 
 use crate::parts::Parts;
@@ -24,6 +25,7 @@ type BoxedLink = Box<dyn KanataLink + Send>;
 pub(crate) enum Input {
     Start,
     Stop,
+    ChangeSettings(Settings),
     /// The window was closed or Quit was chosen.
     Quit,
     QuitConfirmed,
@@ -84,6 +86,11 @@ struct Runner<S, E> {
     polled: Instant,
     /// A start or stop ran since the journal was read: a failure now is a new one.
     journal_stale: bool,
+    settings: Slot<Settings>,
+    remembered: Slot<State>,
+    /// The port the link goes to: the one the last start used, or the setting at start-up. A change of the setting
+    /// is for the next start.
+    link_port: u16,
 }
 
 pub(crate) fn spawn<S, E>(parts: Parts<S>, input: Sender<Input>, inputs: Receiver<Input>, emit: E)
@@ -97,13 +104,15 @@ where
         kanata: parts.kanata,
         uinput: parts.uinput,
         dirs: parts.dirs,
-        port: parts.port,
-        layout: parts.layout,
+        default_port: parts.default_port,
         tick: parts.tick,
         wait: parts.wait,
         journal_lines: parts.journal_lines,
     };
     thread::spawn(move || {
+        let settings = Slot::<Settings>::open(&parts.dirs.config);
+        let remembered = Slot::open(&parts.dirs.state);
+        let link_port = settings.value().port.unwrap_or(parts.default_port);
         let mut runner = Runner {
             parts,
             input,
@@ -114,6 +123,9 @@ where
             generation: 0,
             polled: Instant::now(),
             journal_stale: true,
+            link_port,
+            settings,
+            remembered,
         };
         runner.run(&inputs);
     });
@@ -127,6 +139,13 @@ where
     fn run(&mut self, inputs: &Receiver<Input>) {
         self.poll();
         self.publish();
+        for problem in [self.remembered.problem(), self.settings.problem()]
+            .into_iter()
+            .flatten()
+        {
+            (self.emit)(Event::SettingsProblem(problem.clone()));
+        }
+        (self.emit)(Event::Settings(self.settings.value().clone()));
         (self.emit)(Event::Window(Order::Show));
         loop {
             let left = self.parts.tick.saturating_sub(self.polled.elapsed());
@@ -142,6 +161,31 @@ where
         }
     }
 
+    /// The port kanata listens on: the setting, or the default.
+    fn port(&self) -> u16 {
+        self.settings
+            .value()
+            .port
+            .unwrap_or(self.parts.default_port)
+    }
+
+    fn change_settings(&mut self, settings: Settings) {
+        if let Err(problem) = self.settings.set(settings) {
+            (self.emit)(Event::SettingsProblem(problem));
+        }
+        (self.emit)(Event::Settings(self.settings.value().clone()));
+    }
+
+    /// Remembers the preset a start ran.
+    fn remember(&mut self, preset: &str) {
+        let state = State {
+            active_preset: Some(preset.to_owned()),
+        };
+        if let Err(problem) = self.remembered.set(state) {
+            (self.emit)(Event::SettingsProblem(problem));
+        }
+    }
+
     fn service(&self) -> Service<Arc<S>> {
         Service::new(self.parts.systemd.clone(), self.parts.dirs.units.clone())
     }
@@ -150,12 +194,14 @@ where
         match input {
             Input::Start => self.start(),
             Input::Stop => self.stop(),
+            Input::ChangeSettings(settings) => self.change_settings(settings),
             Input::Halt => {}
             Input::Quit => self.quit(),
             Input::QuitConfirmed => (self.emit)(Event::Window(Order::Quit { code: 0 })),
             Input::Started(result) => {
                 self.state.busy = false;
                 let result = result.map(|(activated, link)| {
+                    self.remember(&activated.preset);
                     self.adopt(link);
                     self.state.link = Link::Connected {
                         version: activated.version.clone(),
@@ -214,24 +260,26 @@ where
         self.drop_link();
         let service = self.service();
         let parts = &self.parts;
-        let (find, uinput, connect) = (
+        let (find, chosen, uinput, connect) = (
             parts.kanata.clone(),
+            self.settings.value().kanata.clone(),
             parts.uinput.clone(),
             parts.connect.clone(),
         );
-        let (config, state_dir, port, layout, wait) = (
+        let (config, state_dir, wait) = (
             parts.dirs.config.clone(),
             parts.dirs.state.clone(),
-            parts.port,
-            parts.layout,
             parts.wait,
         );
+        let (port, layout) = (self.port(), self.settings.value().layout);
+        self.link_port = port;
+        let wanted = self.remembered.value().active_preset.clone();
         let answer = Answer {
             input: self.input.clone(),
             fallback: Some(Input::Started(Err(StartError::Interrupted))),
         };
         thread::spawn(move || {
-            let result = match find() {
+            let result = match find(chosen.as_deref()) {
                 Located::Found {
                     path,
                     tcp_server: true,
@@ -246,7 +294,14 @@ where
                             layout,
                             wait,
                         };
-                        activate(&store, &service, || connect(port), &setup, None, &uinput())
+                        activate(
+                            &store,
+                            &service,
+                            || connect(port),
+                            &setup,
+                            wanted.as_deref(),
+                            &uinput(),
+                        )
                     })
                     .map_err(|e| StartError::Activate(Arc::new(e))),
                 other => Err(StartError::NoKanata(other)),
@@ -301,7 +356,7 @@ where
         }
         match (self.state.unit.is_up(), self.link.is_some()) {
             (true, false) => {
-                let link = (self.parts.connect)(self.parts.port);
+                let link = (self.parts.connect)(self.link_port);
                 self.adopt(link);
                 self.state.link = Link::Connecting;
             }

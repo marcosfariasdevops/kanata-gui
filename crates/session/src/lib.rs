@@ -25,6 +25,7 @@ use std::sync::mpsc::{Sender, channel};
 
 /// What a start that worked reports: the preset, kanata's version and its layer.
 pub use kanata_gui_core::activate::Activated;
+pub use kanata_gui_core::settings::{Problem, Settings};
 pub use parts::{Connect, Dirs, Parts};
 pub use state::{Event, KanataState, Link, Offer, Order, QuitNote, StartError, StopError, Unit};
 use thread::Input;
@@ -67,6 +68,13 @@ impl Session {
     /// Stop kanata.
     pub fn stop_kanata(&self) {
         self.send(Input::Stop);
+    }
+
+    /// Make `settings` the settings. They are written when they differ from the current ones, and not at all to a
+    /// file reported untrusted; then they are sent as [`Event::Settings`]. A port, a binary or a layout applies at the
+    /// next start.
+    pub fn change_settings(&self, settings: Settings) {
+        self.send(Input::ChangeSettings(settings));
     }
 
     /// The user closed the window.

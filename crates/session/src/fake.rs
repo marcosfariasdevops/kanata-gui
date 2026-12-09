@@ -11,7 +11,6 @@ use std::time::Duration;
 use kanata_gui_core::kanata::locate::Located;
 use kanata_gui_core::kanata::tcp::fake::{Conn, Fake};
 use kanata_gui_core::kanata::tcp::{KanataLink, TcpLink, Timing};
-use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::service::fake::{FakeSystemd, props};
 use kanata_gui_core::service::{Scope, UNIT_NAME, UinputAccess};
 
@@ -89,6 +88,12 @@ impl World {
         self
     }
 
+    /// The directories the session on this world uses.
+    #[must_use]
+    pub fn dirs(&self) -> Dirs {
+        Dirs::xdg(Path::new(&self.dir.0), None, None)
+    }
+
     /// The parts for a session on this world.
     ///
     /// # Panics
@@ -104,15 +109,14 @@ impl World {
             connect: Arc::new(move |_port| -> Box<dyn KanataLink + Send> {
                 Box::new(TcpLink::connect(addr, fast()))
             }),
-            kanata: Arc::new(move || Located::Found {
+            kanata: Arc::new(move |_chosen| Located::Found {
                 path: kanata.clone(),
                 version: "1.12.0".parse().unwrap(),
                 tcp_server: true,
             }),
             uinput: Arc::new(|| UinputAccess::Ready),
-            dirs: Dirs::xdg(Path::new(&self.dir.0), None, None),
-            port: Fake::unused_addr().port(),
-            layout: LayoutId::Ansi,
+            dirs: self.dirs(),
+            default_port: Fake::unused_addr().port(),
             tick: Duration::from_millis(10),
             wait: Duration::from_secs(3),
             journal_lines: 10,

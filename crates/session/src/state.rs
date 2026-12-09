@@ -5,6 +5,7 @@ use std::sync::Arc;
 use kanata_gui_core::activate::{self, Activated};
 use kanata_gui_core::kanata::locate::Located;
 use kanata_gui_core::service::{ServiceError, Status, SystemdError};
+use kanata_gui_core::settings::{Problem, Settings};
 
 /// kanata's unit, as the last poll found it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -234,4 +235,9 @@ pub enum Event {
     /// A stop ended.
     Stopped(Result<(), StopError>),
     Window(Order),
+    /// The settings: once at start-up, after kanata's state, and after each change.
+    Settings(Settings),
+    /// A settings or state file cannot be trusted, or could not be written; the file's path is in the problem. Sent
+    /// at start-up for a file that cannot be trusted, and after a change or a start whose write failed.
+    SettingsProblem(Problem),
 }
