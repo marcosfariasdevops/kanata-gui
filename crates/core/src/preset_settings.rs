@@ -3,7 +3,7 @@
 //! whether a change needs a restart is [`crate::apply`]'s (ADR 0003).
 
 use crate::devices::{self, Row};
-use crate::preset::{Preset, TapHoldTimings};
+use crate::preset::{MouseTimings, Preset, TapHoldTimings};
 
 /// What the settings page shows of the preset being edited.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -16,6 +16,8 @@ pub struct View {
     pub tap_hold: TapHoldTimings,
     /// How long a one-shot waits for the next press, in milliseconds (#34).
     pub one_shot_timeout: u16,
+    /// The interval and the distance of the wheel and the pointer keys that have none of their own (#42).
+    pub mouse: MouseTimings,
     /// The keyboards connected now and the ones to leave alone, by name.
     pub keyboards: Vec<Row>,
     /// The list of connected keyboards could not be read; the rows then hold only the ones to leave alone.
@@ -31,6 +33,7 @@ impl View {
             unmapped_keys_forced: preset.needs_unmapped_keys(),
             tap_hold: preset.tap_hold,
             one_shot_timeout: preset.one_shot_timeout,
+            mouse: preset.mouse,
             keyboards: devices::rows(connected.unwrap_or_default(), &preset.excluded_devices),
             keyboards_unreadable: connected.is_none(),
         }
@@ -52,6 +55,7 @@ mod tests {
         assert!(!view.process_unmapped_keys && !view.unmapped_keys_forced);
         assert_eq!(view.tap_hold, TapHoldTimings::default());
         assert_eq!(view.one_shot_timeout, crate::preset::ONE_SHOT_TIMEOUT);
+        assert_eq!(view.mouse, MouseTimings::default());
         assert!(!view.keyboards_unreadable);
         let names: Vec<_> = view.keyboards.iter().map(|r| r.name.as_str()).collect();
         assert_eq!(names, ["Gone kbd", "Here kbd"]);

@@ -4,7 +4,9 @@
 use kanata_gui_core::key_edit::{HoldChoice, Kind, Panel};
 use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::LayerId;
-use kanata_gui_core::preset::{Action, Hold, MacroStep, Modifier, Preset, TapHoldVariant};
+use kanata_gui_core::preset::{
+    Action, Hold, MacroStep, Modifier, MouseButton, MouseDirection, Preset, TapHoldVariant,
+};
 use kanata_gui_core::store::{Loaded, Store};
 use kanata_gui_session::fake::{World, hold};
 use kanata_gui_session::{Answered, Event, KeyboardView, Settings};
@@ -582,6 +584,113 @@ fn the_key_edit_panel_builds_changes_and_keeps_a_macro() {
                 ]
             }
         )]
+        .into()
+    );
+}
+
+/// A Unicode character (#41) and the mouse actions (#42) made in the key edit panel and kept by an apply, with the
+/// preset's wheel and pointer values and a key's own.
+#[test]
+fn the_key_edit_panel_makes_a_unicode_character_and_the_mouse_actions() {
+    const KEY_F: u16 = 33;
+    const KEY_G: u16 = 34;
+    const KEY_H: u16 = 35;
+    const KEY_J: u16 = 36;
+    let world = World::new(hold);
+    Store::open(&world.dirs().config)
+        .unwrap()
+        .save("mouse", &Preset::new(LayoutId::Ansi))
+        .unwrap();
+    let mut app = Frontend::start(&world);
+    let first = keyboard(&mut app, "the preset", |v| v.editor.is_some());
+    let panel = Panel::open(&first, KEY_F).unwrap();
+    for kind in [
+        Kind::Unicode,
+        Kind::MouseButton,
+        Kind::MouseWheel,
+        Kind::MouseMove,
+    ] {
+        assert!(panel.editor.kinds.contains(&kind), "{kind:?}");
+    }
+    assert_eq!(panel.editor.mouse.wheel_distance, 120);
+    app.ui.start_kanata();
+    app.until("the start", |e| match e {
+        Event::Started(r) => Some(r.is_ok()).filter(|ok| *ok),
+        _ => None,
+    });
+    let v = keyboard(&mut app, "base shown", |v| {
+        v.layer.as_deref() == Some("base")
+    });
+
+    let v = edit(&mut app, &v, KEY_F, |p| {
+        p.set_kind(Kind::Unicode);
+        assert!(p.set_unicode_text("U+1F686"));
+    });
+    let f = v.keys.iter().find(|k| k.code == KEY_F).unwrap();
+    assert!(f.remapped && f.action.is_some(), "the cap shows the action");
+    let v = edit(&mut app, &v, KEY_G, |p| {
+        p.set_kind(Kind::MouseButton);
+        p.set_button(MouseButton::Right);
+    });
+    let v = edit(&mut app, &v, KEY_H, |p| {
+        p.set_kind(Kind::MouseWheel);
+        p.set_direction(MouseDirection::Down);
+    });
+    let v = edit(&mut app, &v, KEY_J, |p| {
+        p.set_kind(Kind::MouseMove);
+        p.set_direction(MouseDirection::Left);
+        p.set_mouse_distance(Some(8));
+    });
+    // the panel opens on what was made
+    assert_eq!(
+        Panel::open(&v, KEY_J).unwrap().choice.kind,
+        Kind::MouseMove
+    );
+    app.ui.apply_changes();
+    let applied = app.until("the apply", |e| match e {
+        Event::Applied(r) => Some(r.is_ok()),
+        _ => None,
+    });
+    assert!(applied, "kanata runs the changes");
+    app.until("the countdown", |e| match e {
+        Event::Changes(c) if c.offers_keep() => Some(()),
+        _ => None,
+    });
+    app.ui.keep_changes();
+    app.until("the answer", |e| match e {
+        Event::Answered(Answered::Kept) => Some(()),
+        _ => None,
+    });
+    let Ok(Loaded::App(saved)) = Store::open(&world.dirs().config).unwrap().load("mouse") else {
+        panic!("the preset is saved as an app preset");
+    };
+    assert_eq!(
+        saved.layers[0].keys,
+        [
+            (KEY_F, Action::Unicode { codepoint: 0x1F686 }),
+            (
+                KEY_G,
+                Action::MouseButton {
+                    button: MouseButton::Right
+                }
+            ),
+            (
+                KEY_H,
+                Action::MouseWheel {
+                    direction: MouseDirection::Down,
+                    interval: None,
+                    distance: None,
+                }
+            ),
+            (
+                KEY_J,
+                Action::MouseMove {
+                    direction: MouseDirection::Left,
+                    interval: None,
+                    distance: Some(8),
+                }
+            ),
+        ]
         .into()
     );
 }
