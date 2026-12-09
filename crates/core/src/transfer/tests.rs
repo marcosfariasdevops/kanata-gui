@@ -20,9 +20,10 @@ fn an_exported_json_parses_to_an_equal_preset() {
 #[test]
 fn an_unknown_schema_is_refused() {
     let json = String::from_utf8(to_json(&busy()).unwrap()).unwrap();
-    let newer = json.replacen("\"schema\": 2", "\"schema\": 99", 1);
+    let current = format!("\"schema\": {},", crate::preset::SCHEMA);
+    let newer = json.replacen(&current, "\"schema\": 99,", 1);
     assert_eq!(parse(newer.as_bytes()), Err(ImportError::TooNew(99)));
-    let none = json.replacen("\"schema\": 2,", "", 1);
+    let none = json.replacen(&current, "", 1);
     assert!(matches!(
         parse(none.as_bytes()),
         Err(ImportError::Invalid(_))
@@ -174,4 +175,20 @@ fn a_file_of_schema_2_with_tap_holds_imports_and_one_of_schema_1_migrates() {
     let v1 = parse(include_bytes!("../../tests/fixtures/presets/app-v1.json")).unwrap();
     assert_eq!(v1.schema, crate::preset::SCHEMA);
     assert_eq!(v1.layers[0].keys[&30], Action::Key { code: 31 });
+}
+
+/// A file of schema 3 with one-shots imports as it is.
+#[test]
+fn a_file_of_schema_3_with_one_shots_imports() {
+    let v3 = parse(include_bytes!(
+        "../../tests/fixtures/presets/app-v3-one-shot.json"
+    ))
+    .unwrap();
+    assert!(
+        v3.layers[0]
+            .keys
+            .values()
+            .any(|action| matches!(action, Action::OneShot { .. }))
+    );
+    assert_eq!(parse(&to_json(&v3).unwrap()).unwrap(), v3);
 }

@@ -390,7 +390,7 @@ where
             Answered::Kept | Answered::KeptUnsaved(_) => {
                 self.switching_from = None;
                 self.before_trial = None;
-                // the preset that runs was confirmed: the tray offers it from now on (ADR 0021)
+                // the preset that runs was confirmed: the tray offers it from now on (ADR 0022)
                 if let Some(name) = self.remembered.value().active_preset.clone() {
                     self.mark_kept(&name);
                 }

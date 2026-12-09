@@ -1,6 +1,6 @@
 //! The tray (#25): what the session shows for a stopped, a running and a failed kanata, what a click on the item does, and
 //! which presets it offers ([ADR 0020](../../../../docs/adr/0020-tray-and-desktop-seams.md),
-//! [ADR 0021](../../../../docs/adr/0021-kept-presets.md)). The tray is the fake of the world: it records what the session
+//! [ADR 0022](../../../../docs/adr/0022-kept-presets.md)). The tray is the fake of the world: it records what the session
 //! shows and raises the clicks a user would.
 
 use std::fs;

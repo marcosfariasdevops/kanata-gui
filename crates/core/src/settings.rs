@@ -97,7 +97,7 @@ pub struct State {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active_preset: Option<String>,
     /// The names of the presets that were kept at least once, which the tray offers
-    /// ([ADR 0021](../../../docs/adr/0021-kept-presets.md)).
+    /// ([ADR 0022](../../../docs/adr/0022-kept-presets.md)).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub kept: Vec<String>,
 }

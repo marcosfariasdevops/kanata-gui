@@ -22,7 +22,7 @@
 
 use crate::keys;
 use crate::layout::Layout;
-use crate::preset::{Action, Hold, LayerId, Preset, SCHEMA, TapHoldTimings};
+use crate::preset::{Action, Hold, LayerId, Preset, SCHEMA};
 use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 
@@ -61,6 +61,8 @@ pub enum GenerateError {
     UnnamedKey(u16),
     /// A tap-hold's hold timeout is 0, its own or the preset's, which kanata does not take.
     InvalidTimeout { layer: LayerId, code: u16 },
+    /// A one-shot's timeout is 0, its own or the preset's (#34).
+    InvalidOneShotTimeout { layer: LayerId, code: u16 },
 }
 
 impl fmt::Display for GenerateError {
@@ -91,11 +93,29 @@ impl fmt::Display for GenerateError {
                 "the tap-hold on key {code} of layer {} has a hold timeout of 0",
                 layer.0
             ),
+            GenerateError::InvalidOneShotTimeout { layer, code } => write!(
+                f,
+                "the one-shot on key {code} of layer {} has a timeout of 0",
+                layer.0
+            ),
         }
     }
 }
 
 impl std::error::Error for GenerateError {}
+
+impl GenerateError {
+    /// The error of an action's text, which does not know where the action is, with the layer and the key.
+    fn at(self, layer: LayerId, code: u16) -> Self {
+        match self {
+            GenerateError::InvalidTimeout { .. } => GenerateError::InvalidTimeout { layer, code },
+            GenerateError::InvalidOneShotTimeout { .. } => {
+                GenerateError::InvalidOneShotTimeout { layer, code }
+            }
+            other => other,
+        }
+    }
+}
 
 /// A kanata layer identifier made from a display name: ASCII lower-case letters and digits, with
 /// every other run of characters turned into one `-`, no leading or trailing `-`; `layer` when
@@ -212,13 +232,7 @@ pub fn generate_on(preset: &Preset, layout: &Layout) -> Result<String, GenerateE
                     .ok_or(GenerateError::UnnamedKey(key.code))?
                     .to_owned(),
                 Some(action) => {
-                    action_text(action, &by_id, preset.tap_hold).map_err(|e| match e {
-                        GenerateError::InvalidTimeout { .. } => GenerateError::InvalidTimeout {
-                            layer: layer.id,
-                            code: key.code,
-                        },
-                        other => other,
-                    })?
+                    action_text(action, &by_id, preset).map_err(|e| e.at(layer.id, key.code))?
                 }
             };
             cells.push(cell);
@@ -275,7 +289,7 @@ pub fn generate_on(preset: &Preset, layout: &Layout) -> Result<String, GenerateE
 fn action_text(
     action: &Action,
     layers: &HashMap<LayerId, &str>,
-    timings: TapHoldTimings,
+    preset: &Preset,
 ) -> Result<String, GenerateError> {
     let layer = |id: &LayerId| {
         layers
@@ -284,6 +298,7 @@ fn action_text(
             .ok_or(GenerateError::UnknownLayer(*id))
     };
     let key = |code: u16| keys::kanata_name(code).ok_or(GenerateError::UnnamedKey(code));
+    let timings = preset.tap_hold;
     Ok(match action {
         // The caller handles passthrough: it depends on the layer's position.
         Action::Passthrough => "_".to_owned(),
@@ -321,6 +336,21 @@ fn action_text(
                 key(*tap)?,
             )
         }
+        Action::OneShot { effect, timeout } => {
+            let effect = match effect {
+                Hold::Modifier { modifier } => modifier.key_name().to_owned(),
+                Hold::Layer { layer: id } => format!("(layer-while-held {})", layer(id)?),
+            };
+            let timeout = timeout.unwrap_or(preset.one_shot_timeout);
+            if timeout == 0 {
+                // the caller says where
+                return Err(GenerateError::InvalidOneShotTimeout {
+                    layer: LayerId(0),
+                    code: 0,
+                });
+            }
+            format!("(one-shot-press {timeout} {effect})")
+        }
     })
 }
 
@@ -328,7 +358,7 @@ fn action_text(
 mod tests {
     use super::*;
     use crate::layout::{Key, LayoutId};
-    use crate::preset::{Layer, Modifier, TapHoldVariant};
+    use crate::preset::{Layer, Modifier, TapHoldTimings, TapHoldVariant};
     use std::collections::BTreeMap;
     use std::path::Path;
 
@@ -592,6 +622,76 @@ mod tests {
         assert_eq!(
             generate_on(&unnamed, &tiny()).unwrap_err(),
             GenerateError::UnnamedKey(0)
+        );
+    }
+
+    fn one_shot(effect: Hold, timeout: Option<u16>) -> Action {
+        Action::OneShot { effect, timeout }
+    }
+
+    #[test]
+    fn a_one_shot_writes_one_shot_press_with_the_presets_timeout_or_its_own() {
+        let shift = Hold::Modifier {
+            modifier: Modifier::LeftShift,
+        };
+        let mut p = preset(vec![
+            layer(
+                0,
+                "Base",
+                &[
+                    (2, one_shot(shift, None)),
+                    (3, one_shot(shift, Some(1200))),
+                    (30, one_shot(Hold::Layer { layer: LayerId(1) }, None)),
+                ],
+            ),
+            layer(1, "Navigation", &[]),
+        ]);
+        let text = generate_on(&p, &tiny()).unwrap();
+        assert!(text.contains("(one-shot-press 500 lsft)"), "{text}");
+        assert!(text.contains("(one-shot-press 1200 lsft)"), "{text}");
+        assert!(
+            text.contains("(one-shot-press 500 (layer-while-held navigation))"),
+            "{text}"
+        );
+        assert!(text.contains(DEFCFG) && !text.contains(DEFCFG_PRESS));
+        p.one_shot_timeout = 700;
+        let text = generate_on(&p, &tiny()).unwrap();
+        assert!(text.contains("(one-shot-press 700 lsft)"), "{text}");
+        assert!(text.contains("(one-shot-press 1200 lsft)"), "{text}");
+    }
+
+    #[test]
+    fn a_one_shot_timeout_of_0_or_a_missing_layer_is_refused() {
+        let shift = Hold::Modifier {
+            modifier: Modifier::LeftShift,
+        };
+        let own = preset(vec![layer(0, "b", &[(30, one_shot(shift, Some(0)))])]);
+        assert_eq!(
+            generate_on(&own, &tiny()).unwrap_err(),
+            GenerateError::InvalidOneShotTimeout {
+                layer: LayerId(0),
+                code: 30
+            }
+        );
+        let mut wide = preset(vec![layer(0, "b", &[(2, one_shot(shift, None))])]);
+        wide.one_shot_timeout = 0;
+        assert_eq!(
+            generate_on(&wide, &tiny()).unwrap_err(),
+            GenerateError::InvalidOneShotTimeout {
+                layer: LayerId(0),
+                code: 2
+            }
+        );
+        wide.layers[0].keys.insert(2, one_shot(shift, Some(5)));
+        assert!(generate_on(&wide, &tiny()).is_ok());
+        let missing = preset(vec![layer(
+            0,
+            "b",
+            &[(2, one_shot(Hold::Layer { layer: LayerId(7) }, None))],
+        )]);
+        assert_eq!(
+            generate_on(&missing, &tiny()).unwrap_err(),
+            GenerateError::UnknownLayer(LayerId(7))
         );
     }
 

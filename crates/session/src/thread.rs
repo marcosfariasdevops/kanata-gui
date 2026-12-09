@@ -890,7 +890,7 @@ where
         self.set_active(Some(preset.to_owned()));
     }
 
-    /// Remembers that the preset `name` was kept: the tray offers it from now on (ADR 0021).
+    /// Remembers that the preset `name` was kept: the tray offers it from now on (ADR 0022).
     pub(super) fn mark_kept(&mut self, name: &str) {
         if self.remembered.value().kept.iter().any(|kept| kept == name) {
             return;

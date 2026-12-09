@@ -1,4 +1,4 @@
-# 0021: The state remembers which presets were kept
+# 0022: The state remembers which presets were kept
 
 Status: accepted, 2026-12-09. Extends [ADR 0010](0010-settings-and-state.md) (what `state.toml` holds) for #25 and #24.
 

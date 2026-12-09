@@ -504,6 +504,10 @@ pub enum Message {
         tap: String,
         hold: String,
     },
+    /// The action of a key that gives the next key press a modifier or a layer (#34): what it gives, already in words.
+    ActionOneShot {
+        effect: String,
+    },
     /// What a screen reader says of a remapped key: the key and its action, both already in words.
     KeyRemapped {
         key: String,
@@ -595,6 +599,12 @@ pub enum Message {
     ResetTimings,
     /// A tap-hold's hold timeout is 0, which kanata does not take (#33).
     HoldTimeoutZero,
+    /// The kind of action that applies a modifier or a layer to the next key press only (#34), and the words of its fields.
+    KindOneShot,
+    LabelOneShotEffect,
+    LabelOneShotTimeout,
+    /// A one-shot's timeout is 0, which this app does not write (#34).
+    OneShotTimeoutZero,
 }
 
 /// A key that types no text, by what its cap says: the left and right keys of a pair share a cap, and a modifier held
@@ -1550,6 +1560,11 @@ impl Message {
             )
             .with("tap", tap)
             .with("hold", hold),
+            Self::ActionOneShot { effect } => tr(
+                "@item the action of a key: {effect} for the next key",
+                "{effect} on the next key",
+            )
+            .with("effect", effect),
             Self::KeyRemapped { key, action } => tr(
                 "@info what a screen reader says of a remapped key; {key} is the key, {action} its action",
                 "{key}, remapped to {action}",
@@ -1645,6 +1660,10 @@ impl Message {
             Self::LabelHoldTimeout => tr("@label the time after which a tap-hold is a hold, in ms", "Hold timeout (ms)"),
             Self::ResetTimings => tr("@action:button give the tap-hold the preset's timings", "Use the preset's timings"),
             Self::HoldTimeoutZero => tr("@info:status why a start failed: a hold timeout is 0", "A tap-hold needs a hold timeout of at least 1 ms."),
+            Self::KindOneShot => tr("@item:inlistbox an action: for the next key press only", "Next key only"),
+            Self::LabelOneShotEffect => tr("@label:listbox what a one-shot gives the next key", "Next key gets"),
+            Self::LabelOneShotTimeout => tr("@label the time a one-shot waits for the next key, in ms", "Waits for next key (ms)"),
+            Self::OneShotTimeoutZero => tr("@info:status why a start failed: a one-shot timeout is 0", "A one-shot needs a timeout of at least 1 ms."),
             Self::KeyboardTextPreset => tr(
                 "@info the active preset is a config written as text",
                 "The active preset is a config written as text, so the keyboard shows no actions.",
