@@ -6,7 +6,8 @@ use core::pin::Pin;
 
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QString, QStringList};
-use kanata_gui_core::key_edit::{Kind, MODIFIERS, Panel};
+use kanata_gui_core::key_edit::{HoldChoice, Kind, MODIFIERS, Panel, variant_message};
+use kanata_gui_core::preset::TapHoldVariant;
 use kanata_gui_core::text::Message;
 use kanata_gui_session::{Event, KeyboardView};
 
@@ -31,7 +32,10 @@ mod ffi {
         /// `wantsLayer` and `resets` say what the chosen one needs. `output` is the output key picked, or the words for
         /// none; `modifierNames` the modifiers, `held` a bit per row of those held. `targetNames` the layers a layer action
         /// can point at, `target` the row of the chosen one (-1 for none). `resetNote` what the reset does on this layer.
-        /// `canAccept`: the choice is complete.
+        /// `canAccept`: the choice is complete. For a tap-hold (`tapHold`): `variantNames` and the row `variant` of the chosen
+        /// one, `holdNames` what it can hold and the row `hold` of the chosen one, `wantsHoldModifier` and the row
+        /// `holdModifier` of `modifierNames`, the `tapTimeout` and `holdTimeout` it gets in ms, whether the key has
+        /// timings of its own (`ownTimings`), and the words of its fields (`label*`, `resetTimings`).
         #[qobject]
         #[qml_element]
         #[qproperty(bool, opened)]
@@ -52,6 +56,23 @@ mod ffi {
         #[qproperty(i32, target)]
         #[qproperty(QString, reset_note)]
         #[qproperty(bool, can_accept)]
+        #[qproperty(bool, tap_hold)]
+        #[qproperty(QStringList, variant_names)]
+        #[qproperty(i32, variant)]
+        #[qproperty(QStringList, hold_names)]
+        #[qproperty(i32, hold)]
+        #[qproperty(bool, wants_hold_modifier)]
+        #[qproperty(i32, hold_modifier)]
+        #[qproperty(i32, tap_timeout)]
+        #[qproperty(i32, hold_timeout)]
+        #[qproperty(bool, own_timings)]
+        #[qproperty(QString, label_variant)]
+        #[qproperty(QString, label_tap_key)]
+        #[qproperty(QString, label_hold)]
+        #[qproperty(QString, label_hold_modifier)]
+        #[qproperty(QString, label_tap_timeout)]
+        #[qproperty(QString, label_hold_timeout)]
+        #[qproperty(QString, reset_timings)]
         type KeyEditor = super::KeyEditorRust;
 
         /// Open the panel on the key with evdev `code`; false when the keyboard view cannot change it.
@@ -77,6 +98,30 @@ mod ffi {
         /// Point the layer action at the layer of the row `row` of `targetNames`.
         #[qinvokable]
         fn choose_target(self: Pin<&mut KeyEditor>, row: i32);
+
+        /// Choose the tap-hold variant of the row `row` of `variantNames`.
+        #[qinvokable]
+        fn choose_variant(self: Pin<&mut KeyEditor>, row: i32);
+
+        /// Choose what the tap-hold holds, the row `row` of `holdNames`.
+        #[qinvokable]
+        fn choose_hold(self: Pin<&mut KeyEditor>, row: i32);
+
+        /// Hold the modifier of the row `row` of `modifierNames`.
+        #[qinvokable]
+        fn choose_hold_modifier(self: Pin<&mut KeyEditor>, row: i32);
+
+        /// Give the tap-hold its own tap repeat timeout, in ms.
+        #[qinvokable]
+        fn set_tap_timeout_ms(self: Pin<&mut KeyEditor>, ms: i32);
+
+        /// Give the tap-hold its own hold timeout, in ms.
+        #[qinvokable]
+        fn set_hold_timeout_ms(self: Pin<&mut KeyEditor>, ms: i32);
+
+        /// Give the tap-hold the preset's timings again.
+        #[qinvokable]
+        fn use_preset_timings(self: Pin<&mut KeyEditor>);
 
         /// Set the key's action on the shown layer, and close the panel.
         #[qinvokable]
@@ -115,6 +160,23 @@ pub struct KeyEditorRust {
     target: i32,
     reset_note: QString,
     can_accept: bool,
+    tap_hold: bool,
+    variant_names: QStringList,
+    variant: i32,
+    hold_names: QStringList,
+    hold: i32,
+    wants_hold_modifier: bool,
+    hold_modifier: i32,
+    tap_timeout: i32,
+    hold_timeout: i32,
+    own_timings: bool,
+    label_variant: QString,
+    label_tap_key: QString,
+    label_hold: QString,
+    label_hold_modifier: QString,
+    label_tap_timeout: QString,
+    label_hold_timeout: QString,
+    reset_timings: QString,
     /// The view the session sent last; none before the first.
     view: Option<KeyboardView>,
     /// The panel while it is open.
@@ -142,6 +204,26 @@ impl Default for KeyEditorRust {
             target: -1,
             reset_note: QString::default(),
             can_accept: false,
+            tap_hold: false,
+            variant_names: TapHoldVariant::ALL
+                .iter()
+                .map(|variant| words(&variant_message(*variant)))
+                .collect(),
+            variant: 0,
+            hold_names: QStringList::default(),
+            hold: 0,
+            wants_hold_modifier: false,
+            hold_modifier: 0,
+            tap_timeout: 0,
+            hold_timeout: 1,
+            own_timings: false,
+            label_variant: words(&Message::LabelVariant),
+            label_tap_key: words(&Message::LabelTapKey),
+            label_hold: words(&Message::LabelHold),
+            label_hold_modifier: words(&Message::LabelHoldModifier),
+            label_tap_timeout: words(&Message::LabelTapTimeout),
+            label_hold_timeout: words(&Message::LabelHoldTimeout),
+            reset_timings: words(&Message::ResetTimings),
             view: None,
             panel: None,
         }
@@ -157,6 +239,7 @@ const fn key(kind: Kind) -> &'static str {
     match kind {
         Kind::Key => "Key",
         Kind::KeyWithMods => "KeyWithMods",
+        Kind::TapHold => "TapHold",
         Kind::Disable => "Disable",
         Kind::LayerWhileHeld => "LayerWhileHeld",
         Kind::LayerSwitch => "LayerSwitch",
@@ -211,6 +294,51 @@ impl ffi::KeyEditor {
             if let Some(modifier) = usize::try_from(at).ok().and_then(|at| MODIFIERS.get(at)) {
                 panel.toggle(*modifier);
             }
+        });
+    }
+
+    fn choose_variant(self: Pin<&mut Self>, at: i32) {
+        self.change(|panel| {
+            if let Some(variant) = usize::try_from(at)
+                .ok()
+                .and_then(|at| TapHoldVariant::ALL.get(at))
+            {
+                panel.set_variant(*variant);
+            }
+        });
+    }
+
+    fn choose_hold(self: Pin<&mut Self>, at: i32) {
+        self.change(|panel| {
+            let hold: Option<HoldChoice> = usize::try_from(at)
+                .ok()
+                .and_then(|at| panel.editor.holds.get(at).copied());
+            if let Some(hold) = hold {
+                panel.set_hold(hold);
+            }
+        });
+    }
+
+    fn choose_hold_modifier(self: Pin<&mut Self>, at: i32) {
+        self.change(|panel| {
+            if let Some(modifier) = usize::try_from(at).ok().and_then(|at| MODIFIERS.get(at)) {
+                panel.set_hold_modifier(*modifier);
+            }
+        });
+    }
+
+    fn set_tap_timeout_ms(self: Pin<&mut Self>, ms: i32) {
+        self.change(|panel| panel.set_tap_timeout(u16::try_from(ms).ok()));
+    }
+
+    fn set_hold_timeout_ms(self: Pin<&mut Self>, ms: i32) {
+        self.change(|panel| panel.set_hold_timeout(u16::try_from(ms).ok()));
+    }
+
+    fn use_preset_timings(self: Pin<&mut Self>) {
+        self.change(|panel| {
+            panel.set_tap_timeout(None);
+            panel.set_hold_timeout(None);
         });
     }
 
@@ -290,7 +418,7 @@ impl ffi::KeyEditor {
             .set_kind(row(panel.editor.kinds.iter().position(|k| *k == kind)));
         self.as_mut().set_wants_key(kind.wants_key());
         self.as_mut().set_wants_modifiers(kind == Kind::KeyWithMods);
-        self.as_mut().set_wants_layer(kind.wants_layer());
+        self.as_mut().set_wants_layer(panel.wants_layer());
         self.as_mut().set_resets(kind == Kind::Reset);
         self.as_mut().set_output(words(&output));
         self.as_mut().set_held(held);
@@ -308,8 +436,43 @@ impl ffi::KeyEditor {
             .iter()
             .position(|t| Some(t.id) == panel.choice.layer)));
         self.as_mut().set_reset_note(words(&panel.editor.reset));
+        self.as_mut().show_tap_hold(&panel);
         self.as_mut().set_can_accept(panel.action().is_some());
         self.set_opened(true);
+    }
+
+    /// Sets the properties of a tap-hold's fields from `panel`.
+    fn show_tap_hold(mut self: Pin<&mut Self>, panel: &Panel) {
+        self.as_mut()
+            .set_tap_hold(panel.choice.kind == Kind::TapHold);
+        self.as_mut().set_variant(row(TapHoldVariant::ALL
+            .iter()
+            .position(|v| *v == panel.choice.variant)));
+        self.as_mut().set_hold_names(
+            panel
+                .editor
+                .holds
+                .iter()
+                .map(|hold| words(&hold.message()))
+                .collect(),
+        );
+        self.as_mut().set_hold(row(panel
+            .editor
+            .holds
+            .iter()
+            .position(|h| *h == panel.choice.hold)));
+        self.as_mut()
+            .set_wants_hold_modifier(panel.choice.hold == HoldChoice::Modifier);
+        self.as_mut().set_hold_modifier(row(MODIFIERS
+            .iter()
+            .position(|m| *m == panel.choice.hold_modifier)));
+        self.as_mut()
+            .set_tap_timeout(i32::from(panel.tap_timeout()));
+        self.as_mut()
+            .set_hold_timeout(i32::from(panel.hold_timeout()));
+        self.as_mut().set_own_timings(
+            panel.choice.tap_timeout.is_some() || panel.choice.hold_timeout.is_some(),
+        );
     }
 
     /// Runs on the UI thread: the view the session sent. An open panel follows it, or closes when its key or layer is
