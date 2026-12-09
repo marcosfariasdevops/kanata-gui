@@ -9,7 +9,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::revert::CTL_PATH;
-use crate::service::UNIT_NAME;
+use crate::service::UNIT_PREFIX;
 use crate::text::Message;
 
 /// Where a Flatpak finds its own info file.
@@ -103,10 +103,11 @@ impl Sandbox {
         }
     }
 
-    /// The command that shows our unit's journal on the host, for where the app cannot read it itself.
+    /// The command that shows our units' journal on the host, every instance's (ADR 0029), for where the app cannot read it
+    /// itself.
     #[must_use]
     pub fn journal_command() -> String {
-        format!("journalctl --user -u {UNIT_NAME}")
+        format!("journalctl --user -u '{UNIT_PREFIX}*'")
     }
 
     /// The commands that take the user out of the groups, for where the app cannot ask polkit: [`None`] where it can.
@@ -272,7 +273,7 @@ mod tests {
         assert_eq!(commands.lines().count(), 5);
         assert_eq!(
             Sandbox::journal_command(),
-            "journalctl --user -u kanata-gui-kanata.service"
+            "journalctl --user -u 'kanata-gui-kanata@*'"
         );
     }
 }

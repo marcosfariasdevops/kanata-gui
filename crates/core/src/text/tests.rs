@@ -324,6 +324,27 @@ fn outside_the_window() -> Vec<Message> {
         },
         Message::NotifyFailedTitle,
         Message::NotifyShow,
+        Message::NodeKeyboard,
+        Message::NodeMouse,
+        Message::NodeOther,
+        Message::ClaimNodes {
+            count: 1,
+            kinds: "keyboard".to_owned(),
+        },
+        Message::ClaimNodes {
+            count: 3,
+            kinds: "keyboard, mouse".to_owned(),
+        },
+        Message::ClaimTwice {
+            name: "K2".to_owned(),
+        },
+        Message::DeviceClash {
+            name: "K2".to_owned(),
+        },
+        Message::ClaimFailed {
+            detail: "no".to_owned(),
+        },
+        Message::InstancePort { port: 21_001 },
     ]);
     all.extend(the_setup());
     all

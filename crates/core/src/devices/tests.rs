@@ -157,3 +157,52 @@ fn rows_keep_an_excluded_keyboard_that_is_gone() {
 fn rows_of(name: &str) -> Row {
     rows(&[name.to_owned()], &BTreeSet::new()).remove(0)
 }
+
+/// ADR 0029: a claim takes every node of the name, so its row counts them and names their kinds; a claimed keyboard that
+/// is unplugged keeps its row.
+#[test]
+fn a_claim_row_lists_the_nodes_its_name_stands_for() {
+    let text = format!(
+        "{PROC}\nI: Bus=0003 Vendor=046d Product=c52b Version=0111\nN: Name=\"Logitech USB Receiver\"\nH: Handlers=sysrq kbd event6\nB: EV=120013\n\nI: Bus=0003 Vendor=046d Product=c52b Version=0111\nN: Name=\"Logitech USB Receiver\"\nH: Handlers=mouse1 event7\nB: EV=17\n\nI: Bus=0003 Vendor=046d Product=c52b Version=0111\nN: Name=\"Logitech USB Receiver\"\nH: Handlers=event8\nB: EV=1f\n"
+    );
+    let nodes = parse_nodes(&text);
+    assert!(nodes.iter().all(|n| n.name != KANATA_OUTPUT_NAME));
+    let claims = vec![
+        Claim {
+            name: "Logitech USB Receiver".into(),
+            instance: 1,
+            port: 21_001,
+        },
+        Claim {
+            name: "Gone".into(),
+            instance: 2,
+            port: 21_002,
+        },
+    ];
+    let rows = claim_rows(&nodes, &claims);
+    let names: Vec<&str> = rows.iter().map(|r| r.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "AT Translated Set 2 keyboard",
+            "Das \"Keyboard\" 4",
+            "Gone",
+            "Logitech USB Receiver"
+        ]
+    );
+    let receiver = &rows[3];
+    assert_eq!(receiver.devices, 3);
+    assert_eq!(
+        receiver.kinds,
+        [NodeKind::Keyboard, NodeKind::Mouse, NodeKind::Other]
+    );
+    assert_eq!(receiver.claim.as_ref().map(|c| c.instance), Some(1));
+    assert!(receiver.connected);
+    let twins = &rows[1];
+    assert_eq!((twins.devices, twins.claim.clone()), (2, None));
+    let gone = &rows[2];
+    assert!(!gone.connected && gone.claimable);
+    assert_eq!(gone.devices, 0);
+    // the mouse alone is no keyboard to claim
+    assert!(rows.iter().all(|r| r.name != "Logitech USB Receiver Mouse"));
+}

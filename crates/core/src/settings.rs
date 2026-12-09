@@ -1,9 +1,10 @@
 //! The settings and the state files (ADR 0010): `settings.toml` holds what the user chooses and
 //! `state.toml` what the app remembers.
 //!
-//! What exists: the TCP port, the kanata binary, the keyboard layout and whether the keyboard view follows kanata's
-//! active layer in [`Settings`], the active preset in
-//! [`State`], and a frontend's window in [`WindowState`]. A key that has no field here is not read and not written.
+//! What exists: the TCP port, the kanata binary, the keyboard layout, whether the keyboard view follows kanata's
+//! active layer and the keyboards claimed by an instance of their own ([`Claim`], ADR 0029) in [`Settings`], the active
+//! preset of each instance in [`State`], and a frontend's window in [`WindowState`]. A key that has no field here is not
+//! read and not written.
 //!
 //! A file is a [`Slot`]: the value in memory, and the problem that made the file untrusted, if any. The caller
 //! resolves the directory (`$XDG_CONFIG_HOME/kanata-gui` for the settings, `$XDG_STATE_HOME/kanata-gui` for the
@@ -19,6 +20,7 @@
 //! one [`Step`] to [`Document::STEPS`]: step `i` turns a version `i + 1` table into a version `i + 2` one. The migrated value
 //! lives in memory; the first save keeps the old file as `<name>.toml.bak`.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::fs;
 use std::io;
@@ -28,6 +30,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::fsutil;
+use crate::instance::InstanceId;
 use crate::layout::LayoutId;
 use crate::text::{self, Message};
 
@@ -68,15 +71,79 @@ pub struct Settings {
     /// The keyboard view shows kanata's active layer when it changes (#22); off by default.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub follow_layer: bool,
+    /// The keyboards that run a kanata of their own, each with its instance and port (ADR 0029).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub keyboards: Vec<Claim>,
+}
+
+/// A keyboard with a preset of its own: the kernel's name of it, the instance that runs on it and that instance's port
+/// ([ADR 0029](../../../docs/adr/0029-a-preset-per-keyboard.md)).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Claim {
+    /// The device's name, as `/proc/bus/input/devices` reports it.
+    pub name: String,
+    /// The number of its instance, `kanata-gui-kanata@<instance>.service`.
+    pub instance: u32,
+    pub port: u16,
+}
+
+impl Claim {
+    /// Its instance.
+    #[must_use]
+    pub const fn id(&self) -> InstanceId {
+        InstanceId::Keyboard(self.instance)
+    }
+}
+
+impl Settings {
+    /// The claim of `instance`, when it is a claimed keyboard's.
+    #[must_use]
+    pub fn claim(&self, instance: InstanceId) -> Option<&Claim> {
+        self.keyboards.iter().find(|c| c.id() == instance)
+    }
+
+    /// Every instance there is: the default one first, then the claimed keyboards' in the order of their claims.
+    #[must_use]
+    pub fn instances(&self) -> Vec<InstanceId> {
+        std::iter::once(InstanceId::Default)
+            .chain(self.keyboards.iter().map(Claim::id))
+            .collect()
+    }
+}
+
+/// Settings version 1 to 2: the claimed keyboards came (ADR 0029). A version 1 file has none, which is an empty list.
+fn add_keyboards(table: &mut toml::Table) {
+    table
+        .entry("keyboards")
+        .or_insert_with(|| toml::Value::Array(Vec::new()));
 }
 
 impl Document for Settings {
     const FILE: &'static str = "settings.toml";
-    const STEPS: &'static [Step] = &[];
+    const STEPS: &'static [Step] = &[add_keyboards];
 
     fn check(&self) -> Result<(), String> {
         if self.port == Some(0) {
             return Err("port 0 is not a port".to_owned());
+        }
+        let mut names = BTreeSet::new();
+        let mut instances = BTreeSet::new();
+        let mut ports = BTreeSet::new();
+        for claim in &self.keyboards {
+            if !names.insert(claim.name.as_str()) {
+                // two instances would grab one keyboard
+                return Err(format!("the keyboard {:?} is claimed twice", claim.name));
+            }
+            if claim.instance == 0 || !instances.insert(claim.instance) {
+                return Err(format!(
+                    "instance {} is not one claim's own",
+                    claim.instance
+                ));
+            }
+            if claim.port == 0 || !ports.insert(claim.port) {
+                return Err(format!("port {} is not one claim's own", claim.port));
+            }
         }
         if self
             .kanata
@@ -104,6 +171,34 @@ pub struct State {
     /// again, so this seeds the setting on the next run (ADR 0020).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub autostart: bool,
+    /// The preset each claimed keyboard's instance last ran, by the instance's number (ADR 0029); the default instance's is
+    /// `active_preset`. An older reader ignores the table.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub instances: BTreeMap<String, String>,
+}
+
+impl State {
+    /// The preset `instance` last ran.
+    #[must_use]
+    pub fn active(&self, instance: InstanceId) -> Option<&str> {
+        match instance {
+            InstanceId::Default => self.active_preset.as_deref(),
+            InstanceId::Keyboard(_) => self.instances.get(&instance.key()).map(String::as_str),
+        }
+    }
+
+    /// Sets the preset `instance` runs, or that it runs none.
+    pub fn set_active(&mut self, instance: InstanceId, preset: Option<String>) {
+        match (instance, preset) {
+            (InstanceId::Default, preset) => self.active_preset = preset,
+            (InstanceId::Keyboard(_), Some(preset)) => {
+                self.instances.insert(instance.key(), preset);
+            }
+            (InstanceId::Keyboard(_), None) => {
+                self.instances.remove(&instance.key());
+            }
+        }
+    }
 }
 
 impl Document for State {
@@ -384,6 +479,11 @@ mod tests {
             kanata: Some("/opt/kanata".into()),
             layout: Some(LayoutId::Abnt2),
             follow_layer: true,
+            keyboards: vec![Claim {
+                name: "Keychron K2".into(),
+                instance: 1,
+                port: 21_001,
+            }],
         };
         let mut slot = Slot::<Settings>::open(&sub);
         slot.set(wanted.clone()).unwrap();
@@ -391,7 +491,7 @@ mod tests {
         assert_eq!(again.value(), &wanted);
         assert_eq!(again.problem(), None);
         let text = fs::read_to_string(sub.join("settings.toml")).unwrap();
-        assert!(text.starts_with("version = 1\n"), "{text}");
+        assert!(text.starts_with("version = 2\n"), "{text}");
         let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode(&sub), 0o700);
         assert_eq!(mode(&sub.join("settings.toml")), 0o600);
@@ -405,6 +505,7 @@ mod tests {
             active_preset: Some("work".into()),
             kept: vec!["home".into()],
             autostart: true,
+            instances: [("1".to_owned(), "games".to_owned())].into(),
         })
         .unwrap();
         assert!(Slot::<State>::open(dir.path()).value().autostart);
@@ -426,7 +527,7 @@ mod tests {
         })
         .unwrap();
         let text = fs::read_to_string(file(&dir, "settings.toml")).unwrap();
-        assert_eq!(text, "version = 1\nlayout = \"iso\"\n");
+        assert_eq!(text, "version = 2\nlayout = \"iso\"\n");
     }
 
     #[test]
@@ -478,15 +579,15 @@ mod tests {
     #[test]
     fn a_newer_version_is_reported_and_never_overwritten() {
         let dir = TempDir::new();
-        let text = "version = 2\nport = 22000\nnew_key = true\n";
+        let text = "version = 3\nport = 22000\nnew_key = true\n";
         fs::write(file(&dir, "settings.toml"), text).unwrap();
         let mut slot = Slot::<Settings>::open(dir.path());
         assert_eq!(
             slot.problem(),
             Some(&Problem::Newer {
                 path: file(&dir, "settings.toml"),
-                found: 2,
-                known: 1
+                found: 3,
+                known: 2
             })
         );
         assert_eq!(slot.value(), &Settings::default());
@@ -687,5 +788,73 @@ mod tests {
                 count: 7
             }
         );
+    }
+
+    /// ADR 0029: a version 1 file has no claims and reads as version 2 with none; a file with one keyboard in two claims, or
+    /// one instance or port in two, cannot be trusted.
+    #[test]
+    fn claims_migrate_from_version_1_and_a_keyboard_claimed_twice_is_refused() {
+        let dir = TempDir::new();
+        fs::write(file(&dir, "settings.toml"), "version = 1\nport = 22000\n").unwrap();
+        let slot = Slot::<Settings>::open(dir.path());
+        assert_eq!(slot.problem(), None);
+        assert_eq!(slot.value().keyboards, Vec::new());
+        assert_eq!(slot.value().instances(), [InstanceId::Default]);
+        let claim = |name: &str, instance: u32, port: u16| {
+            format!("[[keyboards]]\nname = \"{name}\"\ninstance = {instance}\nport = {port}\n")
+        };
+        for (claims, bad) in [
+            (claim("K2", 1, 21001) + &claim("Mx", 2, 21002), false),
+            (claim("K2", 1, 21001) + &claim("K2", 2, 21002), true),
+            (claim("K2", 1, 21001) + &claim("Mx", 1, 21002), true),
+            (claim("K2", 1, 21001) + &claim("Mx", 2, 21001), true),
+            (claim("K2", 0, 21001), true),
+        ] {
+            let dir = TempDir::new();
+            fs::write(
+                file(&dir, "settings.toml"),
+                format!("version = 2\n{claims}"),
+            )
+            .unwrap();
+            let slot = Slot::<Settings>::open(dir.path());
+            assert_eq!(
+                matches!(slot.problem(), Some(Problem::Invalid { .. })),
+                bad,
+                "{claims}"
+            );
+            if !bad {
+                assert_eq!(
+                    slot.value().instances(),
+                    [
+                        InstanceId::Default,
+                        InstanceId::Keyboard(1),
+                        InstanceId::Keyboard(2)
+                    ]
+                );
+                assert_eq!(
+                    slot.value().claim(InstanceId::Keyboard(2)).map(|c| c.port),
+                    Some(21002)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn each_instance_has_its_active_preset() {
+        let mut state = State::default();
+        state.set_active(InstanceId::Default, Some("work".into()));
+        state.set_active(InstanceId::Keyboard(1), Some("games".into()));
+        assert_eq!(state.active(InstanceId::Default), Some("work"));
+        assert_eq!(state.active(InstanceId::Keyboard(1)), Some("games"));
+        assert_eq!(state.active(InstanceId::Keyboard(2)), None);
+        let dir = TempDir::new();
+        let mut slot = Slot::<State>::open(dir.path());
+        slot.set(state.clone()).unwrap();
+        let text = fs::read_to_string(file(&dir, "state.toml")).unwrap();
+        assert!(text.starts_with("version = 1\n"), "{text}");
+        assert!(text.contains("[instances]\n1 = \"games\"\n"), "{text}");
+        assert_eq!(Slot::<State>::open(dir.path()).value(), &state);
+        state.set_active(InstanceId::Keyboard(1), None);
+        assert_eq!(state.instances, BTreeMap::new());
     }
 }

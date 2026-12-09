@@ -201,6 +201,7 @@ mod tests {
                 kanata: Some(PathBuf::from("/opt/kanata")),
                 layout: Some(LayoutId::Ansi),
                 follow_layer: false,
+                keyboards: Vec::new(),
             },
             ..failed()
         };

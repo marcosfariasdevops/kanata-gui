@@ -5,7 +5,7 @@
 //! (the app never reimplements that): it splits the text into parentheses, atoms and strings, skips comments, and reads
 //! the pairs of the first top-level `defcfg`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The device and output options of ADR 0003's list, with their values as written (a list's items joined by a space).
 pub type DeviceOptions = BTreeMap<String, String>;
@@ -109,9 +109,14 @@ fn list_item(atom: &str) -> String {
     }
 }
 
-/// The device options `text` sets in its `defcfg`; empty when it has none or no `defcfg`.
-#[must_use]
-pub fn device_options(text: &str) -> DeviceOptions {
+/// An item of a `defcfg`: an atom, or a list with its atoms (nested lists flattened).
+enum Item {
+    Atom(String),
+    List(Vec<String>),
+}
+
+/// The items of the first top-level `defcfg` of `text`; empty when it has none.
+fn defcfg_items(text: &str) -> Vec<Item> {
     let tokens = tokens(text);
     let mut depth = 0_usize;
     let mut start = None;
@@ -129,21 +134,20 @@ pub fn device_options(text: &str) -> DeviceOptions {
         }
     }
     let Some(start) = start else {
-        return DeviceOptions::new();
+        return Vec::new();
     };
-    // the items of the defcfg: an atom, or a list flattened to its atoms joined by a space
     let mut items = Vec::new();
     let mut list: Option<(usize, Vec<String>)> = None;
-    for token in &tokens[start..] {
+    for token in tokens.get(start..).unwrap_or_default() {
         match (token, &mut list) {
             (Token::Open, None) => list = Some((1, Vec::new())),
             (Token::Open, Some((n, _))) => *n += 1,
-            (Token::Atom(a), None) => items.push(a.clone()),
-            (Token::Atom(a), Some((_, atoms))) => atoms.push(list_item(a)),
+            (Token::Atom(a), None) => items.push(Item::Atom(a.clone())),
+            (Token::Atom(a), Some((_, atoms))) => atoms.push(a.clone()),
             (Token::Close, Some((n, atoms))) => {
                 *n -= 1;
                 if *n == 0 {
-                    items.push(atoms.join(" "));
+                    items.push(Item::List(std::mem::take(atoms)));
                     list = None;
                 }
             }
@@ -151,10 +155,69 @@ pub fn device_options(text: &str) -> DeviceOptions {
         }
     }
     items
+}
+
+/// The device options `text` sets in its `defcfg`; empty when it has none or no `defcfg`.
+#[must_use]
+pub fn device_options(text: &str) -> DeviceOptions {
+    let items: Vec<String> = defcfg_items(text)
+        .into_iter()
+        .map(|item| match item {
+            Item::Atom(a) => a,
+            // a list flattened to its atoms joined by a space
+            Item::List(atoms) => atoms
+                .iter()
+                .map(String::as_str)
+                .map(list_item)
+                .collect::<Vec<_>>()
+                .join(" "),
+        })
+        .collect();
+    items
         .chunks(2)
         .filter(|pair| is_device_option(&pair[0]))
         .map(|pair| (pair[0].clone(), pair.get(1).cloned().unwrap_or_default()))
         .collect()
+}
+
+/// The names a config's `defcfg` sets as `option` (`linux-dev-names-include` or `-exclude`), as kanata reads them; `None`
+/// when it does not set it.
+fn names(text: &str, option: &str) -> Option<BTreeSet<String>> {
+    let items = defcfg_items(text);
+    items.chunks(2).find_map(|pair| match pair {
+        [Item::Atom(key), Item::List(atoms)] if key == option => {
+            Some(atoms.iter().cloned().collect())
+        }
+        [Item::Atom(key), Item::Atom(atom)] if key == option => Some([atom.clone()].into()),
+        _ => None,
+    })
+}
+
+/// A keyboard that two of the configs would read: the first name found that one config includes and another includes
+/// too, or that a config reading every keyboard (no include list) does not exclude (ADR 0029, "Devices"). `None` when every
+/// keyboard is read by one config at most.
+#[must_use]
+pub fn device_clash<'a>(configs: impl IntoIterator<Item = &'a str>) -> Option<String> {
+    let mut includes: Vec<BTreeSet<String>> = Vec::new();
+    let mut excludes: Vec<BTreeSet<String>> = Vec::new();
+    for text in configs {
+        match names(text, "linux-dev-names-include") {
+            Some(included) => includes.push(included),
+            None => excludes.push(names(text, "linux-dev-names-exclude").unwrap_or_default()),
+        }
+    }
+    for (i, included) in includes.iter().enumerate() {
+        for name in included {
+            let twice = includes
+                .iter()
+                .skip(i + 1)
+                .any(|other| other.contains(name));
+            if twice || excludes.iter().any(|excluded| !excluded.contains(name)) {
+                return Some(name.clone());
+            }
+        }
+    }
+    None
 }
 
 #[cfg(test)]
@@ -246,5 +309,42 @@ mod tests {
     fn no_defcfg_is_no_options() {
         assert!(device_options("(defsrc a)").is_empty());
         assert!(device_options("").is_empty());
+    }
+
+    /// ADR 0029: one keyboard in two include lists, or included by one config and not excluded by one that reads every
+    /// keyboard, is a clash; a quoted name reads as kanata reads it.
+    #[test]
+    fn a_keyboard_two_configs_read_is_found() {
+        let include = |name: &str| format!("(defcfg linux-dev-names-include (\"{name}\"))");
+        let exclude = |names: &str| format!("(defcfg linux-dev-names-exclude ({names}))");
+        let k2 = include("Keychron K2");
+        let mx = include("MX Keys");
+        let both = exclude("\"Keychron K2\" \"MX Keys\"");
+        let only_k2 = exclude("\"Keychron K2\"");
+        assert_eq!(
+            device_clash([k2.as_str(), mx.as_str(), both.as_str()]),
+            None
+        );
+        assert_eq!(
+            device_clash([k2.as_str(), mx.as_str(), only_k2.as_str()]),
+            Some("MX Keys".to_owned())
+        );
+        assert_eq!(
+            device_clash([k2.as_str(), k2.as_str(), both.as_str()]),
+            Some("Keychron K2".to_owned())
+        );
+        // a config with no defcfg reads every keyboard
+        assert_eq!(
+            device_clash([k2.as_str(), "(defsrc a)"]),
+            Some("Keychron K2".to_owned())
+        );
+        assert_eq!(device_clash(["(defsrc a)"]), None);
+        assert_eq!(
+            device_clash([
+                "(defcfg linux-dev-names-include (r#\"Das \"K\" 4\"#))",
+                "(defcfg linux-dev-names-exclude (r#\"Das \"K\" 4\"#))"
+            ]),
+            None
+        );
     }
 }

@@ -23,7 +23,7 @@ use crate::sandbox::Sandbox;
 use crate::service::fake::{FakeSystemd, props};
 use crate::service::{
     Action, REVERT_SERVICE, REVERT_TIMER, Scope, Service, Status, Systemd, TransientTimer,
-    UNIT_NAME, UinputAccess, UnitSpec, unit_text,
+    UNIT_NAME, UinputAccess, UnitSpec, template_text,
 };
 
 const MANAGER_PATH: &str = "/org/freedesktop/systemd1";
@@ -516,7 +516,7 @@ impl Drop for Rig {
 fn spec(port: u16) -> UnitSpec {
     UnitSpec {
         binary: "/usr/local/bin/kanata".into(),
-        config: "/state/kanata-gui/active.kbd".into(),
+        state_dir: "/state/kanata-gui".into(),
         port,
     }
 }
@@ -687,8 +687,7 @@ fn a_flatpak_reports_the_journal_as_unavailable_with_the_host_command() {
     );
     let err = rig.client.journal(UNIT_NAME, 10).unwrap_err();
     assert!(
-        err.0
-            .contains("journalctl --user -u kanata-gui-kanata.service"),
+        err.0.contains("journalctl --user -u 'kanata-gui-kanata@*'"),
         "{}",
         err.0
     );
@@ -713,7 +712,7 @@ fn a_flatpak_unit_runs_the_files_on_the_host_and_is_rewritten_at_every_start() {
     let text = fs::read_to_string(user.unit_path()).unwrap();
     assert_eq!(
         text,
-        unit_text(&UnitSpec {
+        template_text(&UnitSpec {
             binary:
                 "/home/u/.local/share/flatpak/app/dev.example.App/current/active/files/bin/kanata"
                     .into(),
@@ -840,7 +839,7 @@ fn a_failed_start_in_a_flatpak_carries_the_host_command_as_its_journal() {
     assert!(
         journal
             .join("\n")
-            .contains("journalctl --user -u kanata-gui-kanata.service"),
+            .contains("journalctl --user -u 'kanata-gui-kanata@*'"),
         "{journal:?}"
     );
 }

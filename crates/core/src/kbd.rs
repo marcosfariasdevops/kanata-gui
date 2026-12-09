@@ -22,12 +22,14 @@
 //! - Layer names are sanitised, see [`sanitize_layer_name`] and [`layer_names`].
 
 use crate::devices;
+use crate::instance::InstanceId;
 use crate::keys;
 use crate::layout::Layout;
 use crate::preset::{
     Action, Hold, LayerId, MacroStep, MouseDirection, Preset, SCHEMA, macro_fits,
     mouse_distance_fits, unicode_char,
 };
+use crate::settings::Claim;
 use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 
@@ -246,6 +248,102 @@ pub fn layer_by_name(preset: &Preset, name: &str) -> Option<LayerId> {
         .iter()
         .position(|candidate| candidate == name)
         .map(|at| preset.layers[at].id)
+}
+
+/// Which keyboards an instance's kanata reads ([ADR 0029](../../../docs/adr/0029-a-preset-per-keyboard.md), "Devices"): the
+/// device options the generator adds to a preset's `defcfg` for the instance that runs it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Devices {
+    /// No keyboard is claimed: the preset's own `defcfg`, as it was before ADR 0029.
+    #[default]
+    Alone,
+    /// The default instance while keyboards are claimed: the preset's keyboards to leave alone and every claimed name are
+    /// excluded, and kanata runs on with no keyboard left to read.
+    Default { claimed: BTreeSet<String> },
+    /// A claimed keyboard's instance: only the keyboard of that name is read, the preset's keyboards to leave alone do not
+    /// apply, and kanata runs on while the keyboard is unplugged.
+    Keyboard { name: String },
+}
+
+impl Devices {
+    /// The devices of `instance` given the claims.
+    #[must_use]
+    pub fn of(instance: InstanceId, claims: &[Claim]) -> Self {
+        match instance {
+            InstanceId::Default if claims.is_empty() => Self::Alone,
+            InstanceId::Default => Self::Default {
+                claimed: claims.iter().map(|c| c.name.clone()).collect(),
+            },
+            InstanceId::Keyboard(_) => claims
+                .iter()
+                .find(|c| c.id() == instance)
+                // an instance whose claim is gone has no name to read; the session releases it
+                .map_or(Self::Alone, |c| Self::Keyboard {
+                    name: c.name.clone(),
+                }),
+        }
+    }
+
+    /// Whether a keyboard is claimed: then only an app preset can run, since the app writes the device options into its
+    /// `defcfg` and cannot into a text preset's (ADR 0029).
+    #[must_use]
+    pub const fn claims(&self) -> bool {
+        !matches!(self, Self::Alone)
+    }
+}
+
+/// What the generator writes for `linux-continue-if-no-devs-found`.
+const CONTINUE: &str = "  linux-continue-if-no-devs-found";
+
+/// `text`, a generated config, with `extra` lines and `linux-continue-if-no-devs-found yes` at the end of its `defcfg`,
+/// in place of the preset's own value of that option.
+fn with_device_lines(text: &str, extra: &[String]) -> String {
+    let Some((head, rest)) = text.split_once("(defcfg\n") else {
+        return text.to_owned();
+    };
+    let Some((body, tail)) = rest.split_once("\n)\n") else {
+        return text.to_owned();
+    };
+    let mut out = String::with_capacity(text.len() + 128);
+    out.push_str(head);
+    out.push_str("(defcfg\n");
+    for line in body.lines().filter(|line| !line.starts_with(CONTINUE)) {
+        out.push_str(line);
+        out.push('\n');
+    }
+    for line in extra {
+        out.push_str(line);
+        out.push('\n');
+    }
+    out.push_str(CONTINUE);
+    out.push_str(" yes\n)\n");
+    out.push_str(tail);
+    out
+}
+
+/// Generates the config of `preset` for an instance that reads `devices` (ADR 0029). [`Devices::Alone`] is [`generate`].
+///
+/// # Errors
+/// See [`GenerateError`]; a claimed name a config cannot hold is [`GenerateError::UnwritableDevice`].
+pub fn generate_for(preset: &Preset, devices: &Devices) -> Result<String, GenerateError> {
+    match devices {
+        Devices::Alone => generate(preset),
+        Devices::Default { claimed } => {
+            let mut preset = preset.clone();
+            preset.excluded_devices.extend(claimed.iter().cloned());
+            Ok(with_device_lines(&generate(&preset)?, &[]))
+        }
+        Devices::Keyboard { name } => {
+            let atom = devices::config_atom(name)
+                .ok_or_else(|| GenerateError::UnwritableDevice(name.clone()))?;
+            let mut preset = preset.clone();
+            preset.excluded_devices.clear();
+            Ok(with_device_lines(
+                &generate(&preset)?,
+                &[format!("  linux-dev-names-include ({atom})")],
+            ))
+        }
+    }
 }
 
 /// Generates the .kbd text for a preset on its built-in physical layout.
@@ -1288,6 +1386,70 @@ mod tests {
         assert_eq!(
             bad(vec![layer(0, "a", &[(1, Action::Key { code: 0 })])]),
             GenerateError::UnnamedKey(0)
+        );
+    }
+
+    /// ADR 0029: a claimed keyboard's instance reads that keyboard only, with no exclusion of the preset's; the default
+    /// instance excludes every claimed name besides the preset's own; both run on with no keyboard found, overriding the
+    /// preset's own value of that option. With no claim the config is the preset's as before.
+    #[test]
+    fn the_device_options_follow_the_instance() {
+        let mut p = Preset::new(LayoutId::Ansi);
+        p.excluded_devices = ["Mouse".to_owned()].into();
+        let claims = vec![Claim {
+            name: "Keychron K2".into(),
+            instance: 1,
+            port: 21_001,
+        }];
+        assert_eq!(Devices::of(InstanceId::Default, &[]), Devices::Alone);
+        assert_eq!(
+            generate_for(&p, &Devices::Alone).unwrap(),
+            generate(&p).unwrap()
+        );
+        let default = generate_for(&p, &Devices::of(InstanceId::Default, &claims)).unwrap();
+        assert!(
+            default.contains(
+                "  linux-dev-names-exclude (\"Keychron K2\" \"Mouse\")\n  linux-continue-if-no-devs-found yes\n)\n"
+            ),
+            "{default}"
+        );
+        let keyboard = generate_for(&p, &Devices::of(InstanceId::Keyboard(1), &claims)).unwrap();
+        assert!(
+            keyboard.contains(
+                "delegate-to-first-layer yes\n  linux-dev-names-include (\"Keychron K2\")\n  linux-continue-if-no-devs-found yes\n)\n"
+            ),
+            "{keyboard}"
+        );
+        assert!(!keyboard.contains("linux-dev-names-exclude"), "{keyboard}");
+        for text in [&default, &keyboard] {
+            assert_eq!(text.matches("(defcfg").count(), 1);
+            assert_eq!(text.matches("linux-continue-if-no-devs-found").count(), 1);
+            assert!(is_generated(text));
+        }
+        // the rest of the config is the preset's
+        let rest = |text: &str| text.split_once("(defsrc").map(|(_, r)| r.to_owned());
+        assert_eq!(
+            rest(keyboard.as_str()),
+            rest(generate(&p).unwrap().as_str())
+        );
+        assert_eq!(
+            generate_for(
+                &p,
+                &Devices::Keyboard {
+                    name: "a\nb".into()
+                }
+            ),
+            Err(GenerateError::UnwritableDevice("a\nb".into()))
+        );
+    }
+
+    /// A preset's own `linux-continue-if-no-devs-found` gives way to the instance's.
+    #[test]
+    fn the_instance_overrides_the_continue_option() {
+        let text = "x\n(defcfg\n  a b\n  linux-continue-if-no-devs-found no\n)\n(defsrc)\n";
+        assert_eq!(
+            with_device_lines(text, &["  c d".to_owned()]),
+            "x\n(defcfg\n  a b\n  c d\n  linux-continue-if-no-devs-found yes\n)\n(defsrc)\n"
         );
     }
 }

@@ -4,7 +4,7 @@
 //! the port, and the uinput group from /dev/uinput, /proc/self/status and /etc/group.
 //!
 //! Usage: `cargo run -p kanata-gui-core --example activate [ansi|iso|abnt2] [preset]`.
-//! Stop kanata afterwards with `systemctl --user stop kanata-gui-kanata.service`.
+//! Stop kanata afterwards with `systemctl --user stop kanata-gui-kanata@default.service`.
 
 use std::env;
 use std::fs;
@@ -92,6 +92,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let setup = Setup {
         kanata,
         state_dir: state.join("kanata-gui"),
+        instance: kanata_gui_core::instance::InstanceId::Default,
+        devices: kanata_gui_core::kbd::Devices::Alone,
         port,
         layout,
         wait: Duration::from_secs(15),
