@@ -556,6 +556,67 @@ msgid ""
 msgstr ""
 
 #: crates/core/src/text/message.rs
+msgctxt "@info what the keyboard access is, before the user asks for it"
+msgid ""
+"kanata needs your account in the input and uinput groups. A member of input "
+"can read every keystroke, and a member of uinput can type as a keyboard. "
+"Setting this up asks for an administrator's password"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the user is in the groups, but the session predates it"
+msgid ""
+"Your account is in the input and uinput groups. Log out and back in for this "
+"session to use them"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the setup added the user to the groups"
+msgid ""
+"Your account is in the input and uinput groups now. Log out and back in, "
+"then start kanata"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the setup took the user out of the groups"
+msgid ""
+"Your account is out of the input and uinput groups. This session keeps them "
+"until you log out"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the user closed the password prompt of the setup"
+msgid "The authentication was dismissed; nothing was changed"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the system did not allow the setup"
+msgid "The setup was not authorized; nothing was changed"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the setup's helper or pkexec is not installed"
+msgid ""
+"The setup needs pkexec and the package kanata-gui-common, which are not "
+"installed"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status a group the setup needs does not exist"
+msgid ""
+"The uinput or input group does not exist; reinstall the package kanata-gui-"
+"common. Nothing was changed"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status the setup failed; {detail} is what the helper printed, in "
+"English"
+msgid "The setup failed: {detail}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
 msgctxt "@info:status why a start failed"
 msgid "The start ended without an answer; look at kanata's state"
 msgstr ""

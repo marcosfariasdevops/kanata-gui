@@ -15,6 +15,7 @@ use kanata_gui_core::kanata::tcp::{KanataLink, TcpLink, Timing};
 use kanata_gui_core::sandbox::{FLATPAK_INFO, Sandbox};
 use kanata_gui_core::service::dbus::DbusSystemd;
 use kanata_gui_core::service::{UinputAccess, default_port, uinput_access};
+use kanata_gui_core::setup::{self, Outcome, Verb};
 
 /// Where the package installs the bundled kanata ([ADR 0015](../../../docs/adr/0015-packaging.md)). A build for
 /// another prefix, or a Flatpak, sets `KANATA_GUI_BUNDLED_KANATA` when it compiles this crate.
@@ -96,8 +97,10 @@ pub struct Parts<S> {
     /// Finds the kanata binary to run, given the one the settings name, if any; called on a start, off the UI
     /// thread, since it runs the candidates.
     pub kanata: Find,
-    /// Whether this login session can use /dev/uinput; read on a start.
+    /// Whether this login session can use /dev/uinput; read at start-up, on a start and after a run of the setup helper.
     pub uinput: Arc<dyn Fn() -> UinputAccess + Send + Sync>,
+    /// Runs the setup helper and waits for it ([`setup::run`]); called off the UI thread, never in a Flatpak.
+    pub setup: Arc<dyn Fn(Verb) -> Outcome + Send + Sync>,
     pub dirs: Dirs,
     /// The active keyboard layout; read on every poll.
     pub layout: Arc<dyn LayoutSource>,
@@ -165,6 +168,7 @@ impl Parts<DbusSystemd> {
                 locate(&found, &Version::minimum())
             }),
             uinput: Arc::new(system_uinput),
+            setup: Arc::new(setup::run),
             dirs,
             layout,
             default_port: default_port(uid(&proc_status)),

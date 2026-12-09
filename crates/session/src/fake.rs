@@ -17,6 +17,7 @@ use kanata_gui_core::sandbox::Sandbox;
 use kanata_gui_core::service::dbus::BusAddress;
 use kanata_gui_core::service::fake::{FakeSystemd, props};
 use kanata_gui_core::service::{Scope, UNIT_NAME, UinputAccess};
+use kanata_gui_core::setup::{Outcome, Verb};
 
 use crate::{Dirs, Found, LayoutSource, Parts};
 
@@ -63,6 +64,75 @@ pub struct World {
     pub tcp: Fake,
     /// The layout the session reads; none until a test sets one.
     pub layout: Arc<FakeLayout>,
+    /// The keyboard access and the setup helper; ready until a test says otherwise.
+    pub access: Arc<FakeAccess>,
+}
+
+/// The groups as the session sees them, and a setup helper that changes them as the real one would: an add puts a user
+/// who is not a member in the database (this session then needs a new login), a remove takes them out again.
+pub struct FakeAccess {
+    uinput: Mutex<UinputAccess>,
+    answer: Mutex<Option<Outcome>>,
+    runs: Mutex<Vec<Verb>>,
+}
+
+impl Default for FakeAccess {
+    fn default() -> Self {
+        Self {
+            uinput: Mutex::new(UinputAccess::Ready),
+            answer: Mutex::new(None),
+            runs: Mutex::new(Vec::new()),
+        }
+    }
+}
+
+impl FakeAccess {
+    /// What the groups and the session say from now on.
+    ///
+    /// # Panics
+    /// When another thread panicked holding the lock.
+    pub fn set(&self, uinput: UinputAccess) {
+        *self.uinput.lock().unwrap() = uinput;
+    }
+
+    /// The next runs end with `outcome` and change nothing, as a dismissed prompt or a failure does; `None` goes back
+    /// to a helper that does its work.
+    ///
+    /// # Panics
+    /// When another thread panicked holding the lock.
+    pub fn answer(&self, outcome: Option<Outcome>) {
+        *self.answer.lock().unwrap() = outcome;
+    }
+
+    /// The verbs the helper was run with, in order.
+    ///
+    /// # Panics
+    /// When another thread panicked holding the lock.
+    #[must_use]
+    pub fn runs(&self) -> Vec<Verb> {
+        self.runs.lock().unwrap().clone()
+    }
+
+    fn uinput(&self) -> UinputAccess {
+        self.uinput.lock().unwrap().clone()
+    }
+
+    fn run(&self, verb: Verb) -> Outcome {
+        self.runs.lock().unwrap().push(verb);
+        if let Some(outcome) = self.answer.lock().unwrap().clone() {
+            return outcome;
+        }
+        let mut uinput = self.uinput.lock().unwrap();
+        // this session's groups stay as they were until the next login
+        *uinput = match (verb, uinput.clone()) {
+            (Verb::Add, UinputAccess::NotMember) => UinputAccess::NeedsRelogin {
+                group: "uinput".to_owned(),
+            },
+            (Verb::Remove, UinputAccess::NeedsRelogin { .. }) => UinputAccess::NotMember,
+            (_, same) => same,
+        };
+        Outcome::Done(verb)
+    }
 }
 
 /// A layout source a test sets by hand.
@@ -101,6 +171,7 @@ impl World {
             dir,
             tcp: Fake::start(script),
             layout: Arc::new(FakeLayout::default()),
+            access: Arc::new(FakeAccess::default()),
         }
     }
 
@@ -143,7 +214,14 @@ impl World {
                 tcp_server: true,
                 bundled_problem: None,
             }),
-            uinput: Arc::new(|| UinputAccess::Ready),
+            uinput: {
+                let access = self.access.clone();
+                Arc::new(move || access.uinput())
+            },
+            setup: {
+                let access = self.access.clone();
+                Arc::new(move |verb| access.run(verb))
+            },
             dirs: self.dirs(),
             layout: self.layout.clone(),
             default_port: Fake::unused_addr().port(),

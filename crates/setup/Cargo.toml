@@ -1,0 +1,13 @@
+[package]
+name = "kanata-gui-setup"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# why: no dependencies at all: the binary runs as root (ADR 0014), so all of its code is in this crate and can be read in one sitting.
+# The library is what the app shares with it (the path, the verbs, the exit codes); core depends on it for those
+[dependencies]
+
+[lints]
+workspace = true

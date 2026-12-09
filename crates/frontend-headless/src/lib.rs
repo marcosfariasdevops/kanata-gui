@@ -135,6 +135,16 @@ impl Headless {
         self.session.stop_kanata();
     }
 
+    /// The user asked for the keyboard access.
+    pub fn set_up_access(&self) {
+        self.session.set_up_access();
+    }
+
+    /// The user asked to give the keyboard access back.
+    pub fn remove_access(&self) {
+        self.session.remove_access();
+    }
+
     /// The user changed the settings.
     pub fn change_settings(&self, settings: Settings) {
         self.session.change_settings(settings);
