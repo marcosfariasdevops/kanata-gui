@@ -25,8 +25,8 @@ if [ "$frontend" = common ]; then
     [ -e "$policy" ] || continue
     # why: gettext has no ITS rules for a polkit policy, scripts/i18n/its has them (GETTEXTDATADIRS must be absolute). msgfmt writes
     # xml:lang as a BCP 47 tag (pt-BR), while polkit looks an element up by the locale's name (pt_BR, then pt), so the tag goes back to it
-    GETTEXTDATADIRS=$PWD/scripts/i18n msgfmt --xml --template="$policy" -d "$tmp" -o - |
-      sed -E 's/xml:lang="([a-z]+)-([A-Z]{2})"/xml:lang="\1_\2"/g' > "$out/${policy##*/}"
+    GETTEXTDATADIRS=$PWD/scripts/i18n msgfmt --xml --template="$policy" -d "$tmp" -o "$tmp/policy"
+    sed -E 's/xml:lang="([a-z]+)-([A-Z]{2})"/xml:lang="\1_\2"/g' "$tmp/policy" > "$out/${policy##*/}"
   done
   exit 0
 fi
