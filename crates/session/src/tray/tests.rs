@@ -331,6 +331,22 @@ fn a_desktop_with_no_watcher_has_no_tray_until_one_appears() {
 }
 
 #[test]
+fn a_watcher_that_restarts_gets_the_item_again() {
+    let bus = PrivateBus::start();
+    let first = Desktop::start(&bus, true);
+    let (tray, _events) = tray(&bus);
+    tray.show(&state());
+    until("the first registration", || !first.registered().is_empty());
+
+    drop(first);
+    let second = Desktop::start(&bus, true);
+    until("the registration with the new watcher", || {
+        !second.registered().is_empty()
+    });
+    assert!(tray.available());
+}
+
+#[test]
 fn a_signal_from_a_process_that_is_not_the_watcher_is_ignored() {
     let bus = PrivateBus::start();
     let desktop = Desktop::start(&bus, false);
