@@ -10,5 +10,5 @@ arch=${2:-$(uname -m)} part=${3:-kde}
 . packaging/package.env
 . scripts/package/frontend.sh
 image=$(sh scripts/package/image.sh "$target" "$arch")
-podman run --rm --platform "$(sh scripts/package/image.sh --platform "$arch")" -v "$PWD:/src:ro,z" -w /src "$image" \
+podman run --rm --platform "$(sh scripts/package/image.sh --platform "$arch")" -e APP_VERSION="$(sh scripts/release/version.sh)" -v "$PWD:/src:ro,z" -w /src "$image" \
   sh scripts/package/try.sh dist "$part"

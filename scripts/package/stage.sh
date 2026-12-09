@@ -9,6 +9,7 @@
 #   --built <dir>    the programs come from that cargo target directory, built beforehand (kanata in <dir>/kanata/release)
 #   --placeholders   each program is an empty file: the layout alone, which scripts/check/install.sh lints
 # PACKAGE_MANIFEST names another manifest than packaging/install.manifest (scripts/check/scripts.sh's tests of install.sh).
+# APP_VERSION (scripts/release/version.sh), when set, is the version the program reports (KANATA_GUI_VERSION at build time).
 # sh scripts/package/stage.sh [--built <dir> | --placeholders] <destdir> [frontend|common]
 set -eu
 usage() { echo "usage: sh scripts/package/stage.sh [--built <dir> | --placeholders] <destdir> [frontend|common]" >&2; exit 2; }
@@ -63,12 +64,17 @@ build() {
     export QMAKE
   fi
   export RUSTFLAGS CFLAGS CXXFLAGS CARGO_TARGET_DIR
+  # why: the crates' version is 0.0.0; the program (--version, the About page) carries the release's, the same for every build of a commit
+  # (it is an input like APP_VERSION, which names the package files); unset, the build keeps the crate's
+  if [ -n "${APP_VERSION:-}" ]; then KANATA_GUI_VERSION=$APP_VERSION; export KANATA_GUI_VERSION; else unset KANATA_GUI_VERSION; fi
   # why: the crates come from the vendored directory and nothing else; a crate missing there fails the build instead of being fetched
   set -- --config "source.crates-io.replace-with='vendored-sources'" --config "source.vendored-sources.directory='$vendor'"
   (
     cd "$build"
     # why: a build names its package (ADR 0009), so a distro build of one frontend never needs another toolkit
-    [ -z "$FRONTEND" ] || cargo "$@" build --release --locked --offline -p "$PACKAGE"
+    # why: cxx-qt-build keeps the system's ld when it is gold (it is in Fedora's build image, binutils installed without scriptlets) and gold
+    # resolves cxx-qt's initializers before the library that defines them (undefined cxx_qt_init_*); mold links them, as in the dev box
+    [ -z "$FRONTEND" ] || RUSTFLAGS="$RUSTFLAGS -C link-arg=-fuse-ld=mold" cargo "$@" build --release --locked --offline -p "$PACKAGE"
     # why: the revert program (ADR 0012) and the setup helper (ADR 0014) are NAME-common's, built whichever part is staged
     cargo "$@" build --release --locked --offline -p "$NAME-ctl" -p "$NAME-setup"
     # why: kanata is a workspace of its own and builds against its own lock, with its default features (tcp_server in, cmd out:
@@ -89,6 +95,9 @@ trap 'rm -rf "$gen"' EXIT
 sh scripts/package/kanata.sh offer > "$gen/kanata-SOURCE"
 mkdir -p "$gen/locale"
 sh scripts/package/catalog.sh "$gen/locale" >/dev/null
+# why: the frontend's desktop file and metainfo, and the polkit policy, carry the words of the catalog in every language (#132, #153)
+[ -z "$FRONTEND" ] || sh scripts/package/translate.sh "$FRONTEND" "$gen/$FRONTEND"
+sh scripts/package/translate.sh common "$gen/common"
 
 # expand <text>: the text with the manifest's names replaced; none of the values holds a |
 expand() {

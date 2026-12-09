@@ -6,9 +6,18 @@
 // does, so the app looks the same outside Plasma; falls back to Qt's Basic style when it is asked for and missing.
 void choose_style(const QQmlApplicationEngine& engine);
 
+// Makes Breeze the theme Qt looks in for an icon the current theme lacks, as KIconTheme::initTheme() does for KDE apps, so the
+// icons load outside Plasma (GNOME, a window manager); a no-op where Breeze is not installed. Call it once the application exists.
+void choose_icon_theme();
+
 // Triggers the first object named `name` (its objectName) under the engine's root objects, an action, as a click on it would;
 // false when there is none or it is disabled.
 bool trigger(const QQmlApplicationEngine& engine, const QString& name);
+
+// The visible controls of the engine's windows (buttons, fields, boxes, list items...) that a screen reader would find
+// without a name, neither their own nor a label's, one per line: their class, objectName and role; empty when there is none.
+// It makes accessibility active first, as a screen reader does.
+QString unnamed_controls(const QQmlApplicationEngine& engine);
 
 // Hands the activation token of a second launch to Qt, which a Wayland compositor asks for before it lets a window take the
 // focus; call it just before the window is raised.

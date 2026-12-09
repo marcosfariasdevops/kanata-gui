@@ -1,15 +1,20 @@
 //! The app's logic, with no Qt: everything here is tested with plain `cargo test`.
 
 pub mod activate;
+pub mod apply;
 pub mod check;
 pub mod conflict;
+pub mod diagnostics;
+pub mod edits;
 pub mod first_run;
 pub mod fsutil;
 pub mod kanata;
 pub mod kbd;
 pub mod keyboard;
 pub mod keys;
+pub mod layers;
 pub mod layout;
+pub mod log;
 pub mod preset;
 pub mod revert;
 pub mod sandbox;
@@ -23,7 +28,11 @@ pub mod xkb;
 /// The app's identity, the same in every frontend; each frontend adds its own app id (ADR 0009).
 pub mod about {
     pub const NAME: &str = "kanata-gui";
-    pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+    /// The release's version: `KANATA_GUI_VERSION` when the build sets it (`scripts/package/stage.sh` does, from `APP_VERSION`), else the crate's.
+    pub const VERSION: &str = match option_env!("KANATA_GUI_VERSION") {
+        Some(version) => version,
+        None => env!("CARGO_PKG_VERSION"),
+    };
     /// An SPDX expression; the text is `LICENSE` at the root of the repo.
     pub const LICENSE: &str = env!("CARGO_PKG_LICENSE");
     /// The licence's name, which is not translated.

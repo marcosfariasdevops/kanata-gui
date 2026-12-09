@@ -123,6 +123,15 @@ pub fn layer_names(preset: &Preset) -> Vec<String> {
         .collect()
 }
 
+/// The layer whose kanata identifier is `name` ([`layer_names`]): how a layer kanata reports maps back to the preset's.
+#[must_use]
+pub fn layer_by_name(preset: &Preset, name: &str) -> Option<LayerId> {
+    layer_names(preset)
+        .iter()
+        .position(|candidate| candidate == name)
+        .map(|at| preset.layers[at].id)
+}
+
 /// Generates the .kbd text for a preset on its built-in physical layout.
 ///
 /// # Errors

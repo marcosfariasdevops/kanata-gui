@@ -3,12 +3,13 @@
 //! It drives the [`Session`] the way the KDE frontend does: its UI thread is the caller's, and a closure sent to it
 //! is a message on a channel that `Headless::pump` runs. It keeps what a window would: whether it is shown and the
 //! exit code of a quit. It starts no thread and opens no file, socket or process.
+//! Dropping it waits for the session to end.
 
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use kanata_gui_session::{
-    Event, Instance, Job, LayoutId, Order, Parts, Session, Settings, WindowState,
+    Action, Event, Instance, Job, LayerId, LayoutId, Order, Parts, Session, Settings, WindowState,
 };
 
 /// What the window is, as the orders of the session left it.
@@ -147,6 +148,11 @@ impl Headless {
         self.session.remove_access();
     }
 
+    /// The user asked to undo the setup, keeping or deleting the presets and settings.
+    pub fn undo_setup(&self, delete_data: bool) {
+        self.session.undo_setup(delete_data);
+    }
+
     /// The user asked to run the checks again.
     pub fn check_again(&self) {
         self.session.check_again();
@@ -172,9 +178,74 @@ impl Headless {
         self.session.change_settings(settings);
     }
 
+    /// The user set the port kanata listens on, or went back to the default.
+    pub fn set_port(&self, port: Option<u16>) {
+        self.session.set_port(port);
+    }
+
+    /// The user chose the kanata program at `path`.
+    pub fn choose_kanata(&self, path: &std::path::Path) {
+        self.session.choose_kanata(path.to_owned());
+    }
+
+    /// The user asked to copy the diagnostic report.
+    pub fn copy_diagnostics(&self) {
+        self.session.diagnostics();
+    }
+
     /// The window's size, reported before it closes or Quit is chosen.
     pub fn report_window(&self, state: WindowState) {
         self.session.window_state(state);
+    }
+
+    /// The user set what a key of the shown layer does.
+    pub fn set_key(&self, code: u16, action: Action) {
+        self.session.set_key(code, action);
+    }
+
+    /// The user chose a layer's tab.
+    pub fn show_layer(&self, layer: LayerId) {
+        self.session.show_layer(layer);
+    }
+
+    /// The user added a layer and named it.
+    pub fn add_layer(&self, name: &str) {
+        self.session.add_layer(name.to_owned());
+    }
+
+    /// The user renamed a layer.
+    pub fn rename_layer(&self, layer: LayerId, name: &str) {
+        self.session.rename_layer(layer, name.to_owned());
+    }
+
+    /// The user moved a layer's tab to the place `to`.
+    pub fn move_layer(&self, layer: LayerId, to: usize) {
+        self.session.move_layer(layer, to);
+    }
+
+    /// The user deleted a layer, having answered its question.
+    pub fn delete_layer(&self, layer: LayerId) {
+        self.session.delete_layer(layer);
+    }
+
+    /// The user chose Apply.
+    pub fn apply_changes(&self) {
+        self.session.apply_changes();
+    }
+
+    /// The user chose Discard.
+    pub fn discard_changes(&self) {
+        self.session.discard_changes();
+    }
+
+    /// The user chose Keep.
+    pub fn keep_changes(&self) {
+        self.session.keep_changes();
+    }
+
+    /// The user chose Revert.
+    pub fn revert_changes(&self) {
+        self.session.revert_changes();
     }
 
     /// The user closed the window.
@@ -190,5 +261,13 @@ impl Headless {
     /// The user confirmed the Quit question.
     pub fn confirm_quit(&self) {
         self.session.quit_confirmed();
+    }
+}
+
+impl Drop for Headless {
+    /// Waits for the session to end ([`Session::end`]): a scenario that drops its frontend goes on with no session
+    /// left behind to act on what it does next.
+    fn drop(&mut self) {
+        self.session.end();
     }
 }

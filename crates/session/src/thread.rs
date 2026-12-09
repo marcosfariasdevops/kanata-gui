@@ -1,5 +1,7 @@
 //! The session thread and the threads it starts.
 
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -9,27 +11,50 @@ use std::time::{Duration, Instant};
 
 use kanata_gui_core::activate::{self, Activated, Setup, activate};
 use kanata_gui_core::conflict::{self, ProcessLister};
+use kanata_gui_core::diagnostics::{self, Facts};
+use kanata_gui_core::edits::Edits;
 use kanata_gui_core::first_run::{self, KanataCheck, LayoutCheck, Others};
 use kanata_gui_core::kanata::locate::Located;
 use kanata_gui_core::kanata::tcp::{self, KanataLink};
 use kanata_gui_core::keyboard::{KeyboardView, Mappings};
 use kanata_gui_core::layout::{Layout as Geometry, LayoutId};
+use kanata_gui_core::log;
+use kanata_gui_core::preset::{Action, LayerId};
 use kanata_gui_core::sandbox::UinputSetup;
 use kanata_gui_core::service::{
     Change, Scope, Service, ServiceError, Status, Systemd, SystemdError, UNIT_NAME, UinputAccess,
     UnitChanges,
 };
-use kanata_gui_core::settings::{Settings, Slot, State, WindowState};
+use kanata_gui_core::settings::{Problem, Settings, Slot, State, WindowState};
 use kanata_gui_core::setup::{Outcome, Verb};
 use kanata_gui_core::store::{Loaded, Store};
-use kanata_gui_core::text::Message;
+use kanata_gui_core::text::{self, Message};
 use kanata_gui_core::xkb::Names;
 
-use crate::layout::{Found, Layout};
+use crate::layout::{Found, Layout, Source};
 use crate::parts::{Find, Parts};
 use crate::state::{
-    Access, Checks, Event, KanataState, Link, Notice, Order, QuitNote, StartError, StopError, Unit,
+    Access, Answered, ApplyError, Changes, Checks, Data, Event, KanataState, Link, Notice, Order,
+    QuitNote, Refused, StartError, StopError, Undone, Unit,
 };
+
+mod changes;
+
+/// What the search for the kanata program found, in words for the diagnostic report.
+fn found_message(found: &Located) -> Message {
+    match found {
+        Located::Found {
+            path,
+            version,
+            tcp_server: true,
+            ..
+        } => Message::DiagKanataFound {
+            path: path.display().to_string(),
+            version: version.to_string(),
+        },
+        other => StartError::NoKanata(other.clone()).message(),
+    }
+}
 
 /// How often a link's thread looks whether it should stop.
 const LINK_POLL: Duration = Duration::from_millis(50);
@@ -49,6 +74,12 @@ pub(crate) enum Input {
     Raise(Option<String>),
     /// Run the setup helper with this verb.
     Setup(Verb),
+    /// Undo the setup: the unit, the data when asked, and the groups.
+    Undo {
+        delete_data: bool,
+    },
+    /// Assemble the diagnostic report.
+    Diagnostics,
     /// Run the first-run checks again.
     CheckAgain,
     /// Clear the kanata the settings name, so the bundled one runs.
@@ -57,6 +88,10 @@ pub(crate) enum Input {
     StopOther(String),
     /// Write the physical layout the user picked to the settings.
     PickLayout(LayoutId),
+    /// Set the port kanata listens on; `None` is the default.
+    SetPort(Option<u16>),
+    /// Run the kanata program at this path.
+    ChooseKanata(PathBuf),
     /// The checks' look with this generation ended: what it found, or nothing when its thread ended without an answer.
     Looked(u64, Option<(Located, Others)>),
     /// The stop of another kanata's unit ended.
@@ -67,6 +102,8 @@ pub(crate) enum Input {
     Stopped(Result<(), StopError>),
     /// A run of the setup helper ended.
     SetupEnded(Verb, Outcome),
+    /// Undoing the setup ended.
+    UndoEnded(Undone),
     /// An event of the link with this generation.
     Link(u64, tcp::Event),
     /// The link with this generation closed its events.
@@ -75,6 +112,20 @@ pub(crate) enum Input {
     UnitChanged(u64),
     /// The watch with this generation is over: the bus went away.
     UnitWatchEnded(u64),
+    /// Set what a key of the shown layer does.
+    SetKey(u16, Action),
+    ShowLayer(LayerId),
+    AddLayer(String),
+    RenameLayer(LayerId, String),
+    MoveLayer(LayerId, usize),
+    DeleteLayer(LayerId),
+    Apply,
+    Discard,
+    Keep,
+    Revert,
+    Applied(Result<(Activated, BoxedLink), ApplyError>),
+    /// Keep, Revert or the revert of a lost timer ended; whether it held the unit (a revert does).
+    Answered(Answered, bool),
 }
 
 /// Sends its answer to the session thread, or `fallback` when dropped without one: the thread that holds it
@@ -118,6 +169,14 @@ fn announce(changes: &dyn UnitChanges, generation: u64, stop: &AtomicBool, input
             }
         }
     }
+}
+
+/// What the session does once the start or stop under way ends.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AfterJob {
+    Nothing,
+    /// A change of the port or the kanata program came meanwhile: kanata restarts, if it runs.
+    Restart,
 }
 
 /// A link's thread; dropping this stops it, and with it the link.
@@ -192,12 +251,30 @@ struct Runner<S, E> {
     window: Option<Slot<WindowState>>,
     /// The notice about the kanata program sent last.
     notice: Option<Notice>,
+    /// What the last search for the kanata program found, for the diagnostic report.
+    found: Option<Located>,
     /// The port the link goes to: the one the last start used, or the setting at start-up. A change of the setting
-    /// is for the next start.
+    /// restarts kanata when it runs, and with it the link.
     link_port: u16,
+    /// The active app preset with the user's changes; none for a text preset or none at all.
+    edits: Option<Edits>,
+    /// The layer of the active preset the keyboard view shows and a key change changes; none for the base layer.
+    shown_layer: Option<LayerId>,
+    /// The changes as they are now, and as they were sent last.
+    changes: Changes,
+    changes_sent: Option<Changes>,
+    /// When a record whose timer was lost was last reverted here.
+    orphan_tried: Option<Instant>,
+    /// What to do once the start or stop under way ends.
+    after_job: AfterJob,
 }
 
-pub(crate) fn spawn<S, E>(parts: Parts<S>, input: Sender<Input>, inputs: Receiver<Input>, emit: E)
+pub(crate) fn spawn<S, E>(
+    parts: Parts<S>,
+    input: Sender<Input>,
+    inputs: Receiver<Input>,
+    emit: E,
+) -> thread::JoinHandle<()>
 where
     S: Systemd + Send + Sync + 'static,
     E: Fn(Event) + Send + 'static,
@@ -212,11 +289,14 @@ where
         processes: parts.processes,
         uid: parts.uid,
         dirs: parts.dirs,
+        home: parts.home,
         layout: parts.layout,
         default_port: parts.default_port,
         tick: parts.tick,
         safety: parts.safety,
         wait: parts.wait,
+        ctl: parts.ctl,
+        monotonic: parts.monotonic,
         journal_lines: parts.journal_lines,
     };
     thread::spawn(move || {
@@ -261,13 +341,20 @@ where
             polled: Instant::now(),
             journal_stale: true,
             link_port,
+            edits: None,
+            shown_layer: None,
+            changes: Changes::default(),
+            changes_sent: None,
+            orphan_tried: None,
+            after_job: AfterJob::Nothing,
             notice: None,
+            found: None,
             settings,
             remembered,
             window,
         };
         runner.run(&inputs);
-    });
+    })
 }
 
 impl<S, E> Runner<S, E>
@@ -288,12 +375,15 @@ where
         .into_iter()
         .flatten()
         {
-            (self.emit)(Event::SettingsProblem(problem.clone()));
+            self.settings_problem(problem.clone());
         }
+        (self.emit)(Event::DefaultPort(self.parts.default_port));
         (self.emit)(Event::Settings(self.settings.value().clone()));
         self.read_preset();
         self.watch_layout(true);
         self.publish_keyboard();
+        self.follow_countdown();
+        self.publish_changes();
         self.read_access();
         // the first checks are whole before the window shows, so the frontend knows whether its main page waits; the look
         // is bounded by the search's timeout per candidate and the bus's own, and nothing is served before the window shows
@@ -307,6 +397,7 @@ where
             self.parts.uid,
         );
         self.kanata_check = KanataCheck::new(found.clone(), chosen.is_some());
+        self.note_found(&found);
         self.others = others;
         self.publish_checks();
         if let Some(window) = &self.window {
@@ -327,9 +418,11 @@ where
                 self.ticked = Instant::now();
                 self.follow_unit();
                 self.watch_layout(false);
+                self.follow_countdown();
             }
             self.publish();
             self.publish_keyboard();
+            self.publish_changes();
             self.publish_checks();
         }
     }
@@ -384,6 +477,15 @@ where
         });
     }
 
+    /// Keeps what a look found for the diagnostic report, and logs it.
+    fn note_found(&mut self, found: &Located) {
+        log::info(&format!(
+            "kanata program: {}",
+            text::english(&found_message(found))
+        ));
+        self.found = Some(found.clone());
+    }
+
     /// Takes what the look with `generation` found, when it is the last one; `None` keeps what the one before found.
     fn looked(&mut self, generation: u64, found: Option<(Located, Others)>) {
         if generation != self.look {
@@ -393,6 +495,7 @@ where
         if let Some((found, others)) = found {
             let chosen = self.settings.value().kanata.is_some();
             self.kanata_check = KanataCheck::new(found.clone(), chosen);
+            self.note_found(&found);
             self.others = others;
             self.tell_installation(&found);
         }
@@ -471,10 +574,33 @@ where
     /// can read, leaves none, and the view shows every key as its cap says, as the default preset would.
     fn read_preset(&mut self) {
         let wanted = self.remembered.value().active_preset.clone();
-        self.preset = Store::open(&self.parts.dirs.config).ok().and_then(|store| {
+        let read = Store::open(&self.parts.dirs.config).ok().and_then(|store| {
             let name = store.resolve_active(wanted.as_deref()).ok()??;
-            store.load(&name).ok()
+            store.load(&name).ok().map(|loaded| (name, loaded))
         });
+        // a change on trial keeps its edits, which Keep saves; changes to the same preset are kept too: a start or a
+        // revert does not drop what the user did
+        if self.changes.busy || self.changes.revert_in.is_some() {
+            self.preset = read.map(|(_, loaded)| loaded);
+            self.keyboard_stale = true;
+            return;
+        }
+        let edits = self.edits.take();
+        self.edits = if let Some((name, Loaded::App(preset))) = &read {
+            // another preset shows its base layer first
+            if edits.as_ref().is_none_or(|edits| edits.name() != name) {
+                self.shown_layer = None;
+            }
+            match edits {
+                Some(edits) if edits.name() == name && edits.is_dirty() => Some(edits),
+                _ => Some(Edits::new(name.clone(), preset.clone())),
+            }
+        } else {
+            self.shown_layer = None;
+            None
+        };
+        self.forget_missing_layer();
+        self.preset = read.map(|(_, loaded)| loaded);
         self.keyboard_stale = true;
     }
 
@@ -488,16 +614,23 @@ where
         };
         self.keyboard_stale = false;
         let chosen = self.layout_check().current();
-        let (geometry, mappings) = match &self.preset {
-            Some(Loaded::App(preset)) => (
+        let (geometry, mappings) = match (&self.preset, &self.edits) {
+            (Some(Loaded::App(_)), Some(edits)) => (
+                edits.edited().layout,
+                Mappings::Preset {
+                    preset: edits.edited(),
+                    layer: self.shown_layer,
+                },
+            ),
+            (Some(Loaded::App(preset)), None) => (
                 preset.layout,
                 Mappings::Preset {
                     preset,
-                    live_layer: self.state.layer.as_deref(),
+                    layer: self.shown_layer,
                 },
             ),
-            Some(Loaded::Text(_)) => (chosen, Mappings::Text),
-            None => (chosen, Mappings::Identity),
+            (Some(Loaded::Text(_)), _) => (chosen, Mappings::Text),
+            (None, _) => (chosen, Mappings::Identity),
         };
         let view = KeyboardView::new(&Geometry::builtin(geometry), &labels.labels, mappings);
         if self.keyboard.as_ref() != Some(&view) {
@@ -523,15 +656,58 @@ where
         }
     }
 
+    /// Makes `settings` the settings, unless the port they name is one another program listens on. A new port or kanata
+    /// program restarts a kanata that runs, so the unit is rewritten with it; a new program is looked at again.
     fn change_settings(&mut self, settings: Settings) {
         let new_kanata = settings.kanata != self.settings.value().kanata;
+        let port = settings.port.unwrap_or(self.parts.default_port);
+        let new_port = port != self.port();
+        // the kanata that runs holds the port it was started on, so going back to it is not a conflict
+        let ours = self.state.unit.is_up() && port == self.link_port;
+        if new_port && !ours && activate::port_in_use(port) {
+            (self.emit)(Event::SettingsRefused(Refused::PortTaken(port)));
+            (self.emit)(Event::Settings(self.settings.value().clone()));
+            return;
+        }
         if let Err(problem) = self.settings.set(settings) {
-            (self.emit)(Event::SettingsProblem(problem));
+            self.settings_problem(problem);
         }
         (self.emit)(Event::Settings(self.settings.value().clone()));
         self.read_preset();
         if new_kanata {
             self.look_again();
+        }
+        if new_port || new_kanata {
+            self.restart_if_up();
+        }
+    }
+
+    /// One setting changed, the others kept.
+    fn change_one(&mut self, input: Input) {
+        let mut settings = self.settings.value().clone();
+        match input {
+            Input::UseBundledKanata => settings.kanata = None,
+            Input::PickLayout(layout) => settings.layout = Some(layout),
+            Input::SetPort(port) => settings.port = port,
+            Input::ChooseKanata(path) => settings.kanata = Some(path),
+            _ => return,
+        }
+        self.change_settings(settings);
+    }
+
+    /// Restarts kanata when it runs, so the unit takes the settings; after the start or stop under way, if there is one.
+    fn restart_if_up(&mut self) {
+        if self.state.busy {
+            self.after_job = AfterJob::Restart;
+        } else if self.state.unit.is_up() {
+            self.start();
+        }
+    }
+
+    /// Restarts kanata for a change of the settings that came while a start or stop was under way.
+    fn restart_pending_change(&mut self) {
+        if std::mem::replace(&mut self.after_job, AfterJob::Nothing) == AfterJob::Restart {
+            self.restart_if_up();
         }
     }
 
@@ -541,7 +717,7 @@ where
             active_preset: Some(preset.to_owned()),
         };
         if let Err(problem) = self.remembered.set(state) {
-            (self.emit)(Event::SettingsProblem(problem));
+            self.settings_problem(problem);
         }
     }
 
@@ -560,8 +736,41 @@ where
             reported
         };
         if let Err(problem) = window.set(remembered) {
-            (self.emit)(Event::SettingsProblem(problem));
+            self.settings_problem(problem);
         }
+    }
+
+    /// The diagnostic report, from what the session holds now: nothing is read anew, so it is made at once.
+    fn diagnostics(&self) -> String {
+        let words = self.state.words();
+        let facts = Facts {
+            flatpak: self.parts.sandbox.is_flatpak(),
+            kanata: self
+                .found
+                .as_ref()
+                .map_or(Message::DiagKanataSearching, found_message),
+            unit: words.unit,
+            failure: words.failure,
+            link: words.link,
+            layer: words.layer,
+            access: self.access.message(),
+            preset: self.remembered.value().active_preset.clone(),
+            settings: self.settings.value().clone(),
+            layout_source: self
+                .labels
+                .as_ref()
+                .map_or(Source::Fallback, |layout| layout.source)
+                .report(),
+            journal: words.journal,
+        };
+        let home = (!self.parts.home.as_os_str().is_empty()).then_some(self.parts.home.as_path());
+        diagnostics::report(&facts, home)
+    }
+
+    /// Logs a file that cannot be trusted or written, and tells the frontend.
+    fn settings_problem(&self, problem: Problem) {
+        log::warn(&problem.to_string());
+        (self.emit)(Event::SettingsProblem(problem));
     }
 
     fn service(&self) -> Service<Arc<S>> {
@@ -580,54 +789,36 @@ where
             Input::Raise(token) => (self.emit)(Event::Window(Order::Raise(token))),
             Input::QuitConfirmed => (self.emit)(Event::Window(Order::Quit { code: 0 })),
             Input::Setup(verb) => self.set_up(verb),
+            Input::Undo { delete_data } => self.undo(delete_data),
+            Input::UndoEnded(undone) => self.undone(undone),
+            Input::Diagnostics => (self.emit)(Event::Diagnostics(self.diagnostics())),
             Input::CheckAgain => {
                 self.stop_failed = None;
                 self.look_again();
             }
-            Input::UseBundledKanata => self.change_settings(Settings {
-                kanata: None,
-                ..self.settings.value().clone()
-            }),
-            Input::PickLayout(layout) => self.change_settings(Settings {
-                layout: Some(layout),
-                ..self.settings.value().clone()
-            }),
+            Input::UseBundledKanata
+            | Input::PickLayout(_)
+            | Input::SetPort(_)
+            | Input::ChooseKanata(_) => self.change_one(input),
             Input::StopOther(unit) => self.stop_other(unit),
             Input::Looked(generation, found) => self.looked(generation, found),
-            Input::OtherStopped(unit, result) => {
-                self.stopping = false;
-                self.stop_failed = result.err().map(|e| Message::CheckStopFailed {
-                    unit,
-                    detail: e.to_string(),
-                });
-                self.look_again();
-            }
+            Input::OtherStopped(unit, result) => self.other_stopped(unit, result),
             Input::SetupEnded(verb, outcome) => {
                 self.access.busy = false;
                 self.read_access();
                 (self.emit)(Event::SetupEnded { verb, outcome });
             }
-            Input::Started(result) => {
-                self.state.busy = false;
-                let result = result.map(|(activated, link)| {
-                    self.remember(&activated.preset);
-                    self.read_preset();
-                    self.adopt(link);
-                    self.state.link = Link::Connected {
-                        version: activated.version.clone(),
-                    };
-                    self.state.layer = Some(activated.layer.clone());
-                    activated
-                });
-                self.poll();
-                self.publish();
-                (self.emit)(Event::Started(result));
-            }
+            Input::Started(result) => self.started(result),
             Input::Stopped(result) => {
+                match &result {
+                    Ok(()) => log::info("stopped kanata"),
+                    Err(e) => log::error(&format!("stop failed: {e}")),
+                }
                 self.state.busy = false;
                 self.poll();
                 self.publish();
                 (self.emit)(Event::Stopped(result));
+                self.restart_pending_change();
             }
             Input::Link(generation, event) => {
                 if self.is_current(generation) {
@@ -652,6 +843,18 @@ where
                     self.watch = None;
                 }
             }
+            input @ (Input::SetKey(..)
+            | Input::ShowLayer(_)
+            | Input::AddLayer(_)
+            | Input::RenameLayer(..)
+            | Input::MoveLayer(..)
+            | Input::DeleteLayer(_)
+            | Input::Apply
+            | Input::Discard
+            | Input::Keep
+            | Input::Revert
+            | Input::Applied(_)
+            | Input::Answered(..)) => self.handle_changes(input),
             Input::LinkEnded(generation) => {
                 // the next poll makes a new one if kanata is up
                 if self.is_current(generation) {
@@ -659,6 +862,31 @@ where
                 }
             }
         }
+    }
+
+    /// A start ended.
+    fn started(&mut self, result: Result<(Activated, BoxedLink), StartError>) {
+        match &result {
+            Ok((activated, _)) => {
+                log::info(&format!("started kanata on preset {}", activated.preset));
+            }
+            Err(e) => log::error(&format!("start failed: {e}")),
+        }
+        self.state.busy = false;
+        let result = result.map(|(activated, link)| {
+            self.remember(&activated.preset);
+            self.read_preset();
+            self.adopt(link);
+            self.state.link = Link::Connected {
+                version: activated.version.clone(),
+            };
+            self.state.layer = Some(activated.layer.clone());
+            activated
+        });
+        self.poll();
+        self.publish();
+        (self.emit)(Event::Started(result));
+        self.restart_pending_change();
     }
 
     /// Reads the keyboard access anew and sends it.
@@ -674,7 +902,10 @@ where
             return;
         }
         if let UinputSetup::HostCommands(commands) = &self.access.setup {
-            let outcome = Outcome::OnHost(commands.clone());
+            let outcome = match (verb, self.parts.sandbox.uinput_removal_on_host()) {
+                (Verb::Remove, Some(removal)) => Outcome::OnHostRemoval(removal),
+                _ => Outcome::OnHost(commands.clone()),
+            };
             (self.emit)(Event::SetupEnded { verb, outcome });
             return;
         }
@@ -691,12 +922,85 @@ where
         thread::spawn(move || answer.send(Input::SetupEnded(verb, setup(verb))));
     }
 
+    /// Takes the end of the stop of another kanata's unit: why it failed, if it did, and the checks run again.
+    fn other_stopped(&mut self, unit: String, result: Result<(), SystemdError>) {
+        self.stopping = false;
+        self.stop_failed = result.err().map(|e| Message::CheckStopFailed {
+            unit,
+            detail: e.to_string(),
+        });
+        self.look_again();
+    }
+
+    /// Takes the end of an undo: what it left is read again, and the frontend is told.
+    fn undone(&mut self, undone: Undone) {
+        self.state.busy = false;
+        self.access.busy = false;
+        self.poll();
+        self.publish();
+        if undone.data == Data::Deleted {
+            // why: reading the store would make its directory again
+            self.preset = None;
+            self.keyboard_stale = true;
+        } else {
+            self.read_preset();
+        }
+        self.publish_keyboard();
+        self.read_access();
+        (self.emit)(Event::Undone(undone));
+    }
+
+    /// Undoes the setup on its own thread: the unit, then the presets and settings when asked, then the groups, whose
+    /// helper waits for the user's password. Each step runs whatever the one before it did.
+    fn undo(&mut self, delete_data: bool) {
+        if self.access.busy || self.state.busy {
+            return;
+        }
+        self.access.busy = true;
+        self.state.busy = true;
+        self.journal_stale = true;
+        self.drop_link();
+        self.publish();
+        (self.emit)(Event::Access(self.access.clone()));
+        let service = self.service();
+        let setup = self.parts.setup.clone();
+        let on_host = self.parts.sandbox.uinput_removal_on_host();
+        let dirs = [
+            Some(self.parts.dirs.config.clone()),
+            Some(self.parts.dirs.state.clone()),
+            self.parts.dirs.window.clone(),
+        ];
+        let answer = Answer {
+            input: self.input.clone(),
+            fallback: Some(Input::UndoEnded(Undone {
+                unit: Err(Arc::new(ServiceError::Io(io::Error::other(
+                    "the undo's thread ended without an answer",
+                )))),
+                data: Data::Kept,
+                access: Outcome::Failed("the undo's thread ended without an answer".to_owned()),
+            })),
+        };
+        thread::spawn(move || {
+            let unit = service.uninstall().map_err(Arc::new);
+            let data = if delete_data {
+                delete_all(dirs.into_iter().flatten())
+            } else {
+                Data::Kept
+            };
+            let access = on_host.map_or_else(|| setup(Verb::Remove), Outcome::OnHostRemoval);
+            answer.send(Input::UndoEnded(Undone { unit, data, access }));
+        });
+    }
+
     /// Quits at once when kanata surely does not run, and asks first otherwise.
     fn quit(&mut self) {
         // the last poll may be a tick old
         self.poll();
         self.publish();
-        let order = if !self.state.quit_leaves_kanata() {
+        let unapplied = self.changes.unapplied && self.changes.revert_in.is_none();
+        let order = if unapplied {
+            Order::ConfirmQuit(QuitNote::UnappliedChanges)
+        } else if !self.state.quit_leaves_kanata() {
             Order::Quit { code: 0 }
         } else if self.state.busy || matches!(self.state.unit, Unit::Unknown | Unit::Unreachable(_))
         {
@@ -709,7 +1013,8 @@ where
 
     /// Starts kanata on its own thread: the activation waits on systemd and on kanata.
     fn start(&mut self) {
-        if self.state.busy {
+        // a start runs the stored preset, which would drop a change on trial that Keep then saves
+        if self.state.busy || self.changes.busy || self.changes.revert_in.is_some() {
             return;
         }
         self.state.busy = true;
@@ -837,18 +1142,17 @@ where
         let (generation, input) = (self.generation, self.input.clone());
         thread::spawn(move || {
             while !stop.load(Ordering::Relaxed) {
-                match link.events().recv_timeout(LINK_POLL) {
-                    Ok(event) => {
-                        if input.send(Input::Link(generation, event)).is_err() {
-                            break;
-                        }
-                    }
-                    Err(RecvTimeoutError::Timeout) => {}
+                let go_on = match link.events().recv_timeout(LINK_POLL) {
+                    Ok(event) => input.send(Input::Link(generation, event)).is_ok(),
+                    Err(RecvTimeoutError::Timeout) => true,
                     Err(RecvTimeoutError::Disconnected) => {
                         // why: a failed send means the session was dropped, and nobody is left to tell
                         input.send(Input::LinkEnded(generation)).ok();
-                        break;
+                        false
                     }
+                };
+                if !go_on {
+                    break;
                 }
             }
         });
@@ -887,13 +1191,32 @@ where
     /// Sends kanata's state when it changed since it was last sent.
     fn publish(&mut self) {
         if self.published.as_ref() != Some(&self.state) {
-            if self.published.as_ref().map(|p| &p.layer) != Some(&self.state.layer) {
-                self.keyboard_stale = true;
+            if self.published.as_ref().map(|p| &p.unit) != Some(&self.state.unit) {
+                log::info(&format!(
+                    "unit: {}",
+                    text::english(&self.state.unit.message())
+                ));
             }
             self.published = Some(self.state.clone());
             (self.emit)(Event::Kanata(self.state.clone()));
         }
     }
+}
+
+/// Deletes the directories, each with what is in it; one that is not there is already gone. Every one is tried, and the
+/// first failure is reported.
+fn delete_all(dirs: impl Iterator<Item = PathBuf>) -> Data {
+    let mut failed = None;
+    for dir in dirs {
+        match fs::remove_dir_all(&dir) {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => {
+                failed.get_or_insert_with(|| format!("{}: {e}", dir.display()));
+            }
+        }
+    }
+    failed.map_or(Data::Deleted, Data::Failed)
 }
 
 /// Looks for the kanata a start would run (`chosen` is the one the settings name) and for other kanata. Both block: the

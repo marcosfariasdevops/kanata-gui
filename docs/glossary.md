@@ -9,7 +9,7 @@ The words the UI uses, spelled as this table spells them: in a message ([ADR 001
 | **kanata** | The program that remaps the keyboard, which the app drives. Always lower case in a sentence, as upstream writes it; the app is Kanata (capitalized) only as the name of the window. | Daemon, Backend, Engine | kanata |
 | **Preset** | A named set of remappings the app keeps and the user picks, one at a time. The app turns it into a config for kanata. | Profile, Setup, Scheme, Keymap | predefinição |
 | **Config** | The text kanata reads: a file in its own language ([kanata](kanata.md)). A preset made by the app generates one; a preset written as text is one. | Script, Settings file | configuração |
-| **Layer** | A set of keys that is active at a time; kanata holds one active layer and the app shows its name. The name is the user's own and is shown as it is. | Mode, Page, Level | camada |
+| **Layer** | A set of keys that is active at a time; kanata holds one active layer and the app shows its name. A preset's layers are tabs above the keyboard, the base layer first: the one kanata starts in. The name is the user's own and is shown as it is. | Mode, Page, Level | camada |
 | **Action** | What a key does when pressed: a key code, a layer change, a tap-hold, a macro. | Function, Command, Binding | ação |
 | **Tap** | A press that is released before the hold time: the first of the two actions of a tap-hold. | Click, Press (alone), Short press | toque |
 | **Hold** | A press kept down past the hold time: the second action of a tap-hold. | Long press, Press and hold | manter pressionada |

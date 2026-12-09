@@ -26,7 +26,7 @@ jobs:
       # why: the base stage of .forgejo/ci.Containerfile: no Qt, no KDE, no GTK, so a shared crate that started to need a toolkit
       # fails to build here (ADR 0008). Built on the runner's host by scripts/ci/image.sh with every other stage and the dev
       # toolbox's image. The tag is that file's hash: after a change to it, sh scripts/ci/image.sh --pin rewrites every workflow's tags
-      image: localhost/kanata-gui-ci-base:962c166288c7
+      image: localhost/kanata-gui-ci-base:a0d81da12499
     env:
       # why: the runner's cache volume keeps the registry and the compiler cache between jobs, and each job's build of each pull request
       # in a directory of its own, TARGET_DIR, which the target step links to /ci-target (scripts/ci/target.sh).
@@ -70,6 +70,9 @@ jobs:
         run: sh scripts/check/lint.sh
       - name: docs
         run: sh scripts/check/docs.sh
+      # why: every tracked file's licence and copyright holder (REUSE.toml, LICENSES/); docs need them too
+      - name: reuse
+        run: sh scripts/check/reuse.sh
       # why: a change to the documentation alone builds nothing (scripts/ci/changes.sh), and the boundary, install and scripts checks below,
       # which read no documentation, skip it too; the checks above and i18n (it reads docs/glossary.md) run on every change
       - name: changes
@@ -94,7 +97,13 @@ jobs:
         # the current time once it is held, or cargo would judge them by mtime against that run's newer dep-info (scripts/ci/target.sh).
         # flock -o: the sccache server the first compile starts outlives the step and would otherwise inherit the lock's descriptor and
         # hold it until its idle timeout (10 min), stalling the next cargo step
-        run: flock -o "$TARGET_DIR.lock" sh -c 'git ls-files -z | xargs -0 touch -- && CARGO_TARGET_DIR=/ci-target sh scripts/check/rust.sh shared'
+        # NO_TESTS=1: the tests step below runs the tests, once, under coverage
+        run: flock -o "$TARGET_DIR.lock" sh -c 'git ls-files -z | xargs -0 touch -- && NO_TESTS=1 CARGO_TARGET_DIR=/ci-target sh scripts/check/rust.sh shared'
+      # why: the shared crates' tests, once, under coverage: pass or fail, and the line coverage of crates/core with its floor
+      # (docs/testing.md); then their doctests, which cargo-llvm-cov does not run. The same lock and touch as the rust step
+      - name: tests
+        if: ${{ steps.changes.outputs.run == 'true' && !startsWith(github.event.pull_request.title, 'WIP:') }}
+        run: flock -o "$TARGET_DIR.lock" sh -c 'git ls-files -z | xargs -0 touch -- && CARGO_TARGET_DIR=/ci-target sh scripts/check/coverage.sh'
       # why: the setup helper run for real (scripts/check/setup.sh, ADR 0014): it changes /etc/group, which only a throwaway container run
       # as root may, as this job's is. The rust step's tests do not build the binary itself
       - name: setup
@@ -121,6 +130,11 @@ jobs:
       - name: scripts
         if: ${{ steps.changes.outputs.run == 'true' && !startsWith(github.event.pull_request.title, 'WIP:') }}
         run: sh scripts/check/scripts.sh
+      # why: advisories, licences and sources of the crates (deny.toml); the advisory database is fetched into the cached CARGO_HOME.
+      # A RUSTSEC published after a merge is caught by the advisories job of .forgejo/workflows/schedule.yml
+      - name: deps
+        if: ${{ steps.changes.outputs.run == 'true' && !startsWith(github.event.pull_request.title, 'WIP:') }}
+        run: cargo deny --locked check
       # why: the compiler cache's hits and misses, to read how much a run reused
       - name: cache
         if: ${{ always() && steps.target.outcome == 'success' }}
@@ -135,7 +149,7 @@ jobs:
     timeout-minutes: 20
     container:
       # why: the kde stage of .forgejo/ci.Containerfile (see the check job's image)
-      image: localhost/kanata-gui-ci-kde:962c166288c7
+      image: localhost/kanata-gui-ci-kde:a0d81da12499
     # why: as the check job's (the same compiler, so the same cache)
     env:
       CARGO_HOME: /ci-cache/cargo-home

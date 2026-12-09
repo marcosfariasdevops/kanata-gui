@@ -11,11 +11,13 @@ use std::time::Duration;
 use crate::{Chain, GnomeSource, KdeSource, LayoutSource, SystemDefaultSource, TIMEOUT};
 use kanata_gui_core::about;
 use kanata_gui_core::conflict::{ProcFs, ProcessLister};
-use kanata_gui_core::kanata::locate::{Located, Version, candidates, locate};
+use kanata_gui_core::kanata::locate::{BundledProblem, Located, Version, candidates, locate};
 use kanata_gui_core::kanata::tcp::{KanataLink, TcpLink, Timing};
+use kanata_gui_core::revert;
 use kanata_gui_core::sandbox::{FLATPAK_INFO, Sandbox};
 use kanata_gui_core::service::dbus::DbusSystemd;
 use kanata_gui_core::service::{UinputAccess, default_port, uinput_access};
+use kanata_gui_core::settings::{Settings, Slot};
 use kanata_gui_core::setup::{self, Outcome, Verb};
 
 /// Where the package installs the bundled kanata ([ADR 0015](../../../docs/adr/0015-packaging.md)). A build for
@@ -111,6 +113,8 @@ pub struct Parts<S> {
     /// The user's id, which tells their processes from someone else's.
     pub uid: u32,
     pub dirs: Dirs,
+    /// The user's home directory, which the diagnostic report writes as `~`; empty for none.
+    pub home: PathBuf,
     /// The active keyboard layout; read on every poll.
     pub layout: Arc<dyn LayoutSource>,
     /// The TCP port kanata listens on, on 127.0.0.1, while the settings name none.
@@ -121,6 +125,10 @@ pub struct Parts<S> {
     pub safety: Duration,
     /// How long a start waits for kanata to report its layer.
     pub wait: Duration,
+    /// `kanata-gui-ctl`, which the revert timer runs ([ADR 0012](../../../docs/adr/0012-revert-outlives-the-app.md)).
+    pub ctl: PathBuf,
+    /// The time on `CLOCK_MONOTONIC`, the clock of the revert timer's next elapse.
+    pub monotonic: Arc<dyn Fn() -> Duration + Send + Sync>,
     /// How many journal lines a failed unit carries.
     pub journal_lines: usize,
 }
@@ -157,6 +165,7 @@ impl Parts<DbusSystemd> {
             dirs
         };
         let proc_status = fs::read_to_string("/proc/self/status").unwrap_or_default();
+        let home_dir = home.clone();
         let layout = system_layout(&sandbox, &dirs);
         Self {
             systemd: DbusSystemd::new(sandbox.clone()),
@@ -167,27 +176,101 @@ impl Parts<DbusSystemd> {
                     Timing::default(),
                 ))
             }),
-            kanata: Arc::new(move |chosen| {
-                let found = candidates(
-                    &env::var_os("PATH").unwrap_or_default(),
-                    Some(&home),
-                    chosen,
-                    Some(Path::new(BUNDLED_KANATA)),
-                );
-                locate(&found, &Version::minimum())
-            }),
+            kanata: system_kanata(home_dir.clone()),
             uinput: Arc::new(system_uinput),
             setup: Arc::new(setup::run),
             processes: Arc::new(ProcFs::new(PathBuf::from("/proc"))),
             uid: uid(&proc_status),
             dirs,
+            home,
             layout,
             default_port: default_port(uid(&proc_status)),
             tick: TICK,
             safety: SAFETY,
             wait: WAIT,
+            ctl: PathBuf::from(revert::CTL_PATH),
+            monotonic: Arc::new(revert::monotonic_now),
             journal_lines: JOURNAL_LINES,
         }
+    }
+}
+
+/// What `<frontend> --version` prints: the frontend and the app's version, then the kanata a start would run (the one the
+/// settings name, else the bundled one, else the one on `PATH` or in `~/.cargo/bin`) with its version and path, or why
+/// there is none. It runs the candidates, as a start does; the package's try reads it (`scripts/package/try.sh`).
+/// It starts nothing else of [`Parts::system`] (no bus, no layout source).
+#[must_use]
+pub fn version(frontend: &str) -> String {
+    let home = PathBuf::from(env::var_os("HOME").unwrap_or_default());
+    let dirs = Dirs::xdg(
+        &home,
+        env::var_os("XDG_CONFIG_HOME").map(PathBuf::from),
+        env::var_os("XDG_STATE_HOME").map(PathBuf::from),
+    );
+    let settings = Slot::<Settings>::open(&dirs.config);
+    let located = system_kanata(home)(settings.value().kanata.as_deref());
+    version_text(frontend, about::VERSION, &located)
+}
+
+/// The kanata the settings name, else the bundled one ([`BUNDLED_KANATA`]), else the one on `PATH` or in
+/// `~/.cargo/bin` of the user whose home is `home`.
+fn system_kanata(home: PathBuf) -> Find {
+    Arc::new(move |chosen| {
+        let found = candidates(
+            &env::var_os("PATH").unwrap_or_default(),
+            Some(&home),
+            chosen,
+            Some(Path::new(BUNDLED_KANATA)),
+        );
+        locate(&found, &Version::minimum())
+    })
+}
+
+/// The lines of [`version`], one per line and each ending in a newline: `<frontend> <version>`, then
+/// `kanata <version> <path>` for a usable kanata (and `bundled kanata: <problem>` when the bundled one was passed
+/// over), or `kanata: <problem>`.
+fn version_text(frontend: &str, app: &str, located: &Located) -> String {
+    let kanata = match located {
+        Located::Found {
+            path,
+            version,
+            bundled_problem,
+            ..
+        } => {
+            let line = format!("kanata {version} {}\n", path.display());
+            match bundled_problem {
+                Some(problem) => format!("{line}bundled kanata: {}\n", bundled_text(problem)),
+                None => line,
+            }
+        }
+        Located::NotFound { searched } => {
+            let searched: Vec<String> = searched.iter().map(|p| p.display().to_string()).collect();
+            format!("kanata: none found in {}\n", searched.join(", "))
+        }
+        Located::TooOld {
+            path,
+            version,
+            minimum,
+        } => format!(
+            "kanata {version} {}: older than {minimum}\n",
+            path.display()
+        ),
+        Located::Broken { path, reason } => format!("kanata: {}: {reason}\n", path.display()),
+        Located::BrokenInstall(problem) => format!("bundled kanata: {}\n", bundled_text(problem)),
+    };
+    format!("{frontend} {app}\n{kanata}")
+}
+
+/// Why the bundled kanata was not used, after its path.
+fn bundled_text(problem: &BundledProblem) -> String {
+    match problem {
+        BundledProblem::Missing { path } => format!("{}: missing", path.display()),
+        BundledProblem::TooOld {
+            path,
+            version,
+            minimum,
+        } => format!("{} {version}: older than {minimum}", path.display()),
+        BundledProblem::Broken { path, reason } => format!("{}: {reason}", path.display()),
     }
 }
 
@@ -252,6 +335,77 @@ mod tests {
         assert_eq!(d.window, None);
         let d = d.with_window("kanata-gui-kde");
         assert_eq!(d.window.as_deref(), Some(Path::new("/s/kanata-gui-kde")));
+    }
+
+    fn version_of(text: &str) -> Version {
+        Version::from_output(text).expect("a version")
+    }
+
+    #[test]
+    fn version_names_the_frontend_and_the_located_kanata() {
+        let found = Located::Found {
+            path: BUNDLED_KANATA.into(),
+            version: version_of("kanata 1.12.0"),
+            tcp_server: true,
+            bundled_problem: None,
+        };
+        assert_eq!(
+            version_text("kanata-gui-kde", "0.1.0", &found),
+            format!("kanata-gui-kde 0.1.0\nkanata 1.12.0 {BUNDLED_KANATA}\n")
+        );
+    }
+
+    #[test]
+    fn version_reports_a_passed_over_bundled_kanata() {
+        let found = Located::Found {
+            path: "/usr/bin/kanata".into(),
+            version: version_of("kanata 1.12.0"),
+            tcp_server: true,
+            bundled_problem: Some(BundledProblem::Missing {
+                path: "/b/kanata".into(),
+            }),
+        };
+        assert_eq!(
+            version_text("kanata-gui-kde", "0.1.0", &found),
+            "kanata-gui-kde 0.1.0\nkanata 1.12.0 /usr/bin/kanata\nbundled kanata: /b/kanata: missing\n"
+        );
+        let broken = Located::BrokenInstall(BundledProblem::TooOld {
+            path: "/b/kanata".into(),
+            version: version_of("kanata 1.0.0"),
+            minimum: version_of("kanata 1.12.0"),
+        });
+        assert_eq!(
+            version_text("f", "1", &broken),
+            "f 1\nbundled kanata: /b/kanata 1.0.0: older than 1.12.0\n"
+        );
+    }
+
+    #[test]
+    fn version_says_why_there_is_no_kanata() {
+        let none = Located::NotFound {
+            searched: vec!["/a/kanata".into(), "/b/kanata".into()],
+        };
+        assert_eq!(
+            version_text("f", "1", &none),
+            "f 1\nkanata: none found in /a/kanata, /b/kanata\n"
+        );
+        let old = Located::TooOld {
+            path: "/a/kanata".into(),
+            version: version_of("kanata 1.0.0"),
+            minimum: version_of("kanata 1.12.0"),
+        };
+        assert_eq!(
+            version_text("f", "1", &old),
+            "f 1\nkanata 1.0.0 /a/kanata: older than 1.12.0\n"
+        );
+        let broken = Located::Broken {
+            path: "/a/kanata".into(),
+            reason: "exit 1".to_owned(),
+        };
+        assert_eq!(
+            version_text("f", "1", &broken),
+            "f 1\nkanata: /a/kanata: exit 1\n"
+        );
     }
 
     #[test]

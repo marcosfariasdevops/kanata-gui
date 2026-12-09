@@ -16,9 +16,9 @@ use kanata_gui_core::store::Store;
 
 use crate::fake::{FakeLayout, World, hold};
 use crate::{
-    Access, Chain, Event, Found, Job, KanataState, KeyboardView, LayoutSource, Link, Offer, Order,
-    Parts, QuitNote, Session, Settings, SetupOutcome, Source, StartError, UinputAccess,
-    UinputSetup, Unit, Verb, WindowState,
+    Access, Chain, Data, Event, Found, Job, KanataState, KeyboardView, LayoutSource, Link, Offer,
+    Order, Parts, QuitNote, Session, Settings, SetupOutcome, Source, StartError, UinputAccess,
+    UinputSetup, Undone, Unit, Verb, WindowState,
 };
 use kanata_gui_core::text::Message;
 use kanata_gui_core::xkb::Names;
@@ -546,7 +546,7 @@ impl Ui {
 }
 
 #[test]
-fn the_keyboard_follows_the_layout_and_shows_the_active_preset_on_kanatas_layer() {
+fn the_keyboard_follows_the_layout_and_shows_the_active_preset_on_the_shown_layer() {
     const KEY_H: u16 = 35;
     const KEY_LEFT: u16 = 105;
     let world = World::new(goes_to_nav);
@@ -568,10 +568,14 @@ fn the_keyboard_follows_the_layout_and_shows_the_active_preset_on_kanatas_layer(
     assert_eq!(first.layer.as_deref(), Some("base"));
     assert!(first.keys.iter().all(|k| !k.remapped));
 
+    // kanata's layer does not choose the shown one (#22 follows it, when asked)
     ui.session.start_kanata();
+    ui.state("kanata on nav", |s| s.layer.as_deref() == Some("nav"));
+    ui.session.show_layer(LayerId(1));
     let nav = ui.keyboard("the layer nav", |v| v.layer.as_deref() == Some("nav"));
     let h = nav.keys.iter().find(|k| k.code == KEY_H).unwrap();
-    assert!(h.remapped);
+    assert!(h.remapped && !h.transparent);
+    assert!(nav.layers[1].shown);
 
     // a German layout: the key that types Y on a US one types Z
     world.layout.set(Some(found(Source::Kde, "de", "")));
@@ -581,6 +585,92 @@ fn the_keyboard_follows_the_layout_and_shows_the_active_preset_on_kanatas_layer(
             .any(|k| k.code == 21 && k.label == Message::KeyText { text: "Z".into() })
     });
     assert_eq!(de.layer.as_deref(), Some("nav"));
+}
+
+impl Ui {
+    fn refused(&mut self) -> Message {
+        self.until("a refused change to the layers", |e| match e {
+            Event::LayerRefused(m) => Some(m.clone()),
+            _ => None,
+        })
+    }
+}
+
+#[test]
+fn the_layers_are_added_renamed_moved_and_deleted_as_unapplied_changes() {
+    const KEY_CAPSLOCK: u16 = 58;
+    const KEY_H: u16 = 35;
+    let world = World::new(hold);
+    Store::open(&world.dirs().config)
+        .unwrap()
+        .save("default", &Preset::new(LayoutId::Ansi))
+        .unwrap();
+    let mut ui = Ui::start(world.parts());
+    ui.layout();
+    ui.keyboard("the preset", |v| v.layers.len() == 1);
+    let names = |v: &KeyboardView| v.layers.iter().map(|t| t.name.clone()).collect::<Vec<_>>();
+
+    // an added layer is shown, and a key change goes to it
+    ui.session.add_layer(" nav ".to_owned());
+    let added = ui.keyboard("the layer nav", |v| v.layer.as_deref() == Some("nav"));
+    let nav = added.layers[1].id;
+    assert_eq!(names(&added), ["base", "nav"]);
+    ui.until("the unapplied layer", |e| {
+        matches!(e, Event::Changes(c) if c.unapplied).then_some(())
+    });
+    ui.session.set_key(KEY_H, Action::NoOp);
+    ui.keyboard("H on nav", |v| {
+        v.keys
+            .iter()
+            .any(|k| k.code == KEY_H && k.remapped && !k.transparent)
+    });
+
+    // a name that is taken or empty is refused
+    ui.session.add_layer("NAV".to_owned());
+    assert_eq!(
+        ui.refused(),
+        Message::LayerNameTaken {
+            name: "NAV".to_owned()
+        }
+    );
+    ui.session.rename_layer(nav, " ".to_owned());
+    assert_eq!(ui.refused(), Message::LayerNameEmpty);
+
+    // the base layer: Caps Lock holds nav, which a rename and a move keep
+    ui.session.show_layer(added.layers[0].id);
+    ui.keyboard("the base layer", |v| v.layer.as_deref() == Some("base"));
+    ui.session
+        .set_key(KEY_CAPSLOCK, Action::LayerWhileHeld { layer: nav });
+    ui.session.add_layer("sym".to_owned());
+    ui.session.rename_layer(nav, "Nav keys".to_owned());
+    ui.session.move_layer(nav, 2);
+    let moved = ui.keyboard("the layers moved", |v| {
+        names(v) == ["base", "sym", "Nav keys"]
+    });
+    assert_eq!(moved.layer.as_deref(), Some("sym"));
+    let question = moved.layers[2].delete_question.clone().unwrap();
+    assert_eq!(
+        kanata_gui_core::text::english(&question),
+        "1 key points at Nav keys. Deleting the layer resets it."
+    );
+    // the base layer stays first
+    ui.session.move_layer(added.layers[0].id, 1);
+    assert_eq!(ui.refused(), Message::LayerNotChanged);
+    ui.session.delete_layer(added.layers[0].id);
+    assert_eq!(ui.refused(), Message::LayerNotChanged);
+
+    // a delete resets the keys that point at the layer, and the base layer shows in place of a deleted one
+    ui.session.show_layer(nav);
+    ui.keyboard("Nav keys", |v| v.layer.as_deref() == Some("Nav keys"));
+    ui.session.delete_layer(nav);
+    let deleted = ui.keyboard("nav deleted", |v| names(v) == ["base", "sym"]);
+    assert_eq!(deleted.layer.as_deref(), Some("base"));
+    assert!(deleted.keys.iter().all(|k| !k.remapped));
+
+    // Discard takes the layers back
+    ui.session.discard_changes();
+    let discarded = ui.keyboard("the changes discarded", |v| v.layers.len() == 1);
+    assert_eq!(discarded.layer.as_deref(), Some("base"));
 }
 
 #[test]
@@ -683,5 +773,117 @@ fn a_flatpak_never_runs_the_helper_and_answers_with_the_hosts_commands() {
     let (verb, outcome) = ui.setup_ended();
     assert_eq!(verb, Verb::Add);
     assert!(matches!(outcome, SetupOutcome::OnHost(ref commands) if !commands.is_empty()));
+    assert_eq!(world.access.runs(), []);
+}
+
+impl Ui {
+    /// Undoes the setup; the access as the end of the undo left it, and how the undo ended.
+    fn undo(&mut self, delete_data: bool) -> (Access, Undone) {
+        self.session.undo_setup(delete_data);
+        let last = std::cell::RefCell::new(None);
+        let undone = self.until("the end of the undo", |e| match e {
+            Event::Access(a) => {
+                *last.borrow_mut() = Some(a.clone());
+                None
+            }
+            Event::Undone(u) => Some(u.clone()),
+            _ => None,
+        });
+        (last.into_inner().expect("the access is told first"), undone)
+    }
+}
+
+/// A world whose kanata runs from our unit, with a preset and settings on disk, and the user in the groups.
+fn set_up_world() -> (World, Ui) {
+    let world = World::new(hold);
+    let dirs = world.dirs();
+    Store::open(&dirs.config)
+        .unwrap()
+        .save("work", &Preset::new(LayoutId::Ansi))
+        .unwrap();
+    let mut ui = Ui::start(world.parts());
+    ui.session.start_kanata();
+    ui.state("kanata running", |s| s.unit == Unit::Running && !s.busy);
+    // the groups were added after this session started
+    world.access.set(UinputAccess::NeedsRelogin {
+        group: "uinput".into(),
+    });
+    (world, ui)
+}
+
+#[test]
+fn undoing_the_setup_removes_the_unit_and_the_groups_and_keeps_the_data() {
+    let (world, mut ui) = set_up_world();
+    let unit = world.dirs().units.join(kanata_gui_core::service::UNIT_NAME);
+    assert!(unit.exists());
+
+    let (access, undone) = ui.undo(false);
+    assert!(undone.worked());
+    assert_eq!(undone.data, Data::Kept);
+    assert_eq!(undone.access, SetupOutcome::Done(Verb::Remove));
+    assert_eq!(
+        undone.messages(),
+        [
+            Message::UndoUnitRemoved,
+            Message::UndoDataKept,
+            Message::SetupRemoved
+        ]
+    );
+    assert!(!unit.exists());
+    assert_eq!(world.access.runs(), [Verb::Remove]);
+    assert!(world.dirs().config.join("presets/work.json").exists());
+    assert!(!access.busy);
+    assert_eq!(access.uinput, UinputAccess::NotMember);
+}
+
+#[test]
+fn undoing_the_setup_deletes_the_data_when_asked() {
+    let (world, mut ui) = set_up_world();
+    let dirs = world.dirs();
+    assert!(dirs.state.exists());
+
+    let (_, undone) = ui.undo(true);
+    assert!(undone.worked());
+    assert_eq!(undone.data, Data::Deleted);
+    assert!(!dirs.config.exists());
+    assert!(!dirs.state.exists());
+}
+
+#[test]
+fn a_helper_that_is_refused_leaves_the_groups_and_does_not_stop_the_other_steps() {
+    let (world, mut ui) = set_up_world();
+    world.access.answer(Some(SetupOutcome::NotAuthorized));
+
+    let (access, undone) = ui.undo(false);
+    assert!(!undone.worked());
+    assert!(undone.unit.is_ok());
+    assert_eq!(undone.access, SetupOutcome::NotAuthorized);
+    assert_eq!(undone.messages()[2], Message::SetupNotAuthorized);
+    assert!(!access.busy);
+    assert_eq!(
+        access.uinput,
+        UinputAccess::NeedsRelogin {
+            group: "uinput".into()
+        }
+    );
+}
+
+#[test]
+fn a_flatpak_undoes_the_unit_and_hands_the_groups_to_the_user() {
+    let world = World::new(hold);
+    let mut parts = world.parts();
+    parts.sandbox = Sandbox::Flatpak {
+        files: "/var/lib/flatpak/app/x/current/active/files".into(),
+    };
+    let mut ui = Ui::start(parts);
+    let (_, undone) = ui.undo(false);
+    assert!(undone.worked());
+    let SetupOutcome::OnHostRemoval(commands) = &undone.access else {
+        panic!(
+            "a Flatpak shows the host's commands, got {:?}",
+            undone.access
+        );
+    };
+    assert!(commands.iter().all(|c| c.contains("gpasswd -d")));
     assert_eq!(world.access.runs(), []);
 }

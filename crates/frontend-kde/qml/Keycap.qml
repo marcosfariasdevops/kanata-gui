@@ -5,7 +5,8 @@ import org.kde.kirigami as Kirigami
 
 // One key of the keyboard view, as the model gives it: its cap's rectangle (and the second one of an L-shaped key) in key
 // units, its label and, when remapped, its action. A remapped key shows its action under a bold label and takes the
-// highlight's tint and edge, so it differs by more than colour.
+// highlight's tint and edge, so it differs by more than colour. A key the shown layer leaves transparent is faded, and its
+// accessible name says so.
 Item {
     id: key
 
@@ -27,6 +28,8 @@ Item {
     required property int toRight
     required property int toUp
     required property int toDown
+    required property int code
+    required property bool transparent
     // the size of one key unit, in pixels
     required property real unit
     // whether Tab stops on this key
@@ -34,6 +37,8 @@ Item {
 
     // the arrow keys ask for the key at this row
     signal moveTo(int at)
+    // a click, Enter, Space or the Menu key asks for what can be done with the key
+    signal activated
 
     // the space between neighbouring caps
     readonly property real gap: Kirigami.Units.smallSpacing / 2
@@ -43,6 +48,8 @@ Item {
     // why: a hairline edge, twice as thick on a remapped or focused key
     readonly property real edgeWidth: remapped || activeFocus ? 2 : 1
 
+    // why: half opacity is the fade of a transparent key; Kirigami has no unit for it
+    opacity: transparent && !activeFocus ? 0.5 : 1
     x: keyX * unit
     y: keyY * unit
     width: keyW * unit
@@ -60,6 +67,21 @@ Item {
     Keys.onRightPressed: key.moveTo(key.toRight)
     Keys.onUpPressed: key.moveTo(key.toUp)
     Keys.onDownPressed: key.moveTo(key.toDown)
+    Keys.onReturnPressed: key.activated()
+    Keys.onEnterPressed: key.activated()
+    Keys.onSpacePressed: key.activated()
+    Keys.onMenuPressed: key.activated()
+    Accessible.onPressAction: {
+        key.forceActiveFocus(Qt.OtherFocusReason);
+        key.activated();
+    }
+
+    TapHandler {
+        onTapped: {
+            key.forceActiveFocus(Qt.MouseFocusReason);
+            key.activated();
+        }
+    }
 
     // the other part of an L-shaped key
     Rectangle {

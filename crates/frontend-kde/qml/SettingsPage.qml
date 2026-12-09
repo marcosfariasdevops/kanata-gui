@@ -1,0 +1,159 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Controls as Controls
+import QtQuick.Dialogs as Dialogs
+import org.kde.kirigami as Kirigami
+import dev.marcosfarias.kanatagui
+
+// The app's settings (#32): each applies as soon as it changes. The values and what a change does are the session's,
+// through the Settings and Checks objects; the page only draws them.
+Kirigami.ScrollablePage {
+    id: page
+
+    required property Settings settings
+    required property Checks checks
+
+    title: Words.pageSettings
+
+    // A field the user edited, or a change the session refused, shows the settings again.
+    Connections {
+        target: page.settings
+
+        function onShown() {
+            portField.text = String(page.settings.port);
+        }
+    }
+
+    ColumnLayout {
+        spacing: Kirigami.Units.largeSpacing
+
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            type: Kirigami.MessageType.Warning
+            visible: page.settings.problem !== ""
+            text: page.settings.problem
+        }
+
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            type: Kirigami.MessageType.Error
+            visible: page.settings.refused !== ""
+            text: page.settings.refused
+        }
+
+        Kirigami.FormLayout {
+            Layout.fillWidth: true
+
+            Controls.ComboBox {
+                Kirigami.FormData.label: Words.labelPhysicalLayout
+                model: page.checks.layoutNames
+                currentIndex: page.checks.layoutIndex
+                onActivated: index => page.checks.pickLayout(index)
+            }
+
+            Kirigami.Separator {
+                Kirigami.FormData.isSection: true
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                Kirigami.FormData.label: Words.labelPort
+                Kirigami.FormData.buddyFor: portField
+                spacing: Kirigami.Units.smallSpacing
+
+                RowLayout {
+                    spacing: Kirigami.Units.smallSpacing
+
+                    Controls.TextField {
+                        id: portField
+
+                        objectName: "portField"
+                        text: String(page.settings.port)
+                        // why: Qt does not pass Kirigami.FormLayout's label on to a screen reader as the field's name
+                        Accessible.name: Words.portName
+                        inputMethodHints: Qt.ImhDigitsOnly
+                        validator: IntValidator {
+                            bottom: 1
+                            top: 65535
+                        }
+                        onEditingFinished: {
+                            if (acceptableInput && Number(text) !== page.settings.port) {
+                                page.settings.changePort(Number(text));
+                            }
+                        }
+                    }
+
+                    Controls.Button {
+                        visible: page.settings.customPort
+                        action: Kirigami.Action {
+                            objectName: "useDefaultPort"
+                            text: Words.useDefaultPort
+                            icon.name: "edit-undo"
+                            enabled: page.settings.customPort
+                            onTriggered: page.settings.useDefaultPort()
+                        }
+                    }
+                }
+
+                Controls.Label {
+                    Layout.fillWidth: true
+                    text: page.settings.portHint
+                    wrapMode: Text.Wrap
+                    font: Kirigami.Theme.smallFont
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                Kirigami.FormData.label: Words.labelKanataProgram
+                spacing: Kirigami.Units.smallSpacing
+
+                Kirigami.SelectableLabel {
+                    Layout.fillWidth: true
+                    text: page.settings.kanataText
+                    wrapMode: Text.WrapAnywhere
+                }
+
+                RowLayout {
+                    spacing: Kirigami.Units.smallSpacing
+
+                    Controls.Button {
+                        action: Kirigami.Action {
+                            objectName: "chooseKanata"
+                            text: Words.chooseKanata
+                            icon.name: "document-open"
+                            onTriggered: kanataDialog.open()
+                        }
+                    }
+
+                    Controls.Button {
+                        visible: page.settings.customKanata
+                        action: Kirigami.Action {
+                            objectName: "useBundledKanata"
+                            text: Words.useBundledKanata
+                            icon.name: "edit-undo"
+                            enabled: page.settings.customKanata
+                            onTriggered: page.settings.useBundledKanata()
+                        }
+                    }
+                }
+
+                CheckState {
+                    Layout.fillWidth: true
+                    passed: page.checks.kanataPassed
+                    text: page.checks.kanataText
+                }
+            }
+        }
+    }
+
+    Dialogs.FileDialog {
+        id: kanataDialog
+
+        title: Words.chooseKanataTitle
+        fileMode: Dialogs.FileDialog.OpenFile
+        onAccepted: page.settings.chooseKanata(selectedFile)
+    }
+}

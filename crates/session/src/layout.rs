@@ -46,6 +46,19 @@ impl Source {
     }
 }
 
+impl Source {
+    /// Where the labels come from, for the diagnostic report.
+    #[must_use]
+    pub const fn report(self) -> Message {
+        match self {
+            Self::Kde => Message::DiagSourceKde,
+            Self::Gnome => Message::DiagSourceGnome,
+            Self::SystemDefault => Message::DiagSourceSystem,
+            Self::Fallback => Message::DiagSourceFallback,
+        }
+    }
+}
+
 /// A layout a source reported.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Found {
@@ -89,6 +102,11 @@ impl Layout {
     /// # Panics
     /// When the fallback layout does not compile: the image lacks xkeyboard-config.
     #[must_use]
+    // why: xkeyboard-config is a dependency of every package of the app, and without the fallback there are no labels to show
+    #[expect(
+        clippy::expect_used,
+        reason = "the fallback layout ships with xkeyboard-config"
+    )]
     pub fn resolve(found: Option<&Found>) -> Self {
         if let Some(found) = found
             && let Ok(labels) = Labels::compute(&found.names)

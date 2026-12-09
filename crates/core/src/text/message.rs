@@ -25,6 +25,37 @@ pub enum Message {
     QuitButton,
     QuitKeepsRunning,
     QuitMayKeepRunning,
+    /// The Quit question while the preset has changes that are not applied.
+    QuitUnapplied,
+    // Changing a preset and applying it with a revert countdown (#65, ADR 0012).
+    /// The preset has changes kanata does not run yet.
+    ChangesUnapplied,
+    ApplyChanges,
+    DiscardChanges,
+    KeepChanges,
+    RevertChanges,
+    /// The question while a change runs on trial, `count` seconds before it is reverted.
+    KeepQuestion {
+        count: u32,
+    },
+    /// kanata's way out when the keyboard no longer works.
+    EmergencyExit,
+    /// The change was reverted: by Revert, or by the countdown.
+    ChangesReverted,
+    /// Keep found a revert under way.
+    ChangesReverting,
+    KeyDisable,
+    KeyReset,
+    ApplyPending,
+    ApplyReverted {
+        detail: String,
+    },
+    ApplyRevertFailed {
+        detail: String,
+    },
+    KeepFailed {
+        detail: String,
+    },
     /// The button that shows the journal's last lines of a failed unit.
     ShowJournal,
     // The pages and the navigation between them.
@@ -43,6 +74,58 @@ pub enum Message {
     LayerName {
         name: String,
     },
+    /// The menu item that copies the diagnostic report.
+    CopyDiagnostics,
+    /// What the window says once the report is on the clipboard.
+    DiagnosticsCopied,
+    // The diagnostic report (crates/core/src/diagnostics.rs); each line is one message, filled with finished words.
+    DiagTitle,
+    DiagApp {
+        version: String,
+    },
+    DiagFlatpak,
+    DiagNoSandbox,
+    DiagKanata {
+        state: String,
+    },
+    DiagKanataFound {
+        path: String,
+        version: String,
+    },
+    DiagKanataSearching,
+    DiagUnit {
+        state: String,
+    },
+    DiagFailure {
+        reason: String,
+    },
+    DiagLink {
+        state: String,
+    },
+    DiagLayer {
+        layer: String,
+    },
+    DiagAccess {
+        state: String,
+    },
+    DiagAccessReady,
+    DiagPreset {
+        name: String,
+    },
+    DiagNone,
+    DiagDefault,
+    DiagSettings {
+        port: String,
+        kanata: String,
+        layout: String,
+    },
+    DiagLayoutSource {
+        source: String,
+    },
+    DiagSourceKde,
+    DiagSourceGnome,
+    DiagSourceSystem,
+    DiagSourceFallback,
     // The state of kanata's unit.
     UnitUnknown,
     UnitUnreachable,
@@ -149,6 +232,9 @@ pub enum Message {
     SetupOnHost {
         commands: String,
     },
+    SetupRemovalOnHost {
+        commands: String,
+    },
     // The keyboard access (ADR 0014): what the setup asks for, and how a run of the helper ended.
     /// The account is not in the groups: what the setup does, said plainly.
     AccessNeeded,
@@ -156,6 +242,20 @@ pub enum Message {
     AccessNeedsRelogin,
     SetupAdded,
     SetupRemoved,
+    // Undoing the setup (#63): the page, its question and what each step did.
+    PageSetup,
+    GoSetup,
+    UndoButton,
+    UndoTitle,
+    UndoQuestion,
+    UndoConfirm,
+    UndoDeleteData,
+    UndoUnitRemoved,
+    UndoDataKept,
+    UndoDataDeleted,
+    UndoDataFailed {
+        detail: String,
+    },
     SetupDismissed,
     SetupNotAuthorized,
     SetupNotInstalled,
@@ -215,6 +315,47 @@ pub enum Message {
     },
     /// The physical layout was guessed from the desktop's and is not picked yet.
     CheckLayoutGuessed,
+    // The settings page (#32).
+    PageSettings,
+    GoSettings,
+    LabelPort,
+    /// What a screen reader calls the port's field.
+    PortName,
+    UseDefaultPort,
+    /// Under the port: what it is, and the one used while the settings name none.
+    PortHint {
+        port: u16,
+    },
+    LabelKanataProgram,
+    /// Where the kanata program field shows nothing chosen.
+    BundledKanataChosen,
+    ChooseKanata,
+    ChooseKanataTitle,
+    // Why a settings or state file is not trusted, or was not written (ADR 0010); `reason` is the system's or the parser's.
+    SettingsUnreadable {
+        path: String,
+        reason: String,
+    },
+    SettingsNotToml {
+        path: String,
+        reason: String,
+    },
+    SettingsBadVersion {
+        path: String,
+    },
+    SettingsNewer {
+        path: String,
+        found: i64,
+        known: i64,
+    },
+    SettingsInvalid {
+        path: String,
+        reason: String,
+    },
+    SettingsUnwritable {
+        path: String,
+        reason: String,
+    },
     /// A config of kanata's own exists at `path`.
     CheckKanataConfig {
         path: String,
@@ -230,7 +371,6 @@ pub enum Message {
         label: String,
     },
     // The keyboard view.
-    LabelShownLayer,
     /// A key that types no text, by what its cap says.
     Key(Cap),
     /// What a key types, as the user's layout has it, or kanata's name of a key that has no cap of its own.
@@ -259,6 +399,37 @@ pub enum Message {
     },
     /// The active preset is a config written as text, whose actions the keyboard does not show.
     KeyboardTextPreset,
+    /// What a screen reader says of a key that is transparent on the shown layer: the key, already in words.
+    KeyTransparent {
+        key: String,
+    },
+    // The layers of a preset (#20).
+    /// The tabs of the preset's layers, as a screen reader names them.
+    Layers,
+    AddLayer,
+    RenameLayer,
+    MoveLayerLeft,
+    MoveLayerRight,
+    DeleteLayer,
+    AddLayerTitle,
+    RenameLayerTitle,
+    /// The field of a layer's name, as a screen reader names it.
+    LayerNameField,
+    DeleteLayerTitle,
+    /// The button that confirms deleting a layer that keys point at.
+    DeleteLayerConfirm,
+    LayerNameEmpty,
+    /// Another layer has the name.
+    LayerNameTaken {
+        name: String,
+    },
+    /// A change to the layers that the preset refused: the base layer's place, or a layer that is gone.
+    LayerNotChanged,
+    /// The question before deleting the layer `layer` that `count` keys point at.
+    DeleteLayerQuestion {
+        layer: String,
+        count: u32,
+    },
 }
 
 /// A key that types no text, by what its cap says: the left and right keys of a pair share a cap, and a modifier held
@@ -398,6 +569,18 @@ impl Message {
     pub fn fixed() -> Vec<Self> {
         vec![
             Self::AppTitle,
+            Self::QuitUnapplied,
+            Self::ChangesUnapplied,
+            Self::ApplyChanges,
+            Self::DiscardChanges,
+            Self::KeepChanges,
+            Self::RevertChanges,
+            Self::EmergencyExit,
+            Self::ChangesReverted,
+            Self::ChangesReverting,
+            Self::KeyDisable,
+            Self::KeyReset,
+            Self::ApplyPending,
             Self::Start,
             Self::Restart,
             Self::Stop,
@@ -410,10 +593,31 @@ impl Message {
             Self::ShowJournal,
             Self::PageKeyboard,
             Self::PageAbout,
+            Self::PageSetup,
             Self::GoKeyboard,
             Self::GoAbout,
+            Self::GoSetup,
+            Self::UndoButton,
+            Self::UndoTitle,
+            Self::UndoQuestion,
+            Self::UndoConfirm,
+            Self::UndoDeleteData,
             Self::Quit,
-            Self::LabelShownLayer,
+            Self::CopyDiagnostics,
+            Self::DiagnosticsCopied,
+            Self::Layers,
+            Self::AddLayer,
+            Self::RenameLayer,
+            Self::MoveLayerLeft,
+            Self::MoveLayerRight,
+            Self::DeleteLayer,
+            Self::AddLayerTitle,
+            Self::RenameLayerTitle,
+            Self::LayerNameField,
+            Self::DeleteLayerTitle,
+            Self::DeleteLayerConfirm,
+            Self::LayerNameEmpty,
+            Self::LayerNotChanged,
             Self::PageChecks,
             Self::GoChecks,
             Self::ChecksIntro,
@@ -431,6 +635,15 @@ impl Message {
             Self::CheckNoOthers,
             Self::CheckOthersPartial,
             Self::CheckLayoutGuessed,
+            Self::PageSettings,
+            Self::GoSettings,
+            Self::LabelPort,
+            Self::PortName,
+            Self::UseDefaultPort,
+            Self::LabelKanataProgram,
+            Self::BundledKanataChosen,
+            Self::ChooseKanata,
+            Self::ChooseKanataTitle,
         ]
     }
 
@@ -476,8 +689,103 @@ impl Message {
                 "@info the app quits and kanata may keep running",
                 "kanata may keep remapping the keyboard after the app quits.",
             ),
+            Self::QuitUnapplied => tr(
+                "@info the app quits while the preset has changes that are not applied",
+                "The changes that are not applied are lost when the app quits.",
+            ),
+            Self::ChangesUnapplied => tr("@info:status the preset has changes kanata does not run yet", "The preset has changes that are not applied."),
+            Self::ApplyChanges => tr("@action:button make kanata run the changed preset", "_Apply"),
+            Self::DiscardChanges => tr("@action:button drop the changes that are not applied", "_Discard"),
+            Self::KeepChanges => tr("@action:button keep the change kanata runs on trial", "_Keep"),
+            Self::RevertChanges => tr("@action:button go back to the config that ran before the change", "_Revert"),
+            Self::KeepQuestion { count } => trn(
+                "@info the question while a change runs on trial; {count} is the number of seconds left",
+                "Keep these changes? Reverting in {count} second.",
+                "Keep these changes? Reverting in {count} seconds.",
+                *count,
+            ),
+            Self::EmergencyExit => tr(
+                "@info kanata's way out when the keyboard does not work; the key names are the physical keys",
+                "If the keyboard does not work, press Left Ctrl, Space and Esc together: kanata stops.",
+            ),
+            Self::ChangesReverted => tr("@info:status the change was taken back", "The changes were reverted."),
+            Self::ChangesReverting => tr("@info:status Keep came too late", "The changes are being reverted."),
+            Self::KeyDisable => tr("@action:inmenu make the key do nothing", "_Disable key"),
+            Self::KeyReset => tr("@action:inmenu the key does what its cap says again", "_Reset key"),
+            Self::ApplyPending => tr(
+                "@info:status why an apply was refused",
+                "Keep or revert the last changes before applying again.",
+            ),
+            Self::ApplyReverted { detail } => tr(
+                "@info:status kanata did not run the changes; {detail} says why",
+                "kanata did not run the changes, so they were reverted: {detail}",
+            )
+            .with("detail", detail),
+            Self::ApplyRevertFailed { detail } => tr(
+                "@info:status the revert countdown failed; {detail} is the system's own message",
+                "The revert failed: {detail}",
+            )
+            .with("detail", detail),
+            Self::KeepFailed { detail } => tr(
+                "@info:status the changes could not be kept; {detail} is the system's own message",
+                "The changes could not be kept: {detail}",
+            )
+            .with("detail", detail),
             Self::NoLayer => tr("@item no layer is active", "—"),
             Self::LayerName { name } => tr("@item the active layer, named by the user's config", "{name}").with("name", name),
+            Self::CopyDiagnostics => tr("@action:inmenu copy the diagnostic report to the clipboard", "Copy _diagnostics"),
+            Self::DiagnosticsCopied => tr("@info the diagnostic report is on the clipboard", "Diagnostic information copied"),
+            Self::DiagTitle => tr("@info the first line of the diagnostic report", "kanata-gui diagnostic information"),
+            Self::DiagApp { version } => tr("@info a line of the diagnostic report: the app's version", "App: kanata-gui {version}")
+                .with("version", version),
+            Self::DiagFlatpak => tr("@info a line of the diagnostic report: the app runs in a Flatpak", "Runs in: a Flatpak"),
+            Self::DiagNoSandbox => tr("@info a line of the diagnostic report: the app runs in no sandbox", "Runs in: no sandbox"),
+            Self::DiagKanata { state } => tr(
+                "@info a line of the diagnostic report: the kanata program the app found; {state} says which",
+                "kanata: {state}",
+            )
+            .with("state", state),
+            Self::DiagKanataFound { path, version } => tr(
+                "@info the kanata program the app found, in the diagnostic report; {path} is a file, {version} its version",
+                "{path}, version {version}",
+            )
+            .with("path", path)
+            .with("version", version),
+            Self::DiagKanataSearching => tr("@info the search for the kanata program has not ended, in the diagnostic report", "still looking"),
+            Self::DiagUnit { state } => tr("@info a line of the diagnostic report: the state of kanata's unit", "Unit: {state}")
+                .with("state", state),
+            Self::DiagFailure { reason } => tr("@info a line of the diagnostic report: why the unit failed", "Why it failed: {reason}")
+                .with("reason", reason),
+            Self::DiagLink { state } => tr("@info a line of the diagnostic report: the app's link to kanata", "Connection: {state}")
+                .with("state", state),
+            Self::DiagLayer { layer } => tr("@info a line of the diagnostic report: the active layer", "Layer: {layer}")
+                .with("layer", layer),
+            Self::DiagAccess { state } => tr(
+                "@info a line of the diagnostic report: whether this login session can use the keyboards for kanata",
+                "Keyboard access: {state}",
+            )
+            .with("state", state),
+            Self::DiagAccessReady => tr("@info the keyboard access is in order, in the diagnostic report", "ready"),
+            Self::DiagPreset { name } => tr("@info a line of the diagnostic report: the active preset", "Active preset: {name}")
+                .with("name", name),
+            Self::DiagNone => tr("@info there is none, in the diagnostic report", "none"),
+            Self::DiagDefault => tr("@info the setting is not set and the default applies, in the diagnostic report", "default"),
+            Self::DiagSettings { port, kanata, layout } => tr(
+                "@info a line of the diagnostic report: the settings; {port} is a TCP port, {kanata} a file and {layout} a physical keyboard layout",
+                "Settings: port {port}, kanata {kanata}, keyboard layout {layout}",
+            )
+            .with("port", port)
+            .with("kanata", kanata)
+            .with("layout", layout),
+            Self::DiagLayoutSource { source } => tr(
+                "@info a line of the diagnostic report: where the key labels come from",
+                "Key labels from: {source}",
+            )
+            .with("source", source),
+            Self::DiagSourceKde => tr("@info where the key labels come from: KDE's keyboard layout", "KDE"),
+            Self::DiagSourceGnome => tr("@info where the key labels come from: GNOME's input sources", "GNOME"),
+            Self::DiagSourceSystem => tr("@info where the key labels come from: the system's default keymap", "the system's default keymap"),
+            Self::DiagSourceFallback => tr("@info where the key labels come from: nothing answered", "nothing, the US layout"),
             Self::UnitUnknown => tr("@info:status kanata's unit is not known yet", "Checking…"),
             Self::UnitUnreachable => tr("@info:status systemd does not answer", "systemd cannot be reached"),
             Self::UnitNotInstalled => tr("@info:status kanata's unit does not exist yet", "Never started"),
@@ -657,6 +965,29 @@ impl Message {
                 "@info:status the setup added the user to the groups",
                 "Your account is in the input and uinput groups now. Log out and back in, then start kanata",
             ),
+            Self::PageSetup => tr("@title the page that undoes the keyboard access", "Setup"),
+            Self::GoSetup => tr("@action:inmenu go to the page that undoes the keyboard access", "_Setup"),
+            Self::UndoButton => tr("@action:button open the question before undoing the setup", "_Undo the setup…"),
+            Self::UndoTitle => tr("@title:window the question before undoing the setup", "Undo the setup?"),
+            Self::UndoQuestion => tr(
+                "@info what undoing the setup does, in the question before it",
+                "This stops kanata and removes its service from your account, then takes your account out of the input and uinput groups, which asks for an administrator's password. The groups apply until you log out, so log out and back in afterwards. The program files, the udev rule and the uinput group belong to the package kanata-gui-common, and uninstalling it removes them. Your presets and settings are kept unless you choose to delete them.",
+            ),
+            Self::UndoConfirm => tr("@action:button confirm undoing the setup", "_Undo the setup"),
+            Self::UndoDeleteData => tr("@option:check also delete the user's presets and settings when undoing the setup", "Also delete my presets and settings"),
+            Self::UndoUnitRemoved => tr("@info:status the setup's undo removed kanata's service", "kanata's service is removed from your account"),
+            Self::UndoDataKept => tr("@info:status the setup's undo kept the presets and settings", "Your presets and settings are kept"),
+            Self::UndoDataDeleted => tr("@info:status the setup's undo deleted the presets and settings", "Your presets and settings are deleted"),
+            Self::UndoDataFailed { detail } => tr(
+                "@info:status deleting the presets and settings failed; {detail} is the system's reason, in English",
+                "Your presets and settings could not be deleted: {detail}",
+            )
+            .with("detail", detail),
+            Self::SetupRemovalOnHost { commands } => tr(
+                "@info:status a Flatpak cannot take the keyboard access back; {commands} are shell commands, one per line",
+                "A Flatpak cannot take the keyboard access back. Run these commands on the host, then log out and back in:\n{commands}",
+            )
+            .with("commands", commands),
             Self::SetupRemoved => tr(
                 "@info:status the setup took the user out of the groups",
                 "Your account is out of the input and uinput groups. This session keeps them until you log out",
@@ -769,9 +1100,58 @@ impl Message {
                 "Found at {path}. The app keeps its presets apart and leaves this file as it is.",
             )
             .with("path", path),
+            Self::PageSettings => tr("@title the page of the app's settings", "Settings"),
+            Self::GoSettings => tr("@action:inmenu go to the page of the app's settings", "_Settings"),
+            Self::LabelPort => tr("@label:textbox the TCP port kanata listens on", "TCP _port"),
+            Self::PortName => tr("@label the TCP port's field, as a screen reader names it", "TCP port"),
+            Self::UseDefaultPort => tr("@action:button use the TCP port the app picks", "Use the _default port"),
+            Self::PortHint { port } => tr(
+                "@info under the TCP port; {port} is the port used while none is set",
+                "The app reads kanata's layer through this port, on this computer only. The default is {port}. kanata restarts when it changes.",
+            )
+            .with("port", port),
+            Self::LabelKanataProgram => tr("@label the kanata program the app runs", "kanata program"),
+            Self::BundledKanataChosen => tr("@info:status no kanata program is chosen, so the bundled one runs", "The bundled kanata"),
+            Self::ChooseKanata => tr("@action:button pick another kanata program in a file chooser", "_Choose…"),
+            Self::ChooseKanataTitle => tr("@title:window the file chooser of the kanata program", "Choose the kanata program"),
+            Self::SettingsUnreadable { path, reason } => tr(
+                "@info:status a settings file cannot be read; {path} is the file, {reason} the system's message",
+                "{path} cannot be read: {reason}. The app runs on the default settings and leaves the file as it is.",
+            )
+            .with("path", path)
+            .with("reason", reason),
+            Self::SettingsNotToml { path, reason } => tr(
+                "@info:status a settings file is damaged; {path} is the file, {reason} the parser's message",
+                "{path} is not valid TOML: {reason}. The app runs on the default settings and leaves the file as it is.",
+            )
+            .with("path", path)
+            .with("reason", reason),
+            Self::SettingsBadVersion { path } => tr(
+                "@info:status a settings file has no valid version; {path} is the file",
+                "{path} has no valid version. The app runs on the default settings and leaves the file as it is.",
+            )
+            .with("path", path),
+            Self::SettingsNewer { path, found, known } => tr(
+                "@info:status a settings file comes from a newer app; {path} is the file, {found} and {known} versions",
+                "{path} is version {found}, from a newer app; this one knows version {known}. The app runs on the default settings and leaves the file as it is.",
+            )
+            .with("path", path)
+            .with("found", found)
+            .with("known", known),
+            Self::SettingsInvalid { path, reason } => tr(
+                "@info:status a settings file holds a value out of range; {path} is the file, {reason} what is wrong",
+                "{path} holds an invalid value: {reason}. The app runs on the default settings and leaves the file as it is.",
+            )
+            .with("path", path)
+            .with("reason", reason),
+            Self::SettingsUnwritable { path, reason } => tr(
+                "@info:status a settings file could not be saved; {path} is the file, {reason} the system's message",
+                "{path} cannot be written: {reason}. The change lasts until the app quits.",
+            )
+            .with("path", path)
+            .with("reason", reason),
             Self::PhysicalLayout(id) => layout_entry(*id),
             Self::Colon { label } => tr("@item a form label followed by its mark", "{label}:").with("label", label),
-            Self::LabelShownLayer => tr("@label:state the layer whose actions the keyboard shows", "Shown layer"),
             Self::Key(cap) => cap.entry(),
             Self::KeyText { text } => tr("@item:keycap what a key types, or kanata's name for it", "{text}").with("text", text),
             Self::Chord { modifier, key } => tr(
@@ -797,6 +1177,39 @@ impl Message {
             )
             .with("key", key)
             .with("action", action),
+            Self::KeyTransparent { key } => tr(
+                "@info what a screen reader says of a key that is transparent on the shown layer; {key} is the key",
+                "{key}, transparent",
+            )
+            .with("key", key),
+            Self::Layers => tr("@label the tabs of the preset's layers, as a screen reader names them", "Layers"),
+            Self::AddLayer => tr("@action:button add a layer to the preset", "_Add layer…"),
+            Self::RenameLayer => tr("@action:button rename the shown layer", "Re_name layer…"),
+            Self::MoveLayerLeft => tr("@action:button move the shown layer one tab to the left", "Move _left"),
+            Self::MoveLayerRight => tr("@action:button move the shown layer one tab to the right", "Move _right"),
+            Self::DeleteLayer => tr("@action:button delete the shown layer", "_Delete layer"),
+            Self::AddLayerTitle => tr("@title:window the dialog that names a new layer", "Add a layer"),
+            Self::RenameLayerTitle => tr("@title:window the dialog that renames a layer", "Rename the layer"),
+            Self::LayerNameField => tr("@label a layer's name field, as a screen reader names it", "Layer name"),
+            Self::DeleteLayerTitle => tr("@title:window the question before deleting a layer", "Delete the layer?"),
+            Self::DeleteLayerConfirm => tr("@action:button delete the layer and reset the keys that point at it", "_Delete and reset the keys"),
+            Self::LayerNameEmpty => tr("@info:status a layer was not named", "A layer needs a name."),
+            Self::LayerNameTaken { name } => tr(
+                "@info:status a layer's name is another layer's; {name} is the name",
+                "Another layer is named {name}.",
+            )
+            .with("name", name),
+            Self::LayerNotChanged => tr(
+                "@info:status a change to the layers was refused",
+                "The base layer stays first and cannot be deleted.",
+            ),
+            Self::DeleteLayerQuestion { layer, count } => trn(
+                "@info the question before deleting a layer; {layer} is its name, {count} the number of keys that point at it",
+                "{count} key points at {layer}. Deleting the layer resets it.",
+                "{count} keys point at {layer}. Deleting the layer resets them.",
+                *count,
+            )
+            .with("layer", layer),
             Self::KeyboardTextPreset => tr(
                 "@info the active preset is a config written as text",
                 "The active preset is a config written as text, so the keyboard shows no actions.",

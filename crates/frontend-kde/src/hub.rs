@@ -2,8 +2,8 @@
 //!
 //! The first bridge QML creates starts the session ([`start`]) on the parts the app gave ([`prepare`]); its closures for
 //! the UI thread go through that object's queue, and there each event goes to every bridge that listens ([`listen`]). A
-//! page's bridge is created after the session's first events, so the hub keeps the last keyboard view and the last checks
-//! and hands them to a listener that comes later. The hub
+//! page's bridge is created after the session's first events, so the hub keeps the last keyboard view, the last checks and
+//! the last changes and hands them to a listener that comes later. The hub
 //! lives on the UI thread alone: no lock, and nothing shared between threads.
 
 use std::cell::RefCell;
@@ -25,9 +25,10 @@ struct Hub {
     /// What starts the session, until it is started.
     starter: Option<Starter>,
     listeners: Vec<Listener>,
-    /// The last keyboard view and the last checks, for a listener that comes later.
+    /// The last keyboard view, the last checks and the last changes, for a listener that comes later.
     keyboard: Option<Event>,
     checks: Option<Event>,
+    changes: Option<Event>,
     /// The name this launch owns, served once the session starts (ADR 0009).
     instance: Option<Instance>,
 }
@@ -79,12 +80,16 @@ pub fn with(command: impl FnOnce(&Session)) {
     });
 }
 
-/// Hands every event from now on to `listener`, on the UI thread, beginning with the last keyboard view and the last
-/// checks, until it returns false.
+/// Hands every event from now on to `listener`, on the UI thread, beginning with the last keyboard view, the last
+/// checks and the last changes, until it returns false.
 pub fn listen(listener: impl Fn(&Event) -> bool + 'static) {
     let kept = HUB.with(|hub| {
         let hub = hub.borrow();
-        [hub.keyboard.clone(), hub.checks.clone()]
+        [
+            hub.keyboard.clone(),
+            hub.checks.clone(),
+            hub.changes.clone(),
+        ]
     });
     if kept.iter().flatten().all(&listener) {
         HUB.with(|hub| hub.borrow_mut().listeners.push(Box::new(listener)));
@@ -97,6 +102,7 @@ fn dispatch(event: &Event) {
         match event {
             Event::Keyboard(_) => hub.borrow_mut().keyboard = Some(event.clone()),
             Event::Checks(_) => hub.borrow_mut().checks = Some(event.clone()),
+            Event::Changes(_) => hub.borrow_mut().changes = Some(event.clone()),
             _ => {}
         }
         hub.borrow_mut()

@@ -1,4 +1,5 @@
-//! Qt calls with no cxx-qt-lib binding: the choice of the `QtQuick` Controls style, and triggering an action by its name.
+//! Qt calls with no cxx-qt-lib binding: the choice of the `QtQuick` Controls style, the fallback icon theme, triggering an action by its name and
+//! finding the controls a screen reader would not name.
 
 use cxx_qt_lib::{QQmlApplicationEngine, QString};
 
@@ -12,8 +13,10 @@ mod ffi {
         include!("src/platform.h");
 
         fn choose_style(engine: &QQmlApplicationEngine);
+        fn choose_icon_theme();
         fn trigger(engine: &QQmlApplicationEngine, name: &QString) -> bool;
         fn loaded(engine: &QQmlApplicationEngine) -> bool;
+        fn unnamed_controls(engine: &QQmlApplicationEngine) -> QString;
         fn set_activation_token(token: &QString);
     }
 }
@@ -21,6 +24,11 @@ mod ffi {
 /// Call before loading any QML: `org.kde.desktop` unless another style is chosen, or Qt's Basic one when it is missing.
 pub fn choose_style(engine: &QQmlApplicationEngine) {
     ffi::choose_style(engine);
+}
+
+/// Call once the application exists: Breeze is the fallback icon theme, so icons load outside Plasma.
+pub fn choose_icon_theme() {
+    ffi::choose_icon_theme();
 }
 
 /// Call just before raising the window for a second launch: its activation token, which the compositor wants for the focus.
@@ -31,6 +39,11 @@ pub fn set_activation_token(token: &str) {
 /// Whether the engine made a window: false when its QML failed to load.
 pub fn loaded(engine: &QQmlApplicationEngine) -> bool {
     ffi::loaded(engine)
+}
+
+/// The visible controls of the engine's windows a screen reader would find without a name, one line each; empty for none.
+pub fn unnamed_controls(engine: &QQmlApplicationEngine) -> String {
+    ffi::unnamed_controls(engine).to_string()
 }
 
 /// Triggers the action whose `objectName` is `name` in the engine's windows; false when there is none or it is disabled.

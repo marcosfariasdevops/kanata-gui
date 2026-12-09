@@ -1,10 +1,12 @@
 //! A fake kanata for tests: a listener on 127.0.0.1 that runs a script per accepted connection and replays the
 //! fixtures in `crates/core/tests/fixtures/tcp` (serialised from upstream's own protocol types, see docs/testing.md).
 
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::os::fd::OwnedFd;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::thread;
 use std::time::Duration;
 
@@ -105,6 +107,9 @@ impl Conn {
     }
 }
 
+/// Ports reserved by [`Fake::unused_addr`], kept until a fake starts on them or the process ends.
+static RESERVED: LazyLock<Mutex<HashMap<SocketAddr, OwnedFd>>> = LazyLock::new(Mutex::default);
+
 /// The fake server. It accepts connections one at a time and runs the script on each; dropping it stops it.
 pub struct Fake {
     pub addr: SocketAddr,
@@ -124,9 +129,16 @@ impl Fake {
     /// Listens on `addr` (see [`Fake::unused_addr`]).
     ///
     /// # Panics
-    /// When `addr` cannot be bound.
+    /// When `addr` cannot be bound, or its reserved socket cannot listen.
     pub fn start_on(addr: SocketAddr, script: impl Fn(&mut Conn) + Send + 'static) -> Self {
-        let listener = TcpListener::bind(addr).expect("the fake binds");
+        let reserved = RESERVED.lock().unwrap().remove(&addr);
+        let listener = match reserved {
+            Some(socket) => {
+                rustix::net::listen(&socket, 16).expect("the reserved port listens");
+                TcpListener::from(socket)
+            }
+            None => TcpListener::bind(addr).expect("the fake binds"),
+        };
         listener
             .set_nonblocking(true)
             .expect("non-blocking listener");
@@ -162,14 +174,28 @@ impl Fake {
         }
     }
 
-    /// An address nothing listens on: bound and released, so a connect is refused until a fake starts there.
+    /// An address nothing listens on, so a connect is refused until a fake starts there. The port stays reserved by a
+    /// socket that is bound but not listening (a connect to it is refused all the same), so neither another test nor
+    /// the kernel's choice of a source port can take it, and [`Fake::start_on`] listens on that very socket.
     ///
     /// # Panics
     /// When no port can be bound.
     #[must_use]
     pub fn unused_addr() -> SocketAddr {
-        let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
-        listener.local_addr().expect("a local address")
+        let socket = rustix::net::socket(
+            rustix::net::AddressFamily::INET,
+            rustix::net::SocketType::STREAM,
+            None,
+        )
+        .expect("a socket");
+        let any: SocketAddr = "127.0.0.1:0".parse().expect("a valid address");
+        rustix::net::bind(&socket, &any).expect("a free port");
+        let addr = rustix::net::getsockname(&socket)
+            .ok()
+            .and_then(|a| SocketAddr::try_from(a).ok())
+            .expect("a local address");
+        RESERVED.lock().unwrap().insert(addr, socket);
+        addr
     }
 
     /// Every line the clients sent so far, over all connections.

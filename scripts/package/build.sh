@@ -20,6 +20,13 @@ if [ -f "$preinstalled" ]; then
 else
   sh scripts/package/setup.sh "$part"
 fi
+# why: build scripts probe the system (cxx-qt-build picks the linker it finds) and cargo keeps what they found in the target directory,
+# so a target directory kept from a build with other build dependencies starts over
+if [ -n "${CARGO_TARGET_DIR:-}" ] && [ "$(cat "$CARGO_TARGET_DIR/build-deps" 2>/dev/null)" != "$build" ]; then
+  rm -rf "$CARGO_TARGET_DIR"
+  mkdir -p "$CARGO_TARGET_DIR"
+  echo "$build" > "$CARGO_TARGET_DIR/build-deps"
+fi
 if [ -z "${PACKAGE_VENDOR:-}" ]; then
   PACKAGE_VENDOR=$(mktemp -d)
   sh scripts/package/vendor.sh "$PACKAGE_VENDOR"

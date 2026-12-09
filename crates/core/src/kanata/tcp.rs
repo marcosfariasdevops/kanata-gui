@@ -26,9 +26,16 @@
 //! [`Command::Reload`] with [`ReloadOutcome::Failed`] ("kanata link closed") and ignores other commands, until it is
 //! dropped. The thread ends when the [`TcpLink`] is dropped.
 
-mod protocol;
+pub mod protocol;
 
 #[cfg(any(test, feature = "fake"))]
+// why: a test double behind the `fake` feature: a broken fake or a misused one is a failed test, so it panics where the
+// real implementation returns an error
+#[expect(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    reason = "a test double panics on misuse"
+)]
 pub mod fake;
 #[cfg(test)]
 mod tests;
@@ -469,16 +476,8 @@ impl Worker {
     /// The connected loop: commands out, lines in. Returns when the connection is lost or dropped by us.
     fn serve(&self, conn: &mut Conn, pending: &mut Option<Pending>) -> Result<(), Stop> {
         loop {
-            loop {
-                match self.commands.try_recv() {
-                    Ok(command) => {
-                        if !self.run_command(conn, pending, command)? {
-                            return Ok(());
-                        }
-                    }
-                    Err(TryRecvError::Empty) => break,
-                    Err(TryRecvError::Disconnected) => return Err(Stop),
-                }
+            if !self.run_queued(conn, pending)? {
+                return Ok(());
             }
             if pending
                 .as_ref()
@@ -494,6 +493,21 @@ impl Worker {
                 Read::Closed => return Ok(()),
                 Read::Idle => {}
                 Read::Line(line) => self.handle_line(&line, pending)?,
+            }
+        }
+    }
+
+    /// Sends every queued command. False when a write failed, which means the connection is lost.
+    fn run_queued(&self, conn: &mut Conn, pending: &mut Option<Pending>) -> Result<bool, Stop> {
+        loop {
+            match self.commands.try_recv() {
+                Ok(command) => {
+                    if !self.run_command(conn, pending, command)? {
+                        return Ok(false);
+                    }
+                }
+                Err(TryRecvError::Empty) => return Ok(true),
+                Err(TryRecvError::Disconnected) => return Err(Stop),
             }
         }
     }

@@ -14,6 +14,13 @@
 
 /// Fakes for the tests of the session and of a frontend; no release build enables the `fake` feature.
 #[cfg(any(test, feature = "fake"))]
+// why: a test double behind the `fake` feature: a broken fake or a misused one is a failed test, so it panics where the
+// real implementation returns an error
+#[expect(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    reason = "a test double panics on misuse"
+)]
 pub mod fake;
 mod instance;
 mod layout;
@@ -32,8 +39,9 @@ pub use instance::{Claim, Instance, claim, claim_session};
 /// What a start that worked reports: the preset, kanata's version and its layer.
 pub use kanata_gui_core::activate::Activated;
 pub use kanata_gui_core::first_run::{KanataCheck, LayoutCheck, OtherKanata, Others};
-pub use kanata_gui_core::keyboard::{KeyView, KeyboardView, Neighbours};
+pub use kanata_gui_core::keyboard::{KeyView, KeyboardView, LayerTab, Neighbours};
 pub use kanata_gui_core::layout::LayoutId;
+pub use kanata_gui_core::preset::{Action, LayerId};
 pub use kanata_gui_core::sandbox::UinputSetup;
 pub use kanata_gui_core::service::UinputAccess;
 pub use kanata_gui_core::settings::{Problem, Settings, WindowState};
@@ -42,22 +50,36 @@ pub use layout::{
     Chain, Found, GnomeSource, KdeSource, Layout, LayoutSource, Source, SystemDefaultSource,
     TIMEOUT,
 };
-pub use parts::{Connect, Dirs, Parts};
+pub use parts::{Connect, Dirs, Parts, version};
 pub use state::{
-    Access, Checks, Event, KanataState, KanataWords, Link, Notice, Offer, Order, QuitNote,
-    Severity, StartError, StopError, Unit,
+    Access, Answered, ApplyError, Changes, Checks, Data, Event, KanataState, KanataWords, Link,
+    Notice, Offer, Order, QuitNote, Refused, Severity, StartError, StopError, Undone, Unit,
 };
 use thread::Input;
+
+/// The variable that sets how much the app logs on stderr: `error`, `warn`, `info` (the default) or `debug`.
+pub const LOG_VAR: &str = "KANATA_GUI_LOG";
+
+/// Sets the log's level from [`LOG_VAR`]; a frontend calls it first in `main`. The lines go to stderr, which the journal
+/// keeps when the desktop starts the app ([`kanata_gui_core::log`]).
+pub fn init_logging() {
+    let level = std::env::var(LOG_VAR)
+        .ok()
+        .and_then(|name| kanata_gui_core::log::Level::named(&name));
+    kanata_gui_core::log::init(level.unwrap_or(kanata_gui_core::log::Level::Info));
+}
 
 /// A closure for the frontend's UI thread.
 pub type Job = Box<dyn FnOnce() + Send>;
 
 /// The frontend's handle on the session. Dropping it tells the session's threads to end, without waiting for a systemd
-/// call that may hang; kanata keeps running, since it is a systemd user unit.
+/// call that may hang; kanata keeps running, since it is a systemd user unit. [`Session::end`] waits.
 pub struct Session {
     input: Sender<Input>,
     /// Set when the session is dropped, so the thread that serves the instance ends and gives the name up.
     stop: Arc<AtomicBool>,
+    /// The session thread, until [`Session::end`] waits for it.
+    thread: Option<std::thread::JoinHandle<()>>,
 }
 
 impl Session {
@@ -77,10 +99,11 @@ impl Session {
             let handler = handler.clone();
             ui(Box::new(move || handler(event)));
         };
-        thread::spawn(parts, input.clone(), inputs, emit);
+        let thread = thread::spawn(parts, input.clone(), inputs, emit);
         Self {
             input,
             stop: Arc::new(AtomicBool::new(false)),
+            thread: Some(thread),
         }
     }
 
@@ -117,10 +140,26 @@ impl Session {
         self.send(Input::Setup(Verb::Add));
     }
 
+    /// Ask for the diagnostic report: versions, kanata's path and version, the unit's and the link's state, the settings,
+    /// the active preset, where the key labels come from and the journal lines a failed unit carries, with the home
+    /// directory written as `~`. Answered at once by [`Event::Diagnostics`], from what the session holds, so it works
+    /// while kanata is failed or out of reach. The frontend puts the text on the clipboard.
+    pub fn diagnostics(&self) {
+        self.send(Input::Diagnostics);
+    }
+
     /// Take the user out of the `input` and `uinput` groups, as [`Session::set_up_access`] puts them in; the groups
     /// stay, and this session keeps them until the user logs out.
     pub fn remove_access(&self) {
         self.send(Input::Setup(Verb::Remove));
+    }
+
+    /// Undo the setup of this user's account ([ADR 0014](../../../docs/adr/0014-privileged-setup.md)): stop, disable and
+    /// delete kanata's unit, delete the presets and settings when `delete_data` (they are kept otherwise), and take the
+    /// user out of the groups as [`Session::remove_access`] does. The steps run one after the other, whatever the one
+    /// before ended with, and the end is [`Event::Undone`]. Ignored while a start, a stop or a setup is under way.
+    pub fn undo_setup(&self, delete_data: bool) {
+        self.send(Input::Undo { delete_data });
     }
 
     /// Run the first-run checks again; they end with [`Event::Checks`].
@@ -145,10 +184,23 @@ impl Session {
     }
 
     /// Make `settings` the settings. They are written when they differ from the current ones, and not at all to a
-    /// file reported untrusted; then they are sent as [`Event::Settings`]. A port, a binary or a layout applies at the
-    /// next start.
+    /// file reported untrusted; then they are sent as [`Event::Settings`]. A layout shows at once and applies at the next
+    /// start. A new port or kanata program restarts kanata when it runs, with the unit rewritten for it; a port another
+    /// program listens on is refused with [`Event::SettingsRefused`], and the settings stay as they were.
     pub fn change_settings(&self, settings: Settings) {
         self.send(Input::ChangeSettings(settings));
+    }
+
+    /// Set the port kanata listens on, `None` for the default, as [`Session::change_settings`] does with the other
+    /// settings kept.
+    pub fn set_port(&self, port: Option<u16>) {
+        self.send(Input::SetPort(port));
+    }
+
+    /// Run the kanata program at `path`, as [`Session::change_settings`] does with the other settings kept; the checks
+    /// look at it again.
+    pub fn choose_kanata(&self, path: std::path::PathBuf) {
+        self.send(Input::ChooseKanata(path));
     }
 
     /// The window's size and whether it is maximized, as it is when the window closes or Quit is chosen: report it
@@ -156,6 +208,65 @@ impl Session {
     /// maximized window keeps the size remembered before, since its own is the screen's.
     pub fn window_state(&self, state: WindowState) {
         self.send(Input::WindowState(state));
+    }
+
+    /// Set what the key with evdev `code` does on the active preset's shown layer ([`Session::show_layer`]). The change
+    /// stays unapplied until [`Session::apply_changes`]; it is refused while a change is on trial. Ends with
+    /// [`Event::Changes`] and the keyboard view.
+    pub fn set_key(&self, code: u16, action: Action) {
+        self.send(Input::SetKey(code, action));
+    }
+
+    /// Show the layer `layer` of the active preset: the keyboard view shows its actions and [`Session::set_key`] changes
+    /// it. The base layer is shown at first, after another preset becomes the active one, and in place of a layer that is
+    /// gone. Ends with the keyboard view.
+    pub fn show_layer(&self, layer: LayerId) {
+        self.send(Input::ShowLayer(layer));
+    }
+
+    /// Add a layer named `name` to the active preset, last, and show it. Changes the layers as [`Session::set_key`]
+    /// changes a key; a name that is empty or another layer's is refused with [`Event::LayerRefused`].
+    pub fn add_layer(&self, name: String) {
+        self.send(Input::AddLayer(name));
+    }
+
+    /// Rename the layer `layer`; the keys that point at it follow. Refused as [`Session::add_layer`] refuses a name.
+    pub fn rename_layer(&self, layer: LayerId, name: String) {
+        self.send(Input::RenameLayer(layer, name));
+    }
+
+    /// Move the layer `layer` to the place `to` in the order, as [`LayerTab::move_left`] and
+    /// [`LayerTab::move_right`] offer. The base layer stays first.
+    pub fn move_layer(&self, layer: LayerId, to: usize) {
+        self.send(Input::MoveLayer(layer, to));
+    }
+
+    /// Delete the layer `layer`, resetting the keys that point at it: ask [`LayerTab::delete_question`] first, and
+    /// send this only when the user confirms. The base layer cannot be deleted.
+    pub fn delete_layer(&self, layer: LayerId) {
+        self.send(Input::DeleteLayer(layer));
+    }
+
+    /// Run the changes on trial: kanata runs them behind the revert timer
+    /// ([ADR 0012](../../../docs/adr/0012-revert-outlives-the-app.md)). Ends with [`Event::Applied`]; the countdown
+    /// comes in [`Event::Changes`].
+    pub fn apply_changes(&self) {
+        self.send(Input::Apply);
+    }
+
+    /// Drop the changes that are not applied.
+    pub fn discard_changes(&self) {
+        self.send(Input::Discard);
+    }
+
+    /// Keep the change on trial; the preset is saved with it. Ends with [`Event::Answered`].
+    pub fn keep_changes(&self) {
+        self.send(Input::Keep);
+    }
+
+    /// Revert the change on trial now. Ends with [`Event::Answered`].
+    pub fn revert_changes(&self) {
+        self.send(Input::Revert);
     }
 
     /// The user closed the window.
@@ -173,15 +284,31 @@ impl Session {
         self.send(Input::QuitConfirmed);
     }
 
+    /// Ends the session and waits for its thread, which does nothing more once this returns: unlike a drop, it waits
+    /// for a systemd call the thread is in. A job the session started on a thread of its own (an apply, a revert) may
+    /// still finish. For a frontend that must know the session is over before it goes on, as the headless one does when
+    /// it is dropped; an order sent afterwards goes nowhere.
+    pub fn end(&mut self) {
+        self.halt();
+        if let Some(thread) = self.thread.take() {
+            // why: an Err is the thread's panic, which the panic hook has already reported
+            thread.join().ok();
+        }
+    }
+
+    fn halt(&self) {
+        self.stop.store(true, Ordering::Relaxed);
+        self.send(Input::Halt);
+    }
+
     fn send(&self, input: Input) {
-        // why: the session thread only ends when the session is dropped, which cannot happen during this call
+        // why: the session thread ends only on Halt, after which the session is over and its orders go nowhere
         self.input.send(input).ok();
     }
 }
 
 impl Drop for Session {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
-        self.send(Input::Halt);
+        self.halt();
     }
 }

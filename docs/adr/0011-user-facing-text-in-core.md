@@ -35,6 +35,7 @@ The KDE and GNOME guidelines differ in the form of the same words: the mnemonic 
 ### The catalog
 - One gettext domain, `kanata-gui`: one `po/kanata-gui.pot` and one `po/<lang>.po` per language, compiled with `msgfmt` when a package is built.
 - `kanata-gui-common` installs the compiled catalog as `locale/<lang>/LC_MESSAGES/kanata-gui.mo` under the data directory. Each frontend package depends on it, and each Flatpak bundles its own copy ([ADR 0006](0006-flatpak-sandbox.md), [ADR 0009](0009-frontend-identity.md)).
+- The words of a frontend's desktop file and metainfo (`packaging/<frontend>/`) and of the polkit policy's action (`packaging/common/`, its description and message) are in the same template, with no context (`msgfmt` looks them up by the words alone): `scripts/i18n/extract.sh` reads them with `xgettext` (the policy through the ITS rules in `scripts/i18n/its`, which gettext lacks), and `scripts/package/translate.sh` writes the files a package installs with `msgfmt --desktop` and `--xml` (#132, #153). The policy is translated in the file rather than through polkit's `gettext-domain`, which reads the catalog from the system's locale directory, not from the data directory where the catalog is installed. The English stays in the files in `packaging/`; `scripts/check/install.sh` holds that the translation reaches each.
 - `scripts/check/i18n.sh` holds that a translation keeps its mnemonic (`msgfmt --check-accelerators` takes one mark for a whole file, and the mark depends on the role).
 
 ### The reader

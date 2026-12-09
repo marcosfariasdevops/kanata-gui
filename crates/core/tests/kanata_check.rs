@@ -1,5 +1,8 @@
 //! Runs the real kanata (the pinned one the dev box and CI install) on generated files.
 
+// why: the helpers below fail the test the way a #[test] does (clippy holds unwrap, expect and panic to that)
+#![cfg(test)]
+
 use kanata_gui_core::check::{CheckOutcome, check_file, check_text};
 use kanata_gui_core::kanata::PINNED_VERSION;
 use kanata_gui_core::kanata::locate::Version;
@@ -124,6 +127,37 @@ fn generated_files_pass_kanata_check_for_every_layout() {
             );
         }
     }
+}
+
+#[test]
+fn every_change_to_the_layers_passes_kanata_check() {
+    let mut p = busy(LayoutId::Ansi);
+    let check = |p: &Preset, step: &str| {
+        let text = generate(p).unwrap();
+        assert!(
+            matches!(
+                check_text(kanata(), &text).unwrap(),
+                CheckOutcome::Valid { .. }
+            ),
+            "after {step}:\n{text}"
+        );
+    };
+    let added = p.add_layer("(new) \"layer\"").unwrap();
+    p.layers[0]
+        .keys
+        .insert(8, Action::LayerSwitch { layer: added });
+    check(&p, "an add");
+    p.rename_layer(added, "Fn layer 2").unwrap();
+    check(&p, "a rename");
+    let last = p.layers.len() - 1;
+    p.move_layer(added, 1).unwrap();
+    check(&p, "a move");
+    p.move_layer(added, last).unwrap();
+    check(&p, "a move back");
+    assert_eq!(p.delete_layer(LayerId(1)).unwrap(), 3);
+    check(&p, "a delete that resets keys");
+    assert_eq!(p.delete_layer(added).unwrap(), 1);
+    check(&p, "a delete");
 }
 
 #[test]

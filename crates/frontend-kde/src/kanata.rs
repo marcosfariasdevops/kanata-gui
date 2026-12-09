@@ -46,6 +46,10 @@ mod ffi {
         #[qsignal]
         fn finished(self: Pin<&mut Kanata>, error: &QString);
 
+        /// The diagnostic report, finished: put it on the clipboard.
+        #[qsignal]
+        fn diagnostics_ready(self: Pin<&mut Kanata>, report: &QString);
+
         /// Show the window.
         #[qsignal]
         fn show_window(self: Pin<&mut Kanata>);
@@ -67,6 +71,10 @@ mod ffi {
 
         #[qinvokable]
         fn stop(self: Pin<&mut Kanata>);
+
+        /// The user asked to copy the diagnostic report; it comes back as `diagnosticsReady`.
+        #[qinvokable]
+        fn copy_diagnostics(self: Pin<&mut Kanata>);
 
         /// The window's size and whether it is maximized, before it closes or Quit is chosen.
         #[qinvokable]
@@ -123,6 +131,10 @@ impl ffi::Kanata {
 
     fn stop(self: Pin<&mut Self>) {
         hub::with(Session::stop_kanata);
+    }
+
+    fn copy_diagnostics(self: Pin<&mut Self>) {
+        hub::with(Session::diagnostics);
     }
 
     fn window_state(self: Pin<&mut Self>, width: i32, height: i32, maximized: bool) {
@@ -189,6 +201,7 @@ impl ffi::Kanata {
                 let error = result.err().map_or_default(|e| qt(&e.message()));
                 self.finished(&QString::from(error.as_str()));
             }
+            Event::Diagnostics(report) => self.diagnostics_ready(&QString::from(report.as_str())),
             Event::Window(Order::Show) => self.show_window(),
             Event::Window(Order::Raise(token)) => {
                 if let Some(token) = token {
@@ -204,16 +217,24 @@ impl ffi::Kanata {
                 self.confirm_quit(&QString::from(qt(&note.message()).as_str()));
             }
             Event::Window(Order::Quit { code }) => self.as_mut().quit(code),
-            // why: the settings page is #32; until then the KDE frontend shows no setting. The keyboard view is the
-            // KeyboardModel's, and the layout reaches the page through it. The checks, with the keyboard access, are the
-            // Checks object's (removing the access, #63's).
+            // why: the settings are the Settings object's. The keyboard view is the KeyboardModel's, and the layout reaches the
+            // page through it. The checks, with the keyboard access, are the Checks object's, and the Setup page that removes
+            // the access is the SetupUndo object's (#63). The changes and their countdown are the Changes object's, a refused
+            // change to the layers the LayersModel's.
             Event::Settings(_)
             | Event::SettingsProblem(_)
+            | Event::DefaultPort(_)
+            | Event::SettingsRefused(_)
             | Event::Layout(_)
             | Event::Keyboard(_)
+            | Event::LayerRefused(_)
             | Event::Access(_)
             | Event::Checks(_)
-            | Event::SetupEnded { .. } => {}
+            | Event::SetupEnded { .. }
+            | Event::Undone(_)
+            | Event::Changes(_)
+            | Event::Applied(_)
+            | Event::Answered(_) => {}
         }
     }
 }

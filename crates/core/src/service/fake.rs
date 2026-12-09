@@ -215,21 +215,23 @@ impl FakeSystemd {
         inner.next_pid += 1;
         let pid = 1000 + inner.next_pid;
         let mut count = inner.crash_count;
-        for u in inner.units.values_mut() {
-            if u.active_state == "activating" && u.sub_state == "auto-restart" {
-                if crashing {
-                    count += 1;
-                    if count >= BURST {
-                        u.active_state = "failed".into();
-                        u.sub_state = "failed".into();
-                        u.result = "start-limit-hit".into();
-                    }
-                } else {
-                    u.active_state = "active".into();
-                    u.sub_state = "running".into();
-                    u.result = "success".into();
-                    u.main_pid = pid;
+        let waiting = inner
+            .units
+            .values_mut()
+            .filter(|u| u.active_state == "activating" && u.sub_state == "auto-restart");
+        for u in waiting {
+            if crashing {
+                count += 1;
+                if count >= BURST {
+                    u.active_state = "failed".into();
+                    u.sub_state = "failed".into();
+                    u.result = "start-limit-hit".into();
                 }
+            } else {
+                u.active_state = "active".into();
+                u.sub_state = "running".into();
+                u.result = "success".into();
+                u.main_pid = pid;
             }
         }
         inner.crash_count = count;
@@ -316,6 +318,17 @@ impl Systemd for FakeSystemd {
             return Err(SystemdError("Failed to reload daemon".into()));
         }
         if let (Scope::User, Some(dir)) = (scope, inner.unit_dir.clone()) {
+            // a unit loaded from a file whose file is gone is unloaded, as systemd does at a reload
+            let gone: Vec<String> = inner
+                .loaded_text
+                .keys()
+                .filter(|name| !dir.join(name).exists())
+                .cloned()
+                .collect();
+            for name in gone {
+                inner.loaded_text.remove(&name);
+                inner.units.remove(&(Scope::User, name));
+            }
             for entry in fs::read_dir(dir)
                 .map_err(|e| SystemdError(e.to_string()))?
                 .flatten()

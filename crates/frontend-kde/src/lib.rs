@@ -10,13 +10,17 @@ use kanata_gui_core::service::Systemd;
 use kanata_gui_core::text::Message;
 use kanata_gui_session::{Event, Parts};
 
+mod changes;
 mod checks;
 mod hub;
 mod identity;
 mod kanata;
 mod keyboard;
+mod layers;
 mod platform;
+mod settings;
 mod text;
+mod undo;
 mod words;
 
 /// The KDE frontend's app id: its desktop file, metainfo and icon (ADR 0009).
@@ -50,6 +54,7 @@ impl App {
                 .set_application_version(&QString::from(about::VERSION));
         }
         QGuiApplication::set_desktop_file_name(&QString::from(APP_ID));
+        platform::choose_icon_theme();
 
         let mut engine = QQmlApplicationEngine::new();
         if let Some(mut engine) = engine.as_mut() {
@@ -64,9 +69,14 @@ impl App {
         self.engine.as_ref().is_some_and(platform::loaded)
     }
 
-    /// Runs the event loop until the app quits; its exit code.
-    pub fn exec(&mut self) -> i32 {
-        self.app.as_mut().map_or(1, QApplication::exec)
+    /// Runs the event loop until the app quits, then closes the window and the application; its exit code, for
+    /// `std::process::exit`.
+    pub fn exec(mut self) -> i32 {
+        let code = self.app.as_mut().map_or(1, QApplication::exec);
+        // why: Qt Quick's render thread draws the window until the engine is gone; a process that exits with it alive
+        // crashes there as the exit handlers tear Qt down (#158)
+        drop(self);
+        code
     }
 
     /// Runs the events that are waiting, and returns.
@@ -83,6 +93,18 @@ impl App {
         self.engine
             .as_ref()
             .is_some_and(|engine| platform::trigger(engine, &QString::from(name)))
+    }
+
+    /// The visible controls a screen reader would find without a name (their class, objectName and role), after making
+    /// accessibility active as a screen reader does; empty when every control has one.
+    #[must_use]
+    pub fn unnamed_controls(&self) -> Vec<String> {
+        self.engine.as_ref().map_or_else(Vec::new, |engine| {
+            platform::unnamed_controls(engine)
+                .lines()
+                .map(str::to_owned)
+                .collect()
+        })
     }
 
     /// Runs `command` on the session, once it is started, as a bridge does.
