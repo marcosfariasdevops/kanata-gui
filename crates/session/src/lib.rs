@@ -28,7 +28,10 @@ use std::sync::mpsc::{Sender, channel};
 pub use kanata_gui_core::activate::Activated;
 pub use kanata_gui_core::keyboard::{KeyView, KeyboardView, Neighbours};
 pub use kanata_gui_core::settings::{Problem, Settings, WindowState};
-pub use layout::{Chain, Found, Layout, LayoutSource, Source};
+pub use layout::{
+    Chain, Found, GnomeSource, KdeSource, Layout, LayoutSource, Source, SystemDefaultSource,
+    TIMEOUT,
+};
 pub use parts::{Connect, Dirs, Parts};
 pub use state::{
     Event, KanataState, KanataWords, Link, Offer, Order, QuitNote, StartError, StopError, Unit,

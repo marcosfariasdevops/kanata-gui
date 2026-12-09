@@ -148,6 +148,10 @@ pub enum Message {
     ConflictProcessOtherUser {
         pid: u32,
     },
+    /// The keys are labeled for the system's default layout, since the desktop does not say its own.
+    LayoutSystemDefault,
+    /// The keys are labeled for the fallback layout, since no source said which layout is active.
+    LayoutFallback,
     /// A form label with the colon after it, which an adapter adds where its guidelines put one.
     Colon {
         label: String,
@@ -464,6 +468,14 @@ impl Message {
             )
             .with("path", path)
             .with("reason", reason),
+            Self::LayoutSystemDefault => tr(
+                "@info:status where the key labels come from: the desktop does not report its keyboard layout",
+                "Your desktop does not report its keyboard layout, so the keys are labeled with the system's default layout.",
+            ),
+            Self::LayoutFallback => tr(
+                "@info:status where the key labels come from: no keyboard layout was found",
+                "No keyboard layout was found, so the keys are labeled for the US layout.",
+            ),
             Self::JournalOnHost { command } => tr(
                 "@info:status the journal cannot be read from a Flatpak; {command} is a command to run on the host",
                 "The journal is not available in a Flatpak. On the host, run: {command}",

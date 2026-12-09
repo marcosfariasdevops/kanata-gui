@@ -11,6 +11,10 @@ fake = ["kanata-gui-core/fake"]
 
 [dependencies]
 kanata-gui-core = { path = "../core" }
+# why: the layout sources of ADR 0013 (D-Bus proxies of the desktop and the system); default features, so no tokio
+zbus.workspace = true
+# why: the timeout of a source's read (2 s, ADR 0013); zbus 6 drives its connections on this runtime already, so it adds no crate
+zruntime = { version = "0.2", features = ["helper"] }
 
 [dev-dependencies]
 # why: the session's tests drive it against core's fake systemd and fake kanata

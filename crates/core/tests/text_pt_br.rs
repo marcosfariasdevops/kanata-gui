@@ -40,6 +40,19 @@ fn a_message_is_translated() {
 }
 
 #[test]
+fn the_layout_notes_are_translated() {
+    portuguese();
+    assert_eq!(
+        text::show(&Message::LayoutFallback).text,
+        "Nenhum layout de teclado foi encontrado, então as teclas usam o layout americano."
+    );
+    assert_eq!(
+        text::show(&Message::LayoutSystemDefault).text,
+        "Seu ambiente de trabalho não informa o layout do teclado, então as teclas usam o layout padrão do sistema."
+    );
+}
+
+#[test]
 fn a_placeholder_is_filled_after_translation() {
     portuguese();
     assert_eq!(
