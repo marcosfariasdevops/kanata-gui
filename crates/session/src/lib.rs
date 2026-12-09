@@ -281,8 +281,8 @@ impl Session {
     }
 
     /// Set the other `defcfg` options of the active preset (#48), as [`Session::set_unmapped_keys`] does: the named
-    /// ones and the raw list, all at once. Options whose raw list [`DefcfgOptions::check`] refuses are not taken (the
-    /// frontend tells the user why with [`kanata_gui_core::defcfg_options::parse_raw`]). kanata reads some only when it
+    /// ones and the raw list, all at once. Options whose raw list [`DefcfgOptions::check`] refuses are not taken and are
+    /// told with [`Event::DefcfgRefused`] (a frontend can check a text first with [`kanata_gui_core::defcfg_options::parse_raw`]). kanata reads some only when it
     /// starts, so applying the change restarts it for those and reloads for the others; `kanata --check` judges a raw
     /// option when the change is applied, and a refusal there keeps the old config.
     pub fn set_defcfg_options(&self, options: DefcfgOptions) {

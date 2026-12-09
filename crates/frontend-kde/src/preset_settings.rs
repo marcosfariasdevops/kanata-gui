@@ -160,6 +160,8 @@ mod ffi {
         #[qproperty(QString, raw_title, cxx_name = "rawTitle", READ, CONSTANT)]
         #[qproperty(QString, raw_intro, cxx_name = "rawIntro", READ, CONSTANT)]
         #[qproperty(QString, raw_set_text, cxx_name = "rawSetText", READ, CONSTANT)]
+        #[qproperty(QString, raw_unset, cxx_name = "rawUnset", READ, CONSTANT)]
+        #[qproperty(QString, x11_note, cxx_name = "x11Note", READ, CONSTANT)]
         type PresetSettingsModel = super::PresetSettingsModelRust;
 
         /// Set `process-unmapped-keys`.
@@ -305,6 +307,8 @@ pub struct PresetSettingsModelRust {
     raw_title: QString,
     raw_intro: QString,
     raw_set_text: QString,
+    raw_unset: QString,
+    x11_note: QString,
     /// The other `defcfg` options the session sent last, which a change starts from.
     options: DefcfgOptions,
     /// The rows the session sent last.
@@ -368,6 +372,8 @@ impl Default for PresetSettingsModelRust {
             raw_title: text(&Message::RawOptionsTitle),
             raw_intro: text(&Message::RawOptionsIntro),
             raw_set_text: text(&Message::RawOptionsSet),
+            raw_unset: text(&Message::RawOptionsUnset),
+            x11_note: text(&Message::X11RepeatNote),
             options: DefcfgOptions::default(),
             rows: Vec::new(),
             not_connected_note: text(&Message::DeviceNotConnected),

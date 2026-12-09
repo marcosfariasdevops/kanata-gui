@@ -412,6 +412,22 @@ fn an_owned_option_and_danger_are_refused_in_the_raw_list() {
             ..DefcfgOptions::default()
         });
     }
+    // each refusal is told, with the words that say why
+    for _ in 0..3 {
+        let said = app.until("the refusal", |e| match e {
+            Event::DefcfgRefused(m) => Some(m.clone()),
+            _ => None,
+        });
+        assert!(
+            matches!(
+                said,
+                Message::RawOptionOwned { .. }
+                    | Message::RawOptionDanger { .. }
+                    | Message::RawOptionValue { .. }
+            ),
+            "{said:?}"
+        );
+    }
     // a change that is made after it shows the refusals changed nothing
     app.ui.set_defcfg_options(DefcfgOptions {
         rapid_event_delay: 9,

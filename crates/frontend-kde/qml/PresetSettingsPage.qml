@@ -322,6 +322,13 @@ Kirigami.ScrollablePage {
                     onToggled: page.preset.changeX11Repeat(checked, x11Delay.value, x11Rate.value)
                 }
 
+                Controls.Label {
+                    Layout.fillWidth: true
+                    text: page.preset.x11Note
+                    wrapMode: Text.Wrap
+                    font: Kirigami.Theme.smallFont
+                }
+
                 Controls.SpinBox {
                     id: x11Delay
 
@@ -384,6 +391,14 @@ Kirigami.ScrollablePage {
                 objectName: "rawRefused"
                 type: Kirigami.MessageType.Error
                 visible: text !== ""
+            }
+
+            Controls.Label {
+                Layout.fillWidth: true
+                visible: rawArea.text !== page.preset.rawText
+                text: page.preset.rawUnset
+                wrapMode: Text.Wrap
+                font: Kirigami.Theme.smallFont
             }
 
             Controls.Button {

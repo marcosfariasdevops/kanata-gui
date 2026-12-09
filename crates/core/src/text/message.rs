@@ -766,6 +766,8 @@ pub enum Message {
     RawOptionsTitle,
     RawOptionsIntro,
     RawOptionsSet,
+    RawOptionsUnset,
+    X11RepeatNote,
     RawOptionOwned {
         name: String,
     },
@@ -2036,6 +2038,8 @@ impl Message {
             Self::RawOptionsTitle => tr("@title:group any other option of the config's defcfg", "Other options of kanata"),
             Self::RawOptionsIntro => tr("@info how the other options are written", "One option and its value per line, written as given. kanata checks them when you apply."),
             Self::RawOptionsSet => tr("@action:button take the options written in the box", "Set the options"),
+            Self::RawOptionsUnset => tr("@info the raw options box holds text that is not set yet", "These lines are not set yet, and Apply leaves them out. Press Set the options first."),
+            Self::X11RepeatNote => tr("@info what the X11 key repeat option needs and does", "Needs xset. Turning this off leaves the X server's key repeat as it was."),
             Self::RawOptionOwned { name } => tr("@info:status why an option is refused; {name} is its name", "{name} is set by this app and cannot be set here.").with("name", name),
             Self::RawOptionDanger { name } => tr("@info:status why an option is refused; {name} is its name", "{name} is dangerous and this app does not write it.").with("name", name),
             Self::RawOptionNamed { name } => tr("@info:status why an option is refused; {name} is its name", "{name} has a setting of its own above.").with("name", name),

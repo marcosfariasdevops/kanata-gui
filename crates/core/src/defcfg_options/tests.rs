@@ -11,7 +11,7 @@ fn raw(name: &str, value: &str) -> RawOption {
 fn no_option_is_no_line() {
     let options = DefcfgOptions::default();
     assert!(options.is_default());
-    assert!(options.lines().unwrap().is_empty());
+    assert_eq!(options.lines().unwrap(), Vec::<String>::new());
     assert_eq!(serde_json::to_string(&options).unwrap(), "{}");
 }
 
@@ -50,7 +50,7 @@ fn kanatas_own_delay_is_not_written() {
         rapid_event_delay: RAPID_EVENT_DELAY,
         ..DefcfgOptions::default()
     };
-    assert!(options.lines().unwrap().is_empty());
+    assert_eq!(options.lines().unwrap(), Vec::<String>::new());
 }
 
 #[test]

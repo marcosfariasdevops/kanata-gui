@@ -2407,6 +2407,19 @@ msgid "Set the options"
 msgstr ""
 
 #: crates/core/src/text/message.rs
+msgctxt "@info the raw options box holds text that is not set yet"
+msgid ""
+"These lines are not set yet, and Apply leaves them out. Press Set the "
+"options first."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the X11 key repeat option needs and does"
+msgid ""
+"Needs xset. Turning this off leaves the X server's key repeat as it was."
+msgstr ""
+
+#: crates/core/src/text/message.rs
 #, rust-format
 msgctxt "@info:status why an option is refused; {name} is its name"
 msgid "{name} is set by this app and cannot be set here."

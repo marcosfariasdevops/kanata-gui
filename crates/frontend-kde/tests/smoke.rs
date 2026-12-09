@@ -635,6 +635,13 @@ fn preset_settings_page(window: &mut Window) {
             .then_some(())
     });
     window.named("the preset settings page with the other options");
+    // a check box of the new section and the raw list's Set button, pressed as a click would
+    window.press("continueNoDevs");
+    window.until("the box checked", |e| {
+        matches!(e, Event::PresetSettings(Some(v)) if v.defcfg.continue_if_no_devs_found)
+            .then_some(())
+    });
+    window.press("setRawOptions");
     // a change dropped with Discard
     window
         .app
