@@ -1,4 +1,4 @@
-# 0021: A text preset is the user's own config, judged by kanata and shown as text
+# 0022: A text preset is the user's own config, judged by kanata and shown as text
 
 Status: accepted, 2026-12-09. Amends [ADR 0003](0003-drive-kanata.md): the app may also send `RequestCurrentLayerInfo`. #29 asked for it.
 
