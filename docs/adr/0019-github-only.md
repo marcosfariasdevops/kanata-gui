@@ -19,5 +19,5 @@ Since ADR 0017 and 0018 the gate and the releases ran on GitHub's runners, while
 - A step joins the gate in one workflow, and a target joins the release in one matrix and `RELEASE_TARGETS`.
 - The required checks are the job names `check` and `kde`: renaming a job needs the branch protection changed with it. Both run even when the `image` job failed, and then fail, since a skipped required check would count as passed.
 - A fork's pull request gets a read-only token, so it cannot push a new CI image: one that changes the Containerfile needs a maintainer's branch first.
-- riscv64 and Arch's aarch64 packages are built by a manual dispatch, `.github/workflows/release-foreign.yml` ([ADR 0027](0027-foreign-packages-on-demand.md)).
+- riscv64 and Arch's aarch64 packages are built by a manual dispatch, `.github/workflows/release-foreign.yml` ([ADR 0032](0032-foreign-packages-on-demand.md)).
 - The Forgejo repository is archived, read-only; no script, workflow or guide refers to it, only the records that decided it.

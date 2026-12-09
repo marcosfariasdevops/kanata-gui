@@ -1,4 +1,4 @@
-# 0027: riscv64 and Arch's aarch64 packages are built on demand
+# 0032: riscv64 and Arch's aarch64 packages are built on demand
 
 Status: accepted, 2026-12-09. Amends [ADR 0017](0017-release-builds-on-github.md) and [ADR 0019](0019-github-only.md) (the packages `release.yml` does not build now have a path). #102 asked for it.
 

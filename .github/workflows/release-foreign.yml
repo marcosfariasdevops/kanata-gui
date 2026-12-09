@@ -2,7 +2,7 @@ name: release-foreign
 
 # The packages release.yml does not build on a tag: riscv64 (GitHub has no riscv64 runner, so it runs under qemu-user-static) and Arch's
 # aarch64 (Arch Linux ARM's third-party image, on an arm64 runner, no qemu). Run by hand (workflow_dispatch), never on a tag and never part
-# of a release (docs/adr/0027-foreign-packages-on-demand.md): an emulated build takes an hour or more. Per target the same steps as release.yml's
+# of a release (docs/adr/0032-foreign-packages-on-demand.md): an emulated build takes an hour or more. Per target the same steps as release.yml's
 # build job (scripts/package/run.sh, then smoke.sh in a bare container of the distro, lintian on a .deb), with no second build to compare:
 # these packages are not proved reproducible. The packages are workflow artifacts; nothing is published, signed or added to a release.
 on:
