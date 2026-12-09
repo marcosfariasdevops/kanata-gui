@@ -945,7 +945,7 @@ mod tests {
         let s = open(&d);
         let name = "é".repeat(100);
         s.save(&name, &sample()).unwrap();
-        s.guard_existing(&name, 2, false).unwrap(); // writes the longest, the .json.bak
+        s.guard_existing(&name, 3, false).unwrap(); // a file of an older schema: writes the longest, the .json.bak
         let bak = s.presets().join(format!("{name}.json.bak"));
         assert!(bak.exists());
         assert_eq!(s.load(&name).unwrap(), Loaded::App(sample()));
