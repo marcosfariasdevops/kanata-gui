@@ -11,7 +11,7 @@ import dev.marcosfarias.kanatagui
 Kirigami.ApplicationWindow {
     id: root
 
-    // The page the drawer shows as current: "keyboard", "setup" or "about".
+    // The page the drawer shows as current: "checks", "keyboard", "setup" or "about".
     property string current: ""
     // True once the session said to quit, so closing the window then ends the app.
     property bool quitting: false
@@ -109,6 +109,13 @@ Kirigami.ApplicationWindow {
         }
     }
 
+    // The first-run checks: the first ones say which page the window opens on, since the main page waits for them.
+    Checks {
+        id: checks
+
+        onKnownChanged: root.showPage(checks.passed ? "keyboard" : "checks", checks.passed ? keyboardPage : checksPage)
+    }
+
     header: KanataHeader {
         id: header
 
@@ -127,8 +134,21 @@ Kirigami.ApplicationWindow {
 
         actions: [
             Kirigami.Action {
+                objectName: "checks"
+                text: Words.goChecks
+                icon.name: "checkmark"
+                checkable: true
+                checked: root.current === "checks"
+                onTriggered: {
+                    root.showPage("checks", checksPage);
+                    checked = Qt.binding(() => root.current === "checks");
+                }
+            },
+            Kirigami.Action {
                 objectName: "keyboard"
                 text: Words.goKeyboard
+                // the main page waits for the checks
+                enabled: checks.passed
                 icon.name: "input-keyboard"
                 checkable: true
                 checked: root.current === "keyboard"
@@ -212,6 +232,15 @@ Kirigami.ApplicationWindow {
     }
 
     Component {
+        id: checksPage
+
+        ChecksPage {
+            checks: checks
+            onContinueRequested: root.showPage("keyboard", keyboardPage)
+        }
+    }
+
+    Component {
         id: keyboardPage
 
         KeyboardPage {
@@ -233,6 +262,4 @@ Kirigami.ApplicationWindow {
             aboutData: AppAbout.data
         }
     }
-
-    Component.onCompleted: root.showPage("keyboard", keyboardPage)
 }

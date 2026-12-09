@@ -1,12 +1,13 @@
 //! The smoke test of the KDE frontend: the window's QML, run offscreen on the session's fakes through what a user meets
-//! (kanata not there, the notice of a kanata used in place of the bundled one, every physical layout drawn, kanata
-//! running and stopped, a start that fails and a unit that failed with its journal, the About page, the Quit question),
-//! logs no warning but the ones on [`KNOWN`]. The logic is the session's and the headless scenario's (docs/testing.md);
-//! this proves that the QML loads and binds.
+//! (kanata not there, the notice of a kanata used in place of the bundled one, the first-run checks with the layout picked
+//! there, every physical layout drawn, kanata running and stopped, a start that fails and a unit that failed with its
+//! journal, the About page, the Quit question), logs no warning but the ones on [`KNOWN`], and quits through
+//! [`App::exec`] as `main` does, with exit code 0. The logic is the session's and the headless scenario's
+//! (docs/testing.md); this proves that the QML loads and binds.
 //!
-//! It starts itself again as a child with `QT_QPA_PLATFORM=offscreen`, which runs the window on its main thread and
-//! presses the window's actions by their `objectName`; then it reads what Qt logged on the child's stderr, each message
-//! headed by [`MARK`] (`QT_MESSAGE_PATTERN`).
+//! It starts itself again as a child with `QT_QPA_PLATFORM=offscreen` and a desktop's threaded render loop, which runs
+//! the window on its main thread and presses the window's actions by their `objectName`; then it reads what Qt logged on
+//! the child's stderr, each message headed by [`MARK`] (`QT_MESSAGE_PATTERN`).
 
 use std::cell::RefCell;
 use std::io::Read as _;
@@ -50,6 +51,10 @@ const KNOWN: &[(&[&str], &str)] = &[
     ),
     (
         &["QML AboutPage: Created graphical object was not placed in the graphics scene."],
+        "as the Keyboard page: PageRow's",
+    ),
+    (
+        &["QML ChecksPage: Created graphical object was not placed in the graphics scene."],
         "as the Keyboard page: PageRow's",
     ),
     (
@@ -108,6 +113,9 @@ fn parent() -> ExitCode {
     let mut child = Command::new(exe)
         .env(CHILD, "1")
         .env("QT_QPA_PLATFORM", "offscreen")
+        // why: the render loop of a desktop session, whose thread outlives an exit that leaves the window alive (#158);
+        // offscreen picks the basic loop, which has none
+        .env("QSG_RENDER_LOOP", "threaded")
         // why: without it Qt logs to the journal, not stderr, when stderr is not a terminal
         .env("QT_FORCE_STDERR_LOGGING", "1")
         .env(
@@ -274,6 +282,22 @@ impl Window {
     }
 }
 
+/// The Setup page: the undo's question, confirmed with the presets kept; our unit and the groups go.
+fn undo_the_setup(window: &mut Window) {
+    window.press("setup");
+    window.press("undoSetup");
+    window.press("undoConfirmed");
+    // the unit's state is told before the end of the undo
+    window.state("kanata gone with its unit", |s| {
+        s.unit == Unit::NotInstalled
+    });
+    let undone = window.until("the end of the undo", |e| match e {
+        Event::Undone(undone) => Some(undone.clone()),
+        _ => None,
+    });
+    assert!(undone.worked(), "the undo ended with {undone:?}");
+}
+
 /// The window's run: each step waits for the session's event that the QML then shows.
 fn child() -> ! {
     // a panic on any thread, the session's included, ends the run, so the parent sees it fail
@@ -286,7 +310,7 @@ fn child() -> ! {
     world.systemd.set_journal(&["kanata[1]: error in config"]);
     let mut window = Window::open(&world);
 
-    // start-up: kanata is not there, and the window shows the keyboard page
+    // start-up: kanata is not there, and the window opens on the checks, since the layout is not picked yet
     window.state("the first state", |s| s.unit == Unit::NotInstalled);
     window.until("the window to show", |e| {
         matches!(e, Event::Window(Order::Show)).then_some(())
@@ -295,16 +319,30 @@ fn child() -> ! {
         matches!(e, Event::Installation(Some(_))).then_some(())
     });
 
-    // every physical layout drawn, the settings' default (ANSI) last again
+    // the checks: run again, the guessed layout kept, then on to the keyboard page
+    window.press("checkAgain");
+    window.until("the checks running again", |e| {
+        matches!(e, Event::Checks(c) if c.busy).then_some(())
+    });
+    window.until("the checks run again", |e| {
+        matches!(e, Event::Checks(c) if !c.busy).then_some(())
+    });
+    window.press("useThisLayout");
+    window.until("the checks passed", |e| {
+        matches!(e, Event::Checks(c) if c.passed()).then_some(())
+    });
+    window.press("checksContinue");
+
+    // every physical layout drawn, the one picked on the checks (ANSI, from the fallback layout) last again
     for layout in LayoutId::ALL.into_iter().skip(1).chain([LayoutId::Ansi]) {
         window.app.session(|session| {
             session.change_settings(Settings {
-                layout,
+                layout: Some(layout),
                 ..Settings::default()
             });
         });
         window.until("the settings", |e| {
-            matches!(e, Event::Settings(s) if s.layout == layout).then_some(())
+            matches!(e, Event::Settings(s) if s.layout == Some(layout)).then_some(())
         });
         window.until("the keyboard", |e| {
             matches!(e, Event::Keyboard(_)).then_some(())
@@ -344,21 +382,10 @@ fn child() -> ! {
 
     // the pages of the drawer
     window.press("about");
+    window.press("checks");
     window.press("keyboard");
 
-    // the Setup page: the undo's question, confirmed with the presets kept; our unit and the groups go
-    window.press("setup");
-    window.press("undoSetup");
-    window.press("undoConfirmed");
-    // the unit's state is told before the end of the undo
-    window.state("kanata gone with its unit", |s| {
-        s.unit == Unit::NotInstalled
-    });
-    let undone = window.until("the end of the undo", |e| match e {
-        Event::Undone(undone) => Some(undone.clone()),
-        _ => None,
-    });
-    assert!(undone.worked(), "the undo ended with {undone:?}");
+    undo_the_setup(&mut window);
     window.press("keyboard");
 
     // Quit while kanata runs asks first
@@ -369,11 +396,17 @@ fn child() -> ! {
     window.until("the Quit question", |e| {
         matches!(e, Event::Window(Order::ConfirmQuit(_))).then_some(())
     });
-    window.press("quitConfirmed");
-    window.until("the order to quit", |e| {
-        matches!(e, Event::Window(Order::Quit { .. })).then_some(())
-    });
-    // why: the window and the application go before the process ends; exiting with them alive crashes in Qt's teardown
-    drop(window);
-    std::process::exit(0)
+    assert!(
+        window.app.trigger("quitConfirmed"),
+        "the window has no enabled action quitConfirmed"
+    );
+    let Window { app, seen, next } = window;
+    let code = app.exec();
+    assert!(
+        seen.borrow()[next..]
+            .iter()
+            .any(|e| matches!(e, Event::Window(Order::Quit { code: 0 }))),
+        "the event loop ended without the order to quit"
+    );
+    std::process::exit(code)
 }

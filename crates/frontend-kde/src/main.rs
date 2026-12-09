@@ -27,6 +27,6 @@ fn main() {
     }
     // why: before the first message is shown; the language is the process's and does not change while it runs
     kanata_gui_core::text::init(&locale_dir());
-    let mut app = App::new(Parts::system(env!("CARGO_PKG_NAME")));
+    let app = App::new(Parts::system(env!("CARGO_PKG_NAME")));
     std::process::exit(app.exec());
 }
