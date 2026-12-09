@@ -10,6 +10,7 @@ pub mod keyboard;
 pub mod keys;
 pub mod layout;
 pub mod preset;
+pub mod revert;
 pub mod sandbox;
 pub mod service;
 pub mod settings;
