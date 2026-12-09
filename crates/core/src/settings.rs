@@ -2,7 +2,7 @@
 //! [`state.toml`] what the app remembers.
 //!
 //! What exists: the TCP port, the kanata binary and the keyboard layout in [`Settings`], the active preset in
-//! [`State`]. A key that has no field here is not read and not written.
+//! [`State`], and a frontend's window in [`WindowState`]. A key that has no field here is not read and not written.
 //!
 //! A file is a [`Slot`]: the value in memory, and the problem that made the file untrusted, if any. The caller
 //! resolves the directory (`$XDG_CONFIG_HOME/kanata-gui` for the settings, `$XDG_STATE_HOME/kanata-gui` for the
@@ -104,6 +104,32 @@ pub struct State {
 impl Document for State {
     const FILE: &'static str = "state.toml";
     const STEPS: &'static [Step] = &[];
+}
+
+/// A frontend's own window, in the `state.toml` of its own directory (`$XDG_STATE_HOME/kanata-gui-kde`, ADR 0009): its
+/// size in the toolkit's logical pixels, and whether it was maximized. No position: Wayland gives a window none.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WindowState {
+    /// The size of the window when not maximized; `None` is the frontend's own default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub maximized: bool,
+}
+
+impl Document for WindowState {
+    const FILE: &'static str = "state.toml";
+    const STEPS: &'static [Step] = &[];
+
+    fn check(&self) -> Result<(), String> {
+        if self.width == Some(0) || self.height == Some(0) {
+            return Err("a window size of 0".to_owned());
+        }
+        Ok(())
+    }
 }
 
 /// Why a file is not trusted, or could not be written. Every variant names the file.
@@ -367,6 +393,30 @@ mod tests {
         .unwrap();
         let text = fs::read_to_string(file(&dir, "settings.toml")).unwrap();
         assert_eq!(text, "version = 1\nlayout = \"iso\"\n");
+    }
+
+    #[test]
+    fn the_window_state_round_trips_and_a_zero_size_is_refused() {
+        let dir = TempDir::new();
+        let mut slot = Slot::<WindowState>::open(dir.path());
+        let wanted = WindowState {
+            width: Some(900),
+            height: Some(600),
+            maximized: true,
+        };
+        slot.set(wanted).unwrap();
+        assert_eq!(Slot::<WindowState>::open(dir.path()).value(), &wanted);
+        let text = fs::read_to_string(file(&dir, "state.toml")).unwrap();
+        assert_eq!(
+            text,
+            "version = 1\nwidth = 900\nheight = 600\nmaximized = true\n"
+        );
+        let zero = WindowState {
+            width: Some(0),
+            ..wanted
+        };
+        assert!(matches!(slot.set(zero), Err(Problem::Invalid { .. })));
+        assert_eq!(slot.value(), &wanted);
     }
 
     #[test]

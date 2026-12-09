@@ -10,7 +10,7 @@ use kanata_gui_core::activate::{self, Activated, Setup, activate};
 use kanata_gui_core::kanata::locate::Located;
 use kanata_gui_core::kanata::tcp::{self, KanataLink};
 use kanata_gui_core::service::{Service, ServiceError, Status, Systemd, SystemdError};
-use kanata_gui_core::settings::{Settings, Slot, State};
+use kanata_gui_core::settings::{Settings, Slot, State, WindowState};
 use kanata_gui_core::store::Store;
 
 use crate::layout::{Found, Layout};
@@ -27,6 +27,7 @@ pub(crate) enum Input {
     Start,
     Stop,
     ChangeSettings(Settings),
+    WindowState(WindowState),
     /// The window was closed or Quit was chosen.
     Quit,
     QuitConfirmed,
@@ -91,6 +92,8 @@ struct Runner<S, E> {
     journal_stale: bool,
     settings: Slot<Settings>,
     remembered: Slot<State>,
+    /// The frontend's own window, when it keeps one.
+    window: Option<Slot<WindowState>>,
     /// The port the link goes to: the one the last start used, or the setting at start-up. A change of the setting
     /// is for the next start.
     link_port: u16,
@@ -116,6 +119,7 @@ where
     thread::spawn(move || {
         let settings = Slot::<Settings>::open(&parts.dirs.config);
         let remembered = Slot::open(&parts.dirs.state);
+        let window = parts.dirs.window.as_deref().map(Slot::open);
         let link_port = settings.value().port.unwrap_or(parts.default_port);
         let mut runner = Runner {
             parts,
@@ -131,6 +135,7 @@ where
             link_port,
             settings,
             remembered,
+            window,
         };
         runner.run(&inputs);
     });
@@ -144,14 +149,22 @@ where
     fn run(&mut self, inputs: &Receiver<Input>) {
         self.poll();
         self.publish();
-        for problem in [self.remembered.problem(), self.settings.problem()]
-            .into_iter()
-            .flatten()
+        let window = self.window.as_ref();
+        for problem in [
+            self.remembered.problem(),
+            self.settings.problem(),
+            window.and_then(Slot::problem),
+        ]
+        .into_iter()
+        .flatten()
         {
             (self.emit)(Event::SettingsProblem(problem.clone()));
         }
         (self.emit)(Event::Settings(self.settings.value().clone()));
         self.watch_layout(true);
+        if let Some(window) = &self.window {
+            (self.emit)(Event::Window(Order::Restore(*window.value())));
+        }
         (self.emit)(Event::Window(Order::Show));
         loop {
             let left = self.parts.tick.saturating_sub(self.polled.elapsed());
@@ -202,6 +215,25 @@ where
         }
     }
 
+    /// Remembers the window's size, or only that it is maximized: a maximized window's size is the screen's, and the one
+    /// to restore is the size it had before.
+    fn remember_window(&mut self, reported: WindowState) {
+        let Some(window) = &mut self.window else {
+            return;
+        };
+        let remembered = if reported.maximized {
+            WindowState {
+                maximized: true,
+                ..*window.value()
+            }
+        } else {
+            reported
+        };
+        if let Err(problem) = window.set(remembered) {
+            (self.emit)(Event::SettingsProblem(problem));
+        }
+    }
+
     fn service(&self) -> Service<Arc<S>> {
         Service::new(self.parts.systemd.clone(), self.parts.dirs.units.clone())
     }
@@ -211,6 +243,7 @@ where
             Input::Start => self.start(),
             Input::Stop => self.stop(),
             Input::ChangeSettings(settings) => self.change_settings(settings),
+            Input::WindowState(state) => self.remember_window(state),
             Input::Halt => {}
             Input::Quit => self.quit(),
             Input::QuitConfirmed => (self.emit)(Event::Window(Order::Quit { code: 0 })),
