@@ -194,7 +194,9 @@ pub type Step = fn(Value) -> Result<Value, String>;
 
 /// The steps from schema N to N+1, at index N-1. Changing the model in a way an old reader cannot read bumps `SCHEMA`
 /// and appends a step here, in the same change.
-const STEPS: &[Step] = &[v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7];
+const STEPS: &[Step] = &[
+    v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8,
+];
 
 /// Schema 2 added the tap-hold action and the tap-hold timings (#33), which a document of schema 1 does not have and
 /// needs nothing for: the bump only makes an older app call a file with a tap-hold too new.
@@ -247,13 +249,24 @@ fn v5_to_v6(v: Value) -> Result<Value, String> {
     Ok(v)
 }
 
-/// Schema 7 added the preset's own imported keyboard geometry, `custom_layout` (#46), which a document of schema 6 does not
-/// have and needs nothing for: the bump only makes an older app call a file that has one too new.
+/// Schema 7 added the preset's other `defcfg` options and its raw list of them (#48), which a document of schema 6 does
+/// not have and needs nothing for (all of them default to kanata's own behaviour): the bump only makes an older app
+/// call a file that has them too new.
 #[expect(
     clippy::unnecessary_wraps,
     reason = "a migration step returns a result"
 )]
 fn v6_to_v7(v: Value) -> Result<Value, String> {
+    Ok(v)
+}
+
+/// Schema 8 added the preset's own imported keyboard geometry, `custom_layout` (#46), which a document of schema 7 does not
+/// have and needs nothing for: the bump only makes an older app call a file that has one too new.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "a migration step returns a result"
+)]
+fn v7_to_v8(v: Value) -> Result<Value, String> {
     Ok(v)
 }
 
@@ -1317,11 +1330,48 @@ mod tests {
         ));
     }
 
-    const V7: &str = include_str!("../tests/fixtures/presets/app-v7-custom-layout.json");
+    /// A preset of schema 7 holds its other `defcfg` options and its raw list, and reads back as it was written.
+    #[test]
+    fn a_preset_with_defcfg_options_reads_and_a_newer_one_is_too_new() {
+        let v7 = parse_app(
+            "v7",
+            include_bytes!("../tests/fixtures/presets/app-v7-defcfg.json"),
+        )
+        .unwrap();
+        assert_eq!(v7.schema, SCHEMA);
+        assert!(v7.defcfg.continue_if_no_devs_found && v7.defcfg.block_unmapped_keys);
+        assert_eq!(
+            v7.defcfg.device_detect_mode,
+            Some(crate::defcfg_options::DetectMode::KeyboardOnly)
+        );
+        assert_eq!(v7.defcfg.rapid_event_delay, 12);
+        assert!(v7.defcfg.drop_hardware_repeat);
+        assert_eq!(
+            v7.defcfg.x11_repeat,
+            Some(crate::defcfg_options::RepeatRate {
+                delay: 400,
+                rate: 50
+            })
+        );
+        assert_eq!(v7.defcfg.raw.len(), 1);
+        assert_eq!(
+            parse_app("again", serde_json::to_string(&v7).unwrap().as_bytes()).unwrap(),
+            v7
+        );
+
+        let newer = include_str!("../tests/fixtures/presets/app-v7-defcfg.json")
+            .replace("\"schema\": 7", "\"schema\": 99");
+        assert!(matches!(
+            parse_app("newer", newer.as_bytes()),
+            Err(Error::TooNew { found: 99, .. })
+        ));
+    }
+
+    const V8: &str = include_str!("../tests/fixtures/presets/app-v8-custom-layout.json");
 
     #[test]
     fn a_preset_with_its_own_keyboard_reads_and_a_newer_one_is_too_new() {
-        let p = parse_app("v7", V7.as_bytes()).unwrap();
+        let p = parse_app("v8", V8.as_bytes()).unwrap();
         assert_eq!(p.schema, SCHEMA);
         let layout = p.custom_layout.as_ref().unwrap();
         assert_eq!(layout.name, "Split 2x2");
@@ -1337,7 +1387,7 @@ mod tests {
         )
         .unwrap();
         assert!(old.custom_layout.is_none());
-        let newer = V7.replace("\"schema\": 7", "\"schema\": 99");
+        let newer = V8.replace("\"schema\": 8", "\"schema\": 99");
         assert!(matches!(
             parse_app("newer", newer.as_bytes()),
             Err(Error::TooNew { found: 99, .. })
@@ -1350,7 +1400,7 @@ mod tests {
             |code: u16, x: f32, w: f32| format!(r#"{{"code":{code},"x":{x},"y":0,"w":{w},"h":1}}"#);
         let with = |keys: &str| {
             let doc = format!(
-                r#"{{"schema":7,"layout":"ansi","custom_layout":{{"name":"x","keys":[{keys}]}},"layers":[{{"id":0,"name":"base","keys":{{}}}}]}}"#
+                r#"{{"schema":8,"layout":"ansi","custom_layout":{{"name":"x","keys":[{keys}]}},"layers":[{{"id":0,"name":"base","keys":{{}}}}]}}"#
             );
             parse_app("hand-edited", doc.as_bytes())
         };

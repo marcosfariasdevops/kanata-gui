@@ -251,6 +251,7 @@ impl ffi::Kanata {
             | Event::Layout(_)
             | Event::Keyboard(_)
             | Event::LayerRefused(_)
+            | Event::DefcfgRefused(_)
             | Event::Access(_)
             | Event::Checks(_)
             | Event::SetupEnded { .. }

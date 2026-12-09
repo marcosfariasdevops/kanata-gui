@@ -5,6 +5,7 @@ pub mod apply;
 pub mod autostart;
 pub mod check;
 pub mod conflict;
+pub mod defcfg_options;
 pub mod devices;
 pub mod diagnostics;
 pub mod edits;

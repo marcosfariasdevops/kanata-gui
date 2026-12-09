@@ -1,6 +1,6 @@
 #!/bin/sh
 # Tests of the checks in scripts/check that CI runs without a build: boundary.sh, i18n.sh, install.sh and scripts/ci/image.sh --check pass on the tree, and fails, with the right
-# message, on a copy of the tree with one breach injected, one kind at a time; and scripts/release/tag.test.sh. Run it in the dev box:
+# message, on a copy of the tree with one breach injected, one kind at a time; and scripts/release/tag.test.sh and scripts/ci/foreign-matrix.test.sh. Run it in the dev box:
 # sh scripts/dev/box sh scripts/check/scripts.sh
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -314,6 +314,7 @@ echo 'COPY x /x' >> "$tmp/img/containers/ci.Containerfile"
 expect 'image: a COPY from the build context' fail 'copies from the build context' sh "$tmp/img/scripts/ci/image.sh" --check
 
 expect 'release: the next tag' ok 'tag.test: ok' sh scripts/release/tag.test.sh
+expect 'ci: the foreign matrix' ok 'foreign-matrix.test: ok' sh scripts/ci/foreign-matrix.test.sh
 
 [ "$fails" = 0 ] || { echo "$fails script checks failed" >&2; exit 1; }
 echo "script checks passed"

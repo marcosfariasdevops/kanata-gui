@@ -944,6 +944,9 @@ pub enum Event {
     /// view, and whenever they change; `None` while there is no app preset to show. Changed with
     /// [`crate::Session::set_unmapped_keys`] and the others; whether they can be changed now is [`Changes::editable`].
     PresetSettings(Option<Box<crate::PresetSettings>>),
+    /// The other `defcfg` options of the preset were refused, and why: an option the generator owns, a `danger-*` one, a
+    /// value that is not one value, or an option listed twice. The preset keeps the options it had (#48).
+    DefcfgRefused(Message),
     /// A change to the active preset's layers was refused, and why: a name that is empty or another layer's, or a place
     /// that is the base layer's.
     LayerRefused(Message),

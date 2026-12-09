@@ -40,6 +40,9 @@ The image also holds `kanata_simulated_input`, upstream's simulator, built from 
 ## Device names
 A keyboard's name comes from the system and is untrusted when the app writes it into a config (#31, `linux-dev-names-exclude`). `crates/core/src/devices.rs` writes each as one string of kanata's own syntax, which has no escapes: a plain quoted string, or a raw string `r#"..."#` for a name with a quote, and never a name that no string can hold (a control character, `"#`). `crates/core/tests/kanata_check.rs` runs hostile names through `--check` (a name that closes the string and adds an option would fail it), and shows that the same names in a plain string would; `crates/core/src/apply/defcfg.rs` reads the strings as kanata's lexer does, so a changed name is a restart.
 
+## Raw defcfg options
+The preset settings page has a raw list of option and value for any `defcfg` option without a control of its own (#48). `crates/core/src/defcfg_options.rs` refuses the options the generator owns, `danger-*` and a value that is not one atom or one balanced list, so no entry can end the `defcfg` and add to the config; whether kanata takes the rest is for `--check` to say when the change is applied, and a refusal there keeps the old config. `crates/core/tests/kanata_check.rs` runs each named option and a raw one through `--check`, and shows it rejecting an unknown option; the scenario `preset_settings.rs` does the same through the session with a fake binary whose `--check` fails on an option named `no-such-option`.
+
 ## Running kanata for real
 The tests drive fakes; real kanata cannot run in the dev box (no uinput, no input devices, and the unit runs under the host's systemd). `crates/core/examples/activate.rs` runs the whole path on the host: it activates the active preset (the default one in an empty store), then prints every layer kanata reports until Ctrl+C. Once per machine, give your user uinput access by hand as upstream describes ([setup-linux.md at the pinned tag](https://github.com/jtroo/kanata/blob/v1.12.0/docs/setup-linux.md), then log out and back in) and put the image's kanata on your `PATH`:
 
@@ -113,10 +116,16 @@ sh scripts/dev/box sh scripts/package/stage.sh --built target target/stage
 
 On Debian and Ubuntu `sh scripts/package/lint.sh dist` (in a container of the distro, with the network) runs lintian over the two .debs and fails on a warning; the release workflow's build job runs it. The only override is `no-manual-page` on the frontend, with its reason in the package. `smoke.sh` (through `scripts/package/try.sh`) also checks that the frontend's `--version` names the bundled kanata as the one a start would run, and that the install created the group `uinput`: rpm and pacman's hook do it from the sysusers entry, and the .deb has a postinst that runs `systemd-sysusers`, as dpkg has no such hook.
 
-A `v*` tag's release builds and publishes on GitHub's runners (`.github/workflows/release.yml`, x86_64 and aarch64 natively, Arch on x86_64 only; [ADR 0017](adr/0017-release-builds-on-github.md)): the jobs run `run.sh`, `smoke.sh` and the second build of `repro.sh` as on a host, the second build beside the first and a `compare` job over the two ([ADR 0026](adr/0026-release-rebuilds-beside-the-build.md)). It runs as a dry run when dispatched by hand on a branch: the build, the second build with `scripts/package/compare.sh`, the try in a bare container and the SBOMs, then the release's files and `SHA256SUMS` are listed, signed and verified (with the release key `RELEASE_SIGNING_KEY` only on `master`, else with a key made for the run), and nothing is published. Dispatch one after a change to the packaging or the release workflow:
+A `v*` tag's release builds and publishes on GitHub's runners (`.github/workflows/release.yml`, x86_64 and aarch64 natively, Arch on x86_64 only, riscv64 and Arch's aarch64 only by `release-foreign.yml` below; [ADR 0017](adr/0017-release-builds-on-github.md)): the jobs run `run.sh`, `smoke.sh` and the second build of `repro.sh` as on a host, the second build beside the first and a `compare` job over the two ([ADR 0026](adr/0026-release-rebuilds-beside-the-build.md)). It runs as a dry run when dispatched by hand on a branch: the build, the second build with `scripts/package/compare.sh`, the try in a bare container and the SBOMs, then the release's files and `SHA256SUMS` are listed, signed and verified (with the release key `RELEASE_SIGNING_KEY` only on `master`, else with a key made for the run), and nothing is published. Dispatch one after a change to the packaging or the release workflow:
 
 ```sh
 gh workflow run release.yml --repo marcosfariasdevops/kanata-gui --ref <branch>
+```
+
+riscv64 and Arch's aarch64 are never part of a tag's release ([ADR 0032](adr/0032-foreign-packages-on-demand.md)). `.github/workflows/release-foreign.yml`, dispatched by hand, builds the targets you name with `run.sh`, tries them with `smoke.sh` and lints a .deb, on `ubuntu-24.04-arm` (aarch64, natively) or under qemu-user-static on `ubuntu-24.04` (riscv64, an hour or more per target), with no second build, so these packages are not proved reproducible. The packages are the run's artifacts, not release assets. `scripts/ci/foreign-matrix.sh` builds the matrix from the inputs (`foreign-matrix.test.sh` tests it, through `scripts/check/scripts.sh`):
+
+```sh
+gh workflow run release-foreign.yml --repo marcosfariasdevops/kanata-gui --ref <branch or tag> -f targets='debian-13-riscv64 arch-aarch64'
 ```
 
 ### The Flatpak
