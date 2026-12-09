@@ -301,6 +301,20 @@ impl Desktop {
         OwnedObjectPath::try_from(session).expect("a session path")
     }
 
+    /// The portal's name changes hands: it goes away and is back, with no session.
+    fn restart(&self) {
+        block_on(async {
+            self.portal
+                .release_name(PORTAL)
+                .await
+                .expect("the name is released");
+            self.portal
+                .request_name(PORTAL)
+                .await
+                .expect("the name is taken again");
+        });
+    }
+
     /// The user assigned `trigger` to the shortcut `id`.
     fn assign(&self, id: &str, trigger: &str) {
         self.record
@@ -581,4 +595,23 @@ fn the_system_seam_hands_out_its_events_on_the_channel_it_made() {
         next(&made.events),
         ShortcutEvent::Changed(bound("", "", ""))
     );
+}
+
+#[test]
+fn a_portal_that_restarts_is_registered_again() {
+    let bus = PrivateBus::start();
+    let desktop = Desktop::start(&bus, Answer::Respond(0));
+    let owner = owner(true);
+    let (seam, events) = seam(&bus, &owner, SLOW);
+    seam.bind(&ShortcutAction::ALL);
+    assert_eq!(next(&events), ShortcutEvent::Changed(bound("", "", "")));
+    assert_eq!(desktop.calls().len(), 3);
+
+    // the portal goes away, and comes back with its sessions gone
+    desktop.restart();
+    assert_eq!(
+        next(&events),
+        ShortcutEvent::Changed(ShortcutsState::Pending)
+    );
+    assert_eq!(next(&events), ShortcutEvent::Changed(bound("", "", "")));
 }

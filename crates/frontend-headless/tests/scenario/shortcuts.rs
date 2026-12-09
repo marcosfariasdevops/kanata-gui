@@ -173,3 +173,38 @@ fn next_and_previous_go_through_the_kept_presets_with_no_countdown() {
         _ => None,
     });
 }
+
+#[test]
+fn a_press_while_a_change_is_on_trial_is_dropped_quietly() {
+    let world = World::new(hold);
+    two(&world);
+    let mut app = running(&world);
+    app.ui.switch_preset("work");
+    app.until("the switch", |e| match e {
+        Event::Applied(r) => Some(r.is_ok()),
+        _ => None,
+    });
+    app.until("the countdown", |e| match e {
+        Event::Changes(c) if c.offers_keep() => Some(()),
+        _ => None,
+    });
+
+    // a held key presses again and again while the countdown runs: nothing is refused to the window, nothing switches
+    let before = app.ui.seen().len();
+    for _ in 0..5 {
+        world.shortcuts.press(ShortcutAction::NextPreset);
+        world.shortcuts.press(ShortcutAction::PreviousPreset);
+    }
+    sleep(Duration::from_millis(300));
+    assert!(
+        !app.ui.seen()[before..]
+            .iter()
+            .any(|e| matches!(e, Event::PresetRefused(_) | Event::Applied(_))),
+        "a press during the trial reached the window or switched"
+    );
+    app.ui.keep_changes();
+    app.until("keep", |e| match e {
+        Event::Answered(Answered::Kept) => Some(()),
+        _ => None,
+    });
+}

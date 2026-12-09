@@ -987,7 +987,7 @@ where
                 let forward = action == ShortcutAction::NextPreset;
                 // why: the tray's way, with no countdown: only the presets the tray offers, so none the user never kept
                 if let Some(name) = shortcuts::step(&list, &kept, forward) {
-                    self.handle_presets(Input::SwitchPresetFromTray(name));
+                    self.switch_from_shortcut(name);
                 }
             }
         }

@@ -5,7 +5,7 @@
 //! One helper thread does it all. It waits until this app owns the background name ([ADR 0009](../../../../docs/adr/0009-frontend-identity.md);
 //! the tray's flag says so), connects, registers the shortcuts and then forwards
 //! what the portal emits for the session it made, until the seam is dropped. The calls that can prompt (the requests and
-//! the wait for their answers) have one limit of time together, and the seam's state is `Pending` while they run. The
+//! the wait for their answers) have a limit of time each, and the seam's state is `Pending` while they run. The
 //! signal streams are made with the portal's name as sender, so only its owner is heard.
 
 use std::collections::HashMap;
@@ -28,7 +28,7 @@ use zbus::{
 };
 
 use super::{ShortcutAction, ShortcutEvent, Shortcuts, ShortcutsState};
-use crate::layout::follow::within;
+use crate::layout::follow::{self, Changes, within};
 use crate::portal::{self, Failure, PORTAL, PORTAL_PATH, classify, other};
 
 const INTERFACE: &str = "org.freedesktop.portal.GlobalShortcuts";
@@ -113,30 +113,46 @@ fn outcome(failure: Failure) -> ShortcutsState {
     }
 }
 
-/// Why a wait ended with no result.
-enum Cut {
-    TimedOut,
-    Stopped,
+/// Why a step ended with no result.
+enum Halt {
+    Failed(Failure),
+    /// The seam was dropped.
+    Dropped,
 }
 
-/// Runs `future` for at most `timeout`, looking every [`LOOK`] whether the seam was dropped, so a dialog that waits does not
-/// hold the end of the app back.
-async fn limited<T>(
+impl From<Failure> for Halt {
+    fn from(failure: Failure) -> Self {
+        Self::Failed(failure)
+    }
+}
+
+/// Fails when the thread has no runtime to time a wait on: without one every wait would end at once and the helper would
+/// loop without rest.
+fn runtime() -> Result<(), Failure> {
+    zruntime::SharedRuntime::current()
+        .map(drop)
+        .map_err(|_| Failure::Other("no runtime to time a wait".to_owned()))
+}
+
+/// Waits for `future`, one call of the portal, for at most `timeout`, looking every [`LOOK`] whether the seam was dropped,
+/// so a dialog that waits does not hold the end of the app back. Each call of the portal has a limit of its own.
+async fn step<T>(
     timeout: Duration,
     stop: &AtomicBool,
-    future: impl Future<Output = T>,
-) -> Result<T, Cut> {
+    future: impl Future<Output = Result<T, Failure>>,
+) -> Result<T, Halt> {
+    runtime()?;
     let mut future = pin!(future);
     let until = Instant::now() + timeout;
     loop {
         if stop.load(Ordering::Relaxed) {
-            return Err(Cut::Stopped);
+            return Err(Halt::Dropped);
         }
-        let left = until
-            .checked_duration_since(Instant::now())
-            .ok_or(Cut::TimedOut)?;
+        let Some(left) = until.checked_duration_since(Instant::now()) else {
+            return Err(Failure::TimedOut.into());
+        };
         if let Some(done) = within(left.min(LOOK), poll_fn(|cx| future.as_mut().poll(cx))).await {
-            return Ok(done);
+            return done.map_err(Halt::Failed);
         }
     }
 }
@@ -166,41 +182,48 @@ impl Context {
     }
 }
 
-/// The session the portal made, and the signals it emits.
+/// What the helper makes before the session: the proxy and the streams of what the portal emits.
+struct Prepared {
+    proxy: GlobalShortcutsProxy<'static>,
+    activated: Pin<Box<SignalStream<'static>>>,
+    changed: Pin<Box<SignalStream<'static>>>,
+    /// The portal's name changed hands: it restarted, and its sessions are gone.
+    portal_changes: Changes,
+}
+
+/// The session the portal made, and what is heard of it.
 struct Session {
     // why: the streams end with the connection
     _connection: Connection,
     handle: String,
     activated: Pin<Box<SignalStream<'static>>>,
     changed: Pin<Box<SignalStream<'static>>>,
+    portal_changes: Changes,
     assigned: ShortcutsState,
 }
 
 /// Waits until this app owns the background name, which the tray's flag says; `false` when the seam was dropped first.
-async fn owned(owner: &AtomicBool, stop: &AtomicBool) -> bool {
+async fn owned(owner: &AtomicBool, stop: &AtomicBool) -> Result<bool, Failure> {
+    runtime()?;
     while !owner.load(Ordering::Relaxed) {
         if stop.load(Ordering::Relaxed) {
-            return false;
+            return Ok(false);
         }
         // why: a timer, to look again
         within(LOOK, std::future::pending::<()>()).await;
     }
-    !stop.load(Ordering::Relaxed)
+    Ok(!stop.load(Ordering::Relaxed))
 }
 
-/// Makes the portal's session and binds the actions: the calls that can prompt.
-async fn register(
-    connection: Connection,
-    app_id: &str,
-    actions: &[ShortcutAction],
-) -> Result<Session, Failure> {
+/// Tells the portal the app's id, and makes the streams of what it emits, before any session exists.
+async fn prepare(connection: &Connection, app_id: &str) -> Result<Prepared, Failure> {
     // why: the portal learns an app that is not in a Flatpak by this call, before any other
-    if let Ok(registry) = RegistryProxy::new(&connection).await
+    if let Ok(registry) = RegistryProxy::new(connection).await
         && let Err(e) = registry.register(app_id, HashMap::new()).await
     {
         log::debug(&format!("the portal did not take the app id: {e}"));
     }
-    let shortcuts = zbus::Proxy::new(&connection, PORTAL, PORTAL_PATH, INTERFACE)
+    let shortcuts = zbus::Proxy::new(connection, PORTAL, PORTAL_PATH, INTERFACE)
         .await
         .map_err(|e| classify(&e))?;
     // why: before the session is made, so no press is missed
@@ -216,11 +239,26 @@ async fn register(
             .await
             .map_err(|e| classify(&e))?,
     );
-    let proxy = GlobalShortcutsProxy::new(&connection)
+    let portal_changes = follow::owner_changes(connection, PORTAL)
         .await
         .map_err(|e| classify(&e))?;
+    let proxy = GlobalShortcutsProxy::new(connection)
+        .await
+        .map_err(|e| classify(&e))?;
+    Ok(Prepared {
+        proxy,
+        activated,
+        changed,
+        portal_changes,
+    })
+}
 
-    let answer = portal::handshake(&connection, |token| {
+/// `CreateSession`: the session's handle, as the portal says it and as a path.
+async fn create_session(
+    connection: &Connection,
+    proxy: &GlobalShortcutsProxy<'_>,
+) -> Result<(String, OwnedObjectPath), Failure> {
+    let answer = portal::handshake(connection, |token| {
         let options = HashMap::from([
             (
                 "session_handle_token",
@@ -228,7 +266,6 @@ async fn register(
             ),
             ("handle_token", Variant::new(token)),
         ]);
-        let proxy = &proxy;
         async move { proxy.create_session(options).await }
     })
     .await?;
@@ -238,16 +275,24 @@ async fn register(
         .session_handle
         .ok_or_else(|| Failure::Other("the portal made no session".to_owned()))?;
     let session = OwnedObjectPath::try_from(handle.clone()).map_err(other)?;
+    Ok((handle, session))
+}
 
+/// `BindShortcuts` for `actions`, with no preferred trigger, so every action starts unassigned.
+async fn bind_shortcuts(
+    connection: &Connection,
+    proxy: &GlobalShortcutsProxy<'_>,
+    session: &OwnedObjectPath,
+    actions: &[ShortcutAction],
+) -> Result<(), Failure> {
     let described: Vec<(&str, String)> = actions
         .iter()
         .map(|action| (action.id(), text::show(&action.description()).text))
         .collect();
-    let answer = portal::handshake(&connection, |token| {
+    let answer = portal::handshake(connection, |token| {
         let shortcuts: Vec<(&str, HashMap<&str, Variant<'_>>)> = described
             .iter()
             .map(|(id, description)| {
-                // why: no preferred trigger, so every action starts unassigned
                 (
                     *id,
                     HashMap::from([("description", Variant::new(description.clone()))]),
@@ -255,27 +300,54 @@ async fn register(
             })
             .collect();
         let options = HashMap::from([("handle_token", Variant::new(token))]);
-        let (proxy, session) = (&proxy, &session);
         async move { proxy.bind_shortcuts(session, &shortcuts, "", options).await }
     })
     .await?;
     let (code, _): (u32, Results) = answer.body().deserialize().map_err(other)?;
-    portal::code(code)?;
+    portal::code(code)
+}
 
-    let answer = portal::handshake(&connection, |token| {
+/// `ListShortcuts`: what the desktop assigned.
+async fn list_shortcuts(
+    connection: &Connection,
+    proxy: &GlobalShortcutsProxy<'_>,
+    session: &OwnedObjectPath,
+) -> Result<ShortcutsState, Failure> {
+    let answer = portal::handshake(connection, |token| {
         let options = HashMap::from([("handle_token", Variant::new(token))]);
-        let (proxy, session) = (&proxy, &session);
         async move { proxy.list_shortcuts(session, options).await }
     })
     .await?;
     let (code, listed): (u32, Results) = answer.body().deserialize().map_err(other)?;
     portal::code(code)?;
+    Ok(assigned(&listed.shortcuts.unwrap_or_default()))
+}
+
+/// Makes the portal's session and binds the actions. Each call of the portal has its own limit of time.
+async fn register(connection: Connection, context: &Context) -> Result<Session, Halt> {
+    let (timeout, stop) = (context.timeout, &*context.stop);
+    let prepared = step(timeout, stop, prepare(&connection, &context.app_id)).await?;
+    let (handle, session) =
+        step(timeout, stop, create_session(&connection, &prepared.proxy)).await?;
+    step(
+        timeout,
+        stop,
+        bind_shortcuts(&connection, &prepared.proxy, &session, &context.actions),
+    )
+    .await?;
+    let assigned = step(
+        timeout,
+        stop,
+        list_shortcuts(&connection, &prepared.proxy, &session),
+    )
+    .await?;
     Ok(Session {
         _connection: connection,
         handle,
-        activated,
-        changed,
-        assigned: assigned(&listed.shortcuts.unwrap_or_default()),
+        activated: prepared.activated,
+        changed: prepared.changed,
+        portal_changes: prepared.portal_changes,
+        assigned,
     })
 }
 
@@ -283,39 +355,44 @@ async fn register(
 enum Signal {
     Activated(zbus::Message),
     Changed(zbus::Message),
+    PortalChanged,
 }
 
-/// The next signal of either stream; `None` when one of them ended: the bus went away.
-async fn next_signal(
-    activated: &mut Pin<Box<SignalStream<'static>>>,
-    changed: &mut Pin<Box<SignalStream<'static>>>,
-) -> Option<Signal> {
+/// The next signal of the streams; `None` when one of them ended: the bus went away.
+async fn next_signal(session: &mut Session) -> Option<Signal> {
     poll_fn(|cx| {
-        if let Poll::Ready(message) = activated.as_mut().poll_next(cx) {
+        if let Poll::Ready(message) = session.activated.as_mut().poll_next(cx) {
             return Poll::Ready(message.map(Signal::Activated));
         }
-        if let Poll::Ready(message) = changed.as_mut().poll_next(cx) {
+        if let Poll::Ready(message) = session.changed.as_mut().poll_next(cx) {
             return Poll::Ready(message.map(Signal::Changed));
+        }
+        if let Poll::Ready(change) = session.portal_changes.as_mut().poll_next(cx) {
+            return Poll::Ready(change.map(|()| Signal::PortalChanged));
         }
         Poll::Pending
     })
     .await
 }
 
-/// Forwards what the portal emits for `session` until the seam is dropped or the bus goes away.
-async fn listen(mut session: Session, context: &Context) {
+/// Why the listening ended.
+enum Ended {
+    Dropped,
+    /// The portal restarted, or went away.
+    PortalChanged,
+    BusGone,
+}
+
+/// Forwards what the portal emits for the session until the seam is dropped, the portal changes hands or the bus goes away.
+async fn listen(mut session: Session, context: &Context) -> Ended {
+    if runtime().is_err() {
+        return Ended::BusGone;
+    }
     while !context.stopped() {
-        let heard = within(
-            LOOK,
-            next_signal(&mut session.activated, &mut session.changed),
-        )
-        .await;
-        match heard {
+        match within(LOOK, next_signal(&mut session)).await {
             None => {}
-            Some(None) => {
-                context.settle(outcome(Failure::Other("the bus went away".to_owned())));
-                return;
-            }
+            Some(None) => return Ended::BusGone,
+            Some(Some(Signal::PortalChanged)) => return Ended::PortalChanged,
             Some(Some(Signal::Activated(message))) => {
                 let Ok((handle, id, _time, _options)) = message.body().deserialize::<(
                     OwnedObjectPath,
@@ -347,44 +424,77 @@ async fn listen(mut session: Session, context: &Context) {
             }
         }
     }
+    Ended::Dropped
 }
 
-/// The whole of the helper: wait for the background name, connect, register, listen.
-async fn run(context: Context) {
-    if !owned(&context.owner, &context.stop).await {
-        return;
-    }
-    let connection = match limited(
+/// Connects, registers and listens, once.
+async fn serve(context: &Context) -> Result<Ended, Halt> {
+    let connection = step(
         context.timeout,
         &context.stop,
         portal::connect(&context.address),
     )
-    .await
+    .await?;
+    let session = register(connection, context).await?;
+    context.settle(session.assigned.clone());
+    Ok(listen(session, context).await)
+}
+
+/// Waits until the portal's name has an owner.
+async fn owner_appears(connection: &Connection) -> Result<(), Failure> {
+    while !follow::has_owner(connection, PORTAL)
+        .await
+        .map_err(|e| classify(&e))?
     {
-        Ok(Ok(connection)) => connection,
-        Ok(Err(failure)) => return context.settle(outcome(failure)),
-        Err(Cut::TimedOut) => return context.settle(outcome(Failure::TimedOut)),
-        Err(Cut::Stopped) => return,
-    };
-    let registered = limited(
+        // why: a timer, to look again
+        within(LOOK, std::future::pending::<()>()).await;
+    }
+    Ok(())
+}
+
+/// After the portal changed hands: waits, for the limit of a call, for it to be back. A portal that does not come back is
+/// no portal.
+async fn portal_back(context: &Context) -> Result<(), Halt> {
+    let connection = step(
         context.timeout,
         &context.stop,
-        register(connection, &context.app_id, &context.actions),
+        portal::connect(&context.address),
     )
-    .await;
-    match registered {
-        Ok(Ok(session)) => {
-            context.settle(session.assigned.clone());
-            listen(session, &context).await;
-        }
-        Ok(Err(failure)) => {
-            if let Failure::Other(detail) = &failure {
-                log::warn(&format!("the GlobalShortcuts portal: {detail}"));
+    .await?;
+    step(context.timeout, &context.stop, owner_appears(&connection))
+        .await
+        .map_err(|halt| match halt {
+            Halt::Failed(Failure::TimedOut) => Halt::Failed(Failure::NoPortal),
+            other => other,
+        })
+}
+
+/// The whole of the helper: wait for the background name, then register and listen, and register again when the portal
+/// restarts.
+async fn run(context: Context) {
+    match owned(&context.owner, &context.stop).await {
+        Ok(true) => {}
+        Ok(false) => return,
+        Err(failure) => return context.settle(outcome(failure)),
+    }
+    loop {
+        let failure = match serve(&context).await {
+            Ok(Ended::Dropped) | Err(Halt::Dropped) => return,
+            Ok(Ended::BusGone) => Failure::Other("the bus went away".to_owned()),
+            Ok(Ended::PortalChanged) => {
+                context.settle(ShortcutsState::Pending);
+                match portal_back(&context).await {
+                    Ok(()) => continue,
+                    Err(Halt::Dropped) => return,
+                    Err(Halt::Failed(failure)) => failure,
+                }
             }
-            context.settle(outcome(failure));
+            Err(Halt::Failed(failure)) => failure,
+        };
+        if let Failure::Other(detail) = &failure {
+            log::warn(&format!("the GlobalShortcuts portal: {detail}"));
         }
-        Err(Cut::TimedOut) => context.settle(outcome(Failure::TimedOut)),
-        Err(Cut::Stopped) => {}
+        return context.settle(outcome(failure));
     }
 }
 
