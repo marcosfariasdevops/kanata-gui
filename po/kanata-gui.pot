@@ -891,6 +891,21 @@ msgstr ""
 #: crates/core/src/text/message.rs
 #, rust-format
 msgctxt ""
+"@info:status why a keyboard geometry was not saved; {name} is the name given"
+msgid "A keyboard named {name} is already saved. Give this one another name."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a preset was not made from a template on an imported "
+"keyboard; {keys} lists the kanata names of the keys the keyboard lacks"
+msgid "The template needs keys this keyboard does not have: {keys}."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
 "@info:status why a keyboard geometry was not saved; {reason} is the system's "
 "message"
 msgid "The keyboard cannot be saved: {reason}."

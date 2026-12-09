@@ -714,8 +714,8 @@ msgctxt "@info an imported preset has another's name; {name} is that name"
 msgid "A preset named {name} already exists. Choose another name:"
 msgstr "Já existe uma predefinição chamada {name}. Escolha outro nome:"
 
-#: crates/core/src/text/message.rs
 #
+#: crates/core/src/text/message.rs
 msgctxt ""
 "@action:button choose a keyboard layout file to add to the physical layouts"
 msgid "Import keyboard…"
@@ -726,8 +726,8 @@ msgctxt "@title:window the dialog that imports a keyboard geometry"
 msgid "Import a keyboard"
 msgstr "Importar um teclado"
 
-#: crates/core/src/text/message.rs
 #
+#: crates/core/src/text/message.rs
 msgctxt "@action:button choose the file to import a keyboard from"
 msgid "Choose file…"
 msgstr "Escolher arquivo…"
@@ -742,8 +742,8 @@ msgctxt "@item file filter of the keyboard import dialog"
 msgid "Keyboard layout (*.json)"
 msgstr "Layout de teclado (*.json)"
 
-#: crates/core/src/text/message.rs
 #
+#: crates/core/src/text/message.rs
 msgctxt "@label:textbox the name of an imported keyboard"
 msgid "Name"
 msgstr "Nome"
@@ -758,23 +758,28 @@ msgctxt "@info the first step of the keyboard import"
 msgid ""
 "Choose a keyboard-layout-editor file or a QMK info.json. It has the keys' "
 "positions; the next step gives each key its code."
-msgstr "Escolha um arquivo do keyboard-layout-editor ou um info.json do QMK. Ele tem as posições das teclas; o próximo passo dá a cada tecla o seu código."
+msgstr ""
+"Escolha um arquivo do keyboard-layout-editor ou um info.json do QMK. Ele tem "
+"as posições das teclas; o próximo passo dá a cada tecla o seu código."
 
 #: crates/core/src/text/message.rs
 msgctxt "@info the second step of the keyboard import"
 msgid ""
 "Pick the key code each key sends. Keys whose legend names the key are filled "
 "in; check them and pick the rest. Every key needs a different code."
-msgstr "Escolha o código de tecla que cada tecla envia. As teclas cuja legenda nomeia a tecla já vêm preenchidas; confira-as e escolha as demais. Cada tecla precisa de um código diferente."
+msgstr ""
+"Escolha o código de tecla que cada tecla envia. As teclas cuja legenda "
+"nomeia a tecla já vêm preenchidas; confira-as e escolha as demais. Cada "
+"tecla precisa de um código diferente."
 
-#: crates/core/src/text/message.rs
 #
+#: crates/core/src/text/message.rs
 msgctxt "@item:inlistbox no key code is picked for a key"
 msgid "None"
 msgstr "Nenhum"
 
-#: crates/core/src/text/message.rs
 #
+#: crates/core/src/text/message.rs
 msgctxt "@action:button save the imported keyboard"
 msgid "Save"
 msgstr "Salvar"
@@ -909,6 +914,21 @@ msgctxt ""
 "@info:status why a keyboard geometry was not saved; {a} and {b} are two keys"
 msgid "{a} and {b} overlap."
 msgstr "{a} e {b} se sobrepõem."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a keyboard geometry was not saved; {name} is the name given"
+msgid "A keyboard named {name} is already saved. Give this one another name."
+msgstr "Já existe um teclado salvo chamado {name}. Dê outro nome a este."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a preset was not made from a template on an imported "
+"keyboard; {keys} lists the kanata names of the keys the keyboard lacks"
+msgid "The template needs keys this keyboard does not have: {keys}."
+msgstr "O modelo precisa de teclas que este teclado não tem: {keys}."
 
 #: crates/core/src/text/message.rs
 #, rust-format
@@ -1170,7 +1190,8 @@ msgctxt ""
 "@info a line of the diagnostic report: the settings; {port} is a TCP port, "
 "{kanata} a file and {layout} a physical keyboard layout"
 msgid "Settings: port {port}, kanata {kanata}, keyboard layout {layout}"
-msgstr "Configurações: porta {port}, kanata {kanata}, layout do teclado {layout}"
+msgstr ""
+"Configurações: porta {port}, kanata {kanata}, layout do teclado {layout}"
 
 #: crates/core/src/text/message.rs
 #, rust-format
@@ -2401,7 +2422,9 @@ msgctxt "@info what a pressed key is picked as while kanata runs"
 msgid ""
 "While kanata runs it holds the keyboard: a key pressed here is what kanata "
 "sends for it, not the physical key."
-msgstr "Enquanto o kanata executa, ele segura o teclado: uma tecla pressionada aqui é o que o kanata envia por ela, não a tecla física."
+msgstr ""
+"Enquanto o kanata executa, ele segura o teclado: uma tecla pressionada aqui "
+"é o que o kanata envia por ela, não a tecla física."
 
 #: crates/core/src/text/message.rs
 msgctxt "@item:inlistbox an action: the key sends another key"
