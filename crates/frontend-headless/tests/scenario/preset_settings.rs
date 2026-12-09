@@ -124,7 +124,7 @@ fn the_page_lists_the_machines_keyboards_and_an_excluded_one_that_is_gone() {
     world.keyboards.set(None);
     app.ui.refresh_keyboards();
     let view = settings(&mut app, "the unreadable list", |v| v.keyboards_unreadable);
-    assert!(view.keyboards.is_empty());
+    assert_eq!(view.keyboards.len(), 0);
 }
 
 #[test]

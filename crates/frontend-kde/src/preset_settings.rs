@@ -3,13 +3,6 @@
 //! What a setting does, which keyboards can be left alone and what a change restarts are core's and the session's; this
 //! decides nothing. The page's words are constant properties, so the page holds no sentence (ADR 0011).
 
-// why: cxx-qt makes a boxed constructor for every object, and this one holds a few numbers, flags and strings, which
-// clippy finds too small to box
-#![expect(
-    clippy::unnecessary_box_returns,
-    reason = "cxx-qt makes a boxed constructor for every object, and this one is small"
-)]
-
 use core::pin::Pin;
 
 use cxx_qt::{CxxQtType, Threading};
@@ -145,6 +138,11 @@ mod ffi {
     impl cxx_qt::Initialize for PresetSettingsModel {}
 }
 
+// why: the flags are the page's own, each a property the QML binds to
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each flag is a property the QML binds to"
+)]
 pub struct PresetSettingsModelRust {
     available: bool,
     process_unmapped_keys: bool,
@@ -318,23 +316,20 @@ impl ffi::PresetSettingsModel {
         let Event::PresetSettings(view) = event else {
             return;
         };
-        match view {
-            Some(view) => {
-                self.as_mut().set_available(true);
-                self.as_mut()
-                    .set_process_unmapped_keys(view.process_unmapped_keys);
-                self.as_mut().set_unmapped_forced(view.unmapped_keys_forced);
-                self.as_mut()
-                    .set_tap_timeout(i32::from(view.tap_hold.tap_timeout));
-                self.as_mut()
-                    .set_hold_timeout(i32::from(view.tap_hold.hold_timeout));
-                self.as_mut().set_unreadable(view.keyboards_unreadable);
-                self.show_rows(&view.keyboards);
-            }
-            None => {
-                self.as_mut().set_available(false);
-                self.show_rows(&[]);
-            }
+        if let Some(view) = view {
+            self.as_mut().set_available(true);
+            self.as_mut()
+                .set_process_unmapped_keys(view.process_unmapped_keys);
+            self.as_mut().set_unmapped_forced(view.unmapped_keys_forced);
+            self.as_mut()
+                .set_tap_timeout(i32::from(view.tap_hold.tap_timeout));
+            self.as_mut()
+                .set_hold_timeout(i32::from(view.tap_hold.hold_timeout));
+            self.as_mut().set_unreadable(view.keyboards_unreadable);
+            self.show_rows(&view.keyboards);
+        } else {
+            self.as_mut().set_available(false);
+            self.show_rows(&[]);
         }
     }
 }
