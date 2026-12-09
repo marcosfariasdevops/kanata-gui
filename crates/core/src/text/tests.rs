@@ -297,6 +297,24 @@ fn outside_the_window() -> Vec<Message> {
     all.extend([
         Message::TrayRun,
         Message::TrayOpen,
+        Message::ShortcutToggle,
+        Message::ShortcutNextPreset,
+        Message::ShortcutPreviousPreset,
+        Message::ShortcutsRefused,
+        Message::ShortcutsTimedOut,
+        Message::ShortcutsNoPortal,
+        Message::ShortcutsLabel,
+        Message::ShortcutsPending,
+        Message::ShortcutAssigned {
+            action: "a".to_owned(),
+            trigger: "b".to_owned(),
+        },
+        Message::ShortcutUnassigned {
+            action: "a".to_owned(),
+        },
+        Message::ShortcutsFailed {
+            detail: "no".to_owned(),
+        },
         Message::TrayTooltip {
             preset: "work".to_owned(),
             layer: "nav".to_owned(),

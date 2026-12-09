@@ -12,6 +12,7 @@ use kanata_gui_core::service::dbus::BusAddress;
 use kanata_gui_core::tray::State;
 
 use crate::notify::{DbusNotifier, NotifierSeam};
+use crate::shortcuts::ShortcutsSeam;
 
 mod dbus;
 #[cfg(test)]
@@ -55,20 +56,26 @@ pub struct TraySeam {
     pub events: Receiver<TrayEvent>,
 }
 
-/// The tray and the notifier of the desktop on the bus at `address`, which share one connection and so one owner of the
-/// background name ([ADR 0020](../../../docs/adr/0020-tray-and-desktop-seams.md)); `None` for both when the bus cannot be
-/// reached.
+/// The tray, the notifier and the global shortcuts of the desktop on the bus at `address`, which share one owner of the
+/// background name: the notifier shares the tray's connection, and the shortcuts register once the tray has the name
+/// ([ADR 0020](../../../docs/adr/0020-tray-and-desktop-seams.md)); `None` for all when the bus cannot be reached.
 #[must_use]
 pub fn system_seams(
     address: &BusAddress,
     app_id: &str,
-) -> (Option<TraySeam>, Option<NotifierSeam>) {
+) -> (
+    Option<TraySeam>,
+    Option<NotifierSeam>,
+    Option<ShortcutsSeam>,
+) {
     let (sender, events) = channel();
     let Some(tray) = DbusTray::start(address, sender) else {
-        return (None, None);
+        return (None, None, None);
     };
     let (notes, notifications) = channel();
     let notifier = DbusNotifier::start(&tray, notes, app_id);
+    let (_, owned) = tray.desktop();
+    let shortcuts = ShortcutsSeam::system(address, app_id, owned);
     (
         Some(TraySeam {
             tray: Arc::new(tray),
@@ -78,5 +85,6 @@ pub fn system_seams(
             notifier: Arc::new(notifier),
             events: notifications,
         }),
+        Some(shortcuts),
     )
 }

@@ -27,6 +27,8 @@ mod instance;
 mod layout;
 mod notify;
 mod parts;
+mod portal;
+mod shortcuts;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -65,6 +67,9 @@ pub use layout::{
 };
 pub use notify::{DbusNotifier, Notification, NotificationId, Notifier, NotifierSeam, NotifyEvent};
 pub use parts::{Connect, Dirs, Parts, version};
+pub use shortcuts::{
+    PortalShortcuts, ShortcutAction, ShortcutEvent, Shortcuts, ShortcutsSeam, ShortcutsState,
+};
 pub use state::{
     Access, Answered, ApplyError, Changes, Checks, DangerAsk, Data, Event, ImportClash,
     KanataState, KanataWords, LayerText, Link, LoginUnit, Notice, Offer, Order, QuitNote, Refused,
