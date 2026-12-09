@@ -7,7 +7,7 @@ use core::pin::Pin;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QString, QStringList};
 use kanata_gui_core::key_edit::{HoldChoice, Kind, MODIFIERS, Panel, variant_message};
-use kanata_gui_core::preset::TapHoldVariant;
+use kanata_gui_core::preset::{MACRO_MAX_DELAY_MS, TapHoldVariant};
 use kanata_gui_core::text::Message;
 use kanata_gui_session::{Event, KeyboardView};
 
@@ -35,7 +35,10 @@ mod ffi {
         /// `canAccept`: the choice is complete. For a tap-hold (`tapHold`): `variantNames` and the row `variant` of the chosen
         /// one, `holdNames` what it can hold and the row `hold` of the chosen one, `wantsHoldModifier` and the row
         /// `holdModifier` of `modifierNames`, the `tapTimeout` and `holdTimeout` it gets in ms, whether the key has
-        /// timings of its own (`ownTimings`), and the words of its fields (`label*`, `resetTimings`).
+        /// timings of its own (`ownTimings`), and the words of its fields (`label*`, `resetTimings`). For a macro (`macroKind`):
+        /// `stepNames` the steps in words, the `delay` the next delay step gets and the longest one (`maxDelay`),
+        /// whether the macro is full (`macroFull`) and a key can be added (`canAddKey`), its limits in words
+        /// (`macroLimits`) and the words of its fields.
         #[qobject]
         #[qml_element]
         #[qproperty(bool, opened)]
@@ -73,6 +76,22 @@ mod ffi {
         #[qproperty(QString, label_tap_timeout)]
         #[qproperty(QString, label_hold_timeout)]
         #[qproperty(QString, reset_timings)]
+        #[qproperty(bool, macro_kind)]
+        #[qproperty(QStringList, step_names)]
+        #[qproperty(i32, delay)]
+        #[qproperty(i32, max_delay)]
+        #[qproperty(bool, macro_full)]
+        #[qproperty(bool, can_add_key)]
+        #[qproperty(QString, macro_limits)]
+        #[qproperty(QString, label_steps)]
+        #[qproperty(QString, no_steps)]
+        #[qproperty(QString, add_key)]
+        #[qproperty(QString, add_delay)]
+        #[qproperty(QString, label_delay)]
+        #[qproperty(QString, move_up)]
+        #[qproperty(QString, move_down)]
+        #[qproperty(QString, change_step_text)]
+        #[qproperty(QString, remove_step_text)]
         type KeyEditor = super::KeyEditorRust;
 
         /// Open the panel on the key with evdev `code`; false when the keyboard view cannot change it.
@@ -122,6 +141,30 @@ mod ffi {
         /// Give the tap-hold the preset's timings again.
         #[qinvokable]
         fn use_preset_timings(self: Pin<&mut KeyEditor>);
+
+        /// Give the next delay step of a macro `ms` milliseconds.
+        #[qinvokable]
+        fn set_delay_ms(self: Pin<&mut KeyEditor>, ms: i32);
+
+        /// Add the output key, with the modifiers held, as the macro's last step.
+        #[qinvokable]
+        fn add_key_step(self: Pin<&mut KeyEditor>);
+
+        /// Add a delay as the macro's last step.
+        #[qinvokable]
+        fn add_delay_step(self: Pin<&mut KeyEditor>);
+
+        /// Put the key or the delay now set in the step of the row `row` of `stepNames`.
+        #[qinvokable]
+        fn change_step(self: Pin<&mut KeyEditor>, row: i32);
+
+        /// Move the step of the row `row` of `stepNames` one place earlier, or later.
+        #[qinvokable]
+        fn move_step(self: Pin<&mut KeyEditor>, row: i32, later: bool);
+
+        /// Take the step of the row `row` of `stepNames` out of the macro.
+        #[qinvokable]
+        fn remove_step(self: Pin<&mut KeyEditor>, row: i32);
 
         /// Set the key's action on the shown layer, and close the panel.
         #[qinvokable]
@@ -177,6 +220,22 @@ pub struct KeyEditorRust {
     label_tap_timeout: QString,
     label_hold_timeout: QString,
     reset_timings: QString,
+    macro_kind: bool,
+    step_names: QStringList,
+    delay: i32,
+    max_delay: i32,
+    macro_full: bool,
+    can_add_key: bool,
+    macro_limits: QString,
+    label_steps: QString,
+    no_steps: QString,
+    add_key: QString,
+    add_delay: QString,
+    label_delay: QString,
+    move_up: QString,
+    move_down: QString,
+    change_step_text: QString,
+    remove_step_text: QString,
     /// The view the session sent last; none before the first.
     view: Option<KeyboardView>,
     /// The panel while it is open.
@@ -224,6 +283,22 @@ impl Default for KeyEditorRust {
             label_tap_timeout: words(&Message::LabelTapTimeout),
             label_hold_timeout: words(&Message::LabelHoldTimeout),
             reset_timings: words(&Message::ResetTimings),
+            macro_kind: false,
+            step_names: QStringList::default(),
+            delay: 100,
+            max_delay: i32::from(MACRO_MAX_DELAY_MS),
+            macro_full: false,
+            can_add_key: false,
+            macro_limits: words(&Panel::macro_limits()),
+            label_steps: words(&Message::LabelMacroSteps),
+            no_steps: words(&Message::MacroNoSteps),
+            add_key: words(&Message::MacroAddKey),
+            add_delay: words(&Message::MacroAddDelay),
+            label_delay: words(&Message::LabelMacroDelay),
+            move_up: words(&Message::MacroMoveUp),
+            move_down: words(&Message::MacroMoveDown),
+            change_step_text: words(&Message::MacroChangeStep),
+            remove_step_text: words(&Message::MacroRemoveStep),
             view: None,
             panel: None,
         }
@@ -240,6 +315,7 @@ const fn key(kind: Kind) -> &'static str {
         Kind::Key => "Key",
         Kind::KeyWithMods => "KeyWithMods",
         Kind::TapHold => "TapHold",
+        Kind::Macro => "Macro",
         Kind::Disable => "Disable",
         Kind::LayerWhileHeld => "LayerWhileHeld",
         Kind::LayerSwitch => "LayerSwitch",
@@ -342,6 +418,46 @@ impl ffi::KeyEditor {
         });
     }
 
+    fn set_delay_ms(self: Pin<&mut Self>, ms: i32) {
+        self.change(|panel| panel.set_delay(u16::try_from(ms).unwrap_or(u16::MAX)));
+    }
+
+    fn add_key_step(self: Pin<&mut Self>) {
+        self.change(|panel| {
+            panel.add_key_step();
+        });
+    }
+
+    fn add_delay_step(self: Pin<&mut Self>) {
+        self.change(|panel| {
+            panel.add_delay_step();
+        });
+    }
+
+    fn change_step(self: Pin<&mut Self>, at: i32) {
+        self.change(|panel| {
+            if let Ok(at) = usize::try_from(at) {
+                panel.change_step(at);
+            }
+        });
+    }
+
+    fn move_step(self: Pin<&mut Self>, at: i32, later: bool) {
+        self.change(|panel| {
+            if let Ok(at) = usize::try_from(at) {
+                panel.move_step(at, later);
+            }
+        });
+    }
+
+    fn remove_step(self: Pin<&mut Self>, at: i32) {
+        self.change(|panel| {
+            if let Ok(at) = usize::try_from(at) {
+                panel.remove_step(at);
+            }
+        });
+    }
+
     fn choose_target(self: Pin<&mut Self>, at: i32) {
         self.change(|panel| {
             let id = usize::try_from(at)
@@ -417,7 +533,7 @@ impl ffi::KeyEditor {
         self.as_mut()
             .set_kind(row(panel.editor.kinds.iter().position(|k| *k == kind)));
         self.as_mut().set_wants_key(kind.wants_key());
-        self.as_mut().set_wants_modifiers(kind == Kind::KeyWithMods);
+        self.as_mut().set_wants_modifiers(kind.wants_modifiers());
         self.as_mut().set_wants_layer(panel.wants_layer());
         self.as_mut().set_resets(kind == Kind::Reset);
         self.as_mut().set_output(words(&output));
@@ -437,8 +553,27 @@ impl ffi::KeyEditor {
             .position(|t| Some(t.id) == panel.choice.layer)));
         self.as_mut().set_reset_note(words(&panel.editor.reset));
         self.as_mut().show_tap_hold(&panel);
+        self.as_mut().show_macro(&panel);
         self.as_mut().set_can_accept(panel.action().is_some());
         self.set_opened(true);
+    }
+
+    /// Sets the properties of a macro's fields from `panel`.
+    fn show_macro(mut self: Pin<&mut Self>, panel: &Panel) {
+        let steps = self
+            .rust()
+            .view
+            .as_ref()
+            .map(|view| panel.steps(view))
+            .unwrap_or_default();
+        self.as_mut()
+            .set_macro_kind(panel.choice.kind == Kind::Macro);
+        self.as_mut()
+            .set_step_names(steps.iter().map(words).collect());
+        self.as_mut().set_delay(i32::from(panel.choice.delay));
+        self.as_mut().set_macro_full(panel.macro_is_full());
+        self.as_mut()
+            .set_can_add_key(panel.choice.key.is_some() && !panel.macro_is_full());
     }
 
     /// Sets the properties of a tap-hold's fields from `panel`.

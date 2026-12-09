@@ -200,6 +200,134 @@ KirigamiDialogs.Dialog {
                 onClicked: dialog.editor.usePresetTimings()
             }
 
+            // a macro: its steps, each moved, changed or removed; the output key below, with the modifiers, or a delay is added as
+            // a step
+            ColumnLayout {
+                Layout.fillWidth: true
+                visible: dialog.editor.macroKind
+                Kirigami.FormData.label: dialog.editor.labelSteps
+                Kirigami.FormData.labelAlignment: Qt.AlignTop
+
+                Controls.Label {
+                    visible: dialog.editor.stepNames.length === 0
+                    text: dialog.editor.noSteps
+                }
+
+                Repeater {
+                    model: dialog.editor.stepNames
+
+                    delegate: RowLayout {
+                        id: step
+
+                        required property int index
+                        required property string modelData
+
+                        Layout.fillWidth: true
+
+                        Controls.Label {
+                            Layout.fillWidth: true
+                            text: (step.index + 1) + ". " + step.modelData
+                            elide: Text.ElideRight
+                        }
+
+                        Controls.ToolButton {
+                            objectName: "macroStepUp" + step.index
+                            icon.name: "go-up"
+                            text: dialog.editor.moveUp
+                            display: Controls.AbstractButton.IconOnly
+                            enabled: step.index > 0
+                            Accessible.name: dialog.editor.moveUp
+                            Controls.ToolTip.text: dialog.editor.moveUp
+                            Controls.ToolTip.visible: hovered
+                            onClicked: dialog.editor.moveStep(step.index, false)
+                        }
+
+                        Controls.ToolButton {
+                            objectName: "macroStepDown" + step.index
+                            icon.name: "go-down"
+                            text: dialog.editor.moveDown
+                            display: Controls.AbstractButton.IconOnly
+                            enabled: step.index < dialog.editor.stepNames.length - 1
+                            Accessible.name: dialog.editor.moveDown
+                            Controls.ToolTip.text: dialog.editor.moveDown
+                            Controls.ToolTip.visible: hovered
+                            onClicked: dialog.editor.moveStep(step.index, true)
+                        }
+
+                        Controls.ToolButton {
+                            objectName: "macroStepChange" + step.index
+                            icon.name: "document-edit"
+                            text: dialog.editor.changeStepText
+                            display: Controls.AbstractButton.IconOnly
+                            Accessible.name: dialog.editor.changeStepText
+                            Controls.ToolTip.text: dialog.editor.changeStepText
+                            Controls.ToolTip.visible: hovered
+                            onClicked: dialog.editor.changeStep(step.index)
+                        }
+
+                        Controls.ToolButton {
+                            objectName: "macroStepRemove" + step.index
+                            icon.name: "edit-delete"
+                            text: dialog.editor.removeStepText
+                            display: Controls.AbstractButton.IconOnly
+                            Accessible.name: dialog.editor.removeStepText
+                            Controls.ToolTip.text: dialog.editor.removeStepText
+                            Controls.ToolTip.visible: hovered
+                            onClicked: dialog.editor.removeStep(step.index)
+                        }
+                    }
+                }
+
+                Controls.Label {
+                    Layout.fillWidth: true
+                    text: dialog.editor.macroLimits
+                    wrapMode: Text.Wrap
+                    font: Kirigami.Theme.smallFont
+                }
+            }
+
+            Controls.SpinBox {
+                id: macroDelay
+
+                objectName: "macroDelay"
+                visible: dialog.editor.macroKind
+                Kirigami.FormData.label: dialog.editor.labelDelay
+                Accessible.name: dialog.editor.labelDelay
+                editable: true
+                from: 1
+                to: dialog.editor.maxDelay
+                stepSize: 10
+                onValueModified: dialog.editor.setDelayMs(macroDelay.value)
+
+                Binding {
+                    target: macroDelay
+                    property: "value"
+                    value: dialog.editor.delay
+                }
+            }
+
+            Flow {
+                Layout.fillWidth: true
+                visible: dialog.editor.macroKind
+                spacing: Kirigami.Units.smallSpacing
+
+                Controls.Button {
+                    objectName: "macroAddKey"
+                    text: dialog.editor.addKey
+                    icon.name: "list-add"
+                    enabled: dialog.editor.canAddKey
+                    onClicked: dialog.editor.addKeyStep()
+                }
+
+                Controls.Button {
+                    objectName: "macroAddDelay"
+                    text: dialog.editor.addDelay
+                    icon.name: "chronometer"
+                    enabled: !dialog.editor.macroFull
+                    onClicked: dialog.editor.addDelayStep()
+                }
+            }
+
             RowLayout {
                 visible: dialog.editor.wantsKey
                 Kirigami.FormData.label: dialog.editor.tapHold ? dialog.editor.labelTapKey : Words.labelOutputKey
