@@ -16,6 +16,8 @@ pub type Split = (BTreeSet<u16>, BTreeSet<u16>);
 pub struct Hands {
     /// The variant of the tap-hold on a key, by the layer's name and the key's code.
     pub variants: BTreeMap<(String, u16), TapHoldVariant>,
+    /// The keys the text names: those of its `defsrc` and of its `deflayermap`s.
+    pub named: BTreeSet<u16>,
     /// The text's own `defhands`, when it has one that names only keys kanata knows.
     pub split: Option<Split>,
 }
@@ -61,6 +63,7 @@ pub fn read(tops: &[TopLevel]) -> Hands {
         }
     }
     let mut variants = BTreeMap::new();
+    let mut named: BTreeSet<u16> = sources.iter().flatten().copied().collect();
     for top in tops {
         let Some((head, rest)) = top.t.split_first() else {
             continue;
@@ -84,6 +87,7 @@ pub fn read(tops: &[TopLevel]) -> Hands {
             Some("deflayermap") => {
                 for pair in cells.chunks(2) {
                     if let (Some(key), Some(cell)) = (pair.first(), pair.get(1)) {
+                        named.extend(code_of(key));
                         note(&mut variants, &layer, code_of(key), cell, &aliases);
                     }
                 }
@@ -93,6 +97,7 @@ pub fn read(tops: &[TopLevel]) -> Hands {
     }
     Hands {
         variants,
+        named,
         split: split(tops),
     }
 }

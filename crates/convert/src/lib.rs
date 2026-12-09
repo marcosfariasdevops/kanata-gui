@@ -68,7 +68,7 @@ fn run(text: &str, layout_id: LayoutId) -> Result<Preset, Refusal> {
     actions::read(
         &cfg,
         &Layout::builtin(layout_id),
-        &scan.hands.variants,
+        (&scan.hands.variants, &scan.hands.named),
         &mut preset,
         &mut reasons,
     );

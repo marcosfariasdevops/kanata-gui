@@ -39,17 +39,21 @@ type Mapped = Result<Option<model::Action>, String>;
 pub fn read(
     cfg: &Cfg,
     layout: &Layout,
-    hands: &BTreeMap<(String, u16), TapHoldVariant>,
+    (hands, named): (&BTreeMap<(String, u16), TapHoldVariant>, &BTreeSet<u16>),
     preset: &mut Preset,
     reasons: &mut Vec<Reason>,
 ) {
     let compiled = cfg.layout.b();
-    let mut listed: Vec<u16> = cfg
-        .mapped_keys
-        .iter()
-        .copied()
-        .map(OsCode::as_u16)
-        .collect();
+    // with process-unmapped-keys kanata lists every key as mapped, so the keys the text names are read from the text
+    let mut listed: Vec<u16> = if cfg.options.process_unmapped_keys {
+        named.iter().copied().collect()
+    } else {
+        cfg.mapped_keys
+            .iter()
+            .copied()
+            .map(OsCode::as_u16)
+            .collect()
+    };
     listed.sort_unstable();
     for &code in &listed {
         if layout.keys.iter().all(|key| key.code != code) {
