@@ -18,20 +18,29 @@ template $KanataGuiPresetSettingsPage: Adw.Bin {
       name: "settings";
 
       child: Adw.PreferencesPage {
-        Adw.PreferencesGroup intro_group {
-          Adw.ActionRow unmapped_row {
-            activatable-widget: unmapped;
+        // kanata's way out, while a change on trial may have left the keyboard unusable
+        Adw.PreferencesGroup {
+          Label emergency {
+            wrap: true;
+            xalign: 0;
+            visible: false;
 
-            [suffix]
-            Switch unmapped {
-              name: "processUnmappedKeys";
-              valign: center;
-            }
+            styles [
+              "warning",
+            ]
+          }
+        }
+
+        Adw.PreferencesGroup intro_group {
+          Adw.SwitchRow unmapped {
+            use-markup: false;
+            name: "processUnmappedKeys";
           }
         }
 
         Adw.PreferencesGroup timings_group {
           Adw.SpinRow tap_timeout {
+            use-markup: false;
             name: "tapTimeout";
 
             adjustment: Adjustment {
@@ -43,6 +52,7 @@ template $KanataGuiPresetSettingsPage: Adw.Bin {
           }
 
           Adw.SpinRow hold_timeout {
+            use-markup: false;
             name: "holdTimeout";
 
             adjustment: Adjustment {
@@ -54,6 +64,7 @@ template $KanataGuiPresetSettingsPage: Adw.Bin {
           }
 
           Adw.SpinRow one_shot_timeout {
+            use-markup: false;
             name: "oneShotTimeout";
 
             adjustment: Adjustment {
@@ -67,6 +78,7 @@ template $KanataGuiPresetSettingsPage: Adw.Bin {
 
         Adw.PreferencesGroup mouse_group {
           Adw.SpinRow wheel_interval {
+            use-markup: false;
             name: "wheelInterval";
 
             adjustment: Adjustment {
@@ -78,6 +90,7 @@ template $KanataGuiPresetSettingsPage: Adw.Bin {
           }
 
           Adw.SpinRow wheel_distance {
+            use-markup: false;
             name: "wheelDistance";
 
             adjustment: Adjustment {
@@ -89,6 +102,7 @@ template $KanataGuiPresetSettingsPage: Adw.Bin {
           }
 
           Adw.SpinRow move_interval {
+            use-markup: false;
             name: "moveInterval";
 
             adjustment: Adjustment {
@@ -100,6 +114,7 @@ template $KanataGuiPresetSettingsPage: Adw.Bin {
           }
 
           Adw.SpinRow move_distance {
+            use-markup: false;
             name: "moveDistance";
 
             adjustment: Adjustment {
@@ -112,31 +127,23 @@ template $KanataGuiPresetSettingsPage: Adw.Bin {
         }
 
         Adw.PreferencesGroup defcfg_group {
-          Adw.ActionRow continue_no_devs_row {
-            activatable-widget: continue_no_devs;
-
-            [suffix]
-            Switch continue_no_devs {
-              name: "continueNoDevs";
-              valign: center;
-            }
+          Adw.SwitchRow continue_no_devs {
+            use-markup: false;
+            name: "continueNoDevs";
           }
 
           Adw.ComboRow detect_mode {
+            use-markup: false;
             name: "detectMode";
           }
 
-          Adw.ActionRow block_unmapped_row {
-            activatable-widget: block_unmapped;
-
-            [suffix]
-            Switch block_unmapped {
-              name: "blockUnmapped";
-              valign: center;
-            }
+          Adw.SwitchRow block_unmapped {
+            use-markup: false;
+            name: "blockUnmapped";
           }
 
           Adw.SpinRow rapid_event_delay {
+            use-markup: false;
             name: "rapidEventDelay";
 
             adjustment: Adjustment {
@@ -147,27 +154,18 @@ template $KanataGuiPresetSettingsPage: Adw.Bin {
             };
           }
 
-          Adw.ActionRow hardware_repeat_row {
-            activatable-widget: hardware_repeat;
-
-            [suffix]
-            Switch hardware_repeat {
-              name: "hardwareRepeat";
-              valign: center;
-            }
+          Adw.SwitchRow hardware_repeat {
+            use-markup: false;
+            name: "hardwareRepeat";
           }
 
-          Adw.ActionRow x11_repeat_row {
-            activatable-widget: x11_repeat;
-
-            [suffix]
-            Switch x11_repeat {
-              name: "x11Repeat";
-              valign: center;
-            }
+          Adw.SwitchRow x11_repeat {
+            use-markup: false;
+            name: "x11Repeat";
           }
 
           Adw.SpinRow x11_delay {
+            use-markup: false;
             name: "x11Delay";
 
             adjustment: Adjustment {
@@ -179,6 +177,7 @@ template $KanataGuiPresetSettingsPage: Adw.Bin {
           }
 
           Adw.SpinRow x11_rate {
+            use-markup: false;
             name: "x11Rate";
 
             adjustment: Adjustment {

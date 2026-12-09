@@ -33,9 +33,9 @@ mod imp {
         #[template_child]
         pub intro_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
-        pub unmapped_row: TemplateChild<adw::ActionRow>,
+        pub emergency: TemplateChild<gtk::Label>,
         #[template_child]
-        pub unmapped: TemplateChild<gtk::Switch>,
+        pub unmapped: TemplateChild<adw::SwitchRow>,
         #[template_child]
         pub timings_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
@@ -57,25 +57,17 @@ mod imp {
         #[template_child]
         pub defcfg_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
-        pub continue_no_devs_row: TemplateChild<adw::ActionRow>,
-        #[template_child]
-        pub continue_no_devs: TemplateChild<gtk::Switch>,
+        pub continue_no_devs: TemplateChild<adw::SwitchRow>,
         #[template_child]
         pub detect_mode: TemplateChild<adw::ComboRow>,
         #[template_child]
-        pub block_unmapped_row: TemplateChild<adw::ActionRow>,
-        #[template_child]
-        pub block_unmapped: TemplateChild<gtk::Switch>,
+        pub block_unmapped: TemplateChild<adw::SwitchRow>,
         #[template_child]
         pub rapid_event_delay: TemplateChild<adw::SpinRow>,
         #[template_child]
-        pub hardware_repeat_row: TemplateChild<adw::ActionRow>,
+        pub hardware_repeat: TemplateChild<adw::SwitchRow>,
         #[template_child]
-        pub hardware_repeat: TemplateChild<gtk::Switch>,
-        #[template_child]
-        pub x11_repeat_row: TemplateChild<adw::ActionRow>,
-        #[template_child]
-        pub x11_repeat: TemplateChild<gtk::Switch>,
+        pub x11_repeat: TemplateChild<adw::SwitchRow>,
         #[template_child]
         pub x11_delay: TemplateChild<adw::SpinRow>,
         #[template_child]
@@ -156,7 +148,7 @@ fn titled(row: &impl IsA<adw::PreferencesRow>, message: &Message) {
 
 /// A group's title and the line under it.
 fn heading(group: &adw::PreferencesGroup, title: &Message, intro: &Message) {
-    group.set_title(&text::plain(title));
+    group.set_title(&text::markup(title));
     group.set_description(Some(&text::markup(intro)));
 }
 
@@ -192,7 +184,9 @@ impl PresetSettingsPage {
             .set_title(&text::plain(&Message::NoPresetSettings));
         imp.intro_group
             .set_description(Some(&text::markup(&Message::PresetSettingsIntro)));
-        titled(&*imp.unmapped_row, &Message::ProcessUnmappedKeys);
+        imp.emergency
+            .set_label(&text::plain(&Message::EmergencyExit));
+        titled(&*imp.unmapped, &Message::ProcessUnmappedKeys);
         heading(
             &imp.timings_group,
             &Message::TimingsTitle,
@@ -211,7 +205,7 @@ impl PresetSettingsPage {
             &Message::DefcfgTitle,
             &Message::DefcfgIntro,
         );
-        titled(&*imp.continue_no_devs_row, &Message::LabelContinueNoDevs);
+        titled(&*imp.continue_no_devs, &Message::LabelContinueNoDevs);
         titled(&*imp.detect_mode, &Message::LabelDetectMode);
         let modes = [
             Message::DetectModeDefault,
@@ -223,11 +217,11 @@ impl PresetSettingsPage {
         let modes: Vec<&str> = modes.iter().map(String::as_str).collect();
         imp.detect_mode
             .set_model(Some(&gtk::StringList::new(&modes)));
-        titled(&*imp.block_unmapped_row, &Message::LabelBlockUnmapped);
+        titled(&*imp.block_unmapped, &Message::LabelBlockUnmapped);
         titled(&*imp.rapid_event_delay, &Message::LabelRapidEventDelay);
-        titled(&*imp.hardware_repeat_row, &Message::LabelHardwareRepeat);
-        titled(&*imp.x11_repeat_row, &Message::LabelX11Repeat);
-        imp.x11_repeat_row
+        titled(&*imp.hardware_repeat, &Message::LabelHardwareRepeat);
+        titled(&*imp.x11_repeat, &Message::LabelX11Repeat);
+        imp.x11_repeat
             .set_subtitle(&text::plain(&Message::X11RepeatNote));
         titled(&*imp.x11_delay, &Message::LabelX11Delay);
         titled(&*imp.x11_rate, &Message::LabelX11Rate);
@@ -299,7 +293,7 @@ impl PresetSettingsPage {
     /// The commands of the other options and the raw list.
     fn connect_options(&self) {
         let imp = self.imp();
-        let switches: [(&gtk::Switch, fn(&mut DefcfgOptions, bool)); 3] = [
+        let switches: [(&adw::SwitchRow, fn(&mut DefcfgOptions, bool)); 3] = [
             (&*imp.continue_no_devs, |o, on| {
                 o.continue_if_no_devs_found = on
             }),
@@ -445,8 +439,9 @@ impl PresetSettingsPage {
         match event {
             Event::PresetSettings(view) => self.show(view.as_deref()),
             Event::Changes(changes) => {
-                self.imp()
-                    .editable
+                let imp = self.imp();
+                imp.emergency.set_visible(changes.revert_in.is_some());
+                imp.editable
                     .set(changes.editable && changes.revert_in.is_none() && !changes.busy);
                 self.gate();
             }
@@ -467,12 +462,11 @@ impl PresetSettingsPage {
         imp.showing.set(true);
         imp.unmapped.set_active(view.process_unmapped_keys);
         imp.forced.set(view.unmapped_keys_forced);
-        imp.unmapped_row
-            .set_subtitle(&if view.unmapped_keys_forced {
-                text::plain(&Message::UnmappedKeysNeeded)
-            } else {
-                String::new()
-            });
+        imp.unmapped.set_subtitle(&if view.unmapped_keys_forced {
+            text::plain(&Message::UnmappedKeysNeeded)
+        } else {
+            String::new()
+        });
         let values = [
             (&imp.tap_timeout, view.tap_hold.tap_timeout),
             (&imp.hold_timeout, view.tap_hold.hold_timeout),

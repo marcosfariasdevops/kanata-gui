@@ -174,7 +174,7 @@ impl ChecksPage {
         imp.layout_row
             .set_title(&text::show(&Message::LabelPhysicalLayout));
         imp.others_group
-            .set_title(&text::plain(&Message::LabelOthers));
+            .set_title(&text::markup(&Message::LabelOthers));
         for (button, words) in [
             (&*imp.check_again, Message::CheckAgain),
             (&*imp.use_bundled, Message::UseBundledKanata),

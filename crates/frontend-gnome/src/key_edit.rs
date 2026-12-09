@@ -406,11 +406,11 @@ impl KeyEditDialog {
         imp.preset_timings
             .set_title(&text::plain(&Message::ResetTimings));
         imp.kinds_group
-            .set_title(&text::plain(&Message::LabelAction));
+            .set_title(&text::markup(&Message::LabelAction));
         imp.steps_group
-            .set_title(&text::plain(&Message::LabelMacroSteps));
+            .set_title(&text::markup(&Message::LabelMacroSteps));
         imp.modifiers_group
-            .set_title(&text::plain(&Message::LabelModifiers));
+            .set_title(&text::markup(&Message::LabelModifiers));
         imp.unicode_note
             .set_label(&text::plain(&Panel::unicode_limitation()));
         imp.add_key_content

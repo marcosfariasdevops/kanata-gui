@@ -150,7 +150,7 @@ impl SettingsPage {
         imp.kanata_at_login
             .set_subtitle(&text::plain(&Message::StartKanataAtLoginHint));
         imp.shortcuts_group
-            .set_title(&text::plain(&Message::ShortcutsLabel));
+            .set_title(&text::markup(&Message::ShortcutsLabel));
         imp.port_field.set_title(&text::show(&Message::LabelPort));
         crate::widgets::label(&*imp.port_field, &text::plain(&Message::PortName));
         imp.kanata_program
