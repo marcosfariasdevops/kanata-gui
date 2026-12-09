@@ -23,7 +23,7 @@ use kanata_gui_core::preset::{Action, Preset};
 use kanata_gui_core::store::Store;
 use kanata_gui_kde::App;
 use kanata_gui_session::fake::{World, hold};
-use kanata_gui_session::{Event, KanataState, Link, Order, Settings, Unit};
+use kanata_gui_session::{Answered, Event, KanataState, Link, Order, QuitNote, Settings, Unit};
 
 /// Set in the child's environment: run the window.
 const CHILD: &str = "KANATA_GUI_SMOKE_CHILD";
@@ -283,6 +283,47 @@ impl Window {
     }
 }
 
+/// A key changed from its menu, applied on trial and kept with the pointer alone, another discarded, and one left
+/// unapplied, which the Quit question then names.
+fn changes(window: &mut Window) {
+    // a key changed from its menu, applied on trial and kept with the pointer alone; another discarded
+    // the caps preset that ran is an app preset, so its keys can be changed
+    window.press("keyDisable");
+    window.until("the unapplied change", |e| {
+        matches!(e, Event::Changes(c) if c.offers_apply()).then_some(())
+    });
+    window.press("applyChanges");
+    window.until("the countdown", |e| {
+        matches!(e, Event::Changes(c) if c.offers_keep()).then_some(())
+    });
+    window.press("keepChanges");
+    window.until("the answer", |e| {
+        matches!(e, Event::Answered(Answered::Kept)).then_some(())
+    });
+    window.press("keyReset");
+    window.until("the unapplied change", |e| {
+        matches!(e, Event::Changes(c) if c.offers_apply()).then_some(())
+    });
+    window.press("discardChanges");
+    window.until("no change", |e| {
+        matches!(e, Event::Changes(c) if c.editable && !c.unapplied).then_some(())
+    });
+
+    // Quit with a change that is not applied asks first
+    window.press("keyReset");
+    window.until("the unapplied change", |e| {
+        matches!(e, Event::Changes(c) if c.offers_apply()).then_some(())
+    });
+    window.press("quit");
+    window.until("the Quit question", |e| {
+        matches!(
+            e,
+            Event::Window(Order::ConfirmQuit(QuitNote::UnappliedChanges))
+        )
+        .then_some(())
+    });
+}
+
 /// The window's run: each step waits for the session's event that the QML then shows.
 fn child() -> ! {
     // a panic on any thread, the session's included, ends the run, so the parent sees it fail
@@ -378,14 +419,11 @@ fn child() -> ! {
     window.press("checks");
     window.press("keyboard");
 
-    // Quit while kanata runs asks first
     world.systemd.set_crashing(false);
     window.press("start");
     window.state("kanata running again", |s| s.unit == Unit::Running);
-    window.press("quit");
-    window.until("the Quit question", |e| {
-        matches!(e, Event::Window(Order::ConfirmQuit(_))).then_some(())
-    });
+
+    changes(&mut window);
     assert!(
         window.app.trigger("quitConfirmed"),
         "the window has no enabled action quitConfirmed"

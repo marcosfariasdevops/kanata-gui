@@ -219,14 +219,17 @@ impl ffi::Kanata {
             Event::Window(Order::Quit { code }) => self.as_mut().quit(code),
             // why: the settings page is #32; until then the KDE frontend shows no setting. The keyboard view is the
             // KeyboardModel's, and the layout reaches the page through it. The checks, with the keyboard access, are the
-            // Checks object's (removing the access, #63's).
+            // Checks object's (removing the access, #63's). The changes and their countdown are the Changes object's.
             Event::Settings(_)
             | Event::SettingsProblem(_)
             | Event::Layout(_)
             | Event::Keyboard(_)
             | Event::Access(_)
             | Event::Checks(_)
-            | Event::SetupEnded { .. } => {}
+            | Event::SetupEnded { .. }
+            | Event::Changes(_)
+            | Event::Applied(_)
+            | Event::Answered(_) => {}
         }
     }
 }

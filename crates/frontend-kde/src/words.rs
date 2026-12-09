@@ -21,6 +21,36 @@ mod ffi {
         #[qml_element]
         #[qml_singleton]
         #[qproperty(QString, app_title, cxx_name = "appTitle", READ, CONSTANT)]
+        #[qproperty(QString, quit_unapplied, cxx_name = "quitUnapplied", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            changes_unapplied,
+            cxx_name = "changesUnapplied",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, apply_changes, cxx_name = "applyChanges", READ, CONSTANT)]
+        #[qproperty(QString, discard_changes, cxx_name = "discardChanges", READ, CONSTANT)]
+        #[qproperty(QString, keep_changes, cxx_name = "keepChanges", READ, CONSTANT)]
+        #[qproperty(QString, revert_changes, cxx_name = "revertChanges", READ, CONSTANT)]
+        #[qproperty(QString, emergency_exit, cxx_name = "emergencyExit", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            changes_reverted,
+            cxx_name = "changesReverted",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            changes_reverting,
+            cxx_name = "changesReverting",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, key_disable, cxx_name = "keyDisable", READ, CONSTANT)]
+        #[qproperty(QString, key_reset, cxx_name = "keyReset", READ, CONSTANT)]
+        #[qproperty(QString, apply_pending, cxx_name = "applyPending", READ, CONSTANT)]
         #[qproperty(QString, start, cxx_name = "start", READ, CONSTANT)]
         #[qproperty(QString, restart, cxx_name = "restart", READ, CONSTANT)]
         #[qproperty(QString, stop, cxx_name = "stop", READ, CONSTANT)]
@@ -122,6 +152,18 @@ mod ffi {
 
 pub struct WordsRust {
     app_title: QString,
+    quit_unapplied: QString,
+    changes_unapplied: QString,
+    apply_changes: QString,
+    discard_changes: QString,
+    keep_changes: QString,
+    revert_changes: QString,
+    emergency_exit: QString,
+    changes_reverted: QString,
+    changes_reverting: QString,
+    key_disable: QString,
+    key_reset: QString,
+    apply_pending: QString,
     start: QString,
     restart: QString,
     stop: QString,
@@ -163,6 +205,18 @@ impl Default for WordsRust {
     fn default() -> Self {
         Self {
             app_title: say(&Message::AppTitle),
+            quit_unapplied: say(&Message::QuitUnapplied),
+            changes_unapplied: say(&Message::ChangesUnapplied),
+            apply_changes: say(&Message::ApplyChanges),
+            discard_changes: say(&Message::DiscardChanges),
+            keep_changes: say(&Message::KeepChanges),
+            revert_changes: say(&Message::RevertChanges),
+            emergency_exit: say(&Message::EmergencyExit),
+            changes_reverted: say(&Message::ChangesReverted),
+            changes_reverting: say(&Message::ChangesReverting),
+            key_disable: say(&Message::KeyDisable),
+            key_reset: say(&Message::KeyReset),
+            apply_pending: say(&Message::ApplyPending),
             start: say(&Message::Start),
             restart: say(&Message::Restart),
             stop: say(&Message::Stop),

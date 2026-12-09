@@ -20,6 +20,7 @@ fn main() {
     .file("src/kanata.rs")
     .file("src/checks.rs")
     .file("src/keyboard.rs")
+    .file("src/changes.rs")
     .file("src/identity.rs")
     .file("src/words.rs")
     .file("src/platform.rs")

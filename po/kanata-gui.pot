@@ -328,6 +328,102 @@ msgid "kanata may keep remapping the keyboard after the app quits."
 msgstr ""
 
 #: crates/core/src/text/message.rs
+msgctxt "@info the app quits while the preset has changes that are not applied"
+msgid "The changes that are not applied are lost when the app quits."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the preset has changes kanata does not run yet"
+msgid "The preset has changes that are not applied."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button make kanata run the changed preset"
+msgid "_Apply"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button drop the changes that are not applied"
+msgid "_Discard"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button keep the change kanata runs on trial"
+msgid "_Keep"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button go back to the config that ran before the change"
+msgid "_Revert"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info the question while a change runs on trial; {count} is the number of "
+"seconds left"
+msgid "Keep these changes? Reverting in {count} second."
+msgid_plural "Keep these changes? Reverting in {count} seconds."
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info kanata's way out when the keyboard does not work; the key names are "
+"the physical keys"
+msgid ""
+"If the keyboard does not work, press Left Ctrl, Space and Esc together: "
+"kanata stops."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the change was taken back"
+msgid "The changes were reverted."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status Keep came too late"
+msgid "The changes are being reverted."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:inmenu make the key do nothing"
+msgid "_Disable key"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:inmenu the key does what its cap says again"
+msgid "_Reset key"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why an apply was refused"
+msgid "Keep or revert the last changes before applying again."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status kanata did not run the changes; {detail} says why"
+msgid "kanata did not run the changes, so they were reverted: {detail}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status the revert countdown failed; {detail} is the system's own "
+"message"
+msgid "The revert failed: {detail}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status the changes could not be kept; {detail} is the system's own "
+"message"
+msgid "The changes could not be kept: {detail}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
 msgctxt "@item no layer is active"
 msgid "—"
 msgstr ""
