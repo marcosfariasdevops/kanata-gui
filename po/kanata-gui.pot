@@ -2982,6 +2982,149 @@ msgctxt "@action:button on a notification: show the window with the journal"
 msgid "Show"
 msgstr ""
 
+#: crates/core/src/text/message.rs
+msgctxt "@title:group the preset's chords: keys pressed together"
+msgid "Chords"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what a chord is"
+msgid ""
+"Keys pressed together that do something of their own. Pressed apart, each "
+"key does what its layer says."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info the preset has no chords"
+msgid "No chords yet."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button add a chord to the preset"
+msgid "Add _chord…"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info how the keys of a new chord are picked"
+msgid "Click the keys of the chord on the keyboard, then choose what it does."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button go on from the chord's keys to its action"
+msgid "C_hoose action…"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button stop picking keys, add nothing"
+msgid "_Cancel"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info no key is picked yet"
+msgid "No keys yet"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the panel that sets what a chord does"
+msgid "Change the chord"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button change what the chord does"
+msgid "Change _action…"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button remove the chord from the preset"
+msgid "_Remove"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:spinbox the time within which all keys of a chord are pressed"
+msgid "Press _within (ms)"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox when the chord's action is released"
+msgid "Release _when"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the layers the chord is on"
+msgid "On layers"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the chord's action is released with its first key"
+msgid "The first key is released"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the chord's action is released with its last key"
+msgid "All keys are released"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@item keys pressed together; {keys} are the keys before, {key} one more"
+msgid "{keys} + {key}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status a key of a chord is a tap-hold; {key} is the key"
+msgid ""
+"{key} is also a tap-hold: pressed with the chord's other keys it gives the "
+"chord, not its hold."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status a change to the chords was refused"
+msgid "The chord was not changed."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status another chord has the same keys"
+msgid "Another chord has these keys."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status how many keys a chord has; {min} and {max} are numbers"
+msgid "A chord is {min} to {max} keys of the keyboard."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a start failed: a chord kanata does not take; {number} is "
+"its place in the list"
+msgid "Chord {number} cannot run: check its keys and its action."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:spinbox the chords' idle time of the preset"
+msgid "Chord _idle time (ms)"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the chords' idle time does"
+msgid ""
+"After a key that is no part of a chord, chords wait this long before they "
+"can fire, so fast typing sets none off."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@option:check kanata's concurrent-tap-hold, locked on by the chords"
+msgid "Tap-holds decide _together"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info why concurrent-tap-hold is on and locked"
+msgid "On while the preset has chords, which need it."
+msgstr ""
+
 #: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
 msgid "Kanata"
 msgstr ""

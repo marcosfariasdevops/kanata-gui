@@ -3130,6 +3130,149 @@ msgctxt "@action:button on a notification: show the window with the journal"
 msgid "Show"
 msgstr "Mostrar"
 
+#: crates/core/src/text/message.rs
+msgctxt "@title:group the preset's chords: keys pressed together"
+msgid "Chords"
+msgstr "Acordes"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what a chord is"
+msgid ""
+"Keys pressed together that do something of their own. Pressed apart, each "
+"key does what its layer says."
+msgstr "Teclas pressionadas juntas que fazem algo próprio. Pressionadas separadas, cada tecla faz o que sua camada diz."
+
+#: crates/core/src/text/message.rs
+msgctxt "@info the preset has no chords"
+msgid "No chords yet."
+msgstr "Nenhum acorde ainda."
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button add a chord to the preset"
+msgid "Add _chord…"
+msgstr "Adicionar _acorde…"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info how the keys of a new chord are picked"
+msgid "Click the keys of the chord on the keyboard, then choose what it does."
+msgstr "Clique nas teclas do acorde no teclado e depois escolha o que ele faz."
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button go on from the chord's keys to its action"
+msgid "C_hoose action…"
+msgstr "_Escolher ação…"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button stop picking keys, add nothing"
+msgid "_Cancel"
+msgstr "_Cancelar"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info no key is picked yet"
+msgid "No keys yet"
+msgstr "Nenhuma tecla ainda"
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the panel that sets what a chord does"
+msgid "Change the chord"
+msgstr "Alterar o acorde"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button change what the chord does"
+msgid "Change _action…"
+msgstr "Alterar _ação…"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button remove the chord from the preset"
+msgid "_Remove"
+msgstr "_Remover"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:spinbox the time within which all keys of a chord are pressed"
+msgid "Press _within (ms)"
+msgstr "Pressionar _em até (ms)"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox when the chord's action is released"
+msgid "Release _when"
+msgstr "_Soltar quando"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the layers the chord is on"
+msgid "On layers"
+msgstr "Nas camadas"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the chord's action is released with its first key"
+msgid "The first key is released"
+msgstr "A primeira tecla é solta"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the chord's action is released with its last key"
+msgid "All keys are released"
+msgstr "Todas as teclas são soltas"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@item keys pressed together; {keys} are the keys before, {key} one more"
+msgid "{keys} + {key}"
+msgstr "{keys} + {key}"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status a key of a chord is a tap-hold; {key} is the key"
+msgid ""
+"{key} is also a tap-hold: pressed with the chord's other keys it gives the "
+"chord, not its hold."
+msgstr "{key} também é de toque e manter pressionada: com as outras teclas do acorde, ela dá o acorde, não o manter pressionada."
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status a change to the chords was refused"
+msgid "The chord was not changed."
+msgstr "O acorde não foi alterado."
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status another chord has the same keys"
+msgid "Another chord has these keys."
+msgstr "Outro acorde tem estas teclas."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status how many keys a chord has; {min} and {max} are numbers"
+msgid "A chord is {min} to {max} keys of the keyboard."
+msgstr "Um acorde tem de {min} a {max} teclas do teclado."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a start failed: a chord kanata does not take; {number} is "
+"its place in the list"
+msgid "Chord {number} cannot run: check its keys and its action."
+msgstr "O acorde {number} não pode ser executado: verifique suas teclas e sua ação."
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:spinbox the chords' idle time of the preset"
+msgid "Chord _idle time (ms)"
+msgstr "Tempo de _inatividade dos acordes (ms)"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the chords' idle time does"
+msgid ""
+"After a key that is no part of a chord, chords wait this long before they "
+"can fire, so fast typing sets none off."
+msgstr "Depois de uma tecla que não faz parte de um acorde, os acordes esperam este tempo antes de poderem disparar, para que a digitação rápida não dispare nenhum."
+
+#: crates/core/src/text/message.rs
+msgctxt "@option:check kanata's concurrent-tap-hold, locked on by the chords"
+msgid "Tap-holds decide _together"
+msgstr "Teclas de toque e manter pressionada decidem _juntas"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info why concurrent-tap-hold is on and locked"
+msgid "On while the preset has chords, which need it."
+msgstr "Ligado enquanto a predefinição tiver acordes, que precisam disso."
+
 #: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
 msgid "Kanata"
 msgstr "Kanata"
