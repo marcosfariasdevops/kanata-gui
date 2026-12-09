@@ -8,7 +8,7 @@
 # the KDE frontend's Words bridge again (scripts/i18n/words.sh).
 set -eu
 cd "$(dirname "$0")/../.."
-name=$(sed -n 's/^name *= *"\(.*\)"$/\1/p' .standard.toml)
+name=$(sed -n '/^\[workspace\.metadata\.repo\]/,/^\[/s/^name *= *"\(.*\)"$/\1/p' Cargo.toml)
 out=${1:-po/$name.pot}
 mkdir -p "$(dirname "$out")"
 err=$(mktemp)

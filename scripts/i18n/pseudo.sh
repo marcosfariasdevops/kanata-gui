@@ -5,7 +5,7 @@
 # in it. Run it in the dev box: sh scripts/dev/box sh scripts/i18n/pseudo.sh [dir]
 set -eu
 cd "$(dirname "$0")/../.."
-name=$(sed -n 's/^name *= *"\(.*\)"$/\1/p' .standard.toml)
+name=$(sed -n '/^\[workspace\.metadata\.repo\]/,/^\[/s/^name *= *"\(.*\)"$/\1/p' Cargo.toml)
 dir=${1:-target/pseudo-locale}
 po=$(mktemp)
 trap 'rm -f "$po" "$po.en"' EXIT

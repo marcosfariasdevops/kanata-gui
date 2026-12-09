@@ -1,0 +1,3 @@
+# why: the po files are in Portuguese, which codespell's dictionary does not know
+[codespell]
+skip = po/*.po

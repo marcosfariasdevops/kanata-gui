@@ -1,0 +1,6 @@
+# actionlint's configuration (scripts/check/lint.sh passes it with -config-file).
+self-hosted-runner:
+  # why: the labels of the local Forgejo runners: light (two jobs at once, the CI jobs) and docker (one job, the release builds)
+  labels:
+    - light
+    - docker

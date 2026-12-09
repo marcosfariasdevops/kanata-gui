@@ -1,5 +1,5 @@
-//! The settings and the state files (ADR 0010): [`settings.toml`] holds what the user chooses and
-//! [`state.toml`] what the app remembers.
+//! The settings and the state files (ADR 0010): `settings.toml` holds what the user chooses and
+//! `state.toml` what the app remembers.
 //!
 //! What exists: the TCP port, the kanata binary and the keyboard layout in [`Settings`], the active preset in
 //! [`State`], and a frontend's window in [`WindowState`]. A key that has no field here is not read and not written.

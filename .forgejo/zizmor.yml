@@ -1,0 +1,6 @@
+# zizmor's configuration for .forgejo/workflows (scripts/check/lint.sh passes it with --config).
+rules:
+  # why: the audit asks every workflow for a permissions: block, which narrows GitHub's job token. Forgejo does not support the key: it
+  # ignores it and warns on every job of every run, and its job token's scope is not set per workflow
+  excessive-permissions:
+    disable: true
