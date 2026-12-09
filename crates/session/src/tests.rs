@@ -1512,7 +1512,10 @@ fn an_imported_geometry_is_saved_picked_and_used_by_a_new_preset() {
         Event::GeometryRefused(message) => Some(message.clone()),
         _ => None,
     });
-    assert!(matches!(refusal, Message::GeometryUnassigned { .. }), "{refusal:?}");
+    assert!(
+        matches!(refusal, Message::GeometryUnassigned { .. }),
+        "{refusal:?}"
+    );
 
     let mut spare = [42, 54, 125, 29, 97, 100].into_iter();
     let codes = suggested

@@ -431,10 +431,8 @@ pub fn create_on_geometry(
     template: Option<Template>,
 ) -> Result<String, Refusal> {
     let name = list.unique(base);
-    let mut preset = template.map_or_else(
-        || Preset::new(LayoutId::Ansi),
-        |t| t.preset(LayoutId::Ansi),
-    );
+    let mut preset =
+        template.map_or_else(|| Preset::new(LayoutId::Ansi), |t| t.preset(LayoutId::Ansi));
     preset.custom_layout = Some(geometry.clone());
     kbd::generate(&preset).map_err(|e| Refusal::Store(e.to_string()))?;
     store.save(&name, &preset).map_err(Refusal::of)?;

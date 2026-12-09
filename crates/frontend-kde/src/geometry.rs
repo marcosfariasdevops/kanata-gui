@@ -155,7 +155,8 @@ impl ffi::GeometryImport {
     fn hear(mut self: Pin<&mut Self>, event: &Event) {
         match event {
             Event::GeometryDraft(draft) => {
-                self.as_mut().set_board_name(QString::from(draft.name.as_str()));
+                self.as_mut()
+                    .set_board_name(QString::from(draft.name.as_str()));
                 self.as_mut().set_key_labels(
                     draft
                         .keys

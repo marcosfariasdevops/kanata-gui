@@ -16,9 +16,9 @@ use kanata_gui_core::conflict::{self, ProcessLister};
 use kanata_gui_core::diagnostics::{self, Facts};
 use kanata_gui_core::edits::Edits;
 use kanata_gui_core::first_run::{self, KanataCheck, LayoutCheck, Others};
+use kanata_gui_core::geometry::{Draft, Library};
 use kanata_gui_core::kanata::locate::Located;
 use kanata_gui_core::kanata::tcp::{self, KanataLink};
-use kanata_gui_core::geometry::{Draft, Library};
 use kanata_gui_core::keyboard::{KeyboardView, Mappings};
 use kanata_gui_core::layout::{Layout as Geometry, LayoutId};
 use kanata_gui_core::log;
@@ -44,8 +44,9 @@ use crate::notify::{Notification, NotificationId, Notifier, NotifierSeam, Notify
 use crate::parts::{Find, Parts};
 use crate::shortcuts::{ShortcutAction, ShortcutEvent, Shortcuts, ShortcutsSeam};
 use crate::state::{
-    Access, Answered, ApplyError, Changes, Checks, CustomLayout, Data, Event, KanataState, LayerText, Link,
-    LoginUnit, Notice, Order, QuitNote, Refused, StartError, StopError, Undone, Unit,
+    Access, Answered, ApplyError, Changes, Checks, CustomLayout, Data, Event, KanataState,
+    LayerText, Link, LoginUnit, Notice, Order, QuitNote, Refused, StartError, StopError, Undone,
+    Unit,
 };
 use crate::tray::{Tray, TrayEvent, TraySeam};
 

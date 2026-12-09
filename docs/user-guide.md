@@ -12,7 +12,7 @@ Kanata GUI runs [kanata](https://github.com/jtroo/kanata), which reads your keyb
 2. "Keyboard access": press "Set up access…" and give the administrator's password. The app adds your account to the two groups.
 3. Log out and back in. A session that started before the change cannot use the groups yet; the app says so ("Log out and back in for this session to use them").
 4. "Other kanata": if another kanata runs or starts at login, it fights this one for the keyboard. For a user unit of yours, "Stop and disable" fixes it. A system service or a process of another user needs root, and the app shows the command to run in a terminal.
-5. "Physical layout": pick the keyboard you type on (ANSI, ISO or ABNT2, with or without a numpad). The app only guesses it from the desktop's keyboard layout.
+5. "Physical layout": pick the keyboard you type on (ANSI, ISO or ABNT2, with or without a numpad). The app only guesses it from the desktop's keyboard layout. "Import keyboard…" adds a split or ergonomic board from a keyboard-layout-editor (KLE) JSON or a QMK `info.json`: you pick each key's key code from a list (keys whose legend names the key are filled in), and the board then appears in the same list. A new preset is made on the board picked; presets already made keep their own.
 6. "Check again", then "Continue" once everything passes.
 
 ## Editing

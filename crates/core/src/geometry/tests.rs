@@ -392,7 +392,11 @@ fn a_preset_carries_its_imported_geometry_and_a_built_in_one_is_unchanged() {
     use crate::preset::Preset;
 
     let plain = Preset::new(LayoutId::Ansi);
-    assert!(!serde_json::to_string(&plain).unwrap().contains("custom_layout"));
+    assert!(
+        !serde_json::to_string(&plain)
+            .unwrap()
+            .contains("custom_layout")
+    );
     assert_eq!(plain.geometry(), Layout::builtin(LayoutId::Ansi));
 
     let draft = import(CORNE_QMK, None).unwrap();
