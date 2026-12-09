@@ -127,7 +127,7 @@ expect 'boundary: a command no headless step takes' fail 'a frontend calls Sessi
 # every command of the session's, as a headless step that calls it (rustfmt breaks a chain over lines, and the check reads it as one)
 {
   echo 'fn scenario(app: &App) {'
-  find "$ws/crates/session/src" -type f -name '*.rs' | xargs sed -n '/^impl Session {/,/^}/s/.*pub \(const \)\{0,1\}fn \([a-z0-9_]*\).*/\2/p' |
+  find "$ws/crates/session/src" -type f -name '*.rs' -print0 | xargs -0 sed -n '/^impl Session {/,/^}/s/.*pub \(const \)\{0,1\}fn \([a-z0-9_]*\).*/\2/p' |
     sort -u | while read -r name; do printf '    app.ui\n        .session()\n        .%s();\n' "$name"; done
   echo '}'
 } > "$ws/crates/frontend-headless/tests/scenario.rs"

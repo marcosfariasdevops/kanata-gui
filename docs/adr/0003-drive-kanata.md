@@ -68,7 +68,7 @@ Not mitigated:
 - There is no per-session token; kanata offers none. A Unix socket would remove the exposure and kanata does not offer one in v1.12.0. Using one needs a superseding record.
 
 ### Minimum version
-- The minimum is the pinned version, kanata::PINNED_VERSION (1.12.0; see [docs/kanata.md](../kanata.md)). The locate step (#53, kanata::locate with Version::minimum()) reads it from `kanata --version` before the unit is written or started, and refuses an older or unparseable binary. The app parses that one line of output and nothing else. Once the unit runs, the `version` of `HelloOk` is compared against the same constant; a lower version stops the unit and reports an unsupported kanata.
+- The minimum is the pinned version, kanata::PINNED_VERSION (1.12.0; see [docs/kanata.md](../kanata.md)). The locate step (#53, kanata::locate with Version::minimum()) reads it from `kanata --version` before the unit is written or started, and refuses an older or unparsable binary. The app parses that one line of output and nothing else. Once the unit runs, the `version` of `HelloOk` is compared against the same constant; a lower version stops the unit and reports an unsupported kanata.
 - 1.11 is the release that introduced `Hello` and `Reload` with `wait` answered by `ReloadResult` (tcp_protocol/src/lib.rs); it is the floor of what the protocol code needs, not the version the app accepts.
 - `Subscribe` is not in v1.12.0 and the app never requires it: `LayerChange` is pushed to every connected client by default, including once on connect and after each reload (src/tcp_server.rs, src/kanata/mod.rs). One connection therefore both asks and follows (#11 and #53).
 
