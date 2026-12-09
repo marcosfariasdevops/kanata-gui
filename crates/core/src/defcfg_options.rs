@@ -166,67 +166,69 @@ impl RawOption {
     }
 }
 
-/// Whether `value` is exactly one item of kanata's syntax: an atom, a `"string"` (there are no escapes), a raw string
-/// `r#"..."#`, or a parenthesised list of items. A comment, a control character or an unclosed string or list is not.
+/// The index after the string that starts at `at`, `"..."` (no escapes) or `r#"..."#`; `None` when it is not closed.
+fn string_end(chars: &[char], at: usize) -> Option<usize> {
+    if chars[at] == '"' {
+        chars[at + 1..]
+            .iter()
+            .position(|c| *c == '"')
+            .map(|end| at + end + 2)
+    } else {
+        (at + 3..chars.len())
+            .find(|j| chars[*j] == '"' && chars.get(j + 1) == Some(&'#'))
+            .map(|j| j + 2)
+    }
+}
+
+/// The index after the atom that starts at `at`: it ends at white space, a parenthesis or a quote.
+fn atom_end(chars: &[char], at: usize) -> usize {
+    chars[at..]
+        .iter()
+        .position(|c| c.is_ascii_whitespace() || matches!(c, '(' | ')' | '"'))
+        .map_or(chars.len(), |len| at + len)
+}
+
+/// Whether `value` is exactly one item of kanata's syntax: an atom, a `"string"`, a raw string `r#"..."#`, or a
+/// parenthesised list of items. A comment, a control character or an unclosed string or list is not.
 fn is_one_item(value: &str) -> bool {
     if value.chars().any(char::is_control) {
         return false;
     }
     let chars: Vec<char> = value.chars().collect();
-    let (mut i, mut depth, mut items) = (0, 0_usize, 0_usize);
-    while i < chars.len() {
-        match chars[i] {
-            c if c.is_ascii_whitespace() => i += 1,
-            '(' => {
-                if depth == 0 {
-                    items += 1;
-                }
-                depth += 1;
-                i += 1;
-            }
-            ')' => {
-                if depth == 0 {
-                    return false;
-                }
-                depth -= 1;
-                i += 1;
-            }
-            ';' if chars.get(i + 1) == Some(&';') => return false,
-            '#' if chars.get(i + 1) == Some(&'|') => return false,
-            'r' if chars.get(i + 1) == Some(&'#') && chars.get(i + 2) == Some(&'"') => {
-                let mut j = i + 3;
-                while j < chars.len() && !(chars[j] == '"' && chars.get(j + 1) == Some(&'#')) {
-                    j += 1;
-                }
-                if j >= chars.len() {
-                    return false;
-                }
-                if depth == 0 {
-                    items += 1;
-                }
-                i = j + 2;
-            }
-            '"' => {
-                let Some(end) = chars[i + 1..].iter().position(|c| *c == '"') else {
-                    return false;
-                };
-                if depth == 0 {
-                    items += 1;
-                }
-                i += end + 2;
-            }
-            _ => {
-                if depth == 0 {
-                    items += 1;
-                }
-                while i < chars.len()
-                    && !chars[i].is_ascii_whitespace()
-                    && !matches!(chars[i], '(' | ')' | '"')
-                {
-                    i += 1;
-                }
-            }
+    let (mut at, mut depth, mut items) = (0, 0_usize, 0_usize);
+    while at < chars.len() {
+        let c = chars[at];
+        if c.is_ascii_whitespace() {
+            at += 1;
+            continue;
         }
+        if c == ')' {
+            let Some(inner) = depth.checked_sub(1) else {
+                return false;
+            };
+            depth = inner;
+            at += 1;
+            continue;
+        }
+        let next = chars.get(at + 1);
+        if (c == ';' && next == Some(&';')) || (c == '#' && next == Some(&'|')) {
+            return false;
+        }
+        if depth == 0 {
+            items += 1;
+        }
+        let raw_string = c == 'r' && next == Some(&'#') && chars.get(at + 2) == Some(&'"');
+        at = if c == '(' {
+            depth += 1;
+            at + 1
+        } else if c == '"' || raw_string {
+            let Some(end) = string_end(&chars, at) else {
+                return false;
+            };
+            end
+        } else {
+            atom_end(&chars, at)
+        };
     }
     depth == 0 && items == 1
 }

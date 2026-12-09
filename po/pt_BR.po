@@ -2379,8 +2379,11 @@ msgstr "Processar também as teclas que o layout não tem"
 
 #: crates/core/src/text/message.rs
 msgctxt "@info:status why process-unmapped-keys cannot be turned off"
-msgid "A tap-hold that decides on another key needs it."
-msgstr "Um toque e manter que decide por outra tecla exige isso."
+msgid ""
+"A tap-hold that decides on another key, or blocking those keys, needs it."
+msgstr ""
+"Um toque e manter que decide por outra tecla, ou o bloqueio dessas teclas, "
+"exige isso."
 
 #: crates/core/src/text/message.rs
 msgctxt "@title:group the keyboards kanata leaves alone"
@@ -2426,6 +2429,137 @@ msgstr "Tempos de toque e manter"
 msgctxt "@info what the tap-hold timings of the preset are for"
 msgid "Each tap-hold uses these unless it has timings of its own."
 msgstr "Cada toque e manter usa estes tempos, salvo se tiver os seus."
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:group more options of the config's defcfg"
+msgid "More options"
+msgstr "Mais opções"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the more options do"
+msgid ""
+"kanata reads some of these only when it starts, so a change to them restarts "
+"it."
+msgstr ""
+"O kanata lê algumas destas só ao iniciar, então uma mudança nelas o reinicia."
+
+#: crates/core/src/text/message.rs
+msgctxt "@option:check keep kanata running when it finds no keyboard"
+msgid "Keep running when no keyboard is found"
+msgstr "Continuar rodando quando nenhum teclado for encontrado"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox which devices kanata grabs when none is named"
+msgid "Devices to grab"
+msgstr "Dispositivos a capturar"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox kanata picks the devices to grab by its own rule"
+msgid "kanata decides"
+msgstr "O kanata decide"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox grab keyboards only"
+msgid "Keyboards only"
+msgstr "Só teclados"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item:inlistbox grab keyboards and devices that are both keyboard and mouse"
+msgid "Keyboards and keyboard-mouse devices"
+msgstr "Teclados e dispositivos de teclado e mouse"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox grab every keyboard-like and mouse-like device"
+msgid "Every keyboard and mouse"
+msgstr "Todo teclado e mouse"
+
+#: crates/core/src/text/message.rs
+msgctxt "@option:check keys the layout does not have do nothing"
+msgid "Keys the layout does not have do nothing"
+msgstr "Teclas que o layout não tem não fazem nada"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the pause after a rapid event, in ms"
+msgid "Pause after rapid events (ms)"
+msgstr "Pausa após eventos rápidos (ms)"
+
+#: crates/core/src/text/message.rs
+msgctxt "@option:check pass on the key repeat the keyboard or system makes"
+msgid "Pass on the keyboard's own key repeat"
+msgstr "Repassar a repetição de tecla do próprio teclado"
+
+#: crates/core/src/text/message.rs
+msgctxt "@option:check set the X11 key repeat when kanata starts"
+msgid "Set the X11 key repeat"
+msgstr "Definir a repetição de tecla do X11"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the X11 key repeat delay, in ms"
+msgid "X11 repeat delay (ms)"
+msgstr "Atraso da repetição no X11 (ms)"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the X11 key repeat rate, repeats per second"
+msgid "X11 repeat rate (per second)"
+msgstr "Taxa de repetição no X11 (por segundo)"
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:group any other option of the config's defcfg"
+msgid "Other options of kanata"
+msgstr "Outras opções do kanata"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info how the other options are written"
+msgid ""
+"One option and its value per line, written as given. kanata checks them when "
+"you apply."
+msgstr ""
+"Uma opção e seu valor por linha, escritos como estão. O kanata as verifica "
+"quando você aplica."
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button take the options written in the box"
+msgid "Set the options"
+msgstr "Definir as opções"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why an option is refused; {name} is its name"
+msgid "{name} is set by this app and cannot be set here."
+msgstr "{name} é definida por este aplicativo e não pode ser definida aqui."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why an option is refused; {name} is its name"
+msgid "{name} is dangerous and this app does not write it."
+msgstr "{name} é perigosa e este aplicativo não a escreve."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why an option is refused; {name} is its name"
+msgid "{name} has a setting of its own above."
+msgstr "{name} tem uma configuração própria acima."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why a line is refused; {name} is what was written"
+msgid "{name} is not the name of an option."
+msgstr "{name} não é o nome de uma opção."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why an option is refused; {name} is its name"
+msgid "{name} needs one value: a word, a quoted text or a list in parentheses."
+msgstr ""
+"{name} precisa de um valor: uma palavra, um texto entre aspas ou uma lista "
+"entre parênteses."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why an option is refused; {name} is its name"
+msgid "{name} is listed twice."
+msgstr "{name} aparece duas vezes."
 
 #: crates/core/src/text/message.rs
 msgctxt "@info:status why the page of a preset's settings is empty"

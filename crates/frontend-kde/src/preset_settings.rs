@@ -205,7 +205,7 @@ mod ffi {
         /// Take the other options as written in the box, one option and its value per line. The answer is why they are
         /// refused, or empty when they were taken.
         #[qinvokable]
-        fn change_raw(self: Pin<&mut PresetSettingsModel>, text: &QString) -> QString;
+        fn change_raw(self: Pin<&mut PresetSettingsModel>, lines: &QString) -> QString;
 
         /// Read the machine's keyboards again.
         #[qinvokable]
@@ -450,8 +450,8 @@ impl ffi::PresetSettingsModel {
         }
     }
 
-    fn change_raw(self: Pin<&mut Self>, text: &QString) -> QString {
-        match defcfg_options::parse_raw(&text.to_string()) {
+    fn change_raw(self: Pin<&mut Self>, lines: &QString) -> QString {
+        match defcfg_options::parse_raw(&lines.to_string()) {
             Ok(raw) => {
                 self.change_options(|o| o.raw = raw);
                 QString::default()
