@@ -532,8 +532,8 @@ impl Store {
         }
     }
 
-    /// Renames a preset, with its backup when it has one and `to` has none. A preset of either kind named `to` is
-    /// never replaced.
+    /// Renames a preset, with its backup when it has one and `to` has none (a backup that cannot be moved stays under
+    /// the old name). A preset of either kind named `to` is never replaced.
     ///
     /// # Errors
     /// `InvalidName` for either name, `NotFound`, `NameTaken` when `to` is taken (or both kinds of `from` exist on
@@ -557,7 +557,9 @@ impl Store {
             self.path(to, Kind::App).with_extension("json.bak"),
         );
         if fs::symlink_metadata(&bak).is_ok() && fs::symlink_metadata(&new_bak).is_err() {
-            fs::rename(bak, new_bak)?;
+            // why: the preset is renamed already; a backup left under the old name is still a backup, and failing here
+            // would report a rename that happened as one that did not
+            fs::rename(bak, new_bak).ok();
         }
         Ok(())
     }

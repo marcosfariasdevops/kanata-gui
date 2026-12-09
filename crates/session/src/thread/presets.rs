@@ -77,17 +77,18 @@ where
         }
     }
 
-    /// Runs `change` on the store and the list as it is, then reads them again.
+    /// Runs `change` on the store and the list as the store holds it now (a file may have come or gone since the list
+    /// was read), then reads the list again, whether the change worked or not.
     fn on_store<T>(
         &mut self,
         change: impl FnOnce(&Store, &List) -> Result<T, Refusal>,
     ) -> Result<T, Refusal> {
+        self.listed = None;
         let list = self.list();
+        self.listed = None;
         let store =
             Store::open(&self.parts.dirs.config).map_err(|e| Refusal::Store(e.to_string()))?;
-        let done = change(&store, &list)?;
-        self.listed = None;
-        Ok(done)
+        change(&store, &list)
     }
 
     /// Shows `name`; asks first, unless `confirmed`, when the changes of the one shown would go.

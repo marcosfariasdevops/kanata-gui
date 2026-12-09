@@ -111,6 +111,8 @@ pub enum Message {
         name: String,
     },
     PresetsLocked,
+    /// The page of the presets while the store has none.
+    PresetsEmpty,
     /// The button that shows the journal's last lines of a failed unit.
     ShowJournal,
     // The pages and the navigation between them.
@@ -426,7 +428,6 @@ pub enum Message {
         label: String,
     },
     // The keyboard view.
-    LabelShownLayer,
     /// A key that types no text, by what its cap says.
     Key(Cap),
     /// What a key types, as the user's layout has it, or kanata's name of a key that has no cap of its own.
@@ -455,6 +456,37 @@ pub enum Message {
     },
     /// The active preset is a config written as text, whose actions the keyboard does not show.
     KeyboardTextPreset,
+    /// What a screen reader says of a key that is transparent on the shown layer: the key, already in words.
+    KeyTransparent {
+        key: String,
+    },
+    // The layers of a preset (#20).
+    /// The tabs of the preset's layers, as a screen reader names them.
+    Layers,
+    AddLayer,
+    RenameLayer,
+    MoveLayerLeft,
+    MoveLayerRight,
+    DeleteLayer,
+    AddLayerTitle,
+    RenameLayerTitle,
+    /// The field of a layer's name, as a screen reader names it.
+    LayerNameField,
+    DeleteLayerTitle,
+    /// The button that confirms deleting a layer that keys point at.
+    DeleteLayerConfirm,
+    LayerNameEmpty,
+    /// Another layer has the name.
+    LayerNameTaken {
+        name: String,
+    },
+    /// A change to the layers that the preset refused: the base layer's place, or a layer that is gone.
+    LayerNotChanged,
+    /// The question before deleting the layer `layer` that `count` keys point at.
+    DeleteLayerQuestion {
+        layer: String,
+        count: u32,
+    },
 }
 
 /// A key that types no text, by what its cap says: the left and right keys of a pair share a cap, and a modifier held
@@ -623,6 +655,7 @@ impl Message {
             Self::DeleteButton,
             Self::SelectTitle,
             Self::SelectDiscard,
+            Self::PresetsEmpty,
             Self::Start,
             Self::Restart,
             Self::Stop,
@@ -647,7 +680,19 @@ impl Message {
             Self::Quit,
             Self::CopyDiagnostics,
             Self::DiagnosticsCopied,
-            Self::LabelShownLayer,
+            Self::Layers,
+            Self::AddLayer,
+            Self::RenameLayer,
+            Self::MoveLayerLeft,
+            Self::MoveLayerRight,
+            Self::DeleteLayer,
+            Self::AddLayerTitle,
+            Self::RenameLayerTitle,
+            Self::LayerNameField,
+            Self::DeleteLayerTitle,
+            Self::DeleteLayerConfirm,
+            Self::LayerNameEmpty,
+            Self::LayerNotChanged,
             Self::PageChecks,
             Self::GoChecks,
             Self::ChecksIntro,
@@ -838,6 +883,10 @@ impl Message {
             Self::PresetsLocked => tr(
                 "@info:status why the list of presets cannot change now",
                 "Keep or revert the last changes first.",
+            ),
+            Self::PresetsEmpty => tr(
+                "@info the page of the presets while there is none; New preset is the page's button",
+                "No presets yet. The first start of kanata makes the default one, and New preset makes another.",
             ),
             Self::NoLayer => tr("@item no layer is active", "—"),
             Self::LayerName { name } => tr("@item the active layer, named by the user's config", "{name}").with("name", name),
@@ -1260,7 +1309,6 @@ impl Message {
             .with("reason", reason),
             Self::PhysicalLayout(id) => layout_entry(*id),
             Self::Colon { label } => tr("@item a form label followed by its mark", "{label}:").with("label", label),
-            Self::LabelShownLayer => tr("@label:state the layer whose actions the keyboard shows", "Shown layer"),
             Self::Key(cap) => cap.entry(),
             Self::KeyText { text } => tr("@item:keycap what a key types, or kanata's name for it", "{text}").with("text", text),
             Self::Chord { modifier, key } => tr(
@@ -1286,6 +1334,39 @@ impl Message {
             )
             .with("key", key)
             .with("action", action),
+            Self::KeyTransparent { key } => tr(
+                "@info what a screen reader says of a key that is transparent on the shown layer; {key} is the key",
+                "{key}, transparent",
+            )
+            .with("key", key),
+            Self::Layers => tr("@label the tabs of the preset's layers, as a screen reader names them", "Layers"),
+            Self::AddLayer => tr("@action:button add a layer to the preset", "_Add layer…"),
+            Self::RenameLayer => tr("@action:button rename the shown layer", "Re_name layer…"),
+            Self::MoveLayerLeft => tr("@action:button move the shown layer one tab to the left", "Move _left"),
+            Self::MoveLayerRight => tr("@action:button move the shown layer one tab to the right", "Move _right"),
+            Self::DeleteLayer => tr("@action:button delete the shown layer", "_Delete layer"),
+            Self::AddLayerTitle => tr("@title:window the dialog that names a new layer", "Add a layer"),
+            Self::RenameLayerTitle => tr("@title:window the dialog that renames a layer", "Rename the layer"),
+            Self::LayerNameField => tr("@label a layer's name field, as a screen reader names it", "Layer name"),
+            Self::DeleteLayerTitle => tr("@title:window the question before deleting a layer", "Delete the layer?"),
+            Self::DeleteLayerConfirm => tr("@action:button delete the layer and reset the keys that point at it", "_Delete and reset the keys"),
+            Self::LayerNameEmpty => tr("@info:status a layer was not named", "A layer needs a name."),
+            Self::LayerNameTaken { name } => tr(
+                "@info:status a layer's name is another layer's; {name} is the name",
+                "Another layer is named {name}.",
+            )
+            .with("name", name),
+            Self::LayerNotChanged => tr(
+                "@info:status a change to the layers was refused",
+                "The base layer stays first and cannot be deleted.",
+            ),
+            Self::DeleteLayerQuestion { layer, count } => trn(
+                "@info the question before deleting a layer; {layer} is its name, {count} the number of keys that point at it",
+                "{count} key points at {layer}. Deleting the layer resets it.",
+                "{count} keys point at {layer}. Deleting the layer resets them.",
+                *count,
+            )
+            .with("layer", layer),
             Self::KeyboardTextPreset => tr(
                 "@info the active preset is a config written as text",
                 "The active preset is a config written as text, so the keyboard shows no actions.",

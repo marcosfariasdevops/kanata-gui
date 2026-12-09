@@ -16,7 +16,7 @@ use crate::text::Message;
 /// One preset of the list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Item {
-    /// Its name, which is never translated.
+    /// Its name, shown as it is: the user's own, or the one a new preset or a copy was given in the user's language then.
     pub name: String,
     pub kind: Kind,
     /// Whether the app can read it.

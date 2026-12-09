@@ -24,6 +24,7 @@ fn main() {
     .file("src/checks.rs")
     .file("src/settings.rs")
     .file("src/keyboard.rs")
+    .file("src/layers.rs")
     .file("src/changes.rs")
     .file("src/identity.rs")
     .file("src/undo.rs")

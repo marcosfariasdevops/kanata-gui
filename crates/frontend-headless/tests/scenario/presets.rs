@@ -5,7 +5,7 @@ use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::{Action, Preset};
 use kanata_gui_core::store::{Loaded, Store};
 use kanata_gui_session::fake::{World, hold};
-use kanata_gui_session::{Changes, Event, PresetList, PresetRefusal, Settings};
+use kanata_gui_session::{Changes, Event, Order, PresetList, PresetRefusal, QuitNote, Settings};
 
 use crate::common::Frontend;
 
@@ -160,6 +160,22 @@ fn renaming_the_active_preset_keeps_it_active() {
     assert_eq!(names(&l), ["main"]);
     app.ui.delete_preset("main");
     assert_eq!(refused(&mut app), PresetRefusal::Active("main".into()));
+}
+
+#[test]
+fn renaming_the_active_preset_keeps_its_unapplied_changes() {
+    let world = World::new(hold);
+    two(&world);
+    let mut app = running(&world);
+    app.ui.set_key(KEY_CAPSLOCK, Action::NoOp);
+    changes(&mut app, "the unapplied change", |c| c.unapplied);
+    app.ui.rename_preset("default", "main");
+    list(&mut app, "the rename", |l| l.active() == Some("main"));
+    app.ui.choose_quit();
+    app.until("the question", |e| match e {
+        Event::Window(Order::ConfirmQuit(QuitNote::UnappliedChanges)) => Some(()),
+        _ => None,
+    });
 }
 
 #[test]

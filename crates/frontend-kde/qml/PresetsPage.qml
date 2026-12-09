@@ -49,6 +49,13 @@ Kirigami.ScrollablePage {
         model: page.presets
         Accessible.name: Words.pagePresets
 
+        Kirigami.PlaceholderMessage {
+            anchors.centerIn: parent
+            width: parent.width - Kirigami.Units.gridUnit * 4
+            visible: list.count === 0
+            text: Words.presetsEmpty
+        }
+
         delegate: Controls.ItemDelegate {
             id: row
 
@@ -64,6 +71,8 @@ Kirigami.ScrollablePage {
 
             width: ListView.view.width
             highlighted: row.selected
+            // a preset the app cannot read is not shown; its note says why
+            hoverEnabled: row.canSelect
             text: row.name
             Accessible.name: row.name
             Accessible.description: row.note

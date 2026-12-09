@@ -154,10 +154,30 @@ fn every() -> Vec<Message> {
         Message::Colon { label: s("Layer") },
     ]);
     all.extend(the_presets());
+    all.extend(the_layers());
     all.extend(about_the_kanata_program());
     all.extend(the_settings());
     all.extend(outside_the_window());
     all
+}
+
+/// What the keyboard says of the layers (#20).
+fn the_layers() -> Vec<Message> {
+    let s = |text: &str| text.to_owned();
+    vec![
+        Message::KeyTransparent {
+            key: s("Caps Lock"),
+        },
+        Message::LayerNameTaken { name: s("nav") },
+        Message::DeleteLayerQuestion {
+            layer: s("nav"),
+            count: 1,
+        },
+        Message::DeleteLayerQuestion {
+            layer: s("nav"),
+            count: 3,
+        },
+    ]
 }
 
 /// What the settings page says: the port, and why a settings file is not trusted or was not written.

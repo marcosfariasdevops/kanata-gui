@@ -2,6 +2,13 @@
 //! for the QML, and the page's commands forwarded to the session (ADR 0008). The marks and what each row offers are the
 //! session's and core's; this decides nothing.
 
+// why: cxx-qt makes a boxed constructor for every object, and this one holds only the list, which clippy finds too small to
+// box
+#![expect(
+    clippy::unnecessary_box_returns,
+    reason = "cxx-qt makes a boxed constructor for every object, and this one is small"
+)]
+
 use core::pin::Pin;
 
 use cxx_qt::{CxxQtType, Threading};

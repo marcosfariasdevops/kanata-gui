@@ -5,7 +5,8 @@
 //! Discard, a revert or a quit leaves the store as it was. The frontend asks before it lets unapplied changes go
 //! ([`Edits::is_dirty`]).
 
-use crate::preset::{Action, Preset};
+use crate::layers::LayerError;
+use crate::preset::{Action, LayerId, Preset};
 
 /// The applied preset and the one being edited.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -55,11 +56,14 @@ impl Edits {
         self.edited != self.applied
     }
 
-    /// Sets what the key with evdev `code` does on the layer at `layer` (0 is the base layer); [`Action::Passthrough`]
-    /// takes the key's entry out, as a key with none is passthrough. Whether anything changed: a layer that does not
-    /// exist changes nothing.
-    pub fn set(&mut self, layer: usize, code: u16, action: &Action) -> bool {
-        let Some(keys) = self.edited.layers.get_mut(layer).map(|l| &mut l.keys) else {
+    /// Sets what the key with evdev `code` does on the layer `layer`; [`Action::Passthrough`] takes the key's entry out,
+    /// as a key with none is passthrough. Whether anything changed: a layer that does not exist changes nothing.
+    pub fn set(&mut self, layer: LayerId, code: u16, action: &Action) -> bool {
+        let at = self.edited.layer_at(layer);
+        let Some(keys) = at
+            .and_then(|at| self.edited.layers.get_mut(at))
+            .map(|l| &mut l.keys)
+        else {
             return false;
         };
         let before = if *action == Action::Passthrough {
@@ -68,6 +72,17 @@ impl Edits {
             keys.insert(code, action.clone())
         };
         before.as_ref() != Some(action) && !(before.is_none() && *action == Action::Passthrough)
+    }
+
+    /// Changes the edited preset's layers with `change` ([`crate::layers`]); a refused change leaves them as they were.
+    ///
+    /// # Errors
+    /// What `change` refused.
+    pub fn change_layers<T>(
+        &mut self,
+        change: impl FnOnce(&mut Preset) -> Result<T, LayerError>,
+    ) -> Result<T, LayerError> {
+        change(&mut self.edited)
     }
 
     /// The changes are dropped: the edited preset is the applied one again.
@@ -88,6 +103,7 @@ mod tests {
 
     const KEY_A: u16 = 30;
     const KEY_B: u16 = 48;
+    const BASE: LayerId = LayerId(0);
 
     fn edits() -> Edits {
         Edits::new("main".to_owned(), Preset::new(LayoutId::Ansi))
@@ -104,7 +120,7 @@ mod tests {
     #[test]
     fn a_change_is_dirty_until_discarded() {
         let mut e = edits();
-        assert!(e.set(0, KEY_A, &Action::Key { code: KEY_B }));
+        assert!(e.set(BASE, KEY_A, &Action::Key { code: KEY_B }));
         assert!(e.is_dirty());
         assert_eq!(
             e.edited().layers[0].keys.get(&KEY_A),
@@ -119,24 +135,41 @@ mod tests {
     #[test]
     fn a_change_undone_by_hand_is_not_dirty() {
         let mut e = edits();
-        e.set(0, KEY_A, &Action::NoOp);
-        assert!(e.set(0, KEY_A, &Action::Passthrough));
+        e.set(BASE, KEY_A, &Action::NoOp);
+        assert!(e.set(BASE, KEY_A, &Action::Passthrough));
         assert!(!e.is_dirty());
     }
 
     #[test]
     fn setting_what_is_there_changes_nothing() {
         let mut e = edits();
-        assert!(!e.set(0, KEY_A, &Action::Passthrough));
-        e.set(0, KEY_A, &Action::NoOp);
-        assert!(!e.set(0, KEY_A, &Action::NoOp));
-        assert!(!e.set(7, KEY_A, &Action::NoOp));
+        assert!(!e.set(BASE, KEY_A, &Action::Passthrough));
+        e.set(BASE, KEY_A, &Action::NoOp);
+        assert!(!e.set(BASE, KEY_A, &Action::NoOp));
+        assert!(!e.set(LayerId(7), KEY_A, &Action::NoOp));
+    }
+
+    #[test]
+    fn a_layer_change_is_dirty_and_a_refused_one_changes_nothing() {
+        let mut e = edits();
+        let nav = e.change_layers(|p| p.add_layer("nav")).unwrap();
+        assert!(e.is_dirty());
+        assert!(e.set(nav, KEY_A, &Action::NoOp));
+        assert_eq!(e.edited().layers[1].keys.get(&KEY_A), Some(&Action::NoOp));
+        let before = e.edited().clone();
+        assert_eq!(
+            e.change_layers(|p| p.delete_layer(BASE)),
+            Err(LayerError::Base)
+        );
+        assert_eq!(e.edited(), &before);
+        e.discard();
+        assert_eq!(e.edited().layers.len(), 1);
     }
 
     #[test]
     fn kept_changes_are_the_applied_preset() {
         let mut e = edits();
-        e.set(0, KEY_A, &Action::NoOp);
+        e.set(BASE, KEY_A, &Action::NoOp);
         e.keep();
         assert!(!e.is_dirty());
         e.discard();
