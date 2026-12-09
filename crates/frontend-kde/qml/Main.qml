@@ -97,6 +97,7 @@ Kirigami.ApplicationWindow {
             root.startMaximized = maximized;
         }
         onShowWindow: root.raiseWindow()
+        onHideWindow: root.hide()
         onFinished: error => header.lastError = error
         onDiagnosticsReady: report => {
             clipboard.text = report;

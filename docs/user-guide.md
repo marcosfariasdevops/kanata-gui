@@ -36,6 +36,8 @@ If the keyboard does not work, press **Left Ctrl, Space and Esc together**: kana
 ## Settings and problems
 
 - "Settings": "Follow the active layer" makes the view switch to the layer kanata is on; "TCP port" is the port the app reads the layer through, on this computer only; "kanata program" picks another kanata than the bundled one.
+- "Start at login" starts the app when you log in: with its window hidden in the tray when the desktop has a tray, with its window otherwise. It is a file in `~/.config/autostart` (in a Flatpak, a request to the desktop's Background portal, which may ask you first). "Start kanata at login" is separate: it enables kanata's user unit, so kanata runs whether the app is open or not; it needs kanata to have run once from the app. Run by hand, `--minimized` starts the app the same way as the login does; the autostart entry runs it with `--autostart`, which does nothing when another instance already shows the tray.
+- Closing the window keeps the app in the tray while the desktop has one; the tray's "Open" shows the window again and "Quit" quits. Without a tray, closing the window quits.
 - When kanata does not start, "Show journal" shows its last lines, and the "Copy diagnostics" menu entry puts a report on the clipboard for an issue.
 - Quitting the app does not stop kanata. Stop it first to get the keyboard back as it was.
 - Presets and settings are in `$XDG_CONFIG_HOME/kanata-gui` (default `~/.config/kanata-gui`); the generated config and the revert record are in `$XDG_STATE_HOME/kanata-gui` (default `~/.local/state/kanata-gui`) ([ADR 0010](adr/0010-settings-and-state.md)).

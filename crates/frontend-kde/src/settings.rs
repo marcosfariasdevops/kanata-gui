@@ -13,7 +13,7 @@ use core::pin::Pin;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QString, QUrl};
 use kanata_gui_core::text::Message;
-use kanata_gui_session::{Event, Session};
+use kanata_gui_session::{AutostartState, Event, Session};
 
 use crate::hub;
 use crate::text::qt;
@@ -42,6 +42,12 @@ mod ffi {
         #[qproperty(QString, kanata_text)]
         #[qproperty(bool, custom_kanata)]
         #[qproperty(bool, follow_layer)]
+        #[qproperty(bool, autostart)]
+        #[qproperty(bool, autostart_busy)]
+        #[qproperty(bool, autostart_available)]
+        #[qproperty(QString, autostart_note)]
+        #[qproperty(bool, kanata_at_login)]
+        #[qproperty(QString, kanata_login_note)]
         #[qproperty(QString, refused)]
         #[qproperty(QString, problem)]
         type Settings = super::SettingsRust;
@@ -69,12 +75,25 @@ mod ffi {
         /// Run the bundled kanata.
         #[qinvokable]
         fn use_bundled_kanata(self: Pin<&mut Settings>);
+
+        /// Start the app when the user logs in, or stop doing it.
+        #[qinvokable]
+        fn change_autostart(self: Pin<&mut Settings>, on: bool);
+
+        /// Start kanata's unit when the user logs in, or stop doing it.
+        #[qinvokable]
+        fn change_kanata_at_login(self: Pin<&mut Settings>, on: bool);
     }
 
     impl cxx_qt::Threading for Settings {}
     impl cxx_qt::Initialize for Settings {}
 }
 
+// why: each bool backs its own Qt property, which QML binds to by name
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each bool backs its own Qt property, which QML binds to by name"
+)]
 pub struct SettingsRust {
     port: i32,
     custom_port: bool,
@@ -82,6 +101,15 @@ pub struct SettingsRust {
     kanata_text: QString,
     custom_kanata: bool,
     follow_layer: bool,
+    /// Whether the app starts at login, as the desktop last said, and whether the desktop's answer is awaited
+    /// (the setting shows busy) or it cannot be changed at all (the setting is disabled); the note is the reason.
+    autostart: bool,
+    autostart_busy: bool,
+    autostart_available: bool,
+    autostart_note: QString,
+    /// Whether kanata's unit starts at login, and why the last change did not happen.
+    kanata_at_login: bool,
+    kanata_login_note: QString,
     refused: QString,
     problem: QString,
     /// The port used while the settings name none.
@@ -97,6 +125,12 @@ impl Default for SettingsRust {
             kanata_text: text(&Message::BundledKanataChosen),
             custom_kanata: false,
             follow_layer: false,
+            autostart: false,
+            autostart_busy: false,
+            autostart_available: true,
+            autostart_note: QString::default(),
+            kanata_at_login: false,
+            kanata_login_note: QString::default(),
             refused: QString::default(),
             problem: QString::default(),
             default_port: 0,
@@ -144,6 +178,38 @@ impl ffi::Settings {
         hub::with(Session::use_bundled_kanata);
     }
 
+    fn change_autostart(mut self: Pin<&mut Self>, on: bool) {
+        self.as_mut().set_refused(QString::default());
+        hub::with(|session| session.set_autostart(on));
+    }
+
+    fn change_kanata_at_login(mut self: Pin<&mut Self>, on: bool) {
+        self.as_mut().set_refused(QString::default());
+        hub::with(|session| session.set_kanata_at_login(on));
+    }
+
+    /// Shows what the desktop says of the start at login.
+    fn hear_autostart(mut self: Pin<&mut Self>, state: &AutostartState) {
+        let (on, busy, available, note) = match state {
+            AutostartState::Enabled => (true, false, true, None),
+            AutostartState::Disabled => (false, false, true, None),
+            AutostartState::Pending => (
+                self.rust().autostart,
+                true,
+                true,
+                Some(Message::AutostartPending),
+            ),
+            AutostartState::Failed(why) => (false, false, true, Some(why.clone())),
+            AutostartState::Unavailable(why) => (false, false, false, Some(why.clone())),
+        };
+        self.as_mut().set_autostart(on);
+        self.as_mut().set_autostart_busy(busy);
+        self.as_mut().set_autostart_available(available);
+        self.as_mut()
+            .set_autostart_note(note.map_or_else(QString::default, |note| text(&note)));
+        self.shown();
+    }
+
     /// Runs on the UI thread: one event of the session's.
     fn hear(mut self: Pin<&mut Self>, event: &Event) {
         match event {
@@ -163,6 +229,16 @@ impl ffi::Settings {
                     ));
                 self.as_mut().set_custom_kanata(settings.kanata.is_some());
                 self.as_mut().set_follow_layer(settings.follow_layer);
+                self.shown();
+            }
+            Event::Autostart(state) => self.hear_autostart(state),
+            Event::UnitAtLogin(unit) => {
+                self.as_mut().set_kanata_at_login(unit.enabled);
+                self.as_mut().set_kanata_login_note(
+                    unit.note
+                        .as_ref()
+                        .map_or_else(QString::default, |note| text(note)),
+                );
                 self.shown();
             }
             Event::SettingsRefused(refused) => {

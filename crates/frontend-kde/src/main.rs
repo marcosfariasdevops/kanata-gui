@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use kanata_gui_core::about;
 use kanata_gui_kde::{APP_ID, App, keep_instance};
-use kanata_gui_session::{Claim, Parts, claim_session, init_logging};
+use kanata_gui_session::{Claim, Parts, Start, background_taken, claim_session, init_logging};
 
 #[cfg(test)]
 mod words_bridge;
@@ -26,6 +26,11 @@ fn main() {
         return;
     }
     init_logging();
+    // why: the desktop started this run at login, and the app already runs in the background: nothing is left to do, and a
+    // second launch's raise of the window is not wanted at login either (ADR 0009)
+    if Start::from_args(std::env::args().skip(1)).autostart && background_taken() {
+        return;
+    }
     // why: before anything else starts, so a second launch exits at once; the session serves the name for the first (ADR 0009)
     match claim_session(APP_ID) {
         Claim::First(instance) => keep_instance(instance),
@@ -34,6 +39,6 @@ fn main() {
     }
     // why: before the first message is shown; the language is the process's and does not change while it runs
     kanata_gui_core::text::init(&locale_dir());
-    let app = App::new(Parts::system(env!("CARGO_PKG_NAME")));
+    let app = App::new(Parts::system(env!("CARGO_PKG_NAME"), APP_ID));
     std::process::exit(app.exec());
 }
