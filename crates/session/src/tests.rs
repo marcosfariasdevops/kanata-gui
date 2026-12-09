@@ -1452,15 +1452,17 @@ fn a_keep_in_a_session_that_started_before_a_switch_marks_the_switched_preset() 
         matches!(e, Event::Installation(_)).then_some(())
     });
     a.session.switch_preset("work".to_owned());
-    a.until("the switch", |e| match e {
+    let applied = a.until("the switch", |e| match e {
         Event::Applied(r) => Some(r.is_ok()),
         _ => None,
     });
+    assert!(applied, "the switch works");
     b.changes(
         "the countdown of the other session",
         crate::Changes::offers_keep,
     );
     b.session.keep_changes();
-    assert_eq!(answer_of(&mut b), crate::Answered::Kept);
+    let answer = answer_of(&mut b);
+    assert_eq!(answer, crate::Answered::Kept, "{:#?}", b.seen);
     kept_becomes(&world.dirs(), "kept = [\"default\", \"work\"]");
 }
