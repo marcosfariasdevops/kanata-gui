@@ -7,7 +7,7 @@ use core::pin::Pin;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QString, QUrl};
 use kanata_gui_core::text::Message;
-use kanata_gui_session::{AutostartState, Event, Session};
+use kanata_gui_session::{AutostartState, Event, Session, ShortcutAction, ShortcutsState};
 
 use crate::hub;
 use crate::text::qt;
@@ -40,6 +40,8 @@ mod ffi {
         #[qproperty(bool, autostart_busy)]
         #[qproperty(bool, autostart_available)]
         #[qproperty(QString, autostart_note)]
+        #[qproperty(QString, shortcuts_label)]
+        #[qproperty(QString, shortcuts)]
         #[qproperty(bool, kanata_at_login)]
         #[qproperty(QString, kanata_login_note)]
         #[qproperty(QString, refused)]
@@ -101,6 +103,10 @@ pub struct SettingsRust {
     autostart_busy: bool,
     autostart_available: bool,
     autostart_note: QString,
+    /// The heading of the global shortcuts, and what the desktop has of them: each action with its shortcut, one per
+    /// line, or why there are none.
+    shortcuts_label: QString,
+    shortcuts: QString,
     /// Whether kanata's unit starts at login, and why the last change did not happen.
     kanata_at_login: bool,
     kanata_login_note: QString,
@@ -123,12 +129,27 @@ impl Default for SettingsRust {
             autostart_busy: false,
             autostart_available: true,
             autostart_note: QString::default(),
+            shortcuts_label: text(&Message::ShortcutsLabel),
+            shortcuts: QString::default(),
             kanata_at_login: false,
             kanata_login_note: QString::default(),
             refused: QString::default(),
             problem: QString::default(),
             default_port: 0,
         }
+    }
+}
+
+/// One line of the shortcuts: the action and what the user assigned to it, or that nothing is.
+fn shortcut_line(action: ShortcutAction, trigger: &str) -> String {
+    let action = qt(&action.description());
+    if trigger.is_empty() {
+        qt(&Message::ShortcutUnassigned { action })
+    } else {
+        qt(&Message::ShortcutAssigned {
+            action,
+            trigger: trigger.to_owned(),
+        })
     }
 }
 
@@ -204,6 +225,21 @@ impl ffi::Settings {
         self.shown();
     }
 
+    /// Shows what the desktop says of the global shortcuts.
+    fn hear_shortcuts(mut self: Pin<&mut Self>, state: &ShortcutsState) {
+        let shown = match state {
+            ShortcutsState::Pending => qt(&Message::ShortcutsPending),
+            ShortcutsState::Bound(actions) => actions
+                .iter()
+                .map(|(action, trigger)| shortcut_line(*action, trigger))
+                .collect::<Vec<_>>()
+                .join("\n"),
+            ShortcutsState::Failed(why) | ShortcutsState::Unavailable(why) => qt(why),
+        };
+        self.as_mut().set_shortcuts(QString::from(shown.as_str()));
+        self.shown();
+    }
+
     /// Runs on the UI thread: one event of the session's.
     fn hear(mut self: Pin<&mut Self>, event: &Event) {
         match event {
@@ -226,6 +262,7 @@ impl ffi::Settings {
                 self.shown();
             }
             Event::Autostart(state) => self.hear_autostart(state),
+            Event::Shortcuts(state) => self.hear_shortcuts(state),
             Event::UnitAtLogin(unit) => {
                 self.as_mut().set_kanata_at_login(unit.enabled);
                 self.as_mut()

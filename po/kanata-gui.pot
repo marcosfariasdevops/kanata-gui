@@ -1788,6 +1788,28 @@ msgid "The shortcuts could not be set: {detail}"
 msgstr ""
 
 #: crates/core/src/text/message.rs
+msgctxt "@label the settings' heading for the global shortcuts"
+msgid "Global shortcuts"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the desktop is asked to register the shortcuts"
+msgid "Waiting for the desktop's answer…"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info an action and its shortcut; both are values shown as they are"
+msgid "{action}: {trigger}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info an action that has no shortcut yet; {action} is its name"
+msgid "{action}: not assigned"
+msgstr ""
+
+#: crates/core/src/text/message.rs
 msgctxt "@option:check start kanata when the user logs in"
 msgid "Start kanata at login"
 msgstr ""

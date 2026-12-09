@@ -538,6 +538,19 @@ pub enum Message {
     ShortcutsFailed {
         detail: String,
     },
+    /// The settings' heading for the shortcuts.
+    ShortcutsLabel,
+    /// While the desktop is asked to register the shortcuts.
+    ShortcutsPending,
+    /// An action with the shortcut the user assigned to it.
+    ShortcutAssigned {
+        action: String,
+        trigger: String,
+    },
+    /// An action the user has not assigned a shortcut to.
+    ShortcutUnassigned {
+        action: String,
+    },
     /// The setting that has kanata's unit start at login.
     StartKanataAtLogin,
     /// Under it: kanata does not depend on the window.
@@ -1757,6 +1770,19 @@ impl Message {
                 "The shortcuts could not be set: {detail}",
             )
             .with("detail", detail),
+            Self::ShortcutsLabel => tr("@label the settings' heading for the global shortcuts", "Global shortcuts"),
+            Self::ShortcutsPending => tr("@info:status the desktop is asked to register the shortcuts", "Waiting for the desktop's answer…"),
+            Self::ShortcutAssigned { action, trigger } => tr(
+                "@info an action and its shortcut; both are values shown as they are",
+                "{action}: {trigger}",
+            )
+            .with("action", action)
+            .with("trigger", trigger),
+            Self::ShortcutUnassigned { action } => tr(
+                "@info an action that has no shortcut yet; {action} is its name",
+                "{action}: not assigned",
+            )
+            .with("action", action),
             Self::StartKanataAtLogin => tr("@option:check start kanata when the user logs in", "Start kanata at login"),
             Self::StartKanataAtLoginHint => tr("@info under the option that starts kanata at login", "kanata runs from its user unit, whether this app is open or not."),
             Self::LoginUnitNoKanata => tr("@info:status kanata cannot start at login while none is found", "The app found no kanata, so there is nothing to start at login."),

@@ -1883,6 +1883,28 @@ msgid "The shortcuts could not be set: {detail}"
 msgstr "Não foi possível definir os atalhos: {detail}"
 
 #: crates/core/src/text/message.rs
+msgctxt "@label the settings' heading for the global shortcuts"
+msgid "Global shortcuts"
+msgstr "Atalhos globais"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the desktop is asked to register the shortcuts"
+msgid "Waiting for the desktop's answer…"
+msgstr "Aguardando a resposta da área de trabalho…"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info an action and its shortcut; both are values shown as they are"
+msgid "{action}: {trigger}"
+msgstr "{action}: {trigger}"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info an action that has no shortcut yet; {action} is its name"
+msgid "{action}: not assigned"
+msgstr "{action}: não atribuído"
+
+#: crates/core/src/text/message.rs
 msgctxt "@option:check start kanata when the user logs in"
 msgid "Start kanata at login"
 msgstr "Iniciar o kanata ao entrar na sessão"

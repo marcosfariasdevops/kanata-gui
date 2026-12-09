@@ -303,6 +303,15 @@ fn outside_the_window() -> Vec<Message> {
         Message::ShortcutsRefused,
         Message::ShortcutsTimedOut,
         Message::ShortcutsNoPortal,
+        Message::ShortcutsLabel,
+        Message::ShortcutsPending,
+        Message::ShortcutAssigned {
+            action: "a".to_owned(),
+            trigger: "b".to_owned(),
+        },
+        Message::ShortcutUnassigned {
+            action: "a".to_owned(),
+        },
         Message::ShortcutsFailed {
             detail: "no".to_owned(),
         },
