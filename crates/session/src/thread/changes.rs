@@ -261,6 +261,11 @@ where
     ) {
         self.state.busy = false;
         self.changes.busy = false;
+        let worked = result.is_ok();
+        let at_once = self
+            .switching_from
+            .as_ref()
+            .is_some_and(|from| from.keep_at_once);
         let result = result.map(|(activated, link)| {
             log::info(&format!("applied preset {} on trial", activated.preset));
             self.running_preset = Some(activated.preset.clone());
@@ -289,6 +294,10 @@ where
         self.poll();
         self.publish();
         (self.emit)(Event::Applied(result));
+        // a switch from the tray has no question to leave to the user: the countdown only guarded the apply
+        if at_once && worked {
+            self.keep();
+        }
     }
 
     /// Keep: the timer stops, the record goes and the preset is saved with the changes.
@@ -403,9 +412,18 @@ where
             Answered::Kept | Answered::KeptUnsaved(_) => {
                 self.switching_from = None;
                 self.before_trial = None;
+                // the preset that runs was confirmed: the tray offers it from now on (ADR 0022)
+                if let Some(name) = self.remembered.value().active_preset.clone() {
+                    self.mark_kept(&name);
+                }
             }
             Answered::Reverted => self.trial_reverted(),
-            _ => {}
+            // the keep failed: the change is still on trial, so the window shows its countdown and Keep after all
+            Answered::Failed(_) | Answered::Reverting => {
+                if let Some(from) = &mut self.switching_from {
+                    from.keep_at_once = false;
+                }
+            }
         }
         match &answered {
             Answered::Kept => {
@@ -437,7 +455,7 @@ where
             self.running_kind = kind;
         }
         if let Some(previous) = self.switching_from.take() {
-            self.set_active(previous.0);
+            self.set_active(previous.previous);
             self.read_preset();
         }
     }
@@ -491,7 +509,12 @@ where
     pub(super) fn publish_changes(&mut self) {
         self.changes.editable = self.edits.is_some() && self.shows_active();
         self.changes.unapplied = self.edits.as_ref().is_some_and(Edits::is_dirty);
-        if self.changes_sent.as_ref() != Some(&self.changes) {
+        // a switch from the tray is kept at once: its countdown is never shown, since nobody is there to answer it
+        let at_once = self
+            .switching_from
+            .as_ref()
+            .is_some_and(|from| from.keep_at_once);
+        if !at_once && self.changes_sent.as_ref() != Some(&self.changes) {
             self.changes_sent = Some(self.changes.clone());
             (self.emit)(Event::Changes(self.changes.clone()));
         }

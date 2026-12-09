@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::{Chain, GnomeSource, KdeSource, LayoutSource, SystemDefaultSource, TIMEOUT};
+use crate::{Chain, GnomeSource, KdeSource, LayoutSource, SystemDefaultSource, TIMEOUT, TraySeam};
 use kanata_gui_core::about;
 use kanata_gui_core::apply::{self, RunningConfig};
 use kanata_gui_core::conflict::{ProcFs, ProcessLister};
@@ -17,7 +17,7 @@ use kanata_gui_core::kanata::locate::{BundledProblem, Located, Version, candidat
 use kanata_gui_core::kanata::tcp::{KanataLink, TcpLink, Timing};
 use kanata_gui_core::revert;
 use kanata_gui_core::sandbox::{FLATPAK_INFO, Sandbox};
-use kanata_gui_core::service::dbus::DbusSystemd;
+use kanata_gui_core::service::dbus::{BusAddress, DbusSystemd};
 use kanata_gui_core::service::{UinputAccess, default_port, uinput_access};
 use kanata_gui_core::settings::{Settings, Slot};
 use kanata_gui_core::setup::{self, Outcome, Verb};
@@ -138,6 +138,10 @@ pub struct Parts<S> {
     pub monotonic: Arc<dyn Fn() -> Duration + Send + Sync>,
     /// How many journal lines a failed unit carries.
     pub journal_lines: usize,
+    /// The tray ([ADR 0020](../../../docs/adr/0020-tray-and-desktop-seams.md)) and the channel its clicks come on; `None`
+    /// where the desktop serves none (no session bus). The seam shows nothing unless this app owns the background name
+    /// ([ADR 0009](../../../docs/adr/0009-frontend-identity.md)).
+    pub tray: Option<TraySeam>,
 }
 
 /// The tick of a real session.
@@ -208,6 +212,7 @@ impl Parts<DbusSystemd> {
             ctl: PathBuf::from(revert::CTL_PATH),
             monotonic: Arc::new(revert::monotonic_now),
             journal_lines: JOURNAL_LINES,
+            tray: TraySeam::system(&BusAddress::Session),
         }
     }
 }
