@@ -521,6 +521,8 @@ fn preset_settings_page(window: &mut Window) {
     window.named("the preset settings page");
     window.press("refreshKeyboards");
     let name = view.keyboards[0].name.clone();
+    // the session may tell the changes before the settings, so both are looked for from here
+    let mark = window.next;
     window.app.session(|session| {
         session.exclude_keyboard(name.clone(), true);
         session.set_unmapped_keys(true);
@@ -535,6 +537,7 @@ fn preset_settings_page(window: &mut Window) {
             if v.process_unmapped_keys && v.tap_hold.hold_timeout == 250 && v.one_shot_timeout == 900 && v.keyboards.iter().any(|k| k.name == name && k.excluded))
         .then_some(())
     });
+    window.next = mark;
     window.until("the unapplied change", |e| {
         matches!(e, Event::Changes(c) if c.offers_apply()).then_some(())
     });
