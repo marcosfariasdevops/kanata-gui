@@ -510,7 +510,7 @@ pub fn import(
 ) -> Result<Imported, Refusal> {
     let bytes = transfer::read(path).map_err(Refusal::of_import)?;
     let content = match Format::of(path) {
-        Format::Kbd => Loaded::Text(transfer::parse_kbd(&bytes).map_err(Refusal::of_import)?),
+        Format::Kbd => Loaded::Text(transfer::parse_kbd(bytes).map_err(Refusal::of_import)?),
         Format::Json => Loaded::App(transfer::parse(&bytes).map_err(Refusal::of_import)?),
     };
     let name = match name {

@@ -68,7 +68,7 @@ fn after_byte(bytes: &[u8], from: usize, stop: impl Fn(u8) -> bool) -> usize {
 /// A string runs to the next quote or the end of the line, with no escapes; `r#"…"#` is a raw string; `;;` at the start of
 /// a word begins a comment to the end of the line, and `#|` at the start of a word one to the first `|#` (they do not
 /// nest). Inside a word those marks are plain characters.
-fn words(text: &str) -> impl Iterator<Item = &str> {
+fn words(text: &str) -> Vec<&str> {
     let bytes = text.as_bytes();
     let mut found = Vec::new();
     let mut at = 0;
@@ -78,6 +78,10 @@ fn words(text: &str) -> impl Iterator<Item = &str> {
         if first == b'"' {
             at = after_byte(bytes, at + 1, |b| b == b'"' || b == b'\n');
         } else if is_start(first) {
+            // an opening parenthesis is a token of its own, which `includes` needs; it is no word of the lists
+            if first == b'(' {
+                found.extend(text.get(at..=at));
+            }
             at += 1;
         } else if rest.starts_with(b";;") {
             at = after_byte(bytes, at, |b| b == b'\n');
@@ -93,7 +97,7 @@ fn words(text: &str) -> impl Iterator<Item = &str> {
             found.extend(text.get(start..at));
         }
     }
-    found.into_iter()
+    found
 }
 
 /// What `text` uses that needs a kanata built with `cmd`, each once, in a fixed order. It reads the words as kanata's
@@ -102,6 +106,7 @@ fn words(text: &str) -> impl Iterator<Item = &str> {
 #[must_use]
 pub fn dangers(text: &str) -> Vec<Danger> {
     let mut found: Vec<Danger> = words(text)
+        .into_iter()
         .filter_map(|word| match word {
             "danger-enable-cmd" => Some(Danger::EnableCmd),
             word if CMD_WORDS.contains(&word) => Some(Danger::Cmd),
@@ -113,13 +118,16 @@ pub fn dangers(text: &str) -> Vec<Danger> {
     found
 }
 
-/// Whether `text` names kanata's `include` anywhere, read as [`dangers`] reads. An `(include other.kbd)` pulls in a file by a
-/// path that is relative to where the config is run, so it would read what the imported file's neighbours are not (#66).
-/// The word anywhere is enough: kanata decides what the text means, and a text that merely has a word of that name is
-/// refused, which the user can fix by renaming it.
+/// Whether `text` has kanata's `include` action: the word `include` right after an opening parenthesis, with only
+/// whitespace and comments between, read as [`dangers`] reads. An `(include other.kbd)` pulls in a file by a path that is
+/// relative to where the config is run, which the imported file's neighbours are not (#66). The word elsewhere
+/// (`(defalias include a)`, `(deflayer include …)`) is a name and not refused. A best-effort scan: kanata alone decides
+/// what the text means, and `--check` is the backstop.
 #[must_use]
 pub fn includes(text: &str) -> bool {
-    words(text).any(|word| word == "include")
+    words(text)
+        .windows(2)
+        .any(|pair| matches!(pair, ["(", "include"]))
 }
 
 #[cfg(test)]

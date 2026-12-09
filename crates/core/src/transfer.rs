@@ -124,16 +124,16 @@ pub fn parse(bytes: &[u8]) -> Result<Preset, ImportError> {
 ///
 /// # Errors
 /// `TooBig`, `Invalid` for bytes that are not UTF-8 text, or `Include` for a text that has `include`.
-pub fn parse_kbd(bytes: &[u8]) -> Result<String, ImportError> {
+pub fn parse_kbd(bytes: Vec<u8>) -> Result<String, ImportError> {
     if bytes.len() > MAX_BYTES {
         return Err(ImportError::TooBig);
     }
-    let text = std::str::from_utf8(bytes)
-        .map_err(|_| ImportError::Invalid("it is not text".to_owned()))?;
-    if text_preset::includes(text) {
+    let text =
+        String::from_utf8(bytes).map_err(|_| ImportError::Invalid("it is not text".to_owned()))?;
+    if text_preset::includes(&text) {
         return Err(ImportError::Include);
     }
-    Ok(text.to_owned())
+    Ok(text)
 }
 
 /// The JSON an export writes: what the store keeps, and a final newline.

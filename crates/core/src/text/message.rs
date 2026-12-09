@@ -456,6 +456,7 @@ pub enum Message {
     LabelOthers,
     LabelPhysicalLayout,
     LabelKanataConfig,
+    ImportConfig,
     UseBundledKanata,
     SetUpAccess,
     StopAndDisable,
@@ -942,6 +943,7 @@ impl Message {
             Self::LabelOthers,
             Self::LabelPhysicalLayout,
             Self::LabelKanataConfig,
+            Self::ImportConfig,
             Self::UseBundledKanata,
             Self::SetUpAccess,
             Self::StopAndDisable,
@@ -1595,6 +1597,10 @@ impl Message {
             Self::LabelOthers => tr("@label:state other kanata programs that would fight this one", "Other kanata"),
             Self::LabelPhysicalLayout => tr("@label:listbox the physical keyboard layout", "_Physical layout"),
             Self::LabelKanataConfig => tr("@label:state a config of kanata's own, not the app's", "kanata's own config"),
+            Self::ImportConfig => tr(
+                "@action:button make a text preset of the kanata config found",
+                "Make a _preset of it",
+            ),
             Self::UseBundledKanata => tr("@action:button use the kanata the package brings", "Use the _bundled kanata"),
             Self::SetUpAccess => tr(
                 "@action:button add the user to the input and uinput groups; asks for a password",

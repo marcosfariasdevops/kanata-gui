@@ -674,6 +674,14 @@ fn child() -> ! {
     }));
     let world = World::new(hold);
     world.systemd.set_journal(&["kanata[1]: error in config"]);
+    // kanata's own config, which the checks page notices and offers to make a preset of (#66)
+    let config_dir = world.dirs().kanata_config;
+    std::fs::create_dir_all(&config_dir).unwrap();
+    std::fs::write(
+        config_dir.join("kanata.kbd"),
+        kanata_gui_core::text_preset::STARTER,
+    )
+    .unwrap();
     let mut window = Window::open(&world);
 
     // start-up: kanata is not there, and the window opens on the checks, since the layout is not picked yet
@@ -694,6 +702,11 @@ fn child() -> ! {
     window.until("the checks run again", |e| {
         matches!(e, Event::Checks(c) if !c.busy).then_some(())
     });
+    window.press("importFoundConfig");
+    window.until("kanata's own config imported", |e| {
+        matches!(e, Event::PresetImported(name) if *name == "kanata").then_some(())
+    });
+    window.named("the checks page with kanata's config imported");
     window.press("useThisLayout");
     window.until("the checks passed", |e| {
         matches!(e, Event::Checks(c) if c.passed()).then_some(())

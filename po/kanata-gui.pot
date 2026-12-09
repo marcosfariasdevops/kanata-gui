@@ -1561,6 +1561,11 @@ msgid "kanata's own config"
 msgstr ""
 
 #: crates/core/src/text/message.rs
+msgctxt "@action:button make a text preset of the kanata config found"
+msgid "Make a _preset of it"
+msgstr ""
+
+#: crates/core/src/text/message.rs
 msgctxt "@action:button use the kanata the package brings"
 msgid "Use the _bundled kanata"
 msgstr ""
