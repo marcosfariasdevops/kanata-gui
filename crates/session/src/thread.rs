@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use kanata_gui_core::activate::{self, ACTIVE_FILE, Activated, Setup, activate};
 use kanata_gui_core::apply::RunningConfig;
+use kanata_gui_core::autostart::{Close, StartWindow, on_close, start_window};
 use kanata_gui_core::conflict::{self, ProcessLister};
 use kanata_gui_core::diagnostics::{self, Facts};
 use kanata_gui_core::edits::Edits;
@@ -24,7 +25,7 @@ use kanata_gui_core::preset::{Action, LayerId};
 use kanata_gui_core::sandbox::UinputSetup;
 use kanata_gui_core::service::{
     Change, Scope, Service, ServiceError, Status, Systemd, SystemdError, UNIT_NAME, UinputAccess,
-    UnitChanges,
+    UnitChanges, UnitSpec,
 };
 use kanata_gui_core::settings::{Problem, Settings, Slot, State, WindowState};
 use kanata_gui_core::setup::{Outcome, Verb};
@@ -33,22 +34,28 @@ use kanata_gui_core::text::{self, Message};
 use kanata_gui_core::tray::{Facts as TrayFacts, Run as TrayRun, State as TrayState};
 use kanata_gui_core::xkb::Names;
 
+use crate::autostart::{Autostart, AutostartState};
 use crate::layout::{Found, Layout, Source};
 use crate::parts::{Find, Parts};
 use crate::state::{
-    Access, Answered, ApplyError, Changes, Checks, Data, Event, KanataState, Link, Notice, Order,
-    QuitNote, Refused, StartError, StopError, Undone, Unit,
+    Access, Answered, ApplyError, Changes, Checks, Data, Event, KanataState, Link, LoginUnit,
+    Notice, Order, QuitNote, Refused, StartError, StopError, Undone, Unit,
 };
-use crate::tray::{Tray, TrayEvent, TraySeam};
+use crate::tray::{Tray, TrayEvent};
 
 mod changes;
 mod live;
 mod presets;
 
-/// How long the thread that hands the tray's clicks over waits for one before it looks at whether it is to end.
-const TRAY_LOOK: Duration = Duration::from_millis(100);
+/// How long the thread that hands a seam's events over waits for one before it looks at whether it is to end.
+const SEAM_LOOK: Duration = Duration::from_millis(100);
 
-/// The thread that hands the tray's clicks to the session's inputs.
+/// How long a run that asks for the tray only waits for the tray to be seen before it shows its window instead, and how
+/// often it looks (#26).
+const TRAY_WAIT: Duration = Duration::from_secs(3);
+const TRAY_POLL: Duration = Duration::from_millis(50);
+
+/// The thread that hands a seam's events to the session's inputs.
 struct Forwarder {
     stop: Arc<AtomicBool>,
     thread: thread::JoinHandle<()>,
@@ -63,18 +70,21 @@ impl Forwarder {
     }
 }
 
-/// Hands the tray's clicks, which come on a channel of the seam's own, to the session thread's inputs, and returns the
-/// tray. A `Receiver` cannot be waited on beside the inputs, so the clicks cross by a thread of their own (ADR 0020).
-fn forward_tray(seam: TraySeam, input: &Sender<Input>) -> (Arc<dyn Tray>, Forwarder) {
+/// Hands a seam's events, which come on a channel of the seam's own, to the session thread's inputs as `wrap` makes them. A
+/// `Receiver` cannot be waited on beside the inputs, so the events cross by a thread of their own (ADR 0020).
+fn forward<T: Send + 'static>(
+    events: Receiver<T>,
+    input: &Sender<Input>,
+    wrap: fn(T) -> Input,
+) -> Forwarder {
     let to = input.clone();
-    let events = seam.events;
     let stop = Arc::new(AtomicBool::new(false));
     let ending = stop.clone();
     let thread = thread::spawn(move || {
         while !ending.load(Ordering::Relaxed) {
-            match events.recv_timeout(TRAY_LOOK) {
+            match events.recv_timeout(SEAM_LOOK) {
                 Ok(event) => {
-                    if to.send(Input::Tray(event)).is_err() {
+                    if to.send(wrap(event)).is_err() {
                         break;
                     }
                 }
@@ -83,7 +93,7 @@ fn forward_tray(seam: TraySeam, input: &Sender<Input>) -> (Arc<dyn Tray>, Forwar
             }
         }
     });
-    (seam.tray, Forwarder { stop, thread })
+    Forwarder { stop, thread }
 }
 
 /// kanata pushes its layer on connect, but a reconnect may follow a restart: asks, so the answer is the layer now.
@@ -120,8 +130,16 @@ pub(crate) enum Input {
     Stop,
     ChangeSettings(Settings),
     WindowState(WindowState),
-    /// The window was closed or Quit was chosen.
+    /// Quit was chosen.
     Quit,
+    /// The window was closed: it hides when a tray host exists, else the app quits.
+    WindowClosed,
+    /// Turn the app's start at login on or off.
+    SetAutostart(bool),
+    /// The desktop answered a call of the autostart seam that waited.
+    Autostart(AutostartState),
+    /// Turn kanata's unit's start at login on or off.
+    SetUnitAtLogin(bool),
     QuitConfirmed,
     /// A second launch asked for the window, with its activation token if it had one.
     Raise(Option<String>),
@@ -378,6 +396,8 @@ struct Runner<S, E> {
     /// The tray, when the desktop serves one, and the state it was shown last.
     tray: Option<Arc<dyn Tray>>,
     tray_sent: Option<kanata_gui_core::tray::State>,
+    /// Starting the app at login, when the frontend offers it.
+    autostart: Option<Arc<dyn Autostart>>,
 }
 
 pub(crate) fn spawn<S, E>(
@@ -390,7 +410,7 @@ where
     S: Systemd + Send + Sync + 'static,
     E: Fn(Event) + Send + 'static,
 {
-    let seam = parts.tray;
+    let (seam, auto) = (parts.tray, parts.autostart);
     let parts = Parts {
         systemd: Arc::new(parts.systemd),
         sandbox: parts.sandbox,
@@ -412,8 +432,19 @@ where
         monotonic: parts.monotonic,
         journal_lines: parts.journal_lines,
         tray: None,
+        autostart: None,
+        launch: parts.launch,
+        start: parts.start,
     };
-    let (tray, forwarder) = seam.map(|seam| forward_tray(seam, &input)).unzip();
+    let mut forwarders = Vec::new();
+    let tray = seam.map(|seam| {
+        forwarders.push(forward(seam.events, &input, Input::Tray));
+        seam.tray
+    });
+    let autostart = auto.map(|seam| {
+        forwarders.push(forward(seam.events, &input, Input::Autostart));
+        seam.autostart
+    });
     thread::spawn(move || {
         let settings = Slot::<Settings>::open(&parts.dirs.config);
         let remembered = Slot::open(&parts.dirs.state);
@@ -477,6 +508,7 @@ where
             after_job: AfterJob::Nothing,
             tray,
             tray_sent: None,
+            autostart,
             notice: None,
             found: None,
             settings,
@@ -484,9 +516,10 @@ where
             window,
         };
         runner.run(&inputs);
-        // the seam's own helper ends with its tray, and the forwarder with its stop
+        // the seam's own helper ends with its tray, and the forwarders with their stop
         runner.tray = None;
-        if let Some(forwarder) = forwarder {
+        runner.autostart = None;
+        for forwarder in forwarders {
             forwarder.finish();
         }
     })
@@ -514,6 +547,8 @@ where
         }
         (self.emit)(Event::DefaultPort(self.parts.default_port));
         (self.emit)(Event::Settings(self.settings.value().clone()));
+        self.publish_autostart();
+        self.publish_unit_login(None);
         self.read_preset();
         self.watch_layout(true);
         self.publish_keyboard();
@@ -540,7 +575,9 @@ where
         if let Some(window) = &self.window {
             (self.emit)(Event::Window(Order::Restore(*window.value())));
         }
-        (self.emit)(Event::Window(Order::Show));
+        if !self.starts_hidden() {
+            (self.emit)(Event::Window(Order::Show));
+        }
         // the first one is told even when there is nothing to show: the frontend knows the search ended
         self.notice = Notice::of(&found);
         (self.emit)(Event::Installation(self.notice.clone()));
@@ -567,6 +604,90 @@ where
         if let Some(tray) = &self.tray {
             tray.hide();
         }
+    }
+
+    /// Whether this run keeps its window hidden: it asked for the tray only, and a tray host shows the icon. The tray is
+    /// given a moment to be seen, since the item registers on a thread of its own; a run whose tray is not seen then shows
+    /// its window, so the user is not left with no way in (#26).
+    fn starts_hidden(&self) -> bool {
+        let start = self.parts.start;
+        if !start.tray_only() {
+            return false;
+        }
+        let Some(tray) = &self.tray else {
+            return false;
+        };
+        let end = Instant::now() + TRAY_WAIT;
+        while !tray.available() && Instant::now() < end {
+            thread::sleep(TRAY_POLL);
+        }
+        start_window(start, tray.available()) == StartWindow::Hidden
+    }
+
+    /// The window was closed: it hides while a tray host exists to show the app, else the app quits.
+    fn window_closed(&mut self) {
+        let host = self.tray.as_ref().is_some_and(|tray| tray.available());
+        match on_close(host) {
+            Close::Hide => (self.emit)(Event::Window(Order::Hide)),
+            Close::Quit => self.quit(),
+        }
+    }
+
+    /// Tells the frontend whether the app starts at login.
+    fn publish_autostart(&self) {
+        if let Some(autostart) = &self.autostart {
+            (self.emit)(Event::Autostart(autostart.state()));
+        }
+    }
+
+    /// Turns the app's start at login on or off; the state, which may be pending, goes to the frontend at once.
+    fn set_autostart(&self, on: bool) {
+        if let Some(autostart) = &self.autostart {
+            autostart.set(on, &self.parts.launch);
+        }
+        self.publish_autostart();
+    }
+
+    /// Tells the frontend whether kanata's unit starts at login, with `note` when the last change did not happen.
+    fn publish_unit_login(&self, note: Option<Message>) {
+        let enabled = self.service().is_enabled().unwrap_or(false);
+        (self.emit)(Event::UnitAtLogin(LoginUnit { enabled, note }));
+    }
+
+    /// Enables or disables kanata's unit at login. Enabling needs a unit that can run, so it waits for a kanata the app
+    /// found and the config a first start wrote.
+    fn set_unit_at_login(&self, on: bool) {
+        let service = self.service();
+        let done = if on {
+            self.login_spec()
+                .ok_or(Message::LoginUnitNeedsStart)
+                .and_then(|spec| {
+                    service.enable(&spec).map_err(|e| Message::LoginUnitFailed {
+                        detail: e.to_string(),
+                    })
+                })
+        } else {
+            service.disable().map_err(|e| Message::LoginUnitFailed {
+                detail: e.to_string(),
+            })
+        };
+        if let Err(note) = &done {
+            log::warn(&text::english(note));
+        }
+        self.publish_unit_login(done.err());
+    }
+
+    /// What the unit runs when it starts at login: the kanata the last search found with the config the last start wrote.
+    fn login_spec(&self) -> Option<UnitSpec> {
+        let Some(Located::Found { path, .. }) = &self.found else {
+            return None;
+        };
+        let config = self.parts.dirs.state.join(ACTIVE_FILE);
+        config.is_file().then(|| UnitSpec {
+            binary: path.clone(),
+            config,
+            port: self.port(),
+        })
     }
 
     /// Shows the tray's state when it differs from the one shown last.
@@ -1019,6 +1140,10 @@ where
             Input::WindowState(state) => self.remember_window(state),
             Input::Halt => {}
             Input::Quit => self.quit(),
+            Input::WindowClosed => self.window_closed(),
+            Input::SetAutostart(on) => self.set_autostart(on),
+            Input::Autostart(state) => (self.emit)(Event::Autostart(state)),
+            Input::SetUnitAtLogin(on) => self.set_unit_at_login(on),
             Input::Raise(token) => (self.emit)(Event::Window(Order::Raise(token))),
             Input::Tray(event) => self.tray_event(event),
             Input::QuitConfirmed => (self.emit)(Event::Window(Order::Quit { code: 0 })),

@@ -16,6 +16,8 @@ use kanata_gui_core::settings::{Problem, Settings, WindowState};
 use kanata_gui_core::setup::{Outcome, Verb};
 use kanata_gui_core::text::{self, Message};
 
+use crate::autostart::AutostartState;
+
 /// kanata's unit, as the last poll found it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unit {
@@ -466,6 +468,8 @@ pub enum Order {
     /// [`Order::Show`], when the frontend keeps a window ([`crate::Dirs::window`]). A size of `None` is the frontend's own.
     Restore(WindowState),
     Show,
+    /// Closing the window keeps the app in the tray: hide it; the tray's Open or a second launch raises it again (#26).
+    Hide,
     /// A second launch asked for this window: bring it up, with the activation token of the launch when it had one, so a
     /// Wayland compositor lets it take the focus ([ADR 0009](../../../docs/adr/0009-frontend-identity.md)).
     Raise(Option<String>),
@@ -707,9 +711,22 @@ impl Refused {
     }
 }
 
+/// Whether kanata's unit starts at login (#26), and why the last change of it did not happen.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LoginUnit {
+    /// The unit starts at login.
+    pub enabled: bool,
+    /// Why the last change was refused or failed, when it was; the state above is what the unit has.
+    pub note: Option<Message>,
+}
+
 /// What the session tells the frontend.
 #[derive(Clone, Debug)]
 pub enum Event {
+    /// Whether the app starts at login: at start-up, and after each change and answer of the desktop (#26).
+    Autostart(AutostartState),
+    /// Whether kanata's unit starts at login: at start-up and after each change (#26).
+    UnitAtLogin(LoginUnit),
     /// The active preset's changes and the countdown: once at start-up, after the keyboard view, and whenever they
     /// change.
     Changes(Changes),

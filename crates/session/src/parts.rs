@@ -8,9 +8,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::{Chain, GnomeSource, KdeSource, LayoutSource, SystemDefaultSource, TIMEOUT, TraySeam};
+use crate::{
+    AutostartSeam, Chain, GnomeSource, KdeSource, LayoutSource, SystemDefaultSource, TIMEOUT,
+    TraySeam,
+};
 use kanata_gui_core::about;
 use kanata_gui_core::apply::{self, RunningConfig};
+use kanata_gui_core::autostart::{Launch, Start};
 use kanata_gui_core::conflict::{ProcFs, ProcessLister};
 use kanata_gui_core::kanata::locate::{BundledProblem, Located, Version, candidates, locate};
 use kanata_gui_core::kanata::tcp::{KanataLink, TcpLink, Timing};
@@ -41,6 +45,8 @@ pub struct Dirs {
     pub config: PathBuf,
     /// `$XDG_CONFIG_HOME/systemd/user`: the unit.
     pub units: PathBuf,
+    /// `$XDG_CONFIG_HOME/autostart`: where the desktop reads what starts at login (#26).
+    pub autostart: PathBuf,
     /// `$XDG_CONFIG_HOME/kanata`: kanata's own config directory, where a config of the user's own may be. In a Flatpak it
     /// is the sandbox's, which holds none.
     pub kanata_config: PathBuf,
@@ -66,6 +72,7 @@ impl Dirs {
         Self {
             config: config.join(about::NAME),
             units: config.join("systemd/user"),
+            autostart: config.join("autostart"),
             kanata_config: config.join("kanata"),
             window: None,
             state: state.join(about::NAME),
@@ -139,6 +146,13 @@ pub struct Parts<S> {
     /// where the desktop serves none (no session bus). The seam shows nothing unless this app owns the background name
     /// ([ADR 0009](../../../docs/adr/0009-frontend-identity.md)).
     pub tray: Option<TraySeam>,
+    /// Starting the app at login and the channel the portal's answers come on (ADR 0020); `None` for a frontend that
+    /// does not offer it.
+    pub autostart: Option<AutostartSeam>,
+    /// What an autostarted run is: the frontend's command with `--autostart`.
+    pub launch: Launch,
+    /// How this run was started: `--autostart` and `--minimized` start with the tray only when there is a tray host.
+    pub start: Start,
 }
 
 /// The tick of a real session.
@@ -152,10 +166,11 @@ pub const JOURNAL_LINES: usize = 10;
 
 impl Parts<DbusSystemd> {
     /// The user manager over D-Bus, a real TCP link, the chosen kanata, the bundled one (`BUNDLED_KANATA`) or the one on `PATH` or in `~/.cargo/bin`, the user's XDG directories
-    /// and default port, for the frontend whose binary is `frontend` (its window's directory). The port, the binary and
-    /// the layout come from the settings.
+    /// and default port, for the frontend whose binary is `frontend` (its window's directory and the command an autostarted
+    /// run executes) and whose app id is `app_id` (its autostart file). The port, the binary and the layout come from the
+    /// settings, and the flags of the run from the program's arguments.
     #[must_use]
-    pub fn system(frontend: &str) -> Self {
+    pub fn system(frontend: &str, app_id: &str) -> Self {
         let home = PathBuf::from(env::var_os("HOME").unwrap_or_default());
         let dirs = Dirs::xdg(
             &home,
@@ -176,6 +191,8 @@ impl Parts<DbusSystemd> {
         let home_dir = home.clone();
         let layout = system_layout(&sandbox, &dirs);
         let in_sandbox = sandbox.is_flatpak();
+        let autostart =
+            AutostartSeam::system(&sandbox, &BusAddress::Session, &dirs.autostart, app_id);
         Self {
             systemd: DbusSystemd::new(sandbox.clone()),
             sandbox,
@@ -209,6 +226,11 @@ impl Parts<DbusSystemd> {
             monotonic: Arc::new(revert::monotonic_now),
             journal_lines: JOURNAL_LINES,
             tray: TraySeam::system(&BusAddress::Session),
+            autostart: Some(autostart),
+            launch: Launch {
+                program: frontend.to_owned(),
+            },
+            start: Start::from_args(env::args().skip(1)),
         }
     }
 }

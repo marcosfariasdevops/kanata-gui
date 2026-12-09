@@ -5,6 +5,7 @@
 #![cfg(test)]
 
 mod access;
+mod autostart;
 mod changes;
 mod checks;
 mod common;

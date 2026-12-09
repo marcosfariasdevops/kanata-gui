@@ -15,7 +15,7 @@ mod dbus;
 #[cfg(test)]
 mod tests;
 
-pub use dbus::{BACKGROUND, DbusTray};
+pub use dbus::{BACKGROUND, DbusTray, background_owned};
 
 /// What the user did with the item.
 #[derive(Clone, Debug, PartialEq, Eq)]

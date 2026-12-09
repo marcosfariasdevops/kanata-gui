@@ -12,6 +12,7 @@
 //! None of them needs a call from the UI to keep going. Every event reaches the frontend's handler through the `ui`
 //! closure of [`Session::start`], in the order the session made them.
 
+mod autostart;
 /// Fakes for the tests of the session and of a frontend; no release build enables the `fake` feature.
 #[cfg(any(test, feature = "fake"))]
 // why: a test double behind the `fake` feature: a broken fake or a misused one is a failed test, so it panics where the
@@ -37,9 +38,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::time::Duration;
 
+pub use autostart::{Autostart, AutostartSeam, AutostartState, FileAutostart, PortalAutostart};
 pub use instance::{Claim, Instance, claim, claim_session};
 /// What a start that worked reports: the preset, kanata's version and its layer.
 pub use kanata_gui_core::activate::Activated;
+pub use kanata_gui_core::autostart::{Launch, Start};
 pub use kanata_gui_core::first_run::{KanataCheck, LayoutCheck, OtherKanata, Others};
 pub use kanata_gui_core::keyboard::{KeyView, KeyboardView, LayerTab, Neighbours};
 pub use kanata_gui_core::layout::LayoutId;
@@ -58,11 +61,11 @@ pub use layout::{
 pub use parts::{Connect, Dirs, Parts, version};
 pub use state::{
     Access, Answered, ApplyError, Changes, Checks, Data, Event, ImportClash, KanataState,
-    KanataWords, Link, Notice, Offer, Order, QuitNote, Refused, SelectNote, Severity, StartError,
-    StopError, Undone, Unit,
+    KanataWords, Link, LoginUnit, Notice, Offer, Order, QuitNote, Refused, SelectNote, Severity,
+    StartError, StopError, Undone, Unit,
 };
 use thread::Input;
-pub use tray::{BACKGROUND, DbusTray, Tray, TrayEvent, TraySeam};
+pub use tray::{BACKGROUND, DbusTray, Tray, TrayEvent, TraySeam, background_owned};
 
 /// The variable that sets how much the app logs on stderr: `error`, `warn`, `info` (the default) or `debug`.
 pub const LOG_VAR: &str = "KANATA_GUI_LOG";
@@ -74,6 +77,13 @@ pub fn init_logging() {
         .ok()
         .and_then(|name| kanata_gui_core::log::Level::named(&name));
     kanata_gui_core::log::init(level.unwrap_or(kanata_gui_core::log::Level::Info));
+}
+
+/// Whether some app on the user's session bus owns the background name ([`BACKGROUND`]): an autostarted run that finds it
+/// taken exits with code 0 ([ADR 0009](../../../docs/adr/0009-frontend-identity.md)).
+#[must_use]
+pub fn background_taken() -> bool {
+    background_owned(&kanata_gui_core::service::dbus::BusAddress::Session)
 }
 
 /// A closure for the frontend's UI thread.
@@ -350,9 +360,23 @@ impl Session {
         self.send(Input::ExportPreset(name, path));
     }
 
-    /// The user closed the window.
+    /// The user closed the window. When a tray host exists the window hides ([`Order::Hide`]) and the app stays in the
+    /// tray; without one it quits as [`Session::quit_chosen`] does ([`kanata_gui_core::autostart::on_close`]).
     pub fn window_closed(&self) {
-        self.send(Input::Quit);
+        self.send(Input::WindowClosed);
+    }
+
+    /// Turn the start of the app at login on or off: the XDG autostart file natively, the Background portal in a Flatpak
+    /// ([ADR 0020](../../../docs/adr/0020-tray-and-desktop-seams.md)). Answered by [`Event::Autostart`]; while the portal's
+    /// dialog is open the state is [`AutostartState::Pending`] and the answer follows.
+    pub fn set_autostart(&self, on: bool) {
+        self.send(Input::SetAutostart(on));
+    }
+
+    /// Turn the start of kanata's unit at login on or off, independent of the app's own. Answered by
+    /// [`Event::UnitAtLogin`], with a note when it was refused (kanata never ran from the app) or failed.
+    pub fn set_kanata_at_login(&self, on: bool) {
+        self.send(Input::SetUnitAtLogin(on));
     }
 
     /// The user chose Quit.
