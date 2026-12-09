@@ -1464,14 +1464,12 @@ fn a_keep_in_a_session_that_read_the_state_before_a_switch_marks_the_switched_pr
     )
     .unwrap();
     let mut b = Ui::start(world.parts());
-    b.until("B's start", |e| {
-        matches!(e, Event::Installation(_)).then_some(())
-    });
-    fs::write(&state, &after).unwrap();
     b.changes(
         "the countdown of the other session",
         crate::Changes::offers_keep,
     );
+    // the switch wrote the state after B read it
+    fs::write(&state, &after).unwrap();
     b.session.keep_changes();
     let answer = answer_of(&mut b);
     assert_eq!(answer, crate::Answered::Kept, "{:#?}", b.seen);
