@@ -201,9 +201,9 @@ fn the_item_registers_with_the_watcher_and_serves_what_is_shown() {
     assert_eq!(string("Title"), "Kanata");
     let tooltip = client.property(&name, ITEM, item, "ToolTip").to_string();
     assert!(
-        tooltip.contains("'input-keyboard'")
-            && tooltip.contains("'Kanata'")
-            && tooltip.contains("'Running'"),
+        tooltip.contains("\"input-keyboard\"")
+            && tooltip.contains("\"Kanata\"")
+            && tooltip.contains("\"Running\""),
         "{tooltip}"
     );
 
