@@ -1,6 +1,6 @@
 # Testing
 
-The gate is `scripts/check/rust.sh`, run by CI in the dev box's image; run it with `sh scripts/dev/box sh scripts/check/rust.sh`. Every tool runs with its full rule set and the tree holds zero findings.
+The gate is `scripts/check/rust.sh`, run by CI in two images built from `.forgejo/ci.Containerfile`: `base` (no Qt, no KDE, no GTK; `rust.sh shared` checks every crate but the toolkit frontends) and `kde` (the base with Qt and Kirigami; `rust.sh kde` checks the KDE frontend and runs `qmllint`). The `check` job also runs `scripts/check/boundary.sh` ([frontends](frontends.md)) and `scripts/check/scripts.sh`, its breach-injection tests. The dev box's image has both; run the whole gate there with `sh scripts/dev/box sh scripts/check/rust.sh` (no scope). Every tool runs with its full rule set and the tree holds zero findings.
 
 | You are testing | Write | Where |
 |---|---|---|
