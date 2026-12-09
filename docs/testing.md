@@ -37,6 +37,9 @@ Every feature adds its scenario to `crates/frontend-headless/tests/scenario` bef
 ## kanata's input simulator
 The image also holds `kanata_simulated_input`, upstream's simulator, built from the same tag as kanata (`containers/ci.Containerfile`). It runs a config against a script of key events (`d:j t:50 u:j`) with no device and prints a table whose `Σout` row is what kanata would send. `crates/core/tests/kanata_check.rs` runs a generated config through it to show what an action does, beside the `--check` that shows kanata accepts it: a tap-hold's tap and hold, for each variant.
 
+## Device names
+A keyboard's name comes from the system and is untrusted when the app writes it into a config (#31, `linux-dev-names-exclude`). `crates/core/src/devices.rs` writes each as one string of kanata's own syntax, which has no escapes: a plain quoted string, or a raw string `r#"..."#` for a name with a quote, and never a name that no string can hold (a control character, `"#`). `crates/core/tests/kanata_check.rs` runs hostile names through `--check` (a name that closes the string and adds an option would fail it), and shows that the same names in a plain string would; `crates/core/src/apply/defcfg.rs` reads the strings as kanata's lexer does, so a changed name is a restart.
+
 ## Running kanata for real
 The tests drive fakes; real kanata cannot run in the dev box (no uinput, no input devices, and the unit runs under the host's systemd). `crates/core/examples/activate.rs` runs the whole path on the host: it activates the active preset (the default one in an empty store), then prints every layer kanata reports until Ctrl+C. Once per machine, give your user uinput access by hand as upstream describes ([setup-linux.md at the pinned tag](https://github.com/jtroo/kanata/blob/v1.12.0/docs/setup-linux.md), then log out and back in) and put the image's kanata on your `PATH`:
 

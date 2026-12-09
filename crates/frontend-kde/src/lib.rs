@@ -19,6 +19,7 @@ mod key_edit;
 mod keyboard;
 mod layers;
 mod platform;
+mod preset_settings;
 mod presets;
 mod settings;
 mod text;

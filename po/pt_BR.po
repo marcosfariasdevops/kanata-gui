@@ -2096,6 +2096,11 @@ msgid "Each tap-hold uses these unless it has timings of its own."
 msgstr "Cada toque e manter usa estes tempos, salvo se tiver os seus."
 
 #: crates/core/src/text/message.rs
+msgctxt "@info:status why the page of a preset's settings is empty"
+msgid "A config written as text has no settings here."
+msgstr "Uma configuração escrita como texto não tem configurações aqui."
+
+#: crates/core/src/text/message.rs
 msgctxt "@info the active preset is a config written as text"
 msgid ""
 "The active preset is a config written as text, so the keyboard shows no "

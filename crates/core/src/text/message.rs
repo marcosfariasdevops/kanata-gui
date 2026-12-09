@@ -598,6 +598,7 @@ pub enum Message {
     RefreshDevices,
     TimingsTitle,
     TimingsIntro,
+    NoPresetSettings,
 }
 
 /// A key that types no text, by what its cap says: the left and right keys of a pair share a cap, and a modifier held
@@ -1662,6 +1663,7 @@ impl Message {
             Self::RefreshDevices => tr("@action:button read the list of keyboards again", "Read the list again"),
             Self::TimingsTitle => tr("@title:group the tap-hold timings of the preset", "Tap-hold timings"),
             Self::TimingsIntro => tr("@info what the tap-hold timings of the preset are for", "Each tap-hold uses these unless it has timings of its own."),
+            Self::NoPresetSettings => tr("@info:status why the page of a preset's settings is empty", "A config written as text has no settings here."),
             Self::KeyboardTextPreset => tr(
                 "@info the active preset is a config written as text",
                 "The active preset is a config written as text, so the keyboard shows no actions.",

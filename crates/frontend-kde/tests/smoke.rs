@@ -28,7 +28,9 @@ use kanata_gui_core::preset::{Action, Preset};
 use kanata_gui_core::store::Store;
 use kanata_gui_kde::App;
 use kanata_gui_session::fake::{World, hold};
-use kanata_gui_session::{Answered, Event, KanataState, Link, Order, QuitNote, Settings, Unit};
+use kanata_gui_session::{
+    Answered, Event, KanataState, Link, Order, QuitNote, Settings, TapHoldTimings, Unit,
+};
 
 /// Set in the child's environment: run the window.
 const CHILD: &str = "KANATA_GUI_SMOKE_CHILD";
@@ -68,6 +70,10 @@ const KNOWN: &[(&[&str], &str)] = &[
     ),
     (
         &["QML PresetsPage: Created graphical object was not placed in the graphics scene."],
+        "as the Keyboard page: PageRow's",
+    ),
+    (
+        &["QML PresetSettingsPage: Created graphical object was not placed in the graphics scene."],
         "as the Keyboard page: PageRow's",
     ),
     (
@@ -485,6 +491,66 @@ fn presets_page(window: &mut Window) {
     window.press("keyboard");
 }
 
+/// The preset settings page (#31): its keyboards listed with a screen reader's names, a keyboard left alone, the tap-hold
+/// timings and `process-unmapped-keys` changed, then applied on trial and kept, and a change discarded.
+fn preset_settings_page(window: &mut Window) {
+    window.press("presetSettings");
+    // the settings sent last, which may have come long before the page
+    let view = window
+        .seen
+        .borrow()
+        .iter()
+        .rev()
+        .find_map(|e| match e {
+            Event::PresetSettings(Some(view)) => Some((**view).clone()),
+            _ => None,
+        })
+        .expect("the settings of an app preset");
+    assert!(!view.keyboards.is_empty(), "the fake machine has keyboards");
+    window.named("the preset settings page");
+    window.press("refreshKeyboards");
+    let name = view.keyboards[0].name.clone();
+    window.app.session(|session| {
+        session.exclude_keyboard(name.clone(), true);
+        session.set_unmapped_keys(true);
+        session.set_tap_hold_timings(TapHoldTimings {
+            tap_timeout: 150,
+            hold_timeout: 250,
+        });
+    });
+    window.until("the settings changed", |e| {
+        matches!(e, Event::PresetSettings(Some(v))
+            if v.process_unmapped_keys && v.tap_hold.hold_timeout == 250 && v.keyboards.iter().any(|k| k.name == name && k.excluded))
+        .then_some(())
+    });
+    window.until("the unapplied change", |e| {
+        matches!(e, Event::Changes(c) if c.offers_apply()).then_some(())
+    });
+    window.named("the preset settings page with changes");
+    window.press("applyChanges");
+    window.until("the countdown", |e| {
+        matches!(e, Event::Changes(c) if c.offers_keep()).then_some(())
+    });
+    window.named("the preset settings page with a change on trial");
+    window.press("keepChanges");
+    window.until("the answer", |e| {
+        matches!(e, Event::Answered(Answered::Kept)).then_some(())
+    });
+    // a change dropped with Discard
+    window
+        .app
+        .session(|session| session.exclude_keyboard(name.clone(), false));
+    window.until("the keyboard back", |e| {
+        matches!(e, Event::Changes(c) if c.offers_apply()).then_some(())
+    });
+    window.press("discardChanges");
+    window.until("no change", |e| {
+        matches!(e, Event::Changes(c) if c.editable && !c.unapplied).then_some(())
+    });
+    window.named("the preset settings page without changes");
+    window.press("keyboard");
+}
+
 /// The settings page: a port set and back to the default, then one another program listens on, refused.
 fn settings_page(window: &mut Window) {
     window.press("settings");
@@ -644,6 +710,7 @@ fn child() -> ! {
     window.state("kanata running again", |s| s.unit == Unit::Running);
 
     presets_page(&mut window);
+    preset_settings_page(&mut window);
     changes(&mut window);
     assert!(
         window.app.trigger("quitConfirmed"),
