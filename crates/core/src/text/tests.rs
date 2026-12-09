@@ -279,6 +279,8 @@ fn outside_the_window() -> Vec<Message> {
         Message::TrayTooltipPreset {
             preset: "work".to_owned(),
         },
+        Message::NotifyFailedTitle,
+        Message::NotifyShow,
     ]);
     all.extend(the_setup());
     all
