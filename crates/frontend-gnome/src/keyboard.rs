@@ -448,9 +448,19 @@ impl KeyboardPage {
             }
         });
         let page = self.downgrade();
-        dialog.connect_closed(move |_| {
-            if let Some(page) = page.upgrade() {
-                page.imp().name_ask.replace(None);
+        dialog.connect_closed(move |closed| {
+            let Some(page) = page.upgrade() else {
+                return;
+            };
+            let imp = page.imp();
+            // why: a dialog opened after this one has its own ask, which must outlive this one's closing
+            let ours = imp
+                .name_ask
+                .borrow()
+                .as_ref()
+                .is_some_and(|ask| ask.dialog == *closed);
+            if ours {
+                imp.name_ask.replace(None);
             }
         });
         self.imp().name_ask.replace(Some(NameAsk {
@@ -471,7 +481,8 @@ impl KeyboardPage {
             let Some(ask) = ask.as_mut() else {
                 return;
             };
-            let name = ask.entry.text().to_string();
+            // why: core trims the name it is given (layers.rs), so the name the view then shows is the trimmed one
+            let name = ask.entry.text().trim().to_string();
             ask.refusal.set_visible(false);
             ask.sent = Some(name.clone());
             (name, ask.renaming)
