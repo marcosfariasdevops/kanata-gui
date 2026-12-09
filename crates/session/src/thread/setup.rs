@@ -1,6 +1,7 @@
 //! The inputs about the keyboard access and the checks: the privileged setup and its undo, and the look at the kanata
 //! programs and the units that may be in the way.
 
+use kanata_gui_core::log;
 use kanata_gui_core::service::Systemd;
 
 use super::{Input, Runner};
@@ -29,7 +30,8 @@ where
             Input::StopOther(unit) => self.stop_other(unit),
             Input::Looked(generation, found) => self.looked(generation, found),
             Input::OtherStopped(unit, result) => self.other_stopped(unit, result),
-            _ => {}
+            // why: `handle` routes by area, so an input here that no arm takes was sent to the wrong one; it says so rather than vanish
+            _ => log::error("an input reached the setup's handler, which does not take it"),
         }
     }
 }

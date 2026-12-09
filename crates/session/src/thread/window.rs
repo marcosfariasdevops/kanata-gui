@@ -1,6 +1,7 @@
 //! The inputs about the window and the desktop around it: the window's state and closing, quitting, the tray, the global
 //! shortcuts, the notifications and the start at login.
 
+use kanata_gui_core::log;
 use kanata_gui_core::service::Systemd;
 
 use super::{Input, Runner};
@@ -25,7 +26,8 @@ where
             Input::Shortcut(event) => self.shortcut_event(event),
             Input::Notify(event) => self.notify_event(event),
             Input::Notified(reason, id) => self.notified(reason, id),
-            _ => {}
+            // why: `handle` routes by area, so an input here that no arm takes was sent to the wrong one; it says so rather than vanish
+            _ => log::error("an input reached the window's handler, which does not take it"),
         }
     }
 }

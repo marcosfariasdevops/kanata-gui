@@ -1,6 +1,7 @@
 //! The inputs about the settings and what they change: the settings as a whole, the one-field changes (port, layout,
 //! kanata program, layer following), the keyboard list and the diagnostic report.
 
+use kanata_gui_core::log;
 use kanata_gui_core::service::Systemd;
 
 use super::{Input, Runner};
@@ -22,7 +23,8 @@ where
             | Input::ChooseKanata(_) => self.change_one(input),
             Input::RefreshKeyboards => self.read_keyboards(),
             Input::Diagnostics => (self.emit)(Event::Diagnostics(self.diagnostics())),
-            _ => {}
+            // why: `handle` routes by area, so an input here that no arm takes was sent to the wrong one; it says so rather than vanish
+            _ => log::error("an input reached the settings' handler, which does not take it"),
         }
     }
 }

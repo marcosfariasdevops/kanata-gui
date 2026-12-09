@@ -51,7 +51,8 @@ where
                 }
             }
             Input::SetUnitAtLogin(on) => self.set_unit_at_login(on),
-            _ => {}
+            // why: `handle` routes by area, so an input here that no arm takes was sent to the wrong one; it says so rather than vanish
+            _ => log::error("an input reached the unit's handler, which does not take it"),
         }
     }
 
