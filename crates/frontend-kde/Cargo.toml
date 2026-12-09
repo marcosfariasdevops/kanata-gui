@@ -13,8 +13,17 @@ cxx-qt.workspace = true
 cxx-qt-lib.workspace = true
 cxx-qt-lib-extras.workspace = true
 
+[dev-dependencies]
+# why: the smoke test runs the window on the session's fakes; no release build enables the feature
+kanata-gui-session = { path = "../session", features = ["fake"] }
+
 [build-dependencies]
 cxx-qt-build.workspace = true
+
+# why: the smoke test runs Qt on the process's main thread and starts itself again as a child, so it has its own main
+[[test]]
+name = "smoke"
+harness = false
 
 [lints]
 workspace = true
