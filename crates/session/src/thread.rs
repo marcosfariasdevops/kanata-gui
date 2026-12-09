@@ -44,7 +44,7 @@ use crate::state::{
     Access, Answered, ApplyError, Changes, Checks, Data, Event, KanataState, LayerText, Link,
     LoginUnit, Notice, Order, QuitNote, Refused, StartError, StopError, Undone, Unit,
 };
-use crate::tray::{Tray, TrayEvent};
+use crate::tray::{Tray, TrayEvent, TraySeam};
 
 mod changes;
 mod live;
