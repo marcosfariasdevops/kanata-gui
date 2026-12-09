@@ -272,6 +272,16 @@ impl Headless {
             .switch_keyboard_preset(instance, name.to_owned());
     }
 
+    /// The user picked the instance the window shows.
+    pub fn show_instance(&self, instance: InstanceId) {
+        self.session.show_instance(instance);
+    }
+
+    /// The user started a claimed keyboard's kanata again from its row.
+    pub fn start_keyboard(&self, instance: InstanceId) {
+        self.session.start_keyboard(instance);
+    }
+
     /// The user chose a layer's tab.
     pub fn show_layer(&self, layer: LayerId) {
         self.session.show_layer(layer);

@@ -24,10 +24,7 @@ where
             return None;
         }
         let edits = self.edits.as_ref()?;
-        let running =
-            self.running_preset
-                .as_ref()
-                .or(self.remembered.value().active_preset.as_ref());
+        let running = self.running_preset.clone().or_else(|| self.active_preset());
         if running.is_none_or(|running| running != edits.name()) {
             return None;
         }

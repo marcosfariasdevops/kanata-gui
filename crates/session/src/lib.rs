@@ -332,11 +332,24 @@ impl Session {
         self.send(Input::ClaimKeyboard(name, claim));
     }
 
-    /// Run the preset `name` on the claimed keyboard's kanata of `instance`, restarted on it when kanata runs; no other
-    /// kanata is touched, and there is no countdown. Ends with [`Event::Keyboards`]; refused with
-    /// [`Event::KeyboardRefused`] for a text preset, and as a claim is.
+    /// Run the preset `name` on the kanata of `instance` alone: the window shows that instance, as
+    /// [`Session::show_instance`] does, and the switch runs there on trial, as [`Session::switch_preset`] does. Refused
+    /// with [`Event::KeyboardRefused`] as a show is, and with [`Event::PresetRefused`] as a switch is.
     pub fn switch_keyboard_preset(&self, instance: InstanceId, name: String) {
         self.send(Input::SwitchKeyboardPreset(instance, name));
+    }
+
+    /// Show the kanata of `instance` in the window: [`KanataState::shown`] names it, and the unit, the link, the layer, the
+    /// presets' active mark, the keyboard view and the changes are its. Refused with [`Event::KeyboardRefused`] while the
+    /// shown preset has changes not applied or on trial, or while a start, a stop or a claim runs (ADR 0029).
+    pub fn show_instance(&self, instance: InstanceId) {
+        self.send(Input::ShowInstance(instance));
+    }
+
+    /// Start the claimed keyboard's kanata of `instance` again, after it failed: its row's problem goes when it runs.
+    /// Ends with [`Event::Keyboards`]; refused with [`Event::KeyboardRefused`] as a claim is.
+    pub fn start_keyboard(&self, instance: InstanceId) {
+        self.send(Input::StartKeyboard(instance));
     }
 
     /// Show the layer `layer` of the active preset: the keyboard view shows its actions and [`Session::set_key`] changes

@@ -1,6 +1,6 @@
 //! The session thread and the threads it starts.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -10,7 +10,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use kanata_gui_core::activate::{self, Activated, DEFAULT_ACTIVE_FILE, Setup, activate};
+use kanata_gui_core::activate::{self, Activated, Setup, activate, active_file};
 use kanata_gui_core::apply::RunningConfig;
 use kanata_gui_core::autostart::{Close, StartWindow, on_close, start_window};
 use kanata_gui_core::conflict::{self, ProcessLister};
@@ -30,8 +30,8 @@ use kanata_gui_core::preset::{Action, LayerId, MouseTimings, TapHoldTimings};
 use kanata_gui_core::preset_settings::View as SettingsView;
 use kanata_gui_core::sandbox::UinputSetup;
 use kanata_gui_core::service::{
-    Change, Scope, Service, ServiceError, Status, Systemd, SystemdError, UNIT_NAME, UinputAccess,
-    UnitChanges,
+    Change, Scope, Service, ServiceError, Status, Systemd, SystemdError, UinputAccess, UnitChanges,
+    unit_name,
 };
 use kanata_gui_core::settings::{Problem, Settings, Slot, State, WindowState};
 use kanata_gui_core::setup::{Outcome, Verb};
@@ -39,7 +39,9 @@ use kanata_gui_core::shortcuts;
 use kanata_gui_core::store::{Kind, Loaded, Store};
 use kanata_gui_core::templates::Template;
 use kanata_gui_core::text::{self, Message};
-use kanata_gui_core::tray::{Facts as TrayFacts, Run as TrayRun, State as TrayState};
+use kanata_gui_core::tray::{
+    Facts as TrayFacts, Run as TrayRun, Section as TraySection, State as TrayState,
+};
 use kanata_gui_core::xkb::Names;
 
 use crate::autostart::{Autostart, AutostartSeam, AutostartState};
@@ -302,7 +304,11 @@ pub(crate) enum Input {
     ClaimKeyboard(String, bool),
     /// Run this preset on the claimed keyboard's kanata of this instance.
     SwitchKeyboardPreset(InstanceId, String),
-    /// A claim, a release or a switch of a keyboard's preset ended.
+    /// Show this instance in the window: its unit, its link, its preset and its changes.
+    ShowInstance(InstanceId),
+    /// Start the claimed keyboard's kanata of this instance again, after it failed.
+    StartKeyboard(InstanceId),
+    /// A thread about the keyboards ended.
     KeyboardsDone(keyboards::KeyboardsDone),
     /// Show this preset; true once the user confirmed that the changes go.
     SelectPreset(String, bool),
@@ -407,6 +413,9 @@ enum AfterJob {
     Nothing,
     /// A change of the port or the kanata program came meanwhile: kanata restarts, if it runs.
     Restart,
+    /// A start or a stop came while a claim, a release or the move of the old unit ran: it runs once that ends.
+    Start,
+    Stop,
 }
 
 /// A link's thread; dropping this stops it, and with it the link.
@@ -467,9 +476,13 @@ struct Runner<S, E> {
     settings_sent: SettingsSent,
     /// The machine's input devices as last read, `None` when they could not be read (ADR 0029).
     nodes: Option<Vec<Node>>,
-    /// The claimed keyboards' instances that ran at the last poll.
-    own_up: BTreeSet<InstanceId>,
-    /// A claim, a release or a switch of a keyboard's preset is under way.
+    /// The instance the window shows: the unit, the link, the preset and the changes are its (ADR 0029).
+    shown: InstanceId,
+    /// How every instance but the shown one ran at the last poll.
+    own_runs: BTreeMap<InstanceId, keyboards::OwnRun>,
+    /// Why the last start of an instance other than the shown one failed, while it does not run.
+    own_problems: BTreeMap<InstanceId, Message>,
+    /// A claim, a release, a start of one instance or the move of the old unit is under way.
     keyboards_busy: bool,
     /// The keyboards with a preset of their own, as sent last.
     keyboards_sent: Option<KeyboardClaims>,
@@ -724,7 +737,9 @@ where
             keyboards: None,
             settings_sent: SettingsSent::Never,
             nodes: None,
-            own_up: BTreeSet::new(),
+            shown: InstanceId::Default,
+            own_runs: BTreeMap::new(),
+            own_problems: BTreeMap::new(),
             keyboards_busy: false,
             keyboards_sent: None,
             layer_text: None,
@@ -988,7 +1003,7 @@ where
     /// Tells the frontend whether kanata's unit starts at login, with `note` when the last change did not happen. A unit whose
     /// state cannot be read shows as off with the reason.
     fn publish_unit_login(&self, note: Option<Message>) {
-        let (enabled, note) = match self.service().is_enabled() {
+        let (enabled, note) = match self.default_service().is_enabled() {
             Ok(enabled) => (enabled, note),
             Err(e) => (false, note.or_else(|| Some(login_failed(&e)))),
         };
@@ -997,7 +1012,7 @@ where
 
     /// Enables or disables kanata's unit at login.
     fn set_unit_at_login(&self, on: bool) {
-        let service = self.service();
+        let service = self.default_service();
         let done = if on {
             self.enable_at_login(&service)
         } else {
@@ -1022,7 +1037,7 @@ where
             kanata: path.clone(),
             state_dir: self.parts.dirs.state.clone(),
             instance: InstanceId::Default,
-            devices: self.default_devices(),
+            devices: self.devices_of(InstanceId::Default),
             port: self.port(),
             layout: self.layout_check().current(),
             wait: self.parts.wait,
@@ -1050,22 +1065,51 @@ where
             return;
         };
         let list = self.list();
+        // the icon shows the worst state of the instances (ADR 0029)
         let run = match self.state.unit {
+            _ if self.any_failed() => TrayRun::Failed,
             Unit::Running | Unit::Starting => TrayRun::On,
-            Unit::Failed { .. } => TrayRun::Failed,
             _ => TrayRun::Off,
         };
+        let sections = self.tray_sections();
         let state = TrayState::of(&TrayFacts {
             run,
             busy: self.state.busy || self.changes.busy,
             layer: self.state.layer.as_deref(),
             presets: &list,
             kept: &self.remembered.value().kept,
+            sections: &sections,
         });
         if self.tray_sent.as_ref() != Some(&state) {
             tray.show(&state);
             self.tray_sent = Some(state);
         }
+    }
+
+    /// The tray's section of each instance, while a keyboard has a preset of its own; none otherwise.
+    fn tray_sections(&self) -> Vec<TraySection> {
+        let claims = &self.settings.value().keyboards;
+        if claims.is_empty() {
+            return Vec::new();
+        }
+        let state = self.remembered.value();
+        let active = |instance| {
+            state
+                .active(instance)
+                .or_else(|| state.active(InstanceId::Default))
+                .map(str::to_owned)
+        };
+        std::iter::once(TraySection {
+            instance: InstanceId::Default,
+            keyboard: None,
+            active: active(InstanceId::Default),
+        })
+        .chain(claims.iter().map(|claim| TraySection {
+            instance: claim.id(),
+            keyboard: Some(claim.name.clone()),
+            active: active(claim.id()),
+        }))
+        .collect()
     }
 
     /// Starts kanata, or stops it when it runs: the tray's run item and the toggle shortcut.
@@ -1206,7 +1250,11 @@ where
         match event {
             TrayEvent::Activate | TrayEvent::Open => self.raise_window(None),
             TrayEvent::Toggle => self.toggle_run(),
-            TrayEvent::Preset(name) => self.handle_presets(Input::SwitchPresetFromTray(name)),
+            TrayEvent::Preset(instance, name) => {
+                if self.show_instance(instance) {
+                    self.handle_presets(Input::SwitchPresetFromTray(name));
+                }
+            }
             TrayEvent::Quit => self.quit(),
         }
     }
@@ -1368,7 +1416,11 @@ where
     /// Starts following the unit's announcements; whether a watch is running now. The unit is read once after it
     /// starts, since a change before it is missed.
     fn start_watch(&mut self) -> bool {
-        let Ok(Some(changes)) = self.parts.systemd.watch_unit(Scope::User, UNIT_NAME) else {
+        let Ok(Some(changes)) = self
+            .parts
+            .systemd
+            .watch_unit(Scope::User, &unit_name(self.shown))
+        else {
             return false;
         };
         self.generation += 1;
@@ -1399,7 +1451,7 @@ where
     /// preset that cannot be loaded any more is dropped for the active one. A store that cannot be read, or holds no
     /// preset the app can read, leaves none, and the view shows every key as its cap says, as the default preset would.
     fn read_preset(&mut self) {
-        let wanted = self.remembered.value().active_preset.clone();
+        let wanted = self.active_preset();
         self.listed = None;
         let store = Store::open(&self.parts.dirs.config).ok();
         self.active = store
@@ -1543,9 +1595,20 @@ where
         let port = settings.port.unwrap_or(self.parts.default_port);
         let new_port = port != self.port();
         // the kanata that runs holds the port it was started on, so going back to it is not a conflict
-        let ours = self.state.unit.is_up() && port == self.link_port;
-        if new_port && !ours && activate::port_in_use(port) {
-            (self.emit)(Event::SettingsRefused(Refused::PortTaken(port)));
+        let ours =
+            self.shown == InstanceId::Default && self.state.unit.is_up() && port == self.link_port;
+        let refused = if (new_port || new_kanata) && self.on_trial() {
+            // a revert would put back an instance's files written before the change (ADR 0029)
+            Some(Refused::Pending)
+        } else if new_port && settings.keyboards.iter().any(|c| c.port == port) {
+            Some(Refused::PortClaimed(port))
+        } else if new_port && !ours && activate::port_in_use(port) {
+            Some(Refused::PortTaken(port))
+        } else {
+            None
+        };
+        if let Some(refused) = refused {
+            (self.emit)(Event::SettingsRefused(refused));
             (self.emit)(Event::Settings(self.settings.value().clone()));
             return;
         }
@@ -1601,8 +1664,11 @@ where
 
     /// Restarts kanata for a change of the settings that came while a start or stop was under way.
     fn restart_pending_change(&mut self) {
-        if std::mem::replace(&mut self.after_job, AfterJob::Nothing) == AfterJob::Restart {
-            self.restart_if_up();
+        match std::mem::replace(&mut self.after_job, AfterJob::Nothing) {
+            AfterJob::Nothing => {}
+            AfterJob::Restart => self.restart_if_up(),
+            AfterJob::Start => self.start(),
+            AfterJob::Stop => self.stop(),
         }
     }
 
@@ -1632,12 +1698,10 @@ where
         }
     }
 
-    /// Remembers the active preset, or that there is none.
+    /// Remembers the shown instance's active preset, or that there is none.
     fn set_active(&mut self, active_preset: Option<String>) {
-        let state = State {
-            active_preset,
-            ..self.remembered.value().clone()
-        };
+        let mut state = self.remembered.value().clone();
+        state.set_active(self.shown, active_preset);
         if let Err(problem) = self.remembered.set(state) {
             self.settings_problem(problem);
         }
@@ -1696,9 +1760,41 @@ where
         (self.emit)(Event::SettingsProblem(problem));
     }
 
+    /// The service of the shown instance.
     fn service(&self) -> Service<Arc<S>> {
+        self.default_service().for_instance(self.shown)
+    }
+
+    /// The service of the default instance, which the start at login and the undo go by.
+    fn default_service(&self) -> Service<Arc<S>> {
         Service::new(self.parts.systemd.clone(), self.parts.dirs.units.clone())
             .in_sandbox(self.parts.sandbox.clone())
+    }
+
+    /// The port the shown instance listens on.
+    fn shown_port(&self) -> u16 {
+        self.settings
+            .value()
+            .claim(self.shown)
+            .map_or_else(|| self.port(), |claim| claim.port)
+    }
+
+    /// The preset the shown instance runs: its own, else the default instance's, which a keyboard's starts on.
+    pub(super) fn active_preset(&self) -> Option<String> {
+        let state = self.remembered.value();
+        state
+            .active(self.shown)
+            .or_else(|| state.active(InstanceId::Default))
+            .map(str::to_owned)
+    }
+
+    /// The kind of the stored preset `name`, when the store has it.
+    pub(super) fn kind_of(&self, name: &str) -> Option<Kind> {
+        Store::open(&self.parts.dirs.config)
+            .and_then(|store| store.list())
+            .ok()
+            .and_then(|entries| entries.into_iter().find(|e| e.name == name))
+            .map(|e| e.kind)
     }
 
     /// Hands an input to the area that takes it.
@@ -1728,6 +1824,8 @@ where
             }
             input @ (Input::ClaimKeyboard(..)
             | Input::SwitchKeyboardPreset(..)
+            | Input::ShowInstance(_)
+            | Input::StartKeyboard(_)
             | Input::KeyboardsDone(_)) => self.handle_keyboards(input),
             input @ (Input::Setup(_)
             | Input::SetupEnded(..)
@@ -1799,12 +1897,8 @@ where
             self.remember(&activated.preset);
             self.mark_kept(&activated.preset);
             self.running_preset = Some(activated.preset.clone());
-            self.running_kind = Store::open(&self.parts.dirs.config)
-                .and_then(|store| store.list())
-                .ok()
-                .and_then(|entries| entries.into_iter().find(|e| e.name == activated.preset))
-                .map(|e| e.kind);
-            // the unit runs active.kbd now
+            self.running_kind = self.kind_of(&activated.preset);
+            // the unit runs its active file now
             self.last_reload = None;
             self.config_pid = None;
             self.read_preset();
@@ -1868,13 +1962,22 @@ where
     fn undone(&mut self, undone: Undone) {
         self.state.busy = false;
         self.access.busy = false;
+        // the instances are gone: the window shows the default one again
+        if self.shown != InstanceId::Default {
+            self.point_at(InstanceId::Default);
+            self.running_preset = None;
+            self.running_kind = None;
+        }
         self.poll();
         self.publish();
         if undone.data == Data::Deleted {
             // why: reading the store would make its directory again
             self.preset = None;
-            // the deleted state's active and kept presets are gone with it; a later write must not bring them back
+            // the deleted state's active and kept presets are gone with it, and the settings' claims; a later write must not
+            // bring them back
             self.remembered = Slot::open(&self.parts.dirs.state);
+            self.settings = Slot::open(&self.parts.dirs.config);
+            (self.emit)(Event::Settings(self.settings.value().clone()));
             self.selected = None;
             self.active = None;
             self.listed = None;
@@ -1899,7 +2002,7 @@ where
         self.drop_link();
         self.publish();
         (self.emit)(Event::Access(self.access.clone()));
-        let service = self.service();
+        let service = self.default_service();
         let kit = self.kit();
         let setup = self.parts.setup.clone();
         let on_host = self.parts.sandbox.uinput_removal_on_host();
@@ -1953,6 +2056,11 @@ where
 
     /// Starts kanata on its own thread: the activation waits on systemd and on kanata.
     fn start(&mut self) {
+        // a thread about the keyboards rewrites the instances: the start waits for it (ADR 0029)
+        if self.keyboards_busy {
+            self.after_job = AfterJob::Start;
+            return;
+        }
         // a start runs the stored preset, which would drop a change on trial that Keep then saves
         if self.state.busy || self.changes.busy || self.changes.revert_in.is_some() {
             return;
@@ -1974,11 +2082,12 @@ where
             parts.dirs.state.clone(),
             parts.wait,
         );
-        let (port, layout) = (self.port(), self.layout_check().current());
+        let (port, layout) = (self.shown_port(), self.layout_check().current());
         self.link_port = port;
-        let wanted = self.remembered.value().active_preset.clone();
-        let devices = self.default_devices();
+        let wanted = self.active_preset();
+        let (instance, devices) = (self.shown, self.devices_of(self.shown));
         let kit = self.kit();
+        let to = self.input.clone();
         let answer = Answer {
             input: self.input.clone(),
             fallback: Some(Input::Started(Err(StartError::Interrupted))),
@@ -1998,7 +2107,7 @@ where
                         let setup = Setup {
                             kanata: path,
                             state_dir,
-                            instance: InstanceId::Default,
+                            instance,
                             devices,
                             port,
                             layout,
@@ -2011,9 +2120,15 @@ where
                             &setup,
                             wanted.as_deref(),
                             &uinput,
-                        )?;
-                        kit.start_keyboards(&store, &setup.kanata, &uinput);
-                        Ok(started)
+                        );
+                        // the other instances start whether the shown one did or not (ADR 0029)
+                        let others = kit.start_others(&store, &setup.kanata, &uinput, instance);
+                        // why: a failed send means the session was dropped, and nobody is left to tell
+                        to.send(Input::KeyboardsDone(keyboards::KeyboardsDone::Started(
+                            others,
+                        )))
+                        .ok();
+                        started
                     })
                     .map_err(|e| StartError::Activate(Arc::new(e))),
                 other => Err(StartError::NoKanata(other)),
@@ -2023,23 +2138,23 @@ where
     }
 
     fn stop(&mut self) {
+        if self.keyboards_busy {
+            self.after_job = AfterJob::Stop;
+            return;
+        }
         if self.state.busy {
             return;
         }
         self.state.busy = true;
         self.journal_stale = true;
         self.drop_link();
-        let service = self.service();
         let kit = self.kit();
         let answer = Answer {
             input: self.input.clone(),
             fallback: Some(Input::Stopped(Err(StopError::Interrupted))),
         };
         thread::spawn(move || {
-            let result = kit
-                .stop_keyboards()
-                .and_then(|()| service.stop())
-                .map_err(|e| StopError::Service(Arc::new(e)));
+            let result = kit.stop_all().map_err(|e| StopError::Service(Arc::new(e)));
             answer.send(Input::Stopped(result));
         });
     }
@@ -2092,7 +2207,7 @@ where
         let foreign = match (self.parts.running_config)(pid) {
             RunningConfig::Unknown => return,
             RunningConfig::File(path)
-                if path == self.parts.dirs.state.join(DEFAULT_ACTIVE_FILE) =>
+                if path == self.parts.dirs.state.join(active_file(self.shown)) =>
             {
                 None
             }

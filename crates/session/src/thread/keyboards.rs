@@ -1,17 +1,20 @@
 //! The keyboards with a preset of their own ([ADR 0029](../../../../docs/adr/0029-a-preset-per-keyboard.md)): a claim gives
-//! a keyboard a kanata instance of its own, a release gives the keyboard back to the default instance, and a switch runs
-//! another preset on a claimed keyboard's instance. Each runs on a thread of its own, as a start does. Start, Stop and the
-//! start at login act on every instance; the window, the tray, the changes and their countdown stay the default
-//! instance's.
+//! a keyboard a kanata instance of its own, and a release gives the keyboard back to the default instance. Each runs on a
+//! thread of its own, as a start does, and holds the session busy meanwhile, so no start, stop, apply or other claim
+//! races it. The window shows one instance at a time ([`Runner::show_instance`]): its unit, its link, its preset and its
+//! changes on trial; a switch of a keyboard's preset shows its instance and runs the switch there, on trial. Start, Stop
+//! and the start at login act on every instance.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io;
+use std::iter;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use kanata_gui_core::activate::{self, Setup, active_file};
+use kanata_gui_core::activate::{self, ACTIVE_FILE, Setup, active_file};
 use kanata_gui_core::devices::{self, NodeKind};
 use kanata_gui_core::instance::InstanceId;
 use kanata_gui_core::kanata::locate::Located;
@@ -21,37 +24,81 @@ use kanata_gui_core::log;
 use kanata_gui_core::revert;
 use kanata_gui_core::sandbox::Sandbox;
 use kanata_gui_core::service::migrate::{self, Migration};
-use kanata_gui_core::service::{Service, ServiceError, Status, Systemd, UinputAccess};
+use kanata_gui_core::service::{
+    LEGACY_UNIT_NAME, Service, ServiceError, Status, Systemd, UNIT_PREFIX, UinputAccess,
+};
 use kanata_gui_core::settings::{Claim, State};
 use kanata_gui_core::store::Store;
 use kanata_gui_core::text::{self, Message};
 
 use super::{Answer, Input, Runner};
 use crate::parts::Connect;
-use crate::state::{ClaimRow, Event, KeyboardClaims, OwnKanata};
+use crate::state::{ClaimRow, Event, KeyboardClaims, OwnKanata, Unit};
 
 /// The highest port a claim takes: the ones above are the kernel's ephemeral ports (ADR 0029).
 const LAST_PORT: u16 = 32_767;
 
-/// How the thread of a claim, a release or a switch ended.
+/// Why a claim did not happen.
+pub(crate) struct ClaimFailure {
+    why: Message,
+    /// The keyboard is back on the default instance; false when the release after the failure failed too, and the claim
+    /// stays so that its instance can still be released.
+    released: bool,
+}
+
+/// What a start of the instances other than the shown one did.
+#[derive(Default)]
+pub(crate) struct Others {
+    /// The instances it started, or tried to.
+    tried: Vec<InstanceId>,
+    /// The ones that did not start, and why.
+    failed: Vec<(InstanceId, Message)>,
+    /// The keyboards' instances whose port another program had taken, with the port each listens on now.
+    moved: Vec<(InstanceId, u16)>,
+}
+
+/// How a thread about the keyboards ended.
 pub(crate) enum KeyboardsDone {
     /// The claim runs, or why it was released again.
     Claimed {
         claim: Claim,
         preset: Option<String>,
-        result: Result<(), Message>,
+        result: Result<(), ClaimFailure>,
     },
-    /// The release ended; the claim is gone from the settings either way.
+    /// The release ended: the claim goes from the settings once its instance is out (`out`), and stays when it is not.
     Released {
-        instance: InstanceId,
+        claim: Claim,
+        out: bool,
         result: Result<(), Message>,
     },
-    /// The keyboard's kanata runs `preset`, or why not.
-    Switched {
-        instance: InstanceId,
-        preset: String,
-        result: Result<(), Message>,
+    /// A start brought up the other instances, before its own end; the session stays busy until that.
+    Started(Others),
+    /// A failed instance was started again from its row.
+    Brought(Others),
+    /// The single unit of an older app was moved, and the instances with no claim taken out.
+    Migrated {
+        migration: Option<Migration>,
+        swept: Vec<InstanceId>,
     },
+}
+
+/// How an instance other than the shown one runs, at the last poll.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum OwnRun {
+    Up,
+    Down,
+    Failed,
+}
+
+impl OwnRun {
+    /// What the instance's status says.
+    fn of(status: &Result<Status, ServiceError>) -> Self {
+        match status {
+            Ok(Status::Running | Status::Starting) => Self::Up,
+            Ok(Status::Failed { .. }) => Self::Failed,
+            _ => Self::Down,
+        }
+    }
 }
 
 /// What a thread needs to run the instances' kanatas, taken from the session when it starts.
@@ -80,29 +127,31 @@ impl<S: Systemd> Kit<S> {
             .for_instance(instance)
     }
 
-    /// The port `instance` listens on.
-    fn port(&self, instance: InstanceId) -> u16 {
-        self.claims
-            .iter()
-            .find(|c| c.id() == instance)
-            .map_or(self.default_port, |c| c.port)
+    /// Every instance: the default one first, then the claimed keyboards'.
+    fn instances(&self) -> Vec<InstanceId> {
+        iter::once(InstanceId::Default)
+            .chain(self.claims.iter().map(Claim::id))
+            .collect()
     }
 
-    /// The setup of `instance` running `kanata`, with the devices `claims` give it.
+    /// The setup of `instance` running `kanata`, with the devices and the port `claims` give it.
     fn setup(&self, kanata: &Path, instance: InstanceId, claims: &[Claim]) -> Setup {
         Setup {
             kanata: kanata.to_owned(),
             state_dir: self.state_dir.clone(),
             instance,
             devices: Devices::of(instance, claims),
-            port: self.port(instance),
+            port: claims
+                .iter()
+                .find(|c| c.id() == instance)
+                .map_or(self.default_port, |c| c.port),
             layout: self.layout,
             wait: self.wait,
         }
     }
 
     /// The preset `instance` runs: its own, else the default instance's, which a new claim starts on.
-    fn wanted(&self, instance: InstanceId) -> Option<String> {
+    pub(super) fn wanted(&self, instance: InstanceId) -> Option<String> {
         self.state
             .active(instance)
             .or_else(|| self.state.active(InstanceId::Default))
@@ -136,27 +185,73 @@ impl<S: Systemd> Kit<S> {
         }
     }
 
-    /// Starts every claimed keyboard's kanata, after the default one: a failure is logged and leaves the others.
-    pub(super) fn start_keyboards(&self, store: &Store, kanata: &Path, uinput: &UinputAccess) {
-        for claim in &self.claims {
-            let setup = self.setup(kanata, claim.id(), &self.claims);
-            let wanted = self.wanted(claim.id());
-            if let Err(e) = self.bring(store, &setup, wanted.as_deref(), true, uinput) {
-                log::error(&format!(
-                    "the kanata of {:?} did not start: {e}",
-                    claim.name
-                ));
+    /// Starts `instance` on its preset. A keyboard's port that another program took meanwhile is given up for the next
+    /// free one, which `claims` and `others` then hold (ADR 0029, "Ports"); a failure is logged and kept in `others`.
+    fn start_one(
+        &self,
+        store: &Store,
+        kanata: &Path,
+        instance: InstanceId,
+        claims: &mut [Claim],
+        uinput: &UinputAccess,
+        others: &mut Others,
+    ) {
+        let wanted = self.wanted(instance);
+        others.tried.push(instance);
+        let mut result = self.bring(
+            store,
+            &self.setup(kanata, instance, claims),
+            wanted.as_deref(),
+            true,
+            uinput,
+        );
+        if matches!(result, Err(activate::Error::PortTaken(_)))
+            && instance.is_keyboard()
+            && let Some(port) = free_port(self.default_port, claims)
+        {
+            if let Some(claim) = claims.iter_mut().find(|c| c.id() == instance) {
+                claim.port = port;
             }
+            others.moved.push((instance, port));
+            result = self.bring(
+                store,
+                &self.setup(kanata, instance, claims),
+                wanted.as_deref(),
+                true,
+                uinput,
+            );
+        }
+        if let Err(e) = result {
+            log::error(&format!(
+                "the kanata of the instance {instance} did not start: {e}"
+            ));
+            others.failed.push((instance, e.message()));
         }
     }
 
-    /// Stops every claimed keyboard's kanata.
+    /// Starts every instance but `shown`, which the start itself runs: a failure leaves the others.
+    pub(super) fn start_others(
+        &self,
+        store: &Store,
+        kanata: &Path,
+        uinput: &UinputAccess,
+        shown: InstanceId,
+    ) -> Others {
+        let mut claims = self.claims.clone();
+        let mut others = Others::default();
+        for instance in self.instances().into_iter().filter(|i| *i != shown) {
+            self.start_one(store, kanata, instance, &mut claims, uinput, &mut others);
+        }
+        others
+    }
+
+    /// Stops every instance, the keyboards' first.
     ///
     /// # Errors
     /// The first systemd failure.
-    pub(super) fn stop_keyboards(&self) -> Result<(), ServiceError> {
-        for claim in &self.claims {
-            self.service(claim.id()).stop()?;
+    pub(super) fn stop_all(&self) -> Result<(), ServiceError> {
+        for instance in self.instances().into_iter().rev() {
+            self.service(instance).stop()?;
         }
         Ok(())
     }
@@ -219,9 +314,65 @@ impl<S: Systemd> Kit<S> {
         }
     }
 
+    /// Takes out every keyboard's instance that has no claim, the one a release that failed half way or a claim deleted
+    /// from the settings by hand left: its drop-in, its unit and its active file (ADR 0029, "Releasing a claim").
+    pub(super) fn sweep(&self) -> Vec<InstanceId> {
+        let orphans = self.orphans();
+        for id in &orphans {
+            log::info(&format!("taking out the instance {id}, which has no claim"));
+            if let Err(e) = self.service(*id).remove_instance() {
+                log::error(&format!("the instance {id} was not taken out: {e}"));
+            }
+            if let Err(e) = remove_file(&self.state_dir.join(active_file(*id))) {
+                log::error(&format!(
+                    "the active file of the instance {id} was not deleted: {e}"
+                ));
+            }
+        }
+        orphans
+    }
+
+    /// The keyboards' instances that have a drop-in or an active file and no claim.
+    fn orphans(&self) -> Vec<InstanceId> {
+        let claimed: BTreeSet<InstanceId> = self.claims.iter().map(Claim::id).collect();
+        let mut orphans = BTreeSet::new();
+        for (dir, prefix, suffix) in [
+            (&self.state_dir, "active@", ".kbd"),
+            (&self.units, UNIT_PREFIX, ".service.d"),
+        ] {
+            let Ok(entries) = fs::read_dir(dir) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let name = entry.file_name();
+                let found = name
+                    .to_str()
+                    .and_then(|n| n.strip_prefix(prefix))
+                    .and_then(|n| n.strip_suffix(suffix))
+                    .and_then(InstanceId::parse);
+                if let Some(id) = found
+                    && id.is_keyboard()
+                    && !claimed.contains(&id)
+                {
+                    orphans.insert(id);
+                }
+            }
+        }
+        orphans.into_iter().collect()
+    }
+
+    /// Whether there is anything for [`Kit::migrate`] or [`Kit::sweep`] to do: the old unit or its config, or an
+    /// instance with no claim. Only files are read.
+    fn has_work(&self) -> bool {
+        self.units.join(LEGACY_UNIT_NAME).exists()
+            || self.state_dir.join(ACTIVE_FILE).exists()
+            || !self.orphans().is_empty()
+    }
+
     /// Gives `claim`'s keyboard back to the default instance: its own instance is stopped and taken out of systemd, its file
     /// deleted, and the default instance's config written without the claim, restarting it when `up`. With no kanata the
-    /// default's config is written at the next start.
+    /// default's config is written at the next start. Whether the keyboard's instance is out, and how it all ended: once
+    /// the instance is out, a default instance that does not start again is a failure of its own.
     fn release(
         &self,
         claim: &Claim,
@@ -229,13 +380,29 @@ impl<S: Systemd> Kit<S> {
         remaining: &[Claim],
         up: bool,
         uinput: &UinputAccess,
-    ) -> Result<(), activate::Error> {
-        self.service(claim.id()).remove_instance()?;
-        match fs::remove_file(self.state_dir.join(active_file(claim.id()))) {
-            Ok(()) => {}
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) => return Err(e.into()),
+    ) -> (bool, Result<(), activate::Error>) {
+        let out = self
+            .service(claim.id())
+            .remove_instance()
+            .map_err(activate::Error::from)
+            .and_then(|()| {
+                remove_file(&self.state_dir.join(active_file(claim.id())))
+                    .map_err(activate::Error::from)
+            });
+        if out.is_err() {
+            return (false, out);
         }
+        (true, self.give_back(kanata, remaining, up, uinput))
+    }
+
+    /// Writes the default instance's config with `remaining` claims, restarting it when `up`.
+    fn give_back(
+        &self,
+        kanata: Option<&Path>,
+        remaining: &[Claim],
+        up: bool,
+        uinput: &UinputAccess,
+    ) -> Result<(), activate::Error> {
         let Some(kanata) = kanata else {
             return Ok(());
         };
@@ -255,14 +422,19 @@ impl<S: Systemd> Kit<S> {
         up: bool,
         enabled: bool,
         uinput: &UinputAccess,
-    ) -> Result<(), Message> {
-        let store = Store::open(&self.config).map_err(|e| activate::Error::Store(e).message())?;
+    ) -> Result<(), ClaimFailure> {
+        let refused = |why| ClaimFailure {
+            why,
+            released: true,
+        };
+        let store =
+            Store::open(&self.config).map_err(|e| refused(activate::Error::Store(e).message()))?;
         let wanted = self.wanted(InstanceId::Default);
         let default = self.setup(kanata, InstanceId::Default, &self.claims);
         let own = self.setup(kanata, claim.id(), &self.claims);
         activate::verify(&store, &default, wanted.as_deref())
             .and_then(|()| activate::verify(&store, &own, wanted.as_deref()))
-            .map_err(|e| claim_message(&e))?;
+            .map_err(|e| refused(claim_message(&e)))?;
         let ran = self
             .bring(&store, &default, wanted.as_deref(), up, uinput)
             .and_then(|()| self.bring(&store, &own, wanted.as_deref(), up, uinput))
@@ -284,12 +456,26 @@ impl<S: Systemd> Kit<S> {
             .filter(|c| c.instance != claim.instance)
             .cloned()
             .collect();
-        if let Err(again) = self.release(claim, Some(kanata), &before, up, uinput) {
-            log::error(&format!("the failed claim was not released: {again}"));
+        let (released, back) = self.release(claim, Some(kanata), &before, up, uinput);
+        if let Err(again) = back {
+            log::error(&format!(
+                "the failed claim was not given back whole: {again}"
+            ));
         }
-        Err(Message::ClaimFailed {
-            detail: text::show(&e.message()).text,
+        Err(ClaimFailure {
+            why: Message::ClaimFailed {
+                detail: text::show(&e.message()).text,
+            },
+            released,
         })
+    }
+}
+
+/// Deletes `path`; one that is not there is already gone.
+fn remove_file(path: &Path) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
     }
 }
 
@@ -309,6 +495,7 @@ fn free_port(default: u16, claims: &[Claim]) -> Option<u16> {
 
 /// The kinds of device a claimed name stands for, as the user reads them.
 fn kinds_text(kinds: &[NodeKind]) -> String {
+    let separator = text::show(&Message::ListSeparator).text;
     kinds
         .iter()
         .map(|kind| {
@@ -320,7 +507,7 @@ fn kinds_text(kinds: &[NodeKind]) -> String {
             .text
         })
         .collect::<Vec<_>>()
-        .join(", ")
+        .join(&separator)
 }
 
 impl<S, E> Runner<S, E>
@@ -345,30 +532,45 @@ where
         }
     }
 
-    /// The devices the default instance reads.
-    pub(super) fn default_devices(&self) -> Devices {
-        Devices::of(InstanceId::Default, &self.settings.value().keyboards)
+    /// The devices `instance` reads.
+    pub(super) fn devices_of(&self, instance: InstanceId) -> Devices {
+        Devices::of(instance, &self.settings.value().keyboards)
     }
 
     /// The kanata program the last search found.
-    fn found_kanata(&self) -> Option<PathBuf> {
+    pub(super) fn found_kanata(&self) -> Option<PathBuf> {
         match &self.looking.found {
             Some(Located::Found { path, .. }) => Some(path.clone()),
             _ => None,
         }
     }
 
-    /// Moves the single unit of an older app to the default instance, once the search found kanata, unless a change of
-    /// that unit is still on trial.
+    /// On a thread of its own, moves the single unit of an older app to the default instance once the search found
+    /// kanata (unless a change of that unit is still on trial), and takes out the keyboards' instances that have no claim.
+    /// The session is busy meanwhile; with nothing to do no thread starts.
     pub(super) fn migrate_unit(&mut self) {
-        let Some(kanata) = self.found_kanata() else {
+        let kanata = self.found_kanata();
+        let kit = self.kit();
+        if self.state.busy || self.keyboards_busy || !kit.has_work() {
             return;
-        };
-        if self.kit().migrate(&kanata, &(self.parts.uinput)()) == Some(Migration::Done) {
-            log::info("moved kanata's single unit to the default instance");
-            self.poll();
-            self.publish_unit_login(None);
         }
+        let uinput = self.parts.uinput.clone();
+        self.begin_keyboards(true);
+        let answer = Answer {
+            input: self.input.clone(),
+            fallback: Some(Input::KeyboardsDone(KeyboardsDone::Migrated {
+                migration: None,
+                swept: Vec::new(),
+            })),
+        };
+        thread::spawn(move || {
+            let migration = kanata.and_then(|kanata| kit.migrate(&kanata, &uinput()));
+            let swept = kit.sweep();
+            answer.send(Input::KeyboardsDone(KeyboardsDone::Migrated {
+                migration,
+                swept,
+            }));
+        });
     }
 
     /// Takes an input about the keyboards with a preset of their own.
@@ -376,44 +578,52 @@ where
         match input {
             Input::ClaimKeyboard(name, true) => self.claim(name),
             Input::ClaimKeyboard(name, false) => self.release(&name),
-            Input::SwitchKeyboardPreset(instance, name) => self.switch_keyboard(instance, name),
+            Input::SwitchKeyboardPreset(instance, name) => {
+                if self.show_instance(instance) {
+                    self.handle_presets(Input::SwitchPreset(name));
+                }
+            }
+            Input::ShowInstance(instance) => {
+                self.show_instance(instance);
+            }
+            Input::StartKeyboard(instance) => self.start_keyboard(instance),
             Input::KeyboardsDone(done) => self.keyboards_done(done),
             // why: `handle` routes by area, so an input here that no arm takes was sent to the wrong one; it says so rather than vanish
             _ => log::error("an input reached the keyboards' handler, which does not take it"),
         }
     }
 
-    /// Tells the frontend why a claim, a release or a switch did not happen.
-    fn keyboards_refused(&self, why: Message) {
+    /// Tells the frontend why a claim, a release, a switch or a show did not happen.
+    pub(super) fn keyboards_refused(&self, why: Message) {
         log::info(&text::english(&why));
         (self.emit)(Event::KeyboardRefused(why));
     }
 
-    /// Why no claim, release or switch can begin now: one is under way, or a start, a stop or an apply; or a change is on
-    /// trial, whose revert puts back the instances as they were (ADR 0029).
-    fn keyboards_blocked(&self) -> Option<Message> {
-        if self.state.busy || self.changes.busy {
-            return Some(Message::ClaimBusy);
-        }
-        // a record that cannot be read is not taken for none
-        if self.changes.revert_in.is_some()
+    /// Whether a change is on trial, or a record says one is: one that cannot be read is not taken for none.
+    pub(super) fn on_trial(&self) -> bool {
+        self.changes.revert_in.is_some()
             || !matches!(revert::read(&self.parts.dirs.state), Ok(None))
-        {
-            return Some(Message::ClaimPending);
-        }
-        None
     }
 
-    /// Marks a claim, a release or a switch under way; one that restarts the default instance drops its link, which the
-    /// poll after it makes again.
-    fn begin_keyboards(&mut self, touches_default: bool) {
+    /// Why no claim or release can begin now: one is under way, or a start, a stop or an apply; or a change is on trial,
+    /// whose revert puts back the instances as they were (ADR 0029).
+    fn keyboards_blocked(&self) -> Option<Message> {
+        if self.keyboards_busy || self.state.busy || self.changes.busy {
+            return Some(Message::ClaimBusy);
+        }
+        self.on_trial().then_some(Message::ClaimPending)
+    }
+
+    /// Marks a thread about the keyboards under way: the session is busy, so no start, stop, apply or other claim begins
+    /// until it ends. One that restarts the shown instance (`drops`) drops its link, which the poll after it makes again.
+    fn begin_keyboards(&mut self, drops: bool) {
         self.keyboards_busy = true;
-        if touches_default {
-            self.state.busy = true;
+        self.state.busy = true;
+        if drops {
             self.journal_stale = true;
             self.drop_link();
-            self.publish();
         }
+        self.publish();
         self.publish_keyboards();
     }
 
@@ -428,6 +638,70 @@ where
         }
         (self.emit)(Event::Settings(self.settings.value().clone()));
         true
+    }
+
+    /// Shows `instance` in the window: its unit, its link, its preset and its changes. Not while the shown one has
+    /// changes that are not applied or on trial, nor while a thread runs; refused with [`Event::KeyboardRefused`].
+    /// Whether it is shown now.
+    pub(super) fn show_instance(&mut self, instance: InstanceId) -> bool {
+        if instance == self.shown {
+            return true;
+        }
+        if instance.is_keyboard() && self.settings.value().claim(instance).is_none() {
+            log::warn(&format!(
+                "the instance {instance} has no claim, so it is not shown"
+            ));
+            return false;
+        }
+        if self.keyboards_busy || self.state.busy || self.changes.busy {
+            self.keyboards_refused(Message::ClaimBusy);
+            return false;
+        }
+        if self.changes.revert_in.is_some() || self.edits.as_ref().is_some_and(|e| e.is_dirty()) {
+            self.keyboards_refused(Message::InstanceChanges);
+            return false;
+        }
+        self.set_shown(instance);
+        true
+    }
+
+    /// Points the unit, the link and the watch at `instance`; nothing is read.
+    pub(super) fn point_at(&mut self, instance: InstanceId) {
+        log::info(&format!("showing the instance {instance}"));
+        self.shown = instance;
+        self.state.shown = instance;
+        self.drop_link();
+        self.watch = None;
+        self.journal_stale = true;
+        self.link_port = self.shown_port();
+        self.last_reload = None;
+        self.config_pid = None;
+        self.start_watch();
+    }
+
+    /// Makes `instance` the shown one, with nothing of the one shown before kept.
+    pub(super) fn set_shown(&mut self, instance: InstanceId) {
+        self.point_at(instance);
+        self.selected = None;
+        self.edits = None;
+        self.shown_layer = None;
+        self.last_active = None;
+        self.followed = None;
+        self.listed = None;
+        self.poll();
+        // what the instance runs is what it ran last: the app wrote it
+        self.running_preset = if self.state.unit.is_up() {
+            self.active_preset()
+        } else {
+            None
+        };
+        self.running_kind = self
+            .running_preset
+            .as_deref()
+            .and_then(|name| self.kind_of(name));
+        self.read_preset();
+        self.publish();
+        self.publish_keyboards();
     }
 
     /// Gives the keyboard `name` a kanata of its own: the next instance number, and the first free port above the default
@@ -450,8 +724,8 @@ where
             .unwrap_or(0)
             .saturating_add(1);
         let Some(port) = free_port(self.port(), claims) else {
-            return self.keyboards_refused(Message::ClaimFailed {
-                detail: text::show(&Message::PortTaken { port: LAST_PORT }).text,
+            return self.keyboards_refused(Message::NoFreePort {
+                first: self.port().saturating_add(1),
             });
         };
         let claim = Claim {
@@ -465,17 +739,20 @@ where
             return;
         }
         let up = self.state.unit.is_up();
-        let enabled = self.service().is_enabled().unwrap_or(false);
+        let enabled = self.default_service().is_enabled().unwrap_or(false);
         let kit = self.kit();
         let preset = kit.wanted(InstanceId::Default);
         let uinput = self.parts.uinput.clone();
-        self.begin_keyboards(true);
+        self.begin_keyboards(self.shown == InstanceId::Default);
         let answer = Answer {
             input: self.input.clone(),
             fallback: Some(Input::KeyboardsDone(KeyboardsDone::Claimed {
                 claim: claim.clone(),
                 preset: None,
-                result: Err(interrupted()),
+                result: Err(ClaimFailure {
+                    why: Message::KeyboardInterrupted,
+                    released: false,
+                }),
             })),
         };
         thread::spawn(move || {
@@ -488,7 +765,8 @@ where
         });
     }
 
-    /// Gives the keyboard `name` back to the default instance.
+    /// Gives the keyboard `name` back to the default instance; the window shows the default instance first when it showed
+    /// the keyboard's. The claim stays in the settings until the release worked.
     fn release(&mut self, name: &str) {
         if let Some(why) = self.keyboards_blocked() {
             return self.keyboards_refused(why);
@@ -497,74 +775,80 @@ where
         let Some(claim) = claims.iter().find(|c| c.name == name).cloned() else {
             return;
         };
+        if self.shown == claim.id() && !self.show_instance(InstanceId::Default) {
+            return;
+        }
         let kit = self.kit();
         let remaining: Vec<Claim> = claims
             .into_iter()
             .filter(|c| c.instance != claim.instance)
             .collect();
-        if !self.set_claims(remaining.clone()) {
-            return;
-        }
         let kanata = self.found_kanata();
         let up = self.state.unit.is_up();
         let uinput = self.parts.uinput.clone();
-        self.begin_keyboards(true);
-        let instance = claim.id();
+        self.begin_keyboards(self.shown == InstanceId::Default);
         let answer = Answer {
             input: self.input.clone(),
             fallback: Some(Input::KeyboardsDone(KeyboardsDone::Released {
-                instance,
-                result: Err(interrupted()),
+                claim: claim.clone(),
+                out: false,
+                result: Err(Message::KeyboardInterrupted),
             })),
         };
         thread::spawn(move || {
-            let result = kit
-                .release(&claim, kanata.as_deref(), &remaining, up, &uinput())
-                .map_err(|e| e.message());
+            let (out, result) = kit.release(&claim, kanata.as_deref(), &remaining, up, &uinput());
             answer.send(Input::KeyboardsDone(KeyboardsDone::Released {
-                instance,
-                result,
+                claim,
+                out,
+                result: result.map_err(|e| e.message()),
             }));
         });
     }
 
-    /// Runs the preset `name` on the claimed keyboard's kanata of `instance`, and on no other: restarted when kanata runs,
-    /// else written for the next start.
-    fn switch_keyboard(&mut self, instance: InstanceId, name: String) {
+    /// Starts the instance of a claimed keyboard again, from its row: the shown one by a start of them all.
+    fn start_keyboard(&mut self, instance: InstanceId) {
+        if instance == self.shown {
+            return self.start();
+        }
         if let Some(why) = self.keyboards_blocked() {
             return self.keyboards_refused(why);
-        }
-        if self.settings.value().claim(instance).is_none() {
-            return;
         }
         let Some(kanata) = self.found_kanata() else {
             return self.keyboards_refused(Message::LoginUnitNoKanata);
         };
-        let up = self.state.unit.is_up() || self.own_up.contains(&instance);
         let kit = self.kit();
         let uinput = self.parts.uinput.clone();
         self.begin_keyboards(false);
         let answer = Answer {
             input: self.input.clone(),
-            fallback: Some(Input::KeyboardsDone(KeyboardsDone::Switched {
-                instance,
-                preset: name.clone(),
-                result: Err(interrupted()),
-            })),
+            fallback: Some(Input::KeyboardsDone(KeyboardsDone::Brought(Others {
+                tried: vec![instance],
+                failed: vec![(instance, Message::KeyboardInterrupted)],
+                moved: Vec::new(),
+            }))),
         };
         thread::spawn(move || {
-            let result = Store::open(&kit.config)
-                .map_err(activate::Error::Store)
-                .and_then(|store| {
-                    let setup = kit.setup(&kanata, instance, &kit.claims);
-                    kit.bring(&store, &setup, Some(&name), up, &uinput())
-                })
-                .map_err(|e| e.message());
-            answer.send(Input::KeyboardsDone(KeyboardsDone::Switched {
-                instance,
-                preset: name,
-                result,
-            }));
+            let mut others = Others::default();
+            match Store::open(&kit.config) {
+                Ok(store) => {
+                    let mut claims = kit.claims.clone();
+                    kit.start_one(
+                        &store,
+                        &kanata,
+                        instance,
+                        &mut claims,
+                        &uinput(),
+                        &mut others,
+                    );
+                }
+                Err(e) => {
+                    others.tried.push(instance);
+                    others
+                        .failed
+                        .push((instance, activate::Error::Store(e).message()));
+                }
+            }
+            answer.send(Input::KeyboardsDone(KeyboardsDone::Brought(others)));
         });
     }
 
@@ -577,70 +861,124 @@ where
         }
     }
 
-    /// A claim, a release or a switch ended.
+    /// A thread about the keyboards ended.
     fn keyboards_done(&mut self, done: KeyboardsDone) {
-        let touched_default = !matches!(done, KeyboardsDone::Switched { .. });
-        self.keyboards_busy = false;
-        if touched_default {
+        if !matches!(done, KeyboardsDone::Started(_)) {
+            self.keyboards_busy = false;
             self.state.busy = false;
         }
         match done {
             KeyboardsDone::Claimed {
                 claim,
                 preset,
-                result: Ok(()),
-            } => {
-                log::info(&format!("{:?} runs a kanata of its own", claim.name));
-                self.remember_own(claim.id(), preset);
+                result,
+            } => self.claimed(claim, preset, result),
+            KeyboardsDone::Released { claim, out, result } => {
+                // an instance that is not out may still run: the claim stays, so that a release can be tried again
+                if out {
+                    let mut claims = self.settings.value().keyboards.clone();
+                    claims.retain(|c| c.instance != claim.instance);
+                    self.set_claims(claims);
+                    self.remember_own(claim.id(), None);
+                    self.own_problems.remove(&claim.id());
+                }
+                return self.keyboards_ended(result.err());
             }
-            KeyboardsDone::Claimed {
-                claim,
-                result: Err(why),
-                ..
-            } => {
-                let mut claims = self.settings.value().keyboards.clone();
-                claims.retain(|c| c.instance != claim.instance);
-                self.set_claims(claims);
-                self.keyboards_refused(why);
+            KeyboardsDone::Started(others) | KeyboardsDone::Brought(others) => {
+                self.others_started(others);
             }
-            KeyboardsDone::Released { instance, result } => {
-                self.remember_own(instance, None);
-                if let Err(why) = result {
-                    self.keyboards_refused(why);
+            KeyboardsDone::Migrated { migration, swept } => {
+                if migration == Some(Migration::Done) {
+                    log::info("moved kanata's single unit to the default instance");
+                    self.publish_unit_login(None);
+                }
+                for instance in swept {
+                    self.remember_own(instance, None);
                 }
             }
-            KeyboardsDone::Switched {
-                instance,
-                preset,
-                result,
-            } => match result {
-                Ok(()) => self.remember_own(instance, Some(preset)),
-                Err(why) => self.keyboards_refused(why),
-            },
+        }
+        self.keyboards_ended(None);
+    }
+
+    /// What follows the end of a thread about the keyboards: the instances are read again, and `why` told.
+    fn keyboards_ended(&mut self, why: Option<Message>) {
+        if let Some(why) = why {
+            self.keyboards_refused(why);
         }
         self.poll();
         self.publish();
         self.publish_keyboards();
+        self.restart_pending_change();
     }
 
-    /// Reads which claimed keyboards' kanatas run.
+    /// A claim ended: the keyboard runs its own kanata, or it is released and why is told.
+    fn claimed(&mut self, claim: Claim, preset: Option<String>, result: Result<(), ClaimFailure>) {
+        match result {
+            Ok(()) => {
+                log::info(&format!("{:?} runs a kanata of its own", claim.name));
+                self.remember_own(claim.id(), preset);
+            }
+            Err(failure) => {
+                if failure.released {
+                    let mut claims = self.settings.value().keyboards.clone();
+                    claims.retain(|c| c.instance != claim.instance);
+                    self.set_claims(claims);
+                }
+                self.keyboards_refused(failure.why);
+            }
+        }
+    }
+
+    /// The other instances were started: the ones that failed show why on their rows, and a keyboard whose port was taken
+    /// keeps the one it moved to.
+    fn others_started(&mut self, others: Others) {
+        for instance in &others.tried {
+            self.own_problems.remove(instance);
+        }
+        for (instance, why) in others.failed {
+            self.own_problems.insert(
+                instance,
+                Message::InstanceStartFailed {
+                    detail: text::show(&why).text,
+                },
+            );
+        }
+        if others.moved.is_empty() {
+            return;
+        }
+        let mut claims = self.settings.value().keyboards.clone();
+        let mut notes = Vec::new();
+        for (instance, port) in others.moved {
+            if let Some(claim) = claims.iter_mut().find(|c| c.id() == instance) {
+                claim.port = port;
+                notes.push(Message::PortMoved {
+                    name: claim.name.clone(),
+                    port,
+                });
+            }
+        }
+        if self.set_claims(claims) {
+            for note in notes {
+                self.keyboards_refused(note);
+            }
+        }
+    }
+
+    /// Reads how every instance but the shown one runs.
     pub(super) fn poll_keyboards(&mut self) {
-        let claims: Vec<InstanceId> = self
-            .settings
-            .value()
-            .keyboards
-            .iter()
-            .map(Claim::id)
-            .collect();
-        self.own_up = claims
+        let kit = self.kit();
+        self.own_runs = kit
+            .instances()
             .into_iter()
-            .filter(|id| {
-                self.service()
-                    .for_instance(*id)
-                    .status()
-                    .is_ok_and(|status| matches!(status, Status::Running | Status::Starting))
-            })
+            .filter(|id| *id != self.shown)
+            .map(|id| (id, OwnRun::of(&kit.service(id).status())))
             .collect();
+    }
+
+    /// Whether any instance failed: the shown one, or another at the last poll.
+    pub(super) fn any_failed(&self) -> bool {
+        matches!(self.state.unit, Unit::Failed { .. })
+            || self.own_runs.values().any(|run| *run == OwnRun::Failed)
     }
 
     /// Reads the machine's input devices, for the keyboards' section.
@@ -654,10 +992,39 @@ where
         };
     }
 
+    /// The kanata of `claim`, for its row.
+    fn own_kanata(&self, claim: &Claim) -> OwnKanata {
+        let remembered = self.remembered.value();
+        let id = claim.id();
+        let (running, failed) = if id == self.shown {
+            (
+                self.state.unit.is_up(),
+                matches!(self.state.unit, Unit::Failed { .. }),
+            )
+        } else {
+            let run = self.own_runs.get(&id).copied().unwrap_or(OwnRun::Down);
+            (run == OwnRun::Up, run == OwnRun::Failed)
+        };
+        OwnKanata {
+            instance: id,
+            port: claim.port,
+            preset: remembered
+                .active(id)
+                .or_else(|| remembered.active(InstanceId::Default))
+                .map(str::to_owned),
+            running,
+            failed,
+            problem: if running {
+                None
+            } else {
+                self.own_problems.get(&id).cloned()
+            },
+        }
+    }
+
     /// Sends the keyboards with a preset of their own when they differ from the ones sent last.
     pub(super) fn publish_keyboards(&mut self) {
         let claims = &self.settings.value().keyboards;
-        let remembered = self.remembered.value();
         let nodes = self.nodes.as_deref().unwrap_or_default();
         let rows = devices::claim_rows(nodes, claims)
             .into_iter()
@@ -668,15 +1035,7 @@ where
                         kinds: kinds_text(&row.kinds),
                     },
                 ),
-                own: row.claim.as_ref().map(|c| OwnKanata {
-                    instance: c.id(),
-                    port: c.port,
-                    preset: remembered
-                        .active(c.id())
-                        .or_else(|| remembered.active(InstanceId::Default))
-                        .map(str::to_owned),
-                    running: self.own_up.contains(&c.id()),
-                }),
+                own: row.claim.as_ref().map(|c| self.own_kanata(c)),
                 name: row.name,
                 connected: row.connected,
                 claimable: row.claimable,
@@ -686,17 +1045,11 @@ where
             rows,
             readable: self.nodes.is_some(),
             busy: self.keyboards_busy || self.state.busy,
+            shown: self.shown,
         };
         if self.keyboards_sent.as_ref() != Some(&view) {
             self.keyboards_sent = Some(view.clone());
             (self.emit)(Event::Keyboards(Box::new(view)));
         }
-    }
-}
-
-/// The answer of a thread that ended without one.
-fn interrupted() -> Message {
-    Message::IoFailed {
-        detail: "the keyboard's thread ended without an answer".to_owned(),
     }
 }

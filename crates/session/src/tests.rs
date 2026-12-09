@@ -7,6 +7,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use kanata_gui_core::apply::RunningConfig;
+use kanata_gui_core::instance::InstanceId;
 use kanata_gui_core::kanata::tcp::fake::Conn;
 use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::{Action, Layer, LayerId, Preset};
@@ -106,7 +107,8 @@ fn it_shows_the_window_and_the_state_at_the_start() {
             unit: Unit::NotInstalled,
             link: Link::Off,
             layer: None,
-            busy: false
+            busy: false,
+            shown: InstanceId::Default,
         }
     );
     assert_eq!(ui.order(), Order::Show);
@@ -556,6 +558,7 @@ fn the_offer_follows_the_state() {
         link: Link::Off,
         layer: None,
         busy,
+        shown: InstanceId::Default,
     };
     let offer = |start, restarts, stop| Offer {
         start,

@@ -142,6 +142,8 @@ pub struct KanataState {
     pub layer: Option<String>,
     /// A start or a stop runs: the frontend offers neither until it ends.
     pub busy: bool,
+    /// The instance the unit, the link and the layer are of: the one the window shows (ADR 0029).
+    pub shown: InstanceId,
 }
 
 /// What the frontend offers for kanata now.
@@ -235,6 +237,7 @@ impl Default for KanataState {
             link: Link::Off,
             layer: None,
             busy: false,
+            shown: InstanceId::Default,
         }
     }
 }
@@ -863,6 +866,10 @@ impl Answered {
 pub enum Refused {
     /// Another program listens on this port; kanata could not.
     PortTaken(u16),
+    /// A keyboard's own kanata has this port (ADR 0029).
+    PortClaimed(u16),
+    /// A change is on trial: the port and the kanata program wait until it is kept or reverted (ADR 0029).
+    Pending,
 }
 
 impl Refused {
@@ -871,6 +878,8 @@ impl Refused {
     pub const fn message(&self) -> Message {
         match self {
             Self::PortTaken(port) => Message::PortTaken { port: *port },
+            Self::PortClaimed(port) => Message::PortClaimed { port: *port },
+            Self::Pending => Message::ClaimPending,
         }
     }
 }
@@ -894,6 +903,8 @@ pub struct KeyboardClaims {
     pub readable: bool,
     /// A claim, a release or a switch of a keyboard's preset is under way, or a start or stop.
     pub busy: bool,
+    /// The instance the window shows.
+    pub shown: InstanceId,
 }
 
 /// One keyboard of [`KeyboardClaims`].
@@ -922,6 +933,10 @@ pub struct OwnKanata {
     pub preset: Option<String>,
     /// It runs now.
     pub running: bool,
+    /// It failed: systemd gave up on it.
+    pub failed: bool,
+    /// Why its last start failed, while it does not run; the row offers to start it again.
+    pub problem: Option<Message>,
 }
 
 /// What the session tells the frontend.
