@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use kanata_gui_core::apply::RunningConfig;
 use kanata_gui_core::conflict::{Process, ProcessLister};
+use kanata_gui_core::devices::DeviceSource;
 use kanata_gui_core::kanata::locate::Located;
 use kanata_gui_core::kanata::tcp::fake::{Conn, Fake};
 use kanata_gui_core::kanata::tcp::{KanataLink, TcpLink, Timing};
@@ -71,6 +72,8 @@ pub struct World {
     pub access: Arc<FakeAccess>,
     /// The running processes; none until a test adds one.
     pub processes: Arc<FakeProcesses>,
+    /// The machine's keyboards; two until a test sets others.
+    pub keyboards: Arc<FakeKeyboards>,
     /// The config the fake kanata process was started with; unknown until a test sets one.
     pub running_config: Arc<Mutex<RunningConfig>>,
     /// What the search for kanata finds; a usable kanata until a test says otherwise.
@@ -94,6 +97,38 @@ impl FakeProcesses {
 impl ProcessLister for FakeProcesses {
     fn processes(&self) -> std::io::Result<Vec<Process>> {
         Ok(self.0.lock().unwrap().clone())
+    }
+}
+
+/// The keyboards of the machine, as a test sets them: a list, or a failure to read it.
+pub struct FakeKeyboards(Mutex<Option<Vec<String>>>);
+
+impl Default for FakeKeyboards {
+    fn default() -> Self {
+        Self(Mutex::new(Some(vec![
+            "AT Translated Set 2 keyboard".to_owned(),
+            "Keychron K2".to_owned(),
+        ])))
+    }
+}
+
+impl FakeKeyboards {
+    /// The keyboards from now on; `None` is a list that cannot be read.
+    ///
+    /// # Panics
+    /// When another thread panicked holding the lock.
+    pub fn set(&self, keyboards: Option<Vec<String>>) {
+        *self.0.lock().unwrap() = keyboards;
+    }
+}
+
+impl DeviceSource for FakeKeyboards {
+    fn keyboards(&self) -> std::io::Result<Vec<String>> {
+        self.0
+            .lock()
+            .unwrap()
+            .clone()
+            .ok_or_else(|| std::io::Error::other("the fake list cannot be read"))
     }
 }
 
@@ -239,6 +274,7 @@ impl World {
             layout: Arc::new(FakeLayout::default()),
             access: Arc::new(FakeAccess::default()),
             processes: Arc::new(FakeProcesses::default()),
+            keyboards: Arc::new(FakeKeyboards::default()),
             running_config: Arc::new(Mutex::new(RunningConfig::Unknown)),
             kanata: Arc::new(FakeKanata {
                 bundled: Mutex::new(None),
@@ -314,6 +350,7 @@ impl World {
                 Arc::new(move |verb| access.run(verb))
             },
             processes: self.processes.clone(),
+            keyboards: self.keyboards.clone(),
             running_config: {
                 let config = self.running_config.clone();
                 Arc::new(move |_pid| config.lock().unwrap().clone())

@@ -13,6 +13,7 @@ mod installation;
 mod instance;
 mod kanata;
 mod keyboard;
+mod preset_settings;
 mod presets;
 mod settings;
 mod undo;

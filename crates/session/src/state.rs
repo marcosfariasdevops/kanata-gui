@@ -758,6 +758,10 @@ pub enum Event {
     /// the changes or the settings change it, or a start ran another preset; the active preset is read at those times.
     /// Sent only when it differs from the one before.
     Keyboard(Box<KeyboardView>),
+    /// The settings of the preset the window shows, with the machine's keyboards (#31): once at start-up, after the keyboard
+    /// view, and whenever they change; `None` while there is no app preset to show. Changed with
+    /// [`crate::Session::set_unmapped_keys`] and the others; whether they can be changed now is [`Changes::editable`].
+    PresetSettings(Option<Box<crate::PresetSettings>>),
     /// A change to the active preset's layers was refused, and why: a name that is empty or another layer's, or a place
     /// that is the base layer's.
     LayerRefused(Message),
