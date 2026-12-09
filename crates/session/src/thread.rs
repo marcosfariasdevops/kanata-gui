@@ -9,9 +9,11 @@ use std::time::{Duration, Instant};
 use kanata_gui_core::activate::{self, Activated, Setup, activate};
 use kanata_gui_core::kanata::locate::Located;
 use kanata_gui_core::kanata::tcp::{self, KanataLink};
+use kanata_gui_core::keyboard::{KeyboardView, Mappings};
+use kanata_gui_core::layout::Layout as Geometry;
 use kanata_gui_core::service::{Service, ServiceError, Status, Systemd, SystemdError};
 use kanata_gui_core::settings::{Settings, Slot, State, WindowState};
-use kanata_gui_core::store::Store;
+use kanata_gui_core::store::{Loaded, Store};
 
 use crate::layout::{Found, Layout};
 use crate::parts::Parts;
@@ -85,6 +87,13 @@ struct Runner<S, E> {
     published: Option<KanataState>,
     /// What the layout source said at the last poll; the layout is published when it changes.
     layout: Option<Found>,
+    /// The layout published last, whose labels the keyboard view shows.
+    labels: Option<Layout>,
+    /// The active preset as it was last read: what the keyboard view shows the actions of.
+    preset: Option<Loaded>,
+    /// The keyboard view sent last, and whether what it is made of changed since.
+    keyboard: Option<KeyboardView>,
+    keyboard_stale: bool,
     link: Option<LinkHandle>,
     generation: u64,
     polled: Instant,
@@ -128,6 +137,10 @@ where
             state: KanataState::default(),
             published: None,
             layout: None,
+            labels: None,
+            preset: None,
+            keyboard: None,
+            keyboard_stale: true,
             link: None,
             generation: 0,
             polled: Instant::now(),
@@ -161,7 +174,9 @@ where
             (self.emit)(Event::SettingsProblem(problem.clone()));
         }
         (self.emit)(Event::Settings(self.settings.value().clone()));
+        self.read_preset();
         self.watch_layout(true);
+        self.publish_keyboard();
         if let Some(window) = &self.window {
             (self.emit)(Event::Window(Order::Restore(*window.value())));
         }
@@ -178,6 +193,7 @@ where
                 self.watch_layout(false);
             }
             self.publish();
+            self.publish_keyboard();
         }
     }
 
@@ -185,8 +201,50 @@ where
     fn watch_layout(&mut self, first: bool) {
         let found = self.parts.layout.active();
         if first || found != self.layout {
-            (self.emit)(Event::Layout(Box::new(Layout::resolve(found.as_ref()))));
+            let layout = Layout::resolve(found.as_ref());
+            (self.emit)(Event::Layout(Box::new(layout.clone())));
+            self.labels = Some(layout);
             self.layout = found;
+            self.keyboard_stale = true;
+        }
+    }
+
+    /// Reads the active preset again: the one a start would run. A store that cannot be read, or holds no preset the app
+    /// can read, leaves none, and the view shows every key as its cap says, as the default preset would.
+    fn read_preset(&mut self) {
+        let wanted = self.remembered.value().active_preset.clone();
+        self.preset = Store::open(&self.parts.dirs.config).ok().and_then(|store| {
+            let name = store.resolve_active(wanted.as_deref()).ok()??;
+            store.load(&name).ok()
+        });
+        self.keyboard_stale = true;
+    }
+
+    /// Sends the keyboard view when what it is made of changed and the view with it.
+    fn publish_keyboard(&mut self) {
+        if !self.keyboard_stale {
+            return;
+        }
+        let Some(labels) = &self.labels else {
+            return;
+        };
+        self.keyboard_stale = false;
+        let chosen = self.settings.value().layout;
+        let (geometry, mappings) = match &self.preset {
+            Some(Loaded::App(preset)) => (
+                preset.layout,
+                Mappings::Preset {
+                    preset,
+                    live_layer: self.state.layer.as_deref(),
+                },
+            ),
+            Some(Loaded::Text(_)) => (chosen, Mappings::Text),
+            None => (chosen, Mappings::Identity),
+        };
+        let view = KeyboardView::new(&Geometry::builtin(geometry), &labels.labels, mappings);
+        if self.keyboard.as_ref() != Some(&view) {
+            self.keyboard = Some(view.clone());
+            (self.emit)(Event::Keyboard(Box::new(view)));
         }
     }
 
@@ -203,6 +261,7 @@ where
             (self.emit)(Event::SettingsProblem(problem));
         }
         (self.emit)(Event::Settings(self.settings.value().clone()));
+        self.read_preset();
     }
 
     /// Remembers the preset a start ran.
@@ -251,6 +310,7 @@ where
                 self.state.busy = false;
                 let result = result.map(|(activated, link)| {
                     self.remember(&activated.preset);
+                    self.read_preset();
                     self.adopt(link);
                     self.state.link = Link::Connected {
                         version: activated.version.clone(),
@@ -475,6 +535,9 @@ where
     /// Sends kanata's state when it changed since it was last sent.
     fn publish(&mut self) {
         if self.published.as_ref() != Some(&self.state) {
+            if self.published.as_ref().map(|p| &p.layer) != Some(&self.state.layer) {
+                self.keyboard_stale = true;
+            }
             self.published = Some(self.state.clone());
             (self.emit)(Event::Kanata(self.state.clone()));
         }
