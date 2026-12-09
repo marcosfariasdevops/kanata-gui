@@ -140,8 +140,21 @@ fn outside_the_window() -> Vec<Message> {
 }
 
 /// What the app says of the keyboard access and of a run of the setup helper.
-fn the_setup() -> [Message; 9] {
+fn the_setup() -> [Message; 20] {
     [
+        Message::PageSetup,
+        Message::GoSetup,
+        Message::UndoButton,
+        Message::UndoTitle,
+        Message::UndoQuestion,
+        Message::UndoConfirm,
+        Message::UndoDeleteData,
+        Message::UndoUnitRemoved,
+        Message::UndoDataKept,
+        Message::UndoDataDeleted,
+        Message::UndoDataFailed {
+            detail: "denied".to_owned(),
+        },
         Message::AccessNeeded,
         Message::AccessNeedsRelogin,
         Message::SetupAdded,
@@ -157,12 +170,15 @@ fn the_setup() -> [Message; 9] {
 }
 
 /// What the app says where it runs in a Flatpak.
-fn in_a_flatpak() -> [Message; 2] {
+fn in_a_flatpak() -> [Message; 3] {
     [
         Message::JournalOnHost {
             command: "journalctl --user -u x".to_owned(),
         },
         Message::SetupOnHost {
+            commands: "sudo a\nsudo b".to_owned(),
+        },
+        Message::SetupRemovalOnHost {
             commands: "sudo a\nsudo b".to_owned(),
         },
     ]

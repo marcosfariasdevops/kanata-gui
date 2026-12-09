@@ -145,6 +145,11 @@ impl Headless {
         self.session.remove_access();
     }
 
+    /// The user asked to undo the setup, keeping or deleting the presets and settings.
+    pub fn undo_setup(&self, delete_data: bool) {
+        self.session.undo_setup(delete_data);
+    }
+
     /// The user changed the settings.
     pub fn change_settings(&self, settings: Settings) {
         self.session.change_settings(settings);

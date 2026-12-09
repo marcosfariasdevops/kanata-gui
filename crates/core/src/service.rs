@@ -616,6 +616,23 @@ impl<S: Systemd> Service<S> {
             .action(Scope::User, Action::Disable, UNIT_NAME)?)
     }
 
+    /// Takes our unit out of the account: stops and disables it, deletes its file and reloads systemd, so that it is
+    /// not loaded any more. A unit that is not installed is already out, and the call is a no-op.
+    ///
+    /// # Errors
+    /// The systemd failure, or a unit file that cannot be deleted.
+    pub fn uninstall(&self) -> Result<(), ServiceError> {
+        self.stop()?;
+        self.disable()?;
+        match fs::remove_file(self.unit_path()) {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.into()),
+        }
+        self.systemd.daemon_reload(Scope::User)?;
+        Ok(())
+    }
+
     /// The directory of the unit file.
     #[must_use]
     pub fn unit_dir(&self) -> &Path {
@@ -774,6 +791,25 @@ mod tests {
         assert!(!svc.is_enabled().unwrap());
         svc.restart(&spec(21000), &OK).unwrap();
         assert_eq!(svc.status().unwrap(), Status::Running);
+    }
+
+    #[test]
+    fn uninstall_stops_disables_deletes_the_file_and_reloads() {
+        let rig = Rig::new("uninstall");
+        let svc = rig.service();
+        svc.enable(&spec(21000)).unwrap();
+        svc.start(&spec(21000), &OK).unwrap();
+        assert!(svc.unit_path().exists());
+        rig.fake.clear_calls();
+        svc.uninstall().unwrap();
+        assert_eq!(svc.status().unwrap(), Status::NotInstalled);
+        assert!(!svc.unit_path().exists());
+        let calls = rig.fake.calls();
+        let at = |what: &str| calls.iter().position(|c| c.ends_with(what)).unwrap();
+        assert!(at("stop kanata-gui-kanata.service") < at("disable kanata-gui-kanata.service"));
+        assert!(at("disable kanata-gui-kanata.service") < at("daemon-reload"));
+        // nothing left to take out: still a success
+        svc.uninstall().unwrap();
     }
 
     #[test]

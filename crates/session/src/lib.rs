@@ -42,8 +42,8 @@ pub use layout::{
 };
 pub use parts::{Connect, Dirs, Parts};
 pub use state::{
-    Access, Event, KanataState, KanataWords, Link, Notice, Offer, Order, QuitNote, Severity,
-    StartError, StopError, Unit,
+    Access, Data, Event, KanataState, KanataWords, Link, Notice, Offer, Order, QuitNote, Severity,
+    StartError, StopError, Undone, Unit,
 };
 use thread::Input;
 
@@ -119,6 +119,14 @@ impl Session {
     /// stay, and this session keeps them until the user logs out.
     pub fn remove_access(&self) {
         self.send(Input::Setup(Verb::Remove));
+    }
+
+    /// Undo the setup of this user's account ([ADR 0014](../../../docs/adr/0014-privileged-setup.md)): stop, disable and
+    /// delete kanata's unit, delete the presets and settings when `delete_data` (they are kept otherwise), and take the
+    /// user out of the groups as [`Session::remove_access`] does. The steps run one after the other, whatever the one
+    /// before ended with, and the end is [`Event::Undone`]. Ignored while a start, a stop or a setup is under way.
+    pub fn undo_setup(&self, delete_data: bool) {
+        self.send(Input::Undo { delete_data });
     }
 
     /// Make `settings` the settings. They are written when they differ from the current ones, and not at all to a
