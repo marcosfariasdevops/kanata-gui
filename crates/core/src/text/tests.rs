@@ -48,6 +48,12 @@ fn the_presets() -> Vec<Message> {
     let s = |text: &str| text.to_owned();
     vec![
         Message::PresetNewName,
+        Message::TemplateCapsEscCtrl,
+        Message::TemplateCapsEscCtrlAbout,
+        Message::TemplateHomeRowMods,
+        Message::TemplateHomeRowModsAbout,
+        Message::TemplateNavigationLayer,
+        Message::TemplateNavigationLayerAbout,
         Message::PresetCopyName { name: s("work") },
         Message::PresetTooNew,
         Message::PresetUnreadable {
