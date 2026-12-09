@@ -14,6 +14,7 @@
 /// Fakes for the tests of the session and of a frontend; no release build enables the `fake` feature.
 #[cfg(any(test, feature = "fake"))]
 pub mod fake;
+mod layout;
 mod parts;
 mod state;
 #[cfg(test)]
@@ -26,6 +27,7 @@ use std::sync::mpsc::{Sender, channel};
 /// What a start that worked reports: the preset, kanata's version and its layer.
 pub use kanata_gui_core::activate::Activated;
 pub use kanata_gui_core::settings::{Problem, Settings};
+pub use layout::{Chain, Found, Layout, LayoutSource, Source};
 pub use parts::{Connect, Dirs, Parts};
 pub use state::{
     Event, KanataState, KanataWords, Link, Offer, Order, QuitNote, StartError, StopError, Unit,

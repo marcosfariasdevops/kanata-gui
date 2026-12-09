@@ -10,7 +10,7 @@ use std::collections::HashSet;
 
 /// The layouts that ship with the app.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "kebab-case")]
 pub enum LayoutId {
     /// 104 keys.
     Ansi,
@@ -18,16 +18,47 @@ pub enum LayoutId {
     Iso,
     /// 107 keys: ISO plus the Brazilian `/ ?` key and the numpad comma.
     Abnt2,
+    /// ANSI without the numpad: 87 keys.
+    AnsiTkl,
+    /// ISO without the numpad: 88 keys.
+    IsoTkl,
+    /// ABNT2 without the numpad: 89 keys.
+    Abnt2Tkl,
+    /// ANSI 60%: 61 keys. No function row, navigation block or numpad; Esc takes the grave key's place.
+    #[serde(rename = "ansi-60")]
+    Ansi60,
+    /// ISO 60%: 62 keys, laid out like [`LayoutId::Ansi60`].
+    #[serde(rename = "iso-60")]
+    Iso60,
+    /// ABNT2 60%: 63 keys, laid out like [`LayoutId::Ansi60`].
+    #[serde(rename = "abnt2-60")]
+    Abnt260,
 }
 
 impl LayoutId {
-    pub const ALL: [LayoutId; 3] = [LayoutId::Ansi, LayoutId::Iso, LayoutId::Abnt2];
+    pub const ALL: [LayoutId; 9] = [
+        LayoutId::Ansi,
+        LayoutId::Iso,
+        LayoutId::Abnt2,
+        LayoutId::AnsiTkl,
+        LayoutId::IsoTkl,
+        LayoutId::Abnt2Tkl,
+        LayoutId::Ansi60,
+        LayoutId::Iso60,
+        LayoutId::Abnt260,
+    ];
 
     fn json(self) -> &'static str {
         match self {
             LayoutId::Ansi => include_str!("../layouts/ansi.json"),
             LayoutId::Iso => include_str!("../layouts/iso.json"),
             LayoutId::Abnt2 => include_str!("../layouts/abnt2.json"),
+            LayoutId::AnsiTkl => include_str!("../layouts/ansi-tkl.json"),
+            LayoutId::IsoTkl => include_str!("../layouts/iso-tkl.json"),
+            LayoutId::Abnt2Tkl => include_str!("../layouts/abnt2-tkl.json"),
+            LayoutId::Ansi60 => include_str!("../layouts/ansi-60.json"),
+            LayoutId::Iso60 => include_str!("../layouts/iso-60.json"),
+            LayoutId::Abnt260 => include_str!("../layouts/abnt2-60.json"),
         }
     }
 }
@@ -204,7 +235,40 @@ mod tests {
     #[test]
     fn full_size_key_counts() {
         let counts: Vec<usize> = all().map(|(_, l)| l.keys.len()).collect();
-        assert_eq!(counts, [104, 105, 107]);
+        assert_eq!(counts, [104, 105, 107, 87, 88, 89, 61, 62, 63]);
+    }
+
+    #[test]
+    fn tkl_is_the_full_size_without_the_numpad() {
+        use LayoutId::{Abnt2, Abnt2Tkl, Ansi, AnsiTkl, Iso, IsoTkl};
+        for (full, tkl) in [(Ansi, AnsiTkl), (Iso, IsoTkl), (Abnt2, Abnt2Tkl)] {
+            let want: Vec<_> = Layout::builtin(full)
+                .keys
+                .into_iter()
+                .filter(|k| k.x < 18.5)
+                .collect();
+            assert_eq!(Layout::builtin(tkl).keys, want, "{tkl:?}");
+        }
+    }
+
+    #[test]
+    fn sixty_percent_has_five_rows_and_esc_first() {
+        for id in [LayoutId::Ansi60, LayoutId::Iso60, LayoutId::Abnt260] {
+            let l = Layout::builtin(id);
+            let first = &l.keys[0];
+            assert_eq!((first.code, first.x, first.y), (1, 0.0, 0.0), "{id:?}");
+            assert!(
+                l.keys.iter().all(|k| k.y < 5.0 && k.x + k.w <= 15.0),
+                "{id:?}"
+            );
+            // no grave (41), function row, navigation block or numpad
+            let codes: Vec<u16> = l.keys.iter().map(|k| k.code).collect();
+            for gone in [41, 59, 87, 99, 110, 111, 103, 105, 69, 82] {
+                assert!(!codes.contains(&gone), "{id:?} has {gone}");
+            }
+            let y_max = l.keys.iter().map(|k| k.y).fold(0.0, f32::max);
+            assert_eq!(y_max, 4.0, "{id:?}");
+        }
     }
 
     #[test]

@@ -1,8 +1,9 @@
 //! Finding the kanata binary to run and refusing one that is too old.
 //!
 //! The search is an ordered list of [`Candidate`] sources built from plain values (the `PATH` string and the home
-//! directory), never from the process environment, so tests use temp dirs holding fake binaries. The bundled binary
-//! and the pinned download join later by adding a source to [`candidates`].
+//! directory), never from the process environment, so tests use temp dirs holding fake binaries. The order is the
+//! binary the settings name (and only that one), then the bundled kanata, then `PATH` and `~/.cargo/bin`; the pinned
+//! download joins later by adding a source to [`candidates`].
 //!
 //! Version: `kanata --version` prints `kanata 1.12.0`. The TCP `Hello` check of a running kanata is separate (#11).
 //!
@@ -117,6 +118,8 @@ pub enum Origin {
     CargoBin,
     /// The binary the settings name.
     Setting,
+    /// The kanata the package installs (ADR 0015), at a path the build fixes.
+    Bundled,
 }
 
 /// One place a kanata binary may be.
@@ -126,9 +129,24 @@ pub struct Candidate {
     pub path: PathBuf,
 }
 
-/// The ordered places to look: every `PATH` entry, then `~/.cargo/bin`.
+/// The ordered places to look: the binary the settings name, the bundled one, every `PATH` entry, then
+/// `~/.cargo/bin`. [`locate`] consults nothing after a `Setting` candidate: a binary the user chose is used or
+/// reported, never replaced behind their back.
 #[must_use]
-pub fn candidates(path_var: &OsStr, home: Option<&Path>) -> Vec<Candidate> {
+pub fn candidates(
+    path_var: &OsStr,
+    home: Option<&Path>,
+    setting: Option<&Path>,
+    bundled: Option<&Path>,
+) -> Vec<Candidate> {
+    let chosen = setting.map(|path| Candidate {
+        origin: Origin::Setting,
+        path: path.to_owned(),
+    });
+    let bundled = bundled.map(|path| Candidate {
+        origin: Origin::Bundled,
+        path: path.to_owned(),
+    });
     let on_path = std::env::split_paths(path_var)
         .filter(|dir| !dir.as_os_str().is_empty())
         .map(|dir| Candidate {
@@ -139,7 +157,12 @@ pub fn candidates(path_var: &OsStr, home: Option<&Path>) -> Vec<Candidate> {
         origin: Origin::CargoBin,
         path: home.join(".cargo/bin/kanata"),
     });
-    on_path.chain(cargo).collect()
+    chosen
+        .into_iter()
+        .chain(bundled)
+        .chain(on_path)
+        .chain(cargo)
+        .collect()
 }
 
 /// What the search found, for the UI to show.
@@ -152,6 +175,9 @@ pub enum Located {
         path: PathBuf,
         version: Version,
         tcp_server: bool,
+        /// Why the bundled kanata was passed over (missing, too old, broken) when this one is another; the UI
+        /// reports the broken installation.
+        bundled_problem: Option<String>,
     },
     /// A kanata older than `minimum`.
     TooOld {
@@ -166,8 +192,10 @@ pub enum Located {
 /// How long `kanata --version` or `--help` may take before the binary counts as broken.
 const RUN_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// Checks the candidates in order and returns the first usable kanata. When none is usable, the first problem found
-/// (too old, broken) is returned, so a stale binary is reported rather than hidden; with no binary at all, `NotFound`.
+/// Checks the candidates in order and returns the first usable kanata. When none is usable, the bundled kanata's
+/// problem comes first and then the first other one (too old, broken), so a stale binary is reported rather than
+/// hidden; with no binary at all, `NotFound`. A bundled kanata that is missing, too old or broken is a broken
+/// installation: it is returned as `Broken`, or kept in `bundled_problem` when a later candidate is usable.
 ///
 /// This blocks while it runs the candidates (up to a few seconds each): call it off the UI thread.
 #[must_use]
@@ -177,16 +205,80 @@ pub fn locate(candidates: &[Candidate], minimum: &Version) -> Located {
 
 fn locate_with_timeout(candidates: &[Candidate], minimum: &Version, timeout: Duration) -> Located {
     let mut first_problem = None;
-    for candidate in candidates.iter().filter(|c| is_executable(&c.path)) {
+    let mut bundled_problem: Option<Located> = None;
+    for candidate in candidates {
+        let bundled = candidate.origin == Origin::Bundled;
+        if !is_executable(&candidate.path) {
+            if bundled {
+                bundled_problem = Some(Located::Broken {
+                    path: candidate.path.clone(),
+                    reason: "the bundled kanata is missing".to_owned(),
+                });
+            } else if candidate.origin == Origin::Setting {
+                return Located::NotFound {
+                    searched: vec![candidate.path.clone()],
+                };
+            }
+            continue;
+        }
         let result = inspect(&candidate.path, minimum, timeout);
-        if matches!(result, Located::Found { .. }) {
+        if candidate.origin == Origin::Setting {
             return result;
         }
-        first_problem.get_or_insert(result);
+        match result {
+            Located::Found {
+                path,
+                version,
+                tcp_server,
+                ..
+            } => {
+                return Located::Found {
+                    path,
+                    version,
+                    tcp_server,
+                    bundled_problem: bundled_problem.map(Located::describe),
+                };
+            }
+            problem if bundled => bundled_problem = Some(problem.into_broken_install()),
+            problem => {
+                first_problem.get_or_insert(problem);
+            }
+        }
     }
-    first_problem.unwrap_or_else(|| Located::NotFound {
-        searched: candidates.iter().map(|c| c.path.clone()).collect(),
-    })
+    bundled_problem
+        .or(first_problem)
+        .unwrap_or_else(|| Located::NotFound {
+            searched: candidates.iter().map(|c| c.path.clone()).collect(),
+        })
+}
+
+impl Located {
+    /// A bundled kanata's problem as the broken installation it is.
+    fn into_broken_install(self) -> Self {
+        match self {
+            Self::TooOld {
+                path,
+                version,
+                minimum,
+            } => Self::Broken {
+                path,
+                reason: format!("the bundled kanata is {version}, older than {minimum}"),
+            },
+            Self::Broken { path, reason } => Self::Broken {
+                path,
+                reason: format!("the bundled kanata is broken: {reason}"),
+            },
+            other => other,
+        }
+    }
+
+    /// The problem of a `Broken` result, in words.
+    fn describe(self) -> String {
+        match self {
+            Self::Broken { path, reason } => format!("{}: {reason}", path.display()),
+            other => format!("{other:?}"),
+        }
+    }
 }
 
 /// A cheap filter on the mode bits. A file the user cannot run (wrong owner, no exec for them, noexec mount) passes
@@ -222,6 +314,7 @@ fn inspect(path: &Path, minimum: &Version, timeout: Duration) -> Located {
             path: path.to_path_buf(),
             version,
             tcp_server: help.contains("--port"),
+            bundled_problem: None,
         },
         Err(reason) => broken(reason),
     }
@@ -345,7 +438,14 @@ mod tests {
 
     fn search(dir: &Dir) -> Vec<Candidate> {
         let path = std::env::join_paths([dir.0.join("bin"), dir.0.join("other")]).unwrap();
-        candidates(&path, Some(&dir.0.join("home")))
+        candidates(&path, Some(&dir.0.join("home")), None, None)
+    }
+
+    /// The default search plus a bundled kanata at `bundled/kanata` and, when given, a chosen one.
+    fn search_with(dir: &Dir, setting: Option<&Path>) -> Vec<Candidate> {
+        let path = std::env::join_paths([dir.0.join("bin")]).unwrap();
+        let bundled = dir.0.join("bundled/kanata");
+        candidates(&path, Some(&dir.0.join("home")), setting, Some(&bundled))
     }
 
     #[test]
@@ -410,7 +510,7 @@ mod tests {
 
     #[test]
     fn candidates_are_path_entries_then_cargo_bin() {
-        let list = candidates(OsStr::new("/a::/b"), Some(Path::new("/home/u")));
+        let list = candidates(OsStr::new("/a::/b"), Some(Path::new("/home/u")), None, None);
         let paths: Vec<_> = list.iter().map(|c| c.path.to_str().unwrap()).collect();
         assert_eq!(
             paths,
@@ -418,7 +518,138 @@ mod tests {
         );
         assert_eq!(list[0].origin, Origin::Path);
         assert_eq!(list[2].origin, Origin::CargoBin);
-        assert_eq!(candidates(OsStr::new(""), None), []);
+        assert_eq!(candidates(OsStr::new(""), None, None, None), []);
+    }
+
+    #[test]
+    fn candidates_are_setting_then_bundled_then_path() {
+        let list = candidates(
+            OsStr::new("/a"),
+            Some(Path::new("/home/u")),
+            Some(Path::new("/mine/kanata")),
+            Some(Path::new("/usr/libexec/kanata-gui/kanata")),
+        );
+        let origins: Vec<_> = list.iter().map(|c| c.origin).collect();
+        assert_eq!(
+            origins,
+            [
+                Origin::Setting,
+                Origin::Bundled,
+                Origin::Path,
+                Origin::CargoBin
+            ]
+        );
+        assert_eq!(list[1].path, Path::new("/usr/libexec/kanata-gui/kanata"));
+    }
+
+    #[test]
+    fn bundled_is_preferred_over_path() {
+        let dir = Dir::new();
+        dir.fake("bin/kanata", "kanata 1.13.0", HELP_TCP);
+        let bundled = dir.fake("bundled/kanata", "kanata 1.12.0", HELP_TCP);
+        assert_eq!(
+            locate(&search_with(&dir, None), &v(1, 12, 0)),
+            Located::Found {
+                path: bundled,
+                version: v(1, 12, 0),
+                tcp_server: true,
+                bundled_problem: None
+            }
+        );
+    }
+
+    #[test]
+    fn the_users_choice_is_preferred_over_bundled() {
+        let dir = Dir::new();
+        dir.fake("bundled/kanata", "kanata 1.12.0", HELP_TCP);
+        let mine = dir.fake("mine/kanata", "kanata 1.13.0", HELP_TCP);
+        let Located::Found { path, .. } = locate(&search_with(&dir, Some(&mine)), &v(1, 12, 0))
+        else {
+            panic!("expected Found");
+        };
+        assert_eq!(path, mine);
+    }
+
+    #[test]
+    fn a_broken_choice_is_not_replaced_by_bundled() {
+        let dir = Dir::new();
+        dir.fake("bundled/kanata", "kanata 1.12.0", HELP_TCP);
+        let mine = dir.fake("mine/kanata", "kanata 1.10.0", HELP_TCP);
+        assert!(matches!(
+            locate(&search_with(&dir, Some(&mine)), &v(1, 12, 0)),
+            Located::TooOld { .. }
+        ));
+        let gone = dir.0.join("gone/kanata");
+        assert_eq!(
+            locate(&search_with(&dir, Some(&gone)), &v(1, 12, 0)),
+            Located::NotFound {
+                searched: vec![gone]
+            }
+        );
+    }
+
+    #[test]
+    fn missing_bundled_falls_back_to_path_and_is_reported() {
+        let dir = Dir::new();
+        let path = dir.fake("bin/kanata", "kanata 1.12.0", HELP_TCP);
+        let Located::Found {
+            path: found,
+            bundled_problem,
+            ..
+        } = locate(&search_with(&dir, None), &v(1, 12, 0))
+        else {
+            panic!("expected Found");
+        };
+        assert_eq!(found, path);
+        let problem = bundled_problem.unwrap();
+        assert!(problem.contains("bundled/kanata"), "{problem}");
+        assert!(problem.contains("missing"), "{problem}");
+    }
+
+    #[test]
+    fn missing_bundled_and_nothing_else_is_a_broken_installation() {
+        let dir = Dir::new();
+        let Located::Broken { path, reason } = locate(&search_with(&dir, None), &v(1, 12, 0))
+        else {
+            panic!("expected Broken");
+        };
+        assert_eq!(path, dir.0.join("bundled/kanata"));
+        assert!(reason.contains("missing"), "{reason}");
+    }
+
+    #[test]
+    fn too_old_bundled_is_a_broken_installation() {
+        let dir = Dir::new();
+        let bundled = dir.fake("bundled/kanata", "kanata 1.10.1", HELP_TCP);
+        let Located::Broken { path, reason } = locate(&search_with(&dir, None), &v(1, 12, 0))
+        else {
+            panic!("expected Broken");
+        };
+        assert_eq!(path, bundled);
+        assert!(reason.contains("1.10.1"), "{reason}");
+        // An older one on PATH does not hide it.
+        dir.fake("bin/kanata", "kanata 1.9.0", HELP_TCP);
+        assert!(matches!(
+            locate(&search_with(&dir, None), &v(1, 12, 0)),
+            Located::Broken { .. }
+        ));
+    }
+
+    #[test]
+    fn too_old_bundled_with_a_good_path_kanata_is_reported() {
+        let dir = Dir::new();
+        dir.fake("bundled/kanata", "kanata 1.10.1", HELP_TCP);
+        let path = dir.fake("bin/kanata", "kanata 1.12.0", HELP_TCP);
+        let Located::Found {
+            path: found,
+            bundled_problem,
+            ..
+        } = locate(&search_with(&dir, None), &v(1, 12, 0))
+        else {
+            panic!("expected Found");
+        };
+        assert_eq!(found, path);
+        assert!(bundled_problem.unwrap().contains("1.10.1"));
     }
 
     #[test]
@@ -430,7 +661,8 @@ mod tests {
             Located::Found {
                 path,
                 version: v(1, 12, 0),
-                tcp_server: true
+                tcp_server: true,
+                bundled_problem: None
             }
         );
     }
@@ -444,7 +676,8 @@ mod tests {
             Located::Found {
                 path,
                 version: v(1, 13, 1),
-                tcp_server: true
+                tcp_server: true,
+                bundled_problem: None
             }
         );
     }
@@ -508,7 +741,8 @@ mod tests {
             Located::Found {
                 path,
                 version: v(1, 12, 0),
-                tcp_server: false
+                tcp_server: false,
+                bundled_problem: None
             }
         );
     }

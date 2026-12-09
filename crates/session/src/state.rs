@@ -345,4 +345,7 @@ pub enum Event {
     /// A settings or state file cannot be trusted, or could not be written; the file's path is in the problem. Sent
     /// at start-up for a file that cannot be trusted, and after a change or a start whose write failed.
     SettingsProblem(Problem),
+    /// The active keyboard layout and what its keys type: once at start-up, after the settings, and whenever the
+    /// source's answer changes. The source is [`crate::Source::Fallback`] when none answered.
+    Layout(Box<crate::Layout>),
 }

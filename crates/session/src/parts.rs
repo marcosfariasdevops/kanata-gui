@@ -8,11 +8,19 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::{Chain, LayoutSource};
 use kanata_gui_core::about;
-use kanata_gui_core::kanata::locate::{Candidate, Located, Origin, Version, candidates, locate};
+use kanata_gui_core::kanata::locate::{Located, Version, candidates, locate};
 use kanata_gui_core::kanata::tcp::{KanataLink, TcpLink, Timing};
 use kanata_gui_core::service::systemctl::Systemctl;
 use kanata_gui_core::service::{UinputAccess, default_port, uinput_access};
+
+/// Where the package installs the bundled kanata ([ADR 0015](../../../docs/adr/0015-packaging.md)). A build for
+/// another prefix, or a Flatpak, sets `KANATA_GUI_BUNDLED_KANATA` when it compiles this crate.
+pub const BUNDLED_KANATA: &str = match option_env!("KANATA_GUI_BUNDLED_KANATA") {
+    Some(path) => path,
+    None => "/usr/libexec/kanata-gui/kanata",
+};
 
 /// Finds the kanata binary to run, given the one the settings name, if any.
 pub type Find = Arc<dyn Fn(Option<&Path>) -> Located + Send + Sync>;
@@ -63,6 +71,8 @@ pub struct Parts<S> {
     /// Whether this login session can use /dev/uinput; read on a start.
     pub uinput: Arc<dyn Fn() -> UinputAccess + Send + Sync>,
     pub dirs: Dirs,
+    /// The active keyboard layout; read on every poll.
+    pub layout: Arc<dyn LayoutSource>,
     /// The TCP port kanata listens on, on 127.0.0.1, while the settings name none.
     pub default_port: u16,
     /// How often the unit is polled.
@@ -81,7 +91,7 @@ pub const WAIT: Duration = Duration::from_secs(15);
 pub const JOURNAL_LINES: usize = 10;
 
 impl Parts<Systemctl> {
-    /// `systemctl --user`, a real TCP link, the kanata on `PATH` or in `~/.cargo/bin`, the user's XDG directories
+    /// `systemctl --user`, a real TCP link, the chosen kanata, the bundled one ([`BUNDLED_KANATA`]) or the one on `PATH` or in `~/.cargo/bin`, the user's XDG directories
     /// and default port. The port, the binary and the layout come from the settings.
     #[must_use]
     pub fn system() -> Self {
@@ -101,18 +111,18 @@ impl Parts<Systemctl> {
                 ))
             }),
             kanata: Arc::new(move |chosen| {
-                let found = if let Some(path) = chosen {
-                    vec![Candidate {
-                        origin: Origin::Setting,
-                        path: path.to_owned(),
-                    }]
-                } else {
-                    candidates(&env::var_os("PATH").unwrap_or_default(), Some(&home))
-                };
+                let found = candidates(
+                    &env::var_os("PATH").unwrap_or_default(),
+                    Some(&home),
+                    chosen,
+                    Some(Path::new(BUNDLED_KANATA)),
+                );
                 locate(&found, &Version::minimum())
             }),
             uinput: Arc::new(system_uinput),
             dirs,
+            // why: the D-Bus sources of ADR 0013 are not written yet (#126), so the labels follow core's fallback
+            layout: Arc::new(Chain(Vec::new())),
             default_port: default_port(uid(&proc_status)),
             tick: TICK,
             wait: WAIT,
