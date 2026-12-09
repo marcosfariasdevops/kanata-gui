@@ -392,6 +392,26 @@ fn outside_the_window() -> Vec<Message> {
             detail: "no".to_owned(),
         },
         Message::InstancePort { port: 21_001 },
+        Message::InstanceDefault,
+        Message::TextPresetClaimed,
+        Message::ClaimPending,
+        Message::ClaimBusy,
+        Message::ClaimTextPreset,
+        Message::InstanceChanges,
+        Message::ListSeparator,
+        Message::KeyboardInterrupted,
+        Message::InstanceStartFailed {
+            detail: "no".to_owned(),
+        },
+        Message::NoFreePort { first: 21_001 },
+        Message::PortMoved {
+            name: "K2".to_owned(),
+            port: 21_002,
+        },
+        Message::PortClaimed { port: 21_001 },
+        Message::PresetRunsOnKeyboard {
+            name: "work".to_owned(),
+        },
     ]);
     all.extend(the_setup());
     all

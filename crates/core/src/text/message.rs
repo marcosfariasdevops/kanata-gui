@@ -1315,16 +1315,8 @@ impl Message {
             Self::ClaimsTitle,
             Self::ClaimsIntro,
             Self::ClaimKeyboard,
-            Self::InstanceDefault,
             Self::LabelKeyboardPreset,
-            Self::TextPresetClaimed,
-            Self::ClaimPending,
-            Self::ClaimBusy,
-            Self::ClaimTextPreset,
-            Self::InstanceChanges,
             Self::LabelShownInstance,
-            Self::ListSeparator,
-            Self::KeyboardInterrupted,
             Self::InstanceStartAgain,
         ]
     }
