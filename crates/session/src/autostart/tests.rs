@@ -37,6 +37,7 @@ fn the_file_seam_writes_and_removes_the_file_and_reads_it_back() {
         &BusAddress::Address("unix:path=/nonexistent".to_owned()),
         &autostart_dir,
         APP,
+        false,
     );
     let file = autostart::file_path(&autostart_dir, APP);
     assert_eq!(seam.autostart.state(), AutostartState::Disabled);

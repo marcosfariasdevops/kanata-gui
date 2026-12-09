@@ -714,10 +714,18 @@ where
         };
         match self.presence {
             Presence::Shown => {}
-            Presence::Waiting(_) if host => self.presence = Presence::Hidden,
-            Presence::Waiting(until) if Instant::now() < until => {}
-            Presence::Waiting(_) | Presence::Hidden if !host => self.show_window(),
-            Presence::Waiting(_) | Presence::Hidden => {}
+            Presence::Waiting(until) => {
+                if host {
+                    self.presence = Presence::Hidden;
+                } else if Instant::now() >= until {
+                    self.show_window();
+                }
+            }
+            Presence::Hidden => {
+                if !host {
+                    self.show_window();
+                }
+            }
         }
     }
 
