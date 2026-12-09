@@ -7,11 +7,14 @@ use core::pin::Pin;
 
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{
-    QByteArray, QHash, QHashPair_i32_QByteArray, QList, QModelIndex, QString, QVariant,
+    QByteArray, QHash, QHashPair_i32_QByteArray, QList, QModelIndex, QString, QStringList, QVariant,
 };
 use kanata_gui_core::defcfg_options::{self, DefcfgOptions, DetectMode, RepeatRate};
 use kanata_gui_core::text::Message;
-use kanata_gui_session::{ChordChange, Event, KeyboardRow, MouseTimings, TapHoldTimings};
+use kanata_gui_session::{
+    ChordChange, Event, KeyboardRow, MouseTimings, SequenceChange, SequenceInputMode,
+    TapHoldTimings,
+};
 
 use crate::hub;
 use crate::text::qt;
@@ -27,6 +30,8 @@ mod ffi {
     unsafe extern "C++" {
         include!("cxx-qt-lib/qstring.h");
         type QString = cxx_qt_lib::QString;
+        include!("cxx-qt-lib/qstringlist.h");
+        type QStringList = cxx_qt_lib::QStringList;
         include!("cxx-qt-lib/qmodelindex.h");
         type QModelIndex = cxx_qt_lib::QModelIndex;
         include!("cxx-qt-lib/qvariant.h");
@@ -46,7 +51,8 @@ mod ffi {
         /// there is an app preset to show; `processUnmappedKeys` and `unmappedForced` (a tap-hold needs it on) are its
         /// setting, `tapTimeout` and `holdTimeout` the timings of its tap-holds, and `unreadable` says the list of
         /// keyboards could not be read. `chordsMinIdle` is the chords' idle time (#43) and `concurrentTapHold` whether
-        /// the preset's chords lock concurrent-tap-hold on. The rest are the page's words.
+        /// the preset's chords lock concurrent-tap-hold on. `sequenceTimeout` and `sequenceMode` (a row of
+        /// `sequenceModes`) are the leader sequences' (#70). The rest are the page's words.
         #[qobject]
         #[qml_element]
         #[base = QAbstractListModel]
@@ -57,6 +63,29 @@ mod ffi {
         #[qproperty(i32, hold_timeout)]
         #[qproperty(i32, one_shot_timeout)]
         #[qproperty(i32, chords_min_idle)]
+        #[qproperty(i32, sequence_timeout)]
+        #[qproperty(i32, sequence_mode)]
+        #[qproperty(
+            QString,
+            sequence_timeout_label,
+            cxx_name = "sequenceTimeoutLabel",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            sequence_mode_label,
+            cxx_name = "sequenceModeLabel",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QStringList,
+            sequence_modes,
+            cxx_name = "sequenceModes",
+            READ,
+            CONSTANT
+        )]
         #[qproperty(bool, concurrent_tap_hold)]
         #[qproperty(
             QString,
@@ -243,6 +272,14 @@ mod ffi {
         #[qinvokable]
         fn change_chords_min_idle(self: Pin<&mut PresetSettingsModel>, ms: i32);
 
+        /// Set the leader sequences' timeout, in milliseconds (#70).
+        #[qinvokable]
+        fn change_sequence_timeout(self: Pin<&mut PresetSettingsModel>, ms: i32);
+
+        /// Set what a leader sequence does with the keys typed into it: the row `mode` of `sequenceModes`.
+        #[qinvokable]
+        fn change_sequence_mode(self: Pin<&mut PresetSettingsModel>, mode: i32);
+
         /// Set the interval and the distance of the wheel and the pointer keys that have none of their own, in
         /// milliseconds and in wheel units or pixels.
         #[qinvokable]
@@ -336,6 +373,11 @@ pub struct PresetSettingsModelRust {
     hold_timeout: i32,
     one_shot_timeout: i32,
     chords_min_idle: i32,
+    sequence_timeout: i32,
+    sequence_mode: i32,
+    sequence_timeout_label: QString,
+    sequence_mode_label: QString,
+    sequence_modes: QStringList,
     concurrent_tap_hold: bool,
     chords_min_idle_label: QString,
     chords_min_idle_hint: QString,
@@ -417,6 +459,14 @@ impl Default for PresetSettingsModelRust {
             hold_timeout: 1,
             one_shot_timeout: 500,
             chords_min_idle: 5,
+            sequence_timeout: 1000,
+            sequence_mode: 0,
+            sequence_timeout_label: text(&Message::LabelSequenceTimeout),
+            sequence_mode_label: text(&Message::LabelSequenceInputMode),
+            sequence_modes: SequenceInputMode::ALL
+                .iter()
+                .map(|mode| text(&mode_message(*mode)))
+                .collect(),
             concurrent_tap_hold: false,
             chords_min_idle_label: text(&Message::LabelChordsMinIdle),
             chords_min_idle_hint: text(&Message::ChordsMinIdleHint),
@@ -491,6 +541,15 @@ fn text(message: &Message) -> QString {
     QString::from(qt(message).as_str())
 }
 
+/// What an input mode of the leader sequences is called in the list.
+const fn mode_message(mode: SequenceInputMode) -> Message {
+    match mode {
+        SequenceInputMode::HiddenSuppressed => Message::SequenceModeHidden,
+        SequenceInputMode::VisibleBackspaced => Message::SequenceModeVisible,
+        SequenceInputMode::HiddenDelayType => Message::SequenceModeDelay,
+    }
+}
+
 // why: the commands forward to the frontend's one session, the hub's, and a method Qt invokes has to take self
 #[expect(
     clippy::unused_self,
@@ -525,6 +584,21 @@ impl ffi::PresetSettingsModel {
     fn change_chords_min_idle(self: Pin<&mut Self>, ms: i32) {
         if let Ok(ms) = u16::try_from(ms) {
             hub::with(|session| session.change_chord(ChordChange::MinIdle(ms)));
+        }
+    }
+
+    fn change_sequence_timeout(self: Pin<&mut Self>, ms: i32) {
+        if let Ok(ms) = u16::try_from(ms) {
+            hub::with(|session| session.change_sequence(SequenceChange::Timeout(ms)));
+        }
+    }
+
+    fn change_sequence_mode(self: Pin<&mut Self>, mode: i32) {
+        let mode = usize::try_from(mode)
+            .ok()
+            .and_then(|at| SequenceInputMode::ALL.get(at).copied());
+        if let Some(mode) = mode {
+            hub::with(|session| session.change_sequence(SequenceChange::InputMode(mode)));
         }
     }
 
@@ -695,6 +769,14 @@ impl ffi::PresetSettingsModel {
                 .set_chords_min_idle(i32::from(view.chords_min_idle));
             self.as_mut()
                 .set_concurrent_tap_hold(view.concurrent_tap_hold);
+            self.as_mut()
+                .set_sequence_timeout(i32::from(view.sequence_timeout));
+            let mode = SequenceInputMode::ALL
+                .iter()
+                .position(|mode| *mode == view.sequence_input_mode)
+                .and_then(|at| i32::try_from(at).ok())
+                .unwrap_or(0);
+            self.as_mut().set_sequence_mode(mode);
             self.as_mut()
                 .set_wheel_interval(i32::from(view.mouse.wheel_interval));
             self.as_mut()

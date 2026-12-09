@@ -8,8 +8,8 @@ import org.kde.kirigami.dialogs as KirigamiDialogs
 import dev.marcosfarias.kanatagui
 
 // The main page: kanata's connection and its active layer, the tabs of the active preset's layers with what can be done
-// with the shown one, the keyboard with that layer's actions on it, the preset's chords below it, the changes made to it
-// and, while an applied change runs on trial, the question to keep it.
+// with the shown one, the keyboard with that layer's actions on it, the preset's chords and leader sequences below it, the
+// changes made to it and, while an applied change runs on trial, the question to keep it.
 Kirigami.ScrollablePage {
     id: page
 
@@ -285,7 +285,7 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 type: Kirigami.MessageType.Information
                 visible: page.editor.picking
-                text: page.chords.pickIntro
+                text: page.editor.pickingSequence ? page.chords.sequencePickIntro : page.chords.pickIntro
                 actions: [
                     Kirigami.Action {
                         objectName: "chordPickDone"
@@ -439,6 +439,92 @@ Kirigami.ScrollablePage {
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        // the preset's leader sequences (#70): keys typed in order after the leader key
+        ColumnLayout {
+            Layout.fillWidth: true
+            visible: page.chords.shown
+            spacing: Kirigami.Units.smallSpacing
+
+            Kirigami.Heading {
+                Layout.fillWidth: true
+                level: 3
+                text: page.chords.sequencesHeading
+                wrapMode: Text.Wrap
+            }
+
+            Controls.Label {
+                Layout.fillWidth: true
+                text: page.chords.sequencesIntro
+                wrapMode: Text.Wrap
+            }
+
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                type: Kirigami.MessageType.Warning
+                visible: page.chords.sequenceNote !== ""
+                text: page.chords.sequenceNote
+            }
+
+            Controls.Button {
+                objectName: "addSequence"
+                text: page.chords.addSequenceText
+                icon.name: "list-add"
+                enabled: page.changes.editable && !page.editor.picking
+                onClicked: page.editor.startSequence()
+            }
+
+            Controls.Label {
+                Layout.fillWidth: true
+                visible: page.chords.sequenceCount === 0
+                text: page.chords.sequencesEmpty
+                wrapMode: Text.Wrap
+            }
+
+            Repeater {
+                model: page.chords.sequenceKeys
+
+                delegate: RowLayout {
+                    id: sequenceRow
+
+                    required property int index
+                    required property string modelData
+
+                    Layout.fillWidth: true
+
+                    Controls.Label {
+                        text: sequenceRow.modelData
+                        font.bold: true
+                    }
+
+                    Controls.Label {
+                        Layout.fillWidth: true
+                        text: page.chords.sequenceActions[sequenceRow.index] ?? ""
+                        elide: Text.ElideRight
+                    }
+
+                    Controls.Button {
+                        objectName: "editSequence"
+                        text: page.chords.editText
+                        icon.name: "document-edit"
+                        enabled: page.changes.editable && !page.editor.picking
+                        onClicked: {
+                            if (page.editor.openSequence(sequenceRow.index)) {
+                                keyDialog.open();
+                            }
+                        }
+                    }
+
+                    Controls.Button {
+                        objectName: "removeSequence"
+                        text: page.chords.removeText
+                        icon.name: "edit-delete"
+                        enabled: page.changes.editable && !page.editor.picking
+                        onClicked: page.chords.removeSequence(sequenceRow.index)
                     }
                 }
             }

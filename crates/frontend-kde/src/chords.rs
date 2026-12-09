@@ -1,5 +1,6 @@
 //! The active preset's chords (#43) as a `QAbstractListModel`, a row per chord, for the list beside the keyboard on the
-//! Keyboard page, and the user's changes to them forwarded to the session. The rows are core's, in the keyboard view the
+//! Keyboard page, with its leader sequences (#70) as lists of their own, and the user's changes to them forwarded to the
+//! session. The rows are core's, in the keyboard view the
 //! session sends; this converts them for the QML and decides nothing. A chord's keys and action are picked and set
 //! through the KeyEditor.
 
@@ -17,7 +18,9 @@ use cxx_qt_lib::{
     QByteArray, QHash, QHashPair_i32_QByteArray, QModelIndex, QString, QStringList, QVariant,
 };
 use kanata_gui_core::text::Message;
-use kanata_gui_session::{ChordChange, ChordRelease, ChordView, Event, LayerId};
+use kanata_gui_session::{
+    ChordChange, ChordRelease, ChordView, Event, LayerId, SequenceChange, SequenceView,
+};
 
 use crate::hub;
 use crate::text::qt;
@@ -53,7 +56,9 @@ mod ffi {
         /// `shown` whether there is an app preset whose chords can be listed. The words of the list are its own
         /// properties: the section's `heading`, `intro` and `empty`, the buttons (`addText`, `editText`, `removeText`),
         /// the fields' labels (`labelTimeout`, `labelRelease`, `labelLayers`) and what to do while picking the keys of
-        /// a new chord (`pickIntro`, `pickNext`, `cancelPick`).
+        /// a new chord (`pickIntro`, `pickNext`, `cancelPick`). The leader sequences (#70) are `sequenceKeys` and
+        /// `sequenceActions`, a row each, `sequenceCount` of them, with `sequenceNote` when no key is the leader key, and
+        /// their words (`sequencesHeading`, `sequencesIntro`, `sequencesEmpty`, `addSequenceText`, `sequencePickIntro`).
         #[qobject]
         #[qml_element]
         #[base = QAbstractListModel]
@@ -73,7 +78,20 @@ mod ffi {
         #[qproperty(QString, pick_intro)]
         #[qproperty(QString, pick_next)]
         #[qproperty(QString, cancel_pick)]
+        #[qproperty(QStringList, sequence_keys)]
+        #[qproperty(QStringList, sequence_actions)]
+        #[qproperty(i32, sequence_count)]
+        #[qproperty(QString, sequence_note)]
+        #[qproperty(QString, sequences_heading)]
+        #[qproperty(QString, sequences_intro)]
+        #[qproperty(QString, sequences_empty)]
+        #[qproperty(QString, add_sequence_text)]
+        #[qproperty(QString, sequence_pick_intro)]
         type ChordsModel = super::ChordsModelRust;
+
+        /// Remove the leader sequence of the row `row`.
+        #[qinvokable]
+        fn remove_sequence(self: Pin<&mut ChordsModel>, row: i32);
 
         /// A change to the chords was refused, and why.
         #[qsignal]
@@ -132,6 +150,15 @@ pub struct ChordsModelRust {
     pick_intro: QString,
     pick_next: QString,
     cancel_pick: QString,
+    sequence_keys: QStringList,
+    sequence_actions: QStringList,
+    sequence_count: i32,
+    sequence_note: QString,
+    sequences_heading: QString,
+    sequences_intro: QString,
+    sequences_empty: QString,
+    add_sequence_text: QString,
+    sequence_pick_intro: QString,
     /// The chords the session sent last.
     chords: Vec<ChordView>,
     /// The layers of the view the session sent last, by id and name, which the bits of `layers` follow.
@@ -173,6 +200,15 @@ impl Default for ChordsModelRust {
             pick_intro: text(&Message::ChordPickIntro),
             pick_next: text(&Message::ChordPickNext),
             cancel_pick: text(&Message::CancelPick),
+            sequence_keys: QStringList::default(),
+            sequence_actions: QStringList::default(),
+            sequence_count: 0,
+            sequence_note: QString::default(),
+            sequences_heading: text(&Message::Sequences),
+            sequences_intro: text(&Message::SequencesIntro),
+            sequences_empty: text(&Message::SequencesEmpty),
+            add_sequence_text: text(&Message::AddSequence),
+            sequence_pick_intro: text(&Message::SequencePickIntro),
             chords: Vec::new(),
             layers: Vec::new(),
         }
@@ -214,6 +250,27 @@ impl ffi::ChordsModel {
         if let Ok(at) = usize::try_from(row) {
             hub::with(|session| session.change_chord(ChordChange::Remove { at }));
         }
+    }
+
+    fn remove_sequence(self: Pin<&mut Self>, row: i32) {
+        if let Ok(at) = usize::try_from(row) {
+            hub::with(|session| session.change_sequence(SequenceChange::Remove { at }));
+        }
+    }
+
+    /// Runs on the UI thread: the leader sequences of the view the session sent, and what to tell of them.
+    fn show_sequences(
+        mut self: Pin<&mut Self>,
+        sequences: &[SequenceView],
+        note: Option<&Message>,
+    ) {
+        self.as_mut()
+            .set_sequence_keys(sequences.iter().map(|s| text(&s.keys)).collect());
+        self.as_mut()
+            .set_sequence_actions(sequences.iter().map(|s| text(&s.action)).collect());
+        self.as_mut()
+            .set_sequence_note(note.map_or_else(QString::default, text));
+        self.set_sequence_count(i32::try_from(sequences.len()).unwrap_or(i32::MAX));
     }
 
     fn data(&self, index: &QModelIndex, role: i32) -> QVariant {
@@ -293,11 +350,13 @@ impl ffi::ChordsModel {
     }
 
     /// Runs on the UI thread: one event of the session's.
-    fn hear(self: Pin<&mut Self>, event: Event) {
+    fn hear(mut self: Pin<&mut Self>, event: Event) {
         match event {
             Event::Keyboard(view) => {
                 let view = *view;
                 let shown = view.chord_editor.is_some();
+                self.as_mut()
+                    .show_sequences(&view.sequences, view.sequences_note.as_ref());
                 let layers = view
                     .layers
                     .into_iter()
@@ -305,7 +364,9 @@ impl ffi::ChordsModel {
                     .collect();
                 self.show(view.chords, layers, shown);
             }
-            Event::ChordRefused(message) => self.refused(&text(&message)),
+            Event::ChordRefused(message) | Event::SequenceRefused(message) => {
+                self.refused(&text(&message));
+            }
             _ => {}
         }
     }
@@ -315,7 +376,10 @@ impl cxx_qt::Initialize for ffi::ChordsModel {
     fn initialize(self: Pin<&mut Self>) {
         let object = self.qt_thread();
         hub::listen(move |event| {
-            if !matches!(event, Event::Keyboard(_) | Event::ChordRefused(_)) {
+            if !matches!(
+                event,
+                Event::Keyboard(_) | Event::ChordRefused(_) | Event::SequenceRefused(_)
+            ) {
                 return true;
             }
             let event = event.clone();

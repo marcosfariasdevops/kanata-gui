@@ -51,8 +51,9 @@ mod ffi {
         /// A tap-hold also has `priorIdle`, the time in ms typing must have paused for it to be a hold (0 is off; #68), and
         /// `labelPriorIdle`. A tap-dance (`tapDance`, #71) uses the steps of a macro, with no delays (`hasDelays`), and has its
         /// `danceTimeout` in ms; a caps-word (`capsWord`) has `capsToggle` and its `capsTimeout` in ms.
-        /// `title` is the panel's: it changes a key or a chord (#43). While the keys of a new chord are picked on the
-        /// keyboard (`picking`), `picked` says them and `pickReady` whether there are enough to choose the action.
+        /// `title` is the panel's: it changes a key, a chord (#43) or a leader sequence (#70). While the keys of a new chord
+        /// or sequence (`pickingSequence`) are picked on the keyboard (`picking`), `picked` says them and `pickReady`
+        /// whether there are enough to choose the action.
         /// For a macro or a tap-dance (`macroKind`): `stepNames` the steps in words and their number (`stepCount`), the `delay` the next delay step gets and the longest one (`maxDelay`),
         /// whether the macro is full (`macroFull`) and a key can be added (`canAddKey`), its limits in words
         /// (`macroLimits`) and the words of its fields.
@@ -147,7 +148,16 @@ mod ffi {
         #[qproperty(bool, picking)]
         #[qproperty(QString, picked)]
         #[qproperty(bool, pick_ready)]
+        #[qproperty(bool, picking_sequence)]
         type KeyEditor = super::KeyEditorRust;
+
+        /// Open the panel on the leader sequence of the row `row` of the sequences' list; false when there is none.
+        #[qinvokable]
+        fn open_sequence(self: Pin<&mut KeyEditor>, row: i32) -> bool;
+
+        /// Start picking the keys of a new leader sequence on the keyboard, in order.
+        #[qinvokable]
+        fn start_sequence(self: Pin<&mut KeyEditor>);
 
         /// Open the panel on the chord of the row `row` of the chords' list; false when the view has none there.
         #[qinvokable]
@@ -161,7 +171,8 @@ mod ffi {
         #[qinvokable]
         fn click_key(self: Pin<&mut KeyEditor>, code: i32) -> bool;
 
-        /// Stop picking and open the panel on the new chord of the keys picked; false while there are not enough.
+        /// Stop picking and open the panel on the new chord or sequence of the keys picked; false while there are not
+        /// enough.
         #[qinvokable]
         fn pick_done(self: Pin<&mut KeyEditor>) -> bool;
 
@@ -397,7 +408,8 @@ pub struct KeyEditorRust {
     picking: bool,
     picked: QString,
     pick_ready: bool,
-    /// The keys of a new chord while they are picked.
+    picking_sequence: bool,
+    /// The keys of a new chord or leader sequence while they are picked.
     picker: Option<Picker>,
 }
 
@@ -504,6 +516,7 @@ impl Default for KeyEditorRust {
             picking: false,
             picked: QString::default(),
             pick_ready: false,
+            picking_sequence: false,
             picker: None,
         }
     }
@@ -759,6 +772,9 @@ impl ffi::KeyEditor {
                 hub::with(|session| session.set_key(code, action))
             }
             Some(Outcome::Chord(change)) => hub::with(|session| session.change_chord(change)),
+            Some(Outcome::Sequence(change)) => {
+                hub::with(|session| session.change_sequence(change));
+            }
             None => {}
         }
         self.show();
@@ -780,6 +796,24 @@ impl ffi::KeyEditor {
     fn start_chord(mut self: Pin<&mut Self>) {
         self.as_mut().rust_mut().picker = Some(Picker::chord());
         self.show_pick();
+    }
+
+    fn start_sequence(mut self: Pin<&mut Self>) {
+        self.as_mut().rust_mut().picker = Some(Picker::sequence());
+        self.show_pick();
+    }
+
+    fn open_sequence(mut self: Pin<&mut Self>, row: i32) -> bool {
+        let panel = usize::try_from(row).ok().and_then(|at| {
+            self.rust()
+                .view
+                .as_ref()
+                .and_then(|view| Panel::open_sequence(view, at))
+        });
+        let opened = panel.is_some();
+        self.as_mut().rust_mut().panel = panel;
+        self.show();
+        opened
     }
 
     fn click_key(mut self: Pin<&mut Self>, code: i32) -> bool {
@@ -807,7 +841,11 @@ impl ffi::KeyEditor {
                 .filter(|picker| picker.ready())
                 .zip(this.view.as_ref())
                 .and_then(|(picker, view)| {
-                    Panel::new_chord(view, picker.keys().iter().copied().collect())
+                    if picker.is_sequence() {
+                        Panel::new_sequence(view, picker.keys().to_vec())
+                    } else {
+                        Panel::new_chord(view, picker.keys().iter().copied().collect())
+                    }
                 })
         };
         let Some(panel) = panel else {
@@ -827,13 +865,19 @@ impl ffi::KeyEditor {
 
     /// Sets the properties of the keys being picked.
     fn show_pick(mut self: Pin<&mut Self>) {
-        let (picking, ready, picked) = {
+        let (picking, ready, picked, sequence) = {
             let this = self.rust();
             match (this.picker.as_ref(), this.view.as_ref()) {
-                (Some(picker), Some(view)) => (true, picker.ready(), words(&picker.words(view))),
-                _ => (false, false, QString::default()),
+                (Some(picker), Some(view)) => (
+                    true,
+                    picker.ready(),
+                    words(&picker.words(view)),
+                    picker.is_sequence(),
+                ),
+                _ => (false, false, QString::default(), false),
             }
         };
+        self.as_mut().set_picking_sequence(sequence);
         self.as_mut().set_picked(picked);
         self.as_mut().set_pick_ready(ready);
         self.set_picking(picking);

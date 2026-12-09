@@ -48,6 +48,14 @@ Kirigami.ScrollablePage {
             chordsMinIdle.value = page.preset.chordsMinIdle;
         }
 
+        function onSequenceTimeoutChanged() {
+            sequenceTimeout.value = page.preset.sequenceTimeout;
+        }
+
+        function onSequenceModeChanged() {
+            sequenceMode.currentIndex = page.preset.sequenceMode;
+        }
+
         function onContinueNoDevsChanged() {
             continueNoDevs.checked = page.preset.continueNoDevs;
         }
@@ -281,6 +289,33 @@ Kirigami.ScrollablePage {
                     text: page.preset.chordsMinIdleHint
                     wrapMode: Text.Wrap
                     font: Kirigami.Theme.smallFont
+                }
+
+                // the leader sequences (#70): how long the next key may take, and what the keys typed into one do
+                Controls.SpinBox {
+                    id: sequenceTimeout
+
+                    Kirigami.FormData.label: page.preset.sequenceTimeoutLabel
+                    objectName: "sequenceTimeout"
+                    Accessible.name: page.preset.sequenceTimeoutLabel
+                    from: 1
+                    to: 65535
+                    editable: true
+                    value: page.preset.sequenceTimeout
+                    enabled: page.changes.editable
+                    onValueModified: page.preset.changeSequenceTimeout(sequenceTimeout.value)
+                }
+
+                Controls.ComboBox {
+                    id: sequenceMode
+
+                    Kirigami.FormData.label: page.preset.sequenceModeLabel
+                    objectName: "sequenceMode"
+                    Accessible.name: page.preset.sequenceModeLabel
+                    model: page.preset.sequenceModes
+                    currentIndex: page.preset.sequenceMode
+                    enabled: page.changes.editable
+                    onActivated: index => page.preset.changeSequenceMode(index)
                 }
 
                 Controls.CheckBox {
