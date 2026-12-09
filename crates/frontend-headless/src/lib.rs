@@ -8,7 +8,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use kanata_gui_session::{
-    Action, Event, Instance, Job, LayoutId, Order, Parts, Session, Settings, WindowState,
+    Action, Event, Instance, Job, LayerId, LayoutId, Order, Parts, Session, Settings, WindowState,
 };
 
 /// What the window is, as the orders of the session left it.
@@ -197,9 +197,34 @@ impl Headless {
         self.session.window_state(state);
     }
 
-    /// The user set what a key of the base layer does.
+    /// The user set what a key of the shown layer does.
     pub fn set_key(&self, code: u16, action: Action) {
         self.session.set_key(code, action);
+    }
+
+    /// The user chose a layer's tab.
+    pub fn show_layer(&self, layer: LayerId) {
+        self.session.show_layer(layer);
+    }
+
+    /// The user added a layer and named it.
+    pub fn add_layer(&self, name: &str) {
+        self.session.add_layer(name.to_owned());
+    }
+
+    /// The user renamed a layer.
+    pub fn rename_layer(&self, layer: LayerId, name: &str) {
+        self.session.rename_layer(layer, name.to_owned());
+    }
+
+    /// The user moved a layer's tab to the place `to`.
+    pub fn move_layer(&self, layer: LayerId, to: usize) {
+        self.session.move_layer(layer, to);
+    }
+
+    /// The user deleted a layer, having answered its question.
+    pub fn delete_layer(&self, layer: LayerId) {
+        self.session.delete_layer(layer);
     }
 
     /// The user chose Apply.
