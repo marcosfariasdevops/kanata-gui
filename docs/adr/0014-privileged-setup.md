@@ -30,7 +30,7 @@ What is protected, and from whom.
 The udev rule gives the group, not the user, access. Installing the package therefore gives nobody access to any keyboard; a user is still without it until the helper adds them.
 
 ### The one privileged act at runtime: group membership
-- The app adds the user to `input` and `uinput`, and removes them, through a one-shot helper, `kanata-gui-setup` (installed as `/usr/libexec/kanata-gui-setup`; source in crates/helper, written in #14). The app runs it as `pkexec /usr/libexec/kanata-gui-setup add` or `... remove`.
+- The app adds the user to `input` and `uinput`, and removes them, through a one-shot helper, `kanata-gui-setup` (installed as /usr/libexec/kanata-gui/kanata-gui-setup, beside `kanata-gui-ctl` and the bundled kanata; source in crates/setup, written in #14). The app runs it as `pkexec /usr/libexec/kanata-gui/kanata-gui-setup add` or `... remove`.
 - The helper has its own polkit action, `dev.marcosfarias.KanataGui.setup`, bound to that path with `org.freedesktop.policykit.exec.path`. All three defaults are `auth_admin`: `allow_any`, `allow_inactive` and `allow_active`. There is no `allow_active=yes` and no `auth_admin_keep`: every add and every remove asks for an administrator's authentication, and nothing is cached. An administrator can change the defaults with a polkit rule like any other action.
 - It is not a daemon. It starts, makes the change, prints the result and exits. Root keeps nothing afterwards: no process, no file, no bus name.
 - Its rules, kept from usbguard-gui's helper:

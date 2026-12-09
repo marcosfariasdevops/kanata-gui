@@ -32,7 +32,7 @@ Two builds of one commit give byte-identical packages. The proof is made in two 
 - The system packages of the build (compiler, Qt development files) come from the pinned image, or from the distro's repositories in the fetch step; they are recorded in the `.buildinfo`.
 
 ### What the gate covers
-- The gate fails on a difference in `kanata-gui-common` (the shared catalog and licence) and in the bundled kanata, which are pure Rust and data.
+- The gate fails on a difference in `kanata-gui-common` (the catalog, the licences, `kanata-gui-ctl`, `kanata-gui-setup` and the bundled kanata), which is pure Rust and data with no Qt.
 - A frontend binary's difference is printed and does not fail yet. cxx-qt-build 0.10.0, the latest release, keeps the Qt modules in a `HashSet`, so the order of Qt's libraries on the link line changes with every process. The fix, KDAB/cxx-qt#1506 ("link the Qt modules in a sorted order"), was merged on main on 2026-11-13 and is in no release. The first cxx-qt release that carries it makes the frontend a failure again; #103 tracks that.
 - `.buildinfo` files are left out of the comparison, and their difference is printed after a failure.
 
@@ -42,7 +42,7 @@ Two builds of one commit give byte-identical packages. The proof is made in two 
 - Fedora and Arch install the day's packages in both builds. A repository that moves between them fails the check; the `.buildinfo` difference says so, and the job runs again.
 - The vendor directory holds crates for every platform in both lockfiles (kanata's lock includes its Windows and macOS dependencies), so the fetch is larger than the build needs. Only the build reads it.
 - A build reads only what git lists, plus the vendor directory and the submodule's tree for kanata. An ignored file never reaches a package.
-- Moving the kanata pin ([upstream kanata](kanata.md)) or a dependency changes a lockfile; the fetch step and the Flatpak source check pick it up with no other edit.
+- Moving the kanata pin ([upstream kanata](../kanata.md)) or a dependency changes a lockfile; the fetch step and the Flatpak source check pick it up with no other edit.
 - The scripts are written in #101 and the pipeline in #58 and #37; this record fixes what they must guarantee.
 
 ## Alternatives considered

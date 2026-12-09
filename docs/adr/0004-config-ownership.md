@@ -1,6 +1,6 @@
 # 0004: The app owns the configs it writes; imported .kbd files are text presets
 
-Status: accepted, 2026-12-01.
+Status: accepted, 2026-12-01; its Settings section is superseded by [ADR 0010](0010-settings-and-state.md): settings and state are versioned TOML files that only the shared crates touch, not KConfig; amended by [ADR 0009](0009-frontend-identity.md): kanata's data is shared under `kanata-gui/` by every frontend, and only a frontend's window state is its own, under `kanata-gui-kde/`; amended by [ADR 0012](0012-revert-outlives-the-app.md): the state directory also holds the revert record.
 
 ## Context
 kanata has no command that dumps a config, and the app never reimplements kanata's config language ([AGENTS.md](../../AGENTS.md)). The app can therefore only show, per key, what it generated itself. It also has to say where each file lives, who writes it, and how it survives a crash while kanata reads it ([ADR 0003](0003-drive-kanata.md)).

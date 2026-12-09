@@ -1,6 +1,6 @@
 # 0008: The logic is shared crates behind one session, frontends are thin, and one has no toolkit
 
-Status: accepted, 2026-12-08. Amends [ADR 0002](0002-stack.md) (the workspace layout; the stack becomes the KDE frontend's) and, in one point, [ADR 0003](0003-drive-kanata.md) (the threads that drive kanata belong to the session). Builds on [ADR 0007](0007-user-unit-and-foreign-kanata.md) (the unit's states are the session's input). Its siblings are [ADR 0009](0009-frontend-identity.md) (each frontend its own application), [ADR 0010](0010-settings-and-state.md) (settings and state), [ADR 0011](0011-user-facing-text-in-core.md) (text) and [ADR 0013](0013-desktop-integrations.md) (the desktop seams). #91 asked for it.
+Status: accepted, 2026-12-08. Amends [ADR 0002](0002-stack.md) (the workspace layout; the stack becomes the KDE frontend's; `main` creates a `QApplication`) and, in one point, [ADR 0003](0003-drive-kanata.md) (the threads that drive kanata belong to the session). Builds on [ADR 0007](0007-user-unit-and-foreign-kanata.md) (the unit's states are the session's input). Its siblings are [ADR 0009](0009-frontend-identity.md) (each frontend its own application), [ADR 0010](0010-settings-and-state.md) (settings and state), [ADR 0011](0011-user-facing-text-in-core.md) (text) and [ADR 0013](0013-desktop-integrations.md) (the desktop seams). #91 asked for it.
 
 ## Context
 [ADR 0002](0002-stack.md) fixes two crates: `crates/core` with no Qt and `crates/app` with the bridges, the QML and `main`. `crates/app` is still the scaffold, so a rule about what may live in it costs nothing now.
@@ -39,7 +39,7 @@ kanata-gui will have more than one frontend: KDE and a headless one now, GNOME a
 
 ### Injection
 `Parts` is what the session is given and what tests replace. It holds the fakes' places:
-- the runner of `systemctl --user` and `journalctl --user` ([ADR 0003](0003-drive-kanata.md) keeps the CLI; the trait stays in `crates/core`),
+- the systemd user manager and the journal reader: core's `Systemd` trait, implemented over `org.freedesktop.systemd1` with `journalctl --user` for the journal lines ([ADR 0013](0013-desktop-integrations.md)),
 - the kanata binary (where it is and what its `--version` and `--check` answer),
 - the TCP connector (a real socket or a fake kanata that replays the fixtures in [docs/testing.md](../testing.md)),
 - the clock, so a countdown is a test that does not wait,
@@ -49,7 +49,7 @@ kanata-gui will have more than one frontend: KDE and a headless one now, GNOME a
 The production `Parts` is built by one function in the session, which the KDE frontend calls. The traits are `core`'s where `core` already has them ([docs/testing.md](../testing.md): a fake that behaves like the tool, behind a trait `core` owns); the session adds the ones that are its own (the clock, the directories, the desktop).
 
 ### Threads
-std threads and blocking sockets, as in [ADR 0003](0003-drive-kanata.md). No async runtime in the shared crates. The TCP client stays in `core` and is blocking; the session runs it on its own thread. D-Bus clients for the desktop seams are [ADR 0013](0013-desktop-integrations.md)'s choice; they must not put a runtime in the session's public interface.
+std threads and blocking sockets, as in [ADR 0003](0003-drive-kanata.md). No async runtime in the shared crates. The TCP client stays in `core` and is blocking; the session runs it on its own thread. The D-Bus clients, systemd's and the desktop's, use zbus 6 under [ADR 0013](0013-desktop-integrations.md)'s rules: one zbus major, no tokio, blocking proxies on the session's threads behind synchronous traits, so no runtime reaches the session's public interface.
 
 ### The headless frontend and the contract
 - crates/frontend-headless is the smallest thing that implements what a frontend must: the UI-thread closure (a channel), fake desktop parts, a window that is shown or hidden. A scenario test drives the session from start to quit against a fake unit and a fake kanata. It is the proof that the contract is complete without a toolkit, and what a new frontend copies first.

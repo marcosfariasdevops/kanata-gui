@@ -18,7 +18,7 @@ The KDE and GNOME guidelines differ in the form of the same words: the mnemonic 
 ## Decision
 
 ### Where text lives
-- Every user-facing string is a variant of one typed `Message` enum in the text module of `crates/core` (`crates/core/src/text`). Its values are fields of the variant. There is no lookup by a free string.
+- Every user-facing string is a variant of one typed `Message` enum in the text module of `crates/core` (crates/core/src/text). Its values are fields of the variant. There is no lookup by a free string.
 - Each message has a `msgctxt` that names its role: Title, Button, MenuItem, FormLabel, Tooltip, and so on. Where the words are ambiguous it also says what they stand for, so "Block" the button and "Block" the verb can differ in a language that needs it.
 - Placeholders are named, as in `{port}`, never `%1`. A literal brace is doubled. Core fills them after translation from the typed values it holds. A filled value is inserted as it is and is never read again for placeholders.
 - Plurals are gettext's (`msgid_plural` and the catalog's `Plural-Forms`). A sentence with a count or a name is one message, never assembled from parts in a frontend.
@@ -58,7 +58,7 @@ Each message has a semantic role, from its `msgctxt`: window or page title, head
 - A difference between HIGs is never a reason for a frontend to have a message of its own.
 
 ### The check
-`scripts/check/i18n.sh` fails when:
+scripts/check/i18n.sh fails when:
 - the committed template is not what extraction gives now (`xgettext --language=Rust`, with the text module's constructors as keywords, no creation date in the header);
 - a message has no context;
 - a translation lost a placeholder, or uses one the message does not have (a plural form may leave `{count}` out), or lost its mnemonic;

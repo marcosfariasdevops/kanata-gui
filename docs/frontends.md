@@ -25,7 +25,7 @@ The crates named in plain text do not exist yet: #97 to #100 create them.
 - Enums, not string keys. A frontend that needs a name for one (QML cannot match a Rust enum) turns it into a name of its own at its edge.
 
 ## What a frontend does not do
-- Parse kanata's output or config, or run `kanata`, `systemctl` or `journalctl`.
+- Parse kanata's output or config, run `kanata` or `journalctl`, or call systemd.
 - Open a socket or a bus connection, or start a thread, a timer that carries a rule, or an executor.
 - Read or write a file the shared code owns: the presets, the unit, the settings and the state.
 - Decide what the user is told outside the window, or when the window closes or the app quits.

@@ -28,7 +28,7 @@ usbguard-gui met the same risk. Its ADR 0010 (Paused is a hold the app keeps and
 - `kanata-gui-ctl revert --state-dir <dir>`: the directory comes as an absolute argument, so the program reads no environment. The user manager's environment is not the session's, and in a Flatpak the program runs on the host, outside the sandbox.
 - It is idempotent: with no record it does nothing and exits 0. With one, under the lock, it:
   1. stops the timer, when it still waits (a Revert pressed before it fired);
-  2. writes the previous text over active.kbd atomically, or removes active.kbd when there was none, and writes the previous unit text back and runs `daemon-reload` when the record has one;
+  2. writes the previous text over active.kbd atomically, or removes active.kbd when there was none, and writes the previous unit text back and reloads the manager (daemon-reload) when the record has one;
   3. puts the previous active preset back in `state.toml`;
   4. brings kanata back: a unit that was not active before the apply is stopped; otherwise a unit that is not active now (the emergency exit, a stop by the user) stays stopped; otherwise it restarts for a restart-class change or a restored unit, and sends `Reload` for a reload-class change, restarting when the reload fails ([ADR 0003](0003-drive-kanata.md));
   5. removes the record, then exits 0. A failed step leaves the record, and exits non-zero with the reason on stderr, which reaches the journal.
@@ -68,7 +68,7 @@ A Flatpak has no `systemd-run` and no `systemctl` ([ADR 0006](0006-flatpak-sandb
 
 ## Consequences
 - Quitting, closing or killing a frontend during the countdown cannot leave an unconfirmed config: the user manager reverts it. The headless scenario (#99) proves it by quitting during the countdown.
-- The countdown depends on the user's systemd manager over D-Bus. The app needs that manager anyway ([ADR 0003](0003-drive-kanata.md)), so this adds no new requirement, only a D-Bus client to core. For the timer, the transient unit calls are D-Bus whatever [ADR 0013](0013-desktop-integrations.md) decides for the rest of the systemd seam; [ADR 0003](0003-drive-kanata.md)'s "it does not use D-Bus" no longer holds.
+- The countdown depends on the user's systemd manager over D-Bus. The app needs that manager anyway ([ADR 0003](0003-drive-kanata.md)), and [ADR 0013](0013-desktop-integrations.md) drives the whole systemd seam over the same typed proxies, so the timer adds calls, not a client; [ADR 0003](0003-drive-kanata.md)'s "it does not use D-Bus" no longer holds.
 - After a logout without lingering, an enabled unit runs the unconfirmed config from the next login until a frontend starts. Starting a frontend at login (#110) narrows that window.
 - A revert by `kanata-gui-ctl` sends a `Reload` the session did not send, so a running session sees an unexpected `ConfigFileReload` and its next apply restarts instead of reloading ([ADR 0003](0003-drive-kanata.md)). That costs time, not correctness.
 - An apply waits for Keep or Revert before the next one.

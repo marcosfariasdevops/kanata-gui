@@ -27,7 +27,7 @@ usbguard-gui made the same mistake with ki18n and had to move it out when a seco
 - The port, the binary and the layout go into the one unit and the one `active.kbd`, so they are shared. The active preset is shared for the same reason: there is one `active.kbd`.
 - The tray options are shared: with two frontends installed exactly one app per session runs the tray ([ADR 0009](0009-frontend-identity.md)), so the option cannot belong to a frontend that may not be the one that runs it.
 - The window state is the only per-frontend content. A frontend's directory is named for its binary (`kanata-gui-kde`, later `kanata-gui-gnome`). Both files use the same format and the same code; only the directory differs.
-- Both variables are honoured with the specification's defaults (`~/.config`, `~/.local/state`), resolved once by the caller and handed to core as values, as in [ADR 0004](0004-config-ownership.md). In the Flatpak they point under the sandbox's own directories without a permission.
+- Both variables are honoured with the specification's defaults (`~/.config`, `~/.local/state`), resolved once by the caller and handed to core as values, as in [ADR 0004](0004-config-ownership.md). In the Flatpak the variables point into the sandbox's private directory: the frontend's own directory stays there, and the shared `kanata-gui/` directories are the host's `~/.config/kanata-gui` and `~/.local/state/kanata-gui`, reached through [ADR 0009](0009-frontend-identity.md)'s filesystem permissions.
 - Directories are created 0700 and files 0600 ([ADR 0004](0004-config-ownership.md)): the active preset's name is not secret, but the same helpers write everything.
 
 ### The format

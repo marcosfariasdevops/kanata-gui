@@ -1,6 +1,6 @@
 # 0006: What the app can reach from a Flatpak sandbox
 
-Status: accepted, 2026-12-01.
+Status: accepted, 2026-12-01; amended by [ADR 0009](0009-frontend-identity.md): one Flatpak per frontend, named by its app id, whose finish-args add the shared `kanata-gui` directories and `--own-name` for the background bus name; amended by [ADR 0013](0013-desktop-integrations.md): the keyboard layout is read from every source the desktop serves, and `org.kde.keyboard` and kxkbrc stay; amended by [ADR 0014](0014-privileged-setup.md): the package installs the udev rule, group and module statically, and a one-shot pkexec helper only changes group membership; amended by [ADR 0015](0015-packaging.md): native packages for four distros and the Flatpak are all release artefacts, and the Flatpak is not submitted to Flathub.
 
 ## Context
 The app drives kanata through a systemd user unit, runs the bundled `kanata`, reads its TCP port, sets up `/dev/uinput` access through polkit and reads the KDE keyboard layouts (#9). Whether a Flatpak, and a Flathub one, can do each of these decides how the app is packaged (#8) and how the polkit setup is done (#49).
