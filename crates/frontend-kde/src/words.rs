@@ -21,6 +21,36 @@ mod ffi {
         #[qml_element]
         #[qml_singleton]
         #[qproperty(QString, app_title, cxx_name = "appTitle", READ, CONSTANT)]
+        #[qproperty(QString, quit_unapplied, cxx_name = "quitUnapplied", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            changes_unapplied,
+            cxx_name = "changesUnapplied",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, apply_changes, cxx_name = "applyChanges", READ, CONSTANT)]
+        #[qproperty(QString, discard_changes, cxx_name = "discardChanges", READ, CONSTANT)]
+        #[qproperty(QString, keep_changes, cxx_name = "keepChanges", READ, CONSTANT)]
+        #[qproperty(QString, revert_changes, cxx_name = "revertChanges", READ, CONSTANT)]
+        #[qproperty(QString, emergency_exit, cxx_name = "emergencyExit", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            changes_reverted,
+            cxx_name = "changesReverted",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            changes_reverting,
+            cxx_name = "changesReverting",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, key_disable, cxx_name = "keyDisable", READ, CONSTANT)]
+        #[qproperty(QString, key_reset, cxx_name = "keyReset", READ, CONSTANT)]
+        #[qproperty(QString, apply_pending, cxx_name = "applyPending", READ, CONSTANT)]
         #[qproperty(QString, start, cxx_name = "start", READ, CONSTANT)]
         #[qproperty(QString, restart, cxx_name = "restart", READ, CONSTANT)]
         #[qproperty(QString, stop, cxx_name = "stop", READ, CONSTANT)]
@@ -39,9 +69,30 @@ mod ffi {
         #[qproperty(QString, show_journal, cxx_name = "showJournal", READ, CONSTANT)]
         #[qproperty(QString, page_keyboard, cxx_name = "pageKeyboard", READ, CONSTANT)]
         #[qproperty(QString, page_about, cxx_name = "pageAbout", READ, CONSTANT)]
+        #[qproperty(QString, page_setup, cxx_name = "pageSetup", READ, CONSTANT)]
         #[qproperty(QString, go_keyboard, cxx_name = "goKeyboard", READ, CONSTANT)]
         #[qproperty(QString, go_about, cxx_name = "goAbout", READ, CONSTANT)]
+        #[qproperty(QString, go_setup, cxx_name = "goSetup", READ, CONSTANT)]
+        #[qproperty(QString, undo_button, cxx_name = "undoButton", READ, CONSTANT)]
+        #[qproperty(QString, undo_title, cxx_name = "undoTitle", READ, CONSTANT)]
+        #[qproperty(QString, undo_question, cxx_name = "undoQuestion", READ, CONSTANT)]
+        #[qproperty(QString, undo_confirm, cxx_name = "undoConfirm", READ, CONSTANT)]
+        #[qproperty(QString, undo_delete_data, cxx_name = "undoDeleteData", READ, CONSTANT)]
         #[qproperty(QString, quit, cxx_name = "quit", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            copy_diagnostics,
+            cxx_name = "copyDiagnostics",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            diagnostics_copied,
+            cxx_name = "diagnosticsCopied",
+            READ,
+            CONSTANT
+        )]
         #[qproperty(
             QString,
             label_shown_layer,
@@ -102,12 +153,50 @@ mod ffi {
             READ,
             CONSTANT
         )]
+        #[qproperty(QString, page_settings, cxx_name = "pageSettings", READ, CONSTANT)]
+        #[qproperty(QString, go_settings, cxx_name = "goSettings", READ, CONSTANT)]
+        #[qproperty(QString, label_port, cxx_name = "labelPort", READ, CONSTANT)]
+        #[qproperty(QString, use_default_port, cxx_name = "useDefaultPort", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            label_kanata_program,
+            cxx_name = "labelKanataProgram",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            bundled_kanata_chosen,
+            cxx_name = "bundledKanataChosen",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, choose_kanata, cxx_name = "chooseKanata", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            choose_kanata_title,
+            cxx_name = "chooseKanataTitle",
+            READ,
+            CONSTANT
+        )]
         type Words = super::WordsRust;
     }
 }
 
 pub struct WordsRust {
     app_title: QString,
+    quit_unapplied: QString,
+    changes_unapplied: QString,
+    apply_changes: QString,
+    discard_changes: QString,
+    keep_changes: QString,
+    revert_changes: QString,
+    emergency_exit: QString,
+    changes_reverted: QString,
+    changes_reverting: QString,
+    key_disable: QString,
+    key_reset: QString,
+    apply_pending: QString,
     start: QString,
     restart: QString,
     stop: QString,
@@ -120,9 +209,18 @@ pub struct WordsRust {
     show_journal: QString,
     page_keyboard: QString,
     page_about: QString,
+    page_setup: QString,
     go_keyboard: QString,
     go_about: QString,
+    go_setup: QString,
+    undo_button: QString,
+    undo_title: QString,
+    undo_question: QString,
+    undo_confirm: QString,
+    undo_delete_data: QString,
     quit: QString,
+    copy_diagnostics: QString,
+    diagnostics_copied: QString,
     label_shown_layer: QString,
     page_checks: QString,
     go_checks: QString,
@@ -141,12 +239,32 @@ pub struct WordsRust {
     check_no_others: QString,
     check_others_partial: QString,
     check_layout_guessed: QString,
+    page_settings: QString,
+    go_settings: QString,
+    label_port: QString,
+    use_default_port: QString,
+    label_kanata_program: QString,
+    bundled_kanata_chosen: QString,
+    choose_kanata: QString,
+    choose_kanata_title: QString,
 }
 
 impl Default for WordsRust {
     fn default() -> Self {
         Self {
             app_title: say(&Message::AppTitle),
+            quit_unapplied: say(&Message::QuitUnapplied),
+            changes_unapplied: say(&Message::ChangesUnapplied),
+            apply_changes: say(&Message::ApplyChanges),
+            discard_changes: say(&Message::DiscardChanges),
+            keep_changes: say(&Message::KeepChanges),
+            revert_changes: say(&Message::RevertChanges),
+            emergency_exit: say(&Message::EmergencyExit),
+            changes_reverted: say(&Message::ChangesReverted),
+            changes_reverting: say(&Message::ChangesReverting),
+            key_disable: say(&Message::KeyDisable),
+            key_reset: say(&Message::KeyReset),
+            apply_pending: say(&Message::ApplyPending),
             start: say(&Message::Start),
             restart: say(&Message::Restart),
             stop: say(&Message::Stop),
@@ -159,9 +277,18 @@ impl Default for WordsRust {
             show_journal: say(&Message::ShowJournal),
             page_keyboard: say(&Message::PageKeyboard),
             page_about: say(&Message::PageAbout),
+            page_setup: say(&Message::PageSetup),
             go_keyboard: say(&Message::GoKeyboard),
             go_about: say(&Message::GoAbout),
+            go_setup: say(&Message::GoSetup),
+            undo_button: say(&Message::UndoButton),
+            undo_title: say(&Message::UndoTitle),
+            undo_question: say(&Message::UndoQuestion),
+            undo_confirm: say(&Message::UndoConfirm),
+            undo_delete_data: say(&Message::UndoDeleteData),
             quit: say(&Message::Quit),
+            copy_diagnostics: say(&Message::CopyDiagnostics),
+            diagnostics_copied: say(&Message::DiagnosticsCopied),
             label_shown_layer: say(&Message::LabelShownLayer),
             page_checks: say(&Message::PageChecks),
             go_checks: say(&Message::GoChecks),
@@ -180,6 +307,14 @@ impl Default for WordsRust {
             check_no_others: say(&Message::CheckNoOthers),
             check_others_partial: say(&Message::CheckOthersPartial),
             check_layout_guessed: say(&Message::CheckLayoutGuessed),
+            page_settings: say(&Message::PageSettings),
+            go_settings: say(&Message::GoSettings),
+            label_port: say(&Message::LabelPort),
+            use_default_port: say(&Message::UseDefaultPort),
+            label_kanata_program: say(&Message::LabelKanataProgram),
+            bundled_kanata_chosen: say(&Message::BundledKanataChosen),
+            choose_kanata: say(&Message::ChooseKanata),
+            choose_kanata_title: say(&Message::ChooseKanataTitle),
         }
     }
 }

@@ -1,0 +1,115 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended"
+  ],
+  "baseBranchPatterns": [
+    "dev"
+  ],
+  "timezone": "America/Sao_Paulo",
+  "schedule": [
+    "before 6am on monday"
+  ],
+  "semanticCommits": "enabled",
+  "semanticCommitType": "chore",
+  "semanticCommitScope": "deps",
+  "commitMessageLowerCase": "auto",
+  "dependencyDashboard": true,
+  "prConcurrentLimit": 5,
+  "labels": [
+    "dependencies"
+  ],
+  "enabledManagers": [
+    "cargo",
+    "dockerfile",
+    "custom.regex"
+  ],
+  "dockerfile": {
+    "managerFilePatterns": [
+      "/^\\.forgejo/[^/]*Containerfile$/"
+    ],
+    "pinDigests": true
+  },
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": [
+      "before 6am on monday"
+    ],
+    "commitMessageAction": "refresh"
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Images pinned name:tag@sha256 in scripts and workflows",
+      "managerFilePatterns": [
+        "/^scripts/package/image\\.sh$/",
+        "/^\\.forgejo/workflows/[^/]+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "(?<depName>(?:registry\\.fedoraproject\\.org|docker\\.io)/[\\w./-]+):(?<currentValue>[\\w.-]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "zizmor, pinned with its hash (the hash is bumped by hand)",
+      "managerFilePatterns": [
+        "/^\\.forgejo/ci\\.Containerfile$/"
+      ],
+      "matchStrings": [
+        "'(?<depName>zizmor)==(?<currentValue>[\\w.]+) --hash=sha256:[a-f0-9]{64}'"
+      ],
+      "datasourceTemplate": "pypi",
+      "versioningTemplate": "pep440"
+    },
+    {
+      "customType": "regex",
+      "description": "Release binaries in the CI image (their sha256 is bumped by hand)",
+      "managerFilePatterns": [
+        "/^\\.forgejo/ci\\.Containerfile$/"
+      ],
+      "matchStrings": [
+        "github\\.com/(?<depName>rhysd/actionlint|taiki-e/cargo-llvm-cov)/releases/download/(?<currentValue>v[\\d.]+)/"
+      ],
+      "datasourceTemplate": "github-releases"
+    }
+  ],
+  "packageRules": [
+    {
+      "matchManagers": [
+        "cargo"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "cargo minor and patch",
+      "groupSlug": "cargo-minor-patch"
+    },
+    {
+      "matchDepNames": [
+        "registry.fedoraproject.org/fedora",
+        "registry.fedoraproject.org/fedora-toolbox"
+      ],
+      "groupName": "fedora images",
+      "groupSlug": "fedora-images"
+    },
+    {
+      "matchDepNames": [
+        "zizmor",
+        "rhysd/actionlint",
+        "taiki-e/cargo-llvm-cov"
+      ],
+      "addLabels": [
+        "manual-hash"
+      ]
+    },
+    {
+      "matchDepNames": [
+        "docker.io/library/archlinux",
+        "docker.io/menci/archlinuxarm"
+      ],
+      "versioning": "loose"
+    }
+  ]
+}

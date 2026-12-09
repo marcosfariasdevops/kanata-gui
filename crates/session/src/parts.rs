@@ -13,6 +13,7 @@ use kanata_gui_core::about;
 use kanata_gui_core::conflict::{ProcFs, ProcessLister};
 use kanata_gui_core::kanata::locate::{BundledProblem, Located, Version, candidates, locate};
 use kanata_gui_core::kanata::tcp::{KanataLink, TcpLink, Timing};
+use kanata_gui_core::revert;
 use kanata_gui_core::sandbox::{FLATPAK_INFO, Sandbox};
 use kanata_gui_core::service::dbus::DbusSystemd;
 use kanata_gui_core::service::{UinputAccess, default_port, uinput_access};
@@ -112,6 +113,8 @@ pub struct Parts<S> {
     /// The user's id, which tells their processes from someone else's.
     pub uid: u32,
     pub dirs: Dirs,
+    /// The user's home directory, which the diagnostic report writes as `~`; empty for none.
+    pub home: PathBuf,
     /// The active keyboard layout; read on every poll.
     pub layout: Arc<dyn LayoutSource>,
     /// The TCP port kanata listens on, on 127.0.0.1, while the settings name none.
@@ -122,6 +125,10 @@ pub struct Parts<S> {
     pub safety: Duration,
     /// How long a start waits for kanata to report its layer.
     pub wait: Duration,
+    /// `kanata-gui-ctl`, which the revert timer runs ([ADR 0012](../../../docs/adr/0012-revert-outlives-the-app.md)).
+    pub ctl: PathBuf,
+    /// The time on `CLOCK_MONOTONIC`, the clock of the revert timer's next elapse.
+    pub monotonic: Arc<dyn Fn() -> Duration + Send + Sync>,
     /// How many journal lines a failed unit carries.
     pub journal_lines: usize,
 }
@@ -158,6 +165,7 @@ impl Parts<DbusSystemd> {
             dirs
         };
         let proc_status = fs::read_to_string("/proc/self/status").unwrap_or_default();
+        let home_dir = home.clone();
         let layout = system_layout(&sandbox, &dirs);
         Self {
             systemd: DbusSystemd::new(sandbox.clone()),
@@ -168,17 +176,20 @@ impl Parts<DbusSystemd> {
                     Timing::default(),
                 ))
             }),
-            kanata: system_kanata(home),
+            kanata: system_kanata(home_dir.clone()),
             uinput: Arc::new(system_uinput),
             setup: Arc::new(setup::run),
             processes: Arc::new(ProcFs::new(PathBuf::from("/proc"))),
             uid: uid(&proc_status),
             dirs,
+            home,
             layout,
             default_port: default_port(uid(&proc_status)),
             tick: TICK,
             safety: SAFETY,
             wait: WAIT,
+            ctl: PathBuf::from(revert::CTL_PATH),
+            monotonic: Arc::new(revert::monotonic_now),
             journal_lines: JOURNAL_LINES,
         }
     }

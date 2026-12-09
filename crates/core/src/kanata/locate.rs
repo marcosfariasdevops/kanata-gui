@@ -38,6 +38,11 @@ impl Version {
     /// # Panics
     /// Never in practice: a test checks `PINNED_VERSION` parses.
     #[must_use]
+    // why: PINNED_VERSION is a constant the tests parse, so the parse cannot fail in a build that passed them
+    #[expect(
+        clippy::expect_used,
+        reason = "PINNED_VERSION is a constant the tests parse"
+    )]
     pub fn minimum() -> Self {
         PINNED_VERSION
             .parse()

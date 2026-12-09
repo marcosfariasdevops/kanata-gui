@@ -218,6 +218,11 @@ impl Layout {
     /// # Panics
     /// Never in a build that passes the tests: they parse every embedded file.
     #[must_use]
+    // why: the embedded files are constants the tests parse, so the parse cannot fail in a build that passed them
+    #[expect(
+        clippy::expect_used,
+        reason = "the tests parse every embedded layout file"
+    )]
     pub fn builtin(id: LayoutId) -> Layout {
         Layout::parse(id.json()).expect("an embedded layout file is valid; the tests parse each")
     }

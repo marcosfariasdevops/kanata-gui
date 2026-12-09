@@ -94,6 +94,15 @@ impl Sandbox {
         format!("journalctl --user -u {UNIT_NAME}")
     }
 
+    /// The commands that take the user out of the groups, for where the app cannot ask polkit: [`None`] where it can.
+    #[must_use]
+    pub fn uinput_removal_on_host(&self) -> Option<Vec<String>> {
+        match self {
+            Self::None => None,
+            Self::Flatpak { .. } => Some(HOST_REMOVAL.map(str::to_owned).to_vec()),
+        }
+    }
+
     /// How the keyboard access is set up from here ([ADR 0014](../../../docs/adr/0014-privileged-setup.md)).
     #[must_use]
     pub fn uinput_setup(&self) -> UinputSetup {
@@ -122,6 +131,13 @@ const HOST_SETUP: [&str; 5] = [
     "echo 'KERNEL==\"uinput\", MODE=\"0660\", GROUP=\"uinput\", OPTIONS+=\"static_node=uinput\"' | sudo tee /etc/udev/rules.d/99-kanata-gui.rules",
     "sudo udevadm control --reload-rules && sudo udevadm trigger",
     "echo uinput | sudo tee /etc/modules-load.d/kanata-gui.conf && sudo modprobe uinput",
+];
+
+/// What undoes the membership of [`HOST_SETUP`]; the groups, the udev rule and the module entry stay, which the package owns
+/// ([ADR 0014](../../../docs/adr/0014-privileged-setup.md)).
+const HOST_REMOVAL: [&str; 2] = [
+    "sudo gpasswd -d $USER input",
+    "sudo gpasswd -d $USER uinput",
 ];
 
 impl UinputSetup {

@@ -3,10 +3,51 @@
 
 use super::*;
 
+/// The messages of the diagnostic report.
+fn diagnostic() -> Vec<Message> {
+    let s = |text: &str| text.to_owned();
+    vec![
+        Message::DiagTitle,
+        Message::DiagApp {
+            version: s("1.0.0"),
+        },
+        Message::DiagFlatpak,
+        Message::DiagNoSandbox,
+        Message::DiagKanata { state: s("ok") },
+        Message::DiagKanataFound {
+            path: s("/k"),
+            version: s("1.12.0"),
+        },
+        Message::DiagKanataSearching,
+        Message::DiagUnit {
+            state: s("Running"),
+        },
+        Message::DiagFailure { reason: s("exit") },
+        Message::DiagLink { state: s("Lost") },
+        Message::DiagLayer { layer: s("base") },
+        Message::DiagAccess { state: s("ready") },
+        Message::DiagAccessReady,
+        Message::DiagPreset { name: s("main") },
+        Message::DiagNone,
+        Message::DiagDefault,
+        Message::DiagSettings {
+            port: s("5829"),
+            kanata: s("/k"),
+            layout: s("ansi"),
+        },
+        Message::DiagLayoutSource { source: s("KDE") },
+        Message::DiagSourceKde,
+        Message::DiagSourceGnome,
+        Message::DiagSourceSystem,
+        Message::DiagSourceFallback,
+    ]
+}
+
 /// Every message the app has, one of each variant, with values that exercise its placeholders.
 fn every() -> Vec<Message> {
     let s = |text: &str| text.to_owned();
     let mut all = Message::fixed();
+    all.extend(diagnostic());
     all.extend([
         Message::JournalTitle { count: 1 },
         Message::JournalTitle { count: 7 },
@@ -91,8 +132,41 @@ fn every() -> Vec<Message> {
         Message::Colon { label: s("Layer") },
     ]);
     all.extend(about_the_kanata_program());
+    all.extend(the_settings());
     all.extend(outside_the_window());
     all
+}
+
+/// What the settings page says: the port, and why a settings file is not trusted or was not written.
+fn the_settings() -> Vec<Message> {
+    let s = |text: &str| text.to_owned();
+    vec![
+        Message::PortHint { port: 5829 },
+        Message::SettingsUnreadable {
+            path: s("/home/u/.config/kanata-gui/settings.toml"),
+            reason: s("denied"),
+        },
+        Message::SettingsNotToml {
+            path: s("/home/u/.config/kanata-gui/settings.toml"),
+            reason: s("expected a value"),
+        },
+        Message::SettingsBadVersion {
+            path: s("/home/u/.config/kanata-gui/settings.toml"),
+        },
+        Message::SettingsNewer {
+            path: s("/home/u/.config/kanata-gui/settings.toml"),
+            found: 2,
+            known: 1,
+        },
+        Message::SettingsInvalid {
+            path: s("/home/u/.config/kanata-gui/settings.toml"),
+            reason: s("port 0 is not a port"),
+        },
+        Message::SettingsUnwritable {
+            path: s("/home/u/.config/kanata-gui/settings.toml"),
+            reason: s("denied"),
+        },
+    ]
 }
 
 /// What the app says of the kanata program it found: why a start cannot use it, and of the one that comes with the app.
@@ -140,8 +214,21 @@ fn outside_the_window() -> Vec<Message> {
 }
 
 /// What the app says of the keyboard access and of a run of the setup helper.
-fn the_setup() -> [Message; 9] {
+fn the_setup() -> [Message; 20] {
     [
+        Message::PageSetup,
+        Message::GoSetup,
+        Message::UndoButton,
+        Message::UndoTitle,
+        Message::UndoQuestion,
+        Message::UndoConfirm,
+        Message::UndoDeleteData,
+        Message::UndoUnitRemoved,
+        Message::UndoDataKept,
+        Message::UndoDataDeleted,
+        Message::UndoDataFailed {
+            detail: "denied".to_owned(),
+        },
         Message::AccessNeeded,
         Message::AccessNeedsRelogin,
         Message::SetupAdded,
@@ -157,12 +244,15 @@ fn the_setup() -> [Message; 9] {
 }
 
 /// What the app says where it runs in a Flatpak.
-fn in_a_flatpak() -> [Message; 2] {
+fn in_a_flatpak() -> [Message; 3] {
     [
         Message::JournalOnHost {
             command: "journalctl --user -u x".to_owned(),
         },
         Message::SetupOnHost {
+            commands: "sudo a\nsudo b".to_owned(),
+        },
+        Message::SetupRemovalOnHost {
             commands: "sudo a\nsudo b".to_owned(),
         },
     ]

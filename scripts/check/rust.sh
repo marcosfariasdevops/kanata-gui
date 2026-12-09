@@ -31,7 +31,8 @@ fi
 # why: cargo fmt takes -p but not --workspace; --all is its whole workspace
 if [ -z "$scope" ]; then cargo fmt --all --check; else cargo fmt "$@" --check; fi
 cargo clippy "$@" --all-targets --locked -- -D warnings
-cargo test "$@" --locked
+# why: NO_TESTS=1 leaves the tests out, for CI's check job, which runs them once under coverage (scripts/check/coverage.sh)
+[ -n "${NO_TESTS:-}" ] || cargo test "$@" --locked
 # why: broken and private intra-doc links are rustdoc warnings, which pass unless they are errors
 RUSTDOCFLAGS="-D warnings" cargo doc "$@" --no-deps --locked
 # why: only the scope's QML files; the shared crates have none, and the base image no Qt tools

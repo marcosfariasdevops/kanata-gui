@@ -14,6 +14,13 @@
 
 /// Fakes for the tests of the session and of a frontend; no release build enables the `fake` feature.
 #[cfg(any(test, feature = "fake"))]
+// why: a test double behind the `fake` feature: a broken fake or a misused one is a failed test, so it panics where the
+// real implementation returns an error
+#[expect(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    reason = "a test double panics on misuse"
+)]
 pub mod fake;
 mod instance;
 mod layout;
@@ -34,6 +41,7 @@ pub use kanata_gui_core::activate::Activated;
 pub use kanata_gui_core::first_run::{KanataCheck, LayoutCheck, OtherKanata, Others};
 pub use kanata_gui_core::keyboard::{KeyView, KeyboardView, Neighbours};
 pub use kanata_gui_core::layout::LayoutId;
+pub use kanata_gui_core::preset::Action;
 pub use kanata_gui_core::sandbox::UinputSetup;
 pub use kanata_gui_core::service::UinputAccess;
 pub use kanata_gui_core::settings::{Problem, Settings, WindowState};
@@ -44,10 +52,22 @@ pub use layout::{
 };
 pub use parts::{Connect, Dirs, Parts, version};
 pub use state::{
-    Access, Checks, Event, KanataState, KanataWords, Link, Notice, Offer, Order, QuitNote,
-    Severity, StartError, StopError, Unit,
+    Access, Answered, ApplyError, Changes, Checks, Data, Event, KanataState, KanataWords, Link,
+    Notice, Offer, Order, QuitNote, Refused, Severity, StartError, StopError, Undone, Unit,
 };
 use thread::Input;
+
+/// The variable that sets how much the app logs on stderr: `error`, `warn`, `info` (the default) or `debug`.
+pub const LOG_VAR: &str = "KANATA_GUI_LOG";
+
+/// Sets the log's level from [`LOG_VAR`]; a frontend calls it first in `main`. The lines go to stderr, which the journal
+/// keeps when the desktop starts the app ([`kanata_gui_core::log`]).
+pub fn init_logging() {
+    let level = std::env::var(LOG_VAR)
+        .ok()
+        .and_then(|name| kanata_gui_core::log::Level::named(&name));
+    kanata_gui_core::log::init(level.unwrap_or(kanata_gui_core::log::Level::Info));
+}
 
 /// A closure for the frontend's UI thread.
 pub type Job = Box<dyn FnOnce() + Send>;
@@ -117,10 +137,26 @@ impl Session {
         self.send(Input::Setup(Verb::Add));
     }
 
+    /// Ask for the diagnostic report: versions, kanata's path and version, the unit's and the link's state, the settings,
+    /// the active preset, where the key labels come from and the journal lines a failed unit carries, with the home
+    /// directory written as `~`. Answered at once by [`Event::Diagnostics`], from what the session holds, so it works
+    /// while kanata is failed or out of reach. The frontend puts the text on the clipboard.
+    pub fn diagnostics(&self) {
+        self.send(Input::Diagnostics);
+    }
+
     /// Take the user out of the `input` and `uinput` groups, as [`Session::set_up_access`] puts them in; the groups
     /// stay, and this session keeps them until the user logs out.
     pub fn remove_access(&self) {
         self.send(Input::Setup(Verb::Remove));
+    }
+
+    /// Undo the setup of this user's account ([ADR 0014](../../../docs/adr/0014-privileged-setup.md)): stop, disable and
+    /// delete kanata's unit, delete the presets and settings when `delete_data` (they are kept otherwise), and take the
+    /// user out of the groups as [`Session::remove_access`] does. The steps run one after the other, whatever the one
+    /// before ended with, and the end is [`Event::Undone`]. Ignored while a start, a stop or a setup is under way.
+    pub fn undo_setup(&self, delete_data: bool) {
+        self.send(Input::Undo { delete_data });
     }
 
     /// Run the first-run checks again; they end with [`Event::Checks`].
@@ -145,10 +181,23 @@ impl Session {
     }
 
     /// Make `settings` the settings. They are written when they differ from the current ones, and not at all to a
-    /// file reported untrusted; then they are sent as [`Event::Settings`]. A port, a binary or a layout applies at the
-    /// next start.
+    /// file reported untrusted; then they are sent as [`Event::Settings`]. A layout shows at once and applies at the next
+    /// start. A new port or kanata program restarts kanata when it runs, with the unit rewritten for it; a port another
+    /// program listens on is refused with [`Event::SettingsRefused`], and the settings stay as they were.
     pub fn change_settings(&self, settings: Settings) {
         self.send(Input::ChangeSettings(settings));
+    }
+
+    /// Set the port kanata listens on, `None` for the default, as [`Session::change_settings`] does with the other
+    /// settings kept.
+    pub fn set_port(&self, port: Option<u16>) {
+        self.send(Input::SetPort(port));
+    }
+
+    /// Run the kanata program at `path`, as [`Session::change_settings`] does with the other settings kept; the checks
+    /// look at it again.
+    pub fn choose_kanata(&self, path: std::path::PathBuf) {
+        self.send(Input::ChooseKanata(path));
     }
 
     /// The window's size and whether it is maximized, as it is when the window closes or Quit is chosen: report it
@@ -156,6 +205,35 @@ impl Session {
     /// maximized window keeps the size remembered before, since its own is the screen's.
     pub fn window_state(&self, state: WindowState) {
         self.send(Input::WindowState(state));
+    }
+
+    /// Set what the key with evdev `code` does on the active preset's base layer. The change stays unapplied until
+    /// [`Session::apply_changes`]; it is refused while a change is on trial. Ends with [`Event::Changes`] and the
+    /// keyboard view.
+    pub fn set_key(&self, code: u16, action: Action) {
+        self.send(Input::SetKey(code, action));
+    }
+
+    /// Run the changes on trial: kanata runs them behind the revert timer
+    /// ([ADR 0012](../../../docs/adr/0012-revert-outlives-the-app.md)). Ends with [`Event::Applied`]; the countdown
+    /// comes in [`Event::Changes`].
+    pub fn apply_changes(&self) {
+        self.send(Input::Apply);
+    }
+
+    /// Drop the changes that are not applied.
+    pub fn discard_changes(&self) {
+        self.send(Input::Discard);
+    }
+
+    /// Keep the change on trial; the preset is saved with it. Ends with [`Event::Answered`].
+    pub fn keep_changes(&self) {
+        self.send(Input::Keep);
+    }
+
+    /// Revert the change on trial now. Ends with [`Event::Answered`].
+    pub fn revert_changes(&self) {
+        self.send(Input::Revert);
     }
 
     /// The user closed the window.

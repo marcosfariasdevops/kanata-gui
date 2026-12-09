@@ -1,0 +1,31 @@
+[package]
+name = "kanata-gui-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-or-later"
+
+# why: cargo-fuzz needs a nightly toolchain, so this crate is not a member of the workspace (members is crates/*) and has a lock
+# file of its own that is not versioned; cargo deny and the workspace's checks read the workspace only
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+kanata-gui-core = { path = "../crates/core" }
+
+[workspace]
+
+[[bin]]
+name = "tcp_line"
+path = "fuzz_targets/tcp_line.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "preset"
+path = "fuzz_targets/preset.rs"
+test = false
+doc = false
+bench = false

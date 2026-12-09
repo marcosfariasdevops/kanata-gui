@@ -1,8 +1,11 @@
 //! The app's logic, with no Qt: everything here is tested with plain `cargo test`.
 
 pub mod activate;
+pub mod apply;
 pub mod check;
 pub mod conflict;
+pub mod diagnostics;
+pub mod edits;
 pub mod first_run;
 pub mod fsutil;
 pub mod kanata;
@@ -10,6 +13,7 @@ pub mod kbd;
 pub mod keyboard;
 pub mod keys;
 pub mod layout;
+pub mod log;
 pub mod preset;
 pub mod revert;
 pub mod sandbox;

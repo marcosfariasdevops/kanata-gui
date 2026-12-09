@@ -1,0 +1,7 @@
+# why: complexity thresholds; the lints themselves are in the root Cargo.toml
+cognitive-complexity-threshold = 25
+too-many-lines-threshold = 100
+excessive-nesting-threshold = 5
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true

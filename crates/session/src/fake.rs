@@ -14,10 +14,11 @@ use kanata_gui_core::conflict::{Process, ProcessLister};
 use kanata_gui_core::kanata::locate::Located;
 use kanata_gui_core::kanata::tcp::fake::{Conn, Fake};
 use kanata_gui_core::kanata::tcp::{KanataLink, TcpLink, Timing};
+use kanata_gui_core::revert::{self, Waits};
 use kanata_gui_core::sandbox::Sandbox;
 use kanata_gui_core::service::dbus::BusAddress;
 use kanata_gui_core::service::fake::{FakeSystemd, props};
-use kanata_gui_core::service::{Scope, UNIT_NAME, UinputAccess};
+use kanata_gui_core::service::{REVERT_TIMER, Scope, UNIT_NAME, UinputAccess};
 use kanata_gui_core::setup::{Outcome, Verb};
 
 use crate::{Dirs, Found, LayoutSource, Parts};
@@ -253,6 +254,27 @@ impl World {
         self
     }
 
+    /// The revert timer fires and the user manager runs `kanata-gui-ctl revert`, which no session needs to be alive
+    /// for; whether a timer waited.
+    ///
+    /// # Panics
+    /// When the revert fails.
+    #[must_use]
+    pub fn fire_revert(&self) -> bool {
+        if self.systemd.fire(REVERT_TIMER).is_none() {
+            return false;
+        }
+        let addr = self.tcp.addr;
+        revert::revert(
+            &self.dirs().state,
+            &*self.systemd,
+            |_port| TcpLink::connect(addr, fast()),
+            &Waits::default(),
+        )
+        .expect("the revert of a fake world works");
+        true
+    }
+
     /// The directories the session on this world uses.
     #[must_use]
     pub fn dirs(&self) -> Dirs {
@@ -290,12 +312,18 @@ impl World {
             processes: self.processes.clone(),
             uid: 1000,
             dirs: self.dirs(),
+            home: self.dir.0.clone(),
             layout: self.layout.clone(),
             default_port: Fake::unused_addr().port(),
             tick: Duration::from_millis(10),
             // the unit is followed by its watch; the fake announces every change it makes
             safety: Duration::from_secs(60),
             wait: Duration::from_secs(3),
+            ctl: self.dir.0.join("kanata-gui-ctl"),
+            monotonic: {
+                let systemd = self.systemd.clone();
+                Arc::new(move || systemd.monotonic())
+            },
             journal_lines: 10,
         }
     }

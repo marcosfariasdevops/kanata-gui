@@ -1,0 +1,60 @@
+name: schedule
+
+# why: what can turn red without a change to the tree, or takes too long for every pull request: a RUSTSEC advisory published
+# against a crate in Cargo.lock, and the fuzz targets
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  advisories:
+    runs-on: light
+    timeout-minutes: 10
+    container:
+      # why: the base stage of .forgejo/ci.Containerfile, as ci.yml's check job (scripts/ci/image.sh --pin keeps the tag in step)
+      image: localhost/kanata-gui-ci-base:a0d81da12499
+    env:
+      CARGO_HOME: /ci-cache/cargo-home
+    steps:
+      - name: checkout
+        # why: as ci.yml's: the job token goes to git as a header in the environment, never in an argument or in .git/config
+        env:
+          JOB_TOKEN: ${{ github.token }}
+        run: |
+          server='${{ github.server_url }}'
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader
+          GIT_CONFIG_VALUE_0="Authorization: basic $(printf 'ci:%s' "$JOB_TOKEN" | base64 -w0)"
+          export GIT_CONFIG_VALUE_0
+          git init -q .
+          git remote add origin "${server}/${{ github.repository }}.git"
+          git fetch -q origin '+refs/heads/*:refs/remotes/origin/*'
+          git checkout -q --detach '${{ github.sha }}'
+      - name: advisories
+        run: cargo deny --locked check advisories
+
+  # why: the parsers of input the app does not control (a line from kanata's TCP server, a preset file), each cargo-fuzz target for two
+  # minutes. It needs a nightly toolchain, which the image does not carry: scripts/fuzz/run.sh installs rustup, the nightly and
+  # cargo-fuzz under /ci-cache/fuzz on the first run and reuses them
+  fuzz:
+    runs-on: light
+    timeout-minutes: 30
+    container:
+      image: localhost/kanata-gui-ci-base:a0d81da12499
+    steps:
+      - name: checkout
+        env:
+          JOB_TOKEN: ${{ github.token }}
+        run: |
+          server='${{ github.server_url }}'
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader
+          GIT_CONFIG_VALUE_0="Authorization: basic $(printf 'ci:%s' "$JOB_TOKEN" | base64 -w0)"
+          export GIT_CONFIG_VALUE_0
+          git init -q .
+          git remote add origin "${server}/${{ github.repository }}.git"
+          git fetch -q origin '+refs/heads/*:refs/remotes/origin/*'
+          git checkout -q --detach '${{ github.sha }}'
+      - name: fuzz
+        run: sh scripts/fuzz/run.sh 120

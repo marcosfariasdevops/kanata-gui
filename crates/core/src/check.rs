@@ -127,7 +127,7 @@ mod tests {
                 assert!(
                     diagnostics.contains("--check --cfg-stdin"),
                     "{}",
-                    &diagnostics[..80]
+                    diagnostics.chars().take(80).collect::<String>()
                 );
                 assert!(diagnostics.contains(&text));
             }

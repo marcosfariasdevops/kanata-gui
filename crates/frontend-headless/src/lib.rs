@@ -8,7 +8,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use kanata_gui_session::{
-    Event, Instance, Job, LayoutId, Order, Parts, Session, Settings, WindowState,
+    Action, Event, Instance, Job, LayoutId, Order, Parts, Session, Settings, WindowState,
 };
 
 /// What the window is, as the orders of the session left it.
@@ -147,6 +147,11 @@ impl Headless {
         self.session.remove_access();
     }
 
+    /// The user asked to undo the setup, keeping or deleting the presets and settings.
+    pub fn undo_setup(&self, delete_data: bool) {
+        self.session.undo_setup(delete_data);
+    }
+
     /// The user asked to run the checks again.
     pub fn check_again(&self) {
         self.session.check_again();
@@ -172,9 +177,49 @@ impl Headless {
         self.session.change_settings(settings);
     }
 
+    /// The user set the port kanata listens on, or went back to the default.
+    pub fn set_port(&self, port: Option<u16>) {
+        self.session.set_port(port);
+    }
+
+    /// The user chose the kanata program at `path`.
+    pub fn choose_kanata(&self, path: &std::path::Path) {
+        self.session.choose_kanata(path.to_owned());
+    }
+
+    /// The user asked to copy the diagnostic report.
+    pub fn copy_diagnostics(&self) {
+        self.session.diagnostics();
+    }
+
     /// The window's size, reported before it closes or Quit is chosen.
     pub fn report_window(&self, state: WindowState) {
         self.session.window_state(state);
+    }
+
+    /// The user set what a key of the base layer does.
+    pub fn set_key(&self, code: u16, action: Action) {
+        self.session.set_key(code, action);
+    }
+
+    /// The user chose Apply.
+    pub fn apply_changes(&self) {
+        self.session.apply_changes();
+    }
+
+    /// The user chose Discard.
+    pub fn discard_changes(&self) {
+        self.session.discard_changes();
+    }
+
+    /// The user chose Keep.
+    pub fn keep_changes(&self) {
+        self.session.keep_changes();
+    }
+
+    /// The user chose Revert.
+    pub fn revert_changes(&self) {
+        self.session.revert_changes();
     }
 
     /// The user closed the window.
