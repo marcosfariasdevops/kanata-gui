@@ -488,7 +488,7 @@ fn the_running_config_is_read_from_the_process_table() {
         RunningConfig::File(PathBuf::from("/home/u/mine.kbd"))
     );
     fs::create_dir_all(proc.join("44")).unwrap();
-    fs::write(proc.join("44/cmdline"), b"kanata\0--port\05\0").unwrap();
+    fs::write(proc.join("44/cmdline"), b"kanata\0--port\0\x35\0").unwrap();
     assert_eq!(running_config(&proc, 44), RunningConfig::Default);
     // a process that cannot be read says nothing
     assert_eq!(running_config(&proc, 43), RunningConfig::Unknown);
