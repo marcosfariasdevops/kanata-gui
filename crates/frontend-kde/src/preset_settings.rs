@@ -11,7 +11,7 @@ use cxx_qt_lib::{
 };
 use kanata_gui_core::defcfg_options::{self, DefcfgOptions, DetectMode, RepeatRate};
 use kanata_gui_core::text::Message;
-use kanata_gui_session::{Event, KeyboardRow, MouseTimings, TapHoldTimings};
+use kanata_gui_session::{ChordChange, Event, KeyboardRow, MouseTimings, TapHoldTimings};
 
 use crate::hub;
 use crate::text::qt;
@@ -45,7 +45,8 @@ mod ffi {
         /// `connected` now and `excludable`, and a `note` that says what is odd about it (empty for nothing). `available`:
         /// there is an app preset to show; `processUnmappedKeys` and `unmappedForced` (a tap-hold needs it on) are its
         /// setting, `tapTimeout` and `holdTimeout` the timings of its tap-holds, and `unreadable` says the list of
-        /// keyboards could not be read. The rest are the page's words.
+        /// keyboards could not be read. `chordsMinIdle` is the chords' idle time (#43) and `concurrentTapHold` whether
+        /// the preset's chords lock concurrent-tap-hold on. The rest are the page's words.
         #[qobject]
         #[qml_element]
         #[base = QAbstractListModel]
@@ -55,6 +56,30 @@ mod ffi {
         #[qproperty(i32, tap_timeout)]
         #[qproperty(i32, hold_timeout)]
         #[qproperty(i32, one_shot_timeout)]
+        #[qproperty(i32, chords_min_idle)]
+        #[qproperty(bool, concurrent_tap_hold)]
+        #[qproperty(
+            QString,
+            chords_min_idle_label,
+            cxx_name = "chordsMinIdleLabel",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            chords_min_idle_hint,
+            cxx_name = "chordsMinIdleHint",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            concurrent_label,
+            cxx_name = "concurrentLabel",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, concurrent_hint, cxx_name = "concurrentHint", READ, CONSTANT)]
         #[qproperty(i32, wheel_interval)]
         #[qproperty(i32, wheel_distance)]
         #[qproperty(i32, move_interval)]
@@ -214,6 +239,10 @@ mod ffi {
         #[qinvokable]
         fn change_one_shot_timeout(self: Pin<&mut PresetSettingsModel>, timeout: i32);
 
+        /// Set the chords' idle time, in milliseconds (#43).
+        #[qinvokable]
+        fn change_chords_min_idle(self: Pin<&mut PresetSettingsModel>, ms: i32);
+
         /// Set the interval and the distance of the wheel and the pointer keys that have none of their own, in
         /// milliseconds and in wheel units or pixels.
         #[qinvokable]
@@ -306,6 +335,12 @@ pub struct PresetSettingsModelRust {
     tap_timeout: i32,
     hold_timeout: i32,
     one_shot_timeout: i32,
+    chords_min_idle: i32,
+    concurrent_tap_hold: bool,
+    chords_min_idle_label: QString,
+    chords_min_idle_hint: QString,
+    concurrent_label: QString,
+    concurrent_hint: QString,
     wheel_interval: i32,
     wheel_distance: i32,
     move_interval: i32,
@@ -381,6 +416,12 @@ impl Default for PresetSettingsModelRust {
             tap_timeout: 0,
             hold_timeout: 1,
             one_shot_timeout: 500,
+            chords_min_idle: 5,
+            concurrent_tap_hold: false,
+            chords_min_idle_label: text(&Message::LabelChordsMinIdle),
+            chords_min_idle_hint: text(&Message::ChordsMinIdleHint),
+            concurrent_label: text(&Message::ConcurrentTapHold),
+            concurrent_hint: text(&Message::ConcurrentTapHoldHint),
             wheel_interval: 1,
             wheel_distance: 1,
             move_interval: 1,
@@ -478,6 +519,12 @@ impl ffi::PresetSettingsModel {
     fn change_one_shot_timeout(self: Pin<&mut Self>, timeout: i32) {
         if let Ok(timeout) = u16::try_from(timeout) {
             hub::with(|session| session.set_one_shot_timeout(timeout));
+        }
+    }
+
+    fn change_chords_min_idle(self: Pin<&mut Self>, ms: i32) {
+        if let Ok(ms) = u16::try_from(ms) {
+            hub::with(|session| session.change_chord(ChordChange::MinIdle(ms)));
         }
     }
 
@@ -644,6 +691,10 @@ impl ffi::PresetSettingsModel {
                 .set_hold_timeout(i32::from(view.tap_hold.hold_timeout));
             self.as_mut()
                 .set_one_shot_timeout(i32::from(view.one_shot_timeout));
+            self.as_mut()
+                .set_chords_min_idle(i32::from(view.chords_min_idle));
+            self.as_mut()
+                .set_concurrent_tap_hold(view.concurrent_tap_hold);
             self.as_mut()
                 .set_wheel_interval(i32::from(view.mouse.wheel_interval));
             self.as_mut()

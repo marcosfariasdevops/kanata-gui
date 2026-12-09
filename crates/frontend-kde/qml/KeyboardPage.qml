@@ -8,8 +8,8 @@ import org.kde.kirigami.dialogs as KirigamiDialogs
 import dev.marcosfarias.kanatagui
 
 // The main page: kanata's connection and its active layer, the tabs of the active preset's layers with what can be done
-// with the shown one, the keyboard with that layer's actions on it, the changes made to it and, while an applied change
-// runs on trial, the question to keep it.
+// with the shown one, the keyboard with that layer's actions on it, the preset's chords below it, the changes made to it
+// and, while an applied change runs on trial, the question to keep it.
 Kirigami.ScrollablePage {
     id: page
 
@@ -25,8 +25,12 @@ Kirigami.ScrollablePage {
             }
         }
     }
-    // the key edit panel's state
+    // the key edit panel's state, and the keys of a new chord while they are picked
     readonly property KeyEditor editor: KeyEditor {}
+    // the active preset's chords (#43)
+    readonly property ChordsModel chords: ChordsModel {
+        onRefused: text => (page.Controls.ApplicationWindow.window as Kirigami.ApplicationWindow)?.showPassiveNotification(text)
+    }
     // the preset's changes and the countdown of an applied one
     readonly property Changes changes: Changes {
         onTold: text => (page.Controls.ApplicationWindow.window as Kirigami.ApplicationWindow)?.showPassiveNotification(text)
@@ -248,8 +252,194 @@ Kirigami.ScrollablePage {
                 page.ensureVisible(key, at.x - key.x, at.y - key.y);
             }
             onKeyActivated: key => {
-                if (page.changes.editable && page.editor.openKey((key as Keycap)?.code ?? -1)) {
+                const code = (key as Keycap)?.code ?? -1;
+                if (page.editor.picking) {
+                    page.editor.clickKey(code);
+                } else if (page.changes.editable && page.editor.openKey(code)) {
                     keyDialog.open();
+                }
+            }
+        }
+
+        // the preset's chords (#43): keys pressed together, the preset's and not a layer's
+        ColumnLayout {
+            Layout.fillWidth: true
+            visible: page.chords.shown
+            spacing: Kirigami.Units.smallSpacing
+
+            Kirigami.Heading {
+                Layout.fillWidth: true
+                level: 3
+                text: page.chords.heading
+                wrapMode: Text.Wrap
+            }
+
+            Controls.Label {
+                Layout.fillWidth: true
+                text: page.chords.intro
+                wrapMode: Text.Wrap
+            }
+
+            // the keys of a new chord are clicked on the keyboard above
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                type: Kirigami.MessageType.Information
+                visible: page.editor.picking
+                text: page.chords.pickIntro
+                actions: [
+                    Kirigami.Action {
+                        objectName: "chordPickDone"
+                        text: page.chords.pickNext
+                        icon.name: "go-next"
+                        enabled: page.editor.pickReady
+                        onTriggered: {
+                            if (page.editor.pickDone()) {
+                                keyDialog.open();
+                            }
+                        }
+                    },
+                    Kirigami.Action {
+                        objectName: "chordPickCancel"
+                        text: page.chords.cancelPick
+                        icon.name: "dialog-cancel"
+                        onTriggered: page.editor.cancelPick()
+                    }
+                ]
+            }
+
+            Controls.Label {
+                Layout.fillWidth: true
+                objectName: "chordPicked"
+                visible: page.editor.picking
+                text: page.editor.picked
+                font.bold: true
+                wrapMode: Text.Wrap
+            }
+
+            Controls.Button {
+                objectName: "addChord"
+                text: page.chords.addText
+                icon.name: "list-add"
+                enabled: page.changes.editable && !page.editor.picking
+                onClicked: page.editor.startChord()
+            }
+
+            Controls.Label {
+                Layout.fillWidth: true
+                visible: page.chords.count === 0 && !page.editor.picking
+                text: page.chords.empty
+                wrapMode: Text.Wrap
+            }
+
+            Repeater {
+                model: page.chords
+
+                delegate: ColumnLayout {
+                    id: chordRow
+
+                    required property int index
+                    required property string keys
+                    required property string action
+                    required property string warning
+                    required property int timeout
+                    required property int release
+                    // a bit per layer the chord is on
+                    required property int layers
+
+                    Layout.fillWidth: true
+                    spacing: Kirigami.Units.smallSpacing
+
+                    Kirigami.Separator {
+                        Layout.fillWidth: true
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+
+                        Controls.Label {
+                            text: chordRow.keys
+                            font.bold: true
+                        }
+
+                        Controls.Label {
+                            Layout.fillWidth: true
+                            text: chordRow.action
+                            elide: Text.ElideRight
+                        }
+
+                        Controls.Button {
+                            objectName: "editChord"
+                            text: page.chords.editText
+                            icon.name: "document-edit"
+                            enabled: page.changes.editable && !page.editor.picking
+                            onClicked: {
+                                if (page.editor.openChord(chordRow.index)) {
+                                    keyDialog.open();
+                                }
+                            }
+                        }
+
+                        Controls.Button {
+                            objectName: "removeChord"
+                            text: page.chords.removeText
+                            icon.name: "edit-delete"
+                            enabled: page.changes.editable && !page.editor.picking
+                            onClicked: page.chords.remove(chordRow.index)
+                        }
+                    }
+
+                    Kirigami.InlineMessage {
+                        Layout.fillWidth: true
+                        type: Kirigami.MessageType.Warning
+                        visible: chordRow.warning !== ""
+                        text: chordRow.warning
+                    }
+
+                    Kirigami.FormLayout {
+                        Layout.fillWidth: true
+
+                        Controls.SpinBox {
+                            Kirigami.FormData.label: page.chords.labelTimeout
+                            objectName: "chordTimeout"
+                            from: 1
+                            to: 65535
+                            editable: true
+                            value: chordRow.timeout
+                            enabled: page.changes.editable
+                            onValueModified: page.chords.setTimeout(chordRow.index, value)
+                        }
+
+                        Controls.ComboBox {
+                            Kirigami.FormData.label: page.chords.labelRelease
+                            objectName: "chordRelease"
+                            model: page.chords.releaseNames
+                            currentIndex: chordRow.release
+                            enabled: page.changes.editable
+                            onActivated: at => page.chords.setRelease(chordRow.index, at)
+                        }
+
+                        Flow {
+                            Kirigami.FormData.label: page.chords.labelLayers
+                            Layout.fillWidth: true
+                            spacing: Kirigami.Units.smallSpacing
+
+                            Repeater {
+                                model: page.chords.layerNames
+
+                                delegate: Controls.CheckBox {
+                                    id: layerBox
+
+                                    required property int index
+                                    required property string modelData
+
+                                    text: layerBox.modelData
+                                    checked: (chordRow.layers & (1 << layerBox.index)) !== 0
+                                    enabled: page.changes.editable
+                                    onToggled: page.chords.setLayerOn(chordRow.index, layerBox.index, layerBox.checked)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -18,7 +18,8 @@ KirigamiDialogs.Dialog {
     property bool listening: false
 
     objectName: "keyEditDialog"
-    title: Words.keyEditTitle
+    // a key's or a chord's (#43)
+    title: dialog.editor.title
     padding: Kirigami.Units.largeSpacing
     preferredWidth: Kirigami.Units.gridUnit * 40
     standardButtons: KirigamiDialogs.Dialog.Cancel
@@ -75,8 +76,10 @@ KirigamiDialogs.Dialog {
                 font: Kirigami.Theme.fixedWidthFont
             }
 
+            // a chord is the preset's, not a layer's
             Controls.Label {
                 Kirigami.FormData.label: Words.labelLayer
+                visible: dialog.editor.layerName !== ""
                 text: dialog.editor.layerName
             }
 

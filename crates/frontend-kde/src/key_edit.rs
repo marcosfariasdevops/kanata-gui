@@ -1,13 +1,15 @@
 //! The key edit panel (#19) as a `QObject`, for the Keyboard page: core's [`Panel`] open on one key of the keyboard view
-//! the session sent last, its state converted for the QML, and the action it gives forwarded to the session (ADR 0008).
-//! Every decision is the panel's: this converts rows and names and decides nothing.
+//! the session sent last, or on a chord (#43), its state converted for the QML, and the change it gives forwarded to the
+//! session (ADR 0008). The keys of a new chord are picked first, with core's [`Picker`]. Every decision is the panel's
+//! and the picker's: this converts rows and names and decides nothing.
 
 use core::pin::Pin;
 
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QString, QStringList};
+use kanata_gui_core::chords::Picker;
 use kanata_gui_core::key_edit::{
-    HoldChoice, Kind, MODIFIERS, Panel, button_message, direction_message, variant_message,
+    HoldChoice, Kind, MODIFIERS, Outcome, Panel, button_message, direction_message, variant_message,
 };
 use kanata_gui_core::preset::{
     MACRO_MAX_DELAY_MS, MOUSE_MAX_DISTANCE, MouseButton, MouseDirection, TapHoldVariant,
@@ -49,6 +51,8 @@ mod ffi {
         /// A tap-hold also has `priorIdle`, the time in ms typing must have paused for it to be a hold (0 is off; #68), and
         /// `labelPriorIdle`. A tap-dance (`tapDance`, #71) uses the steps of a macro, with no delays (`hasDelays`), and has its
         /// `danceTimeout` in ms; a caps-word (`capsWord`) has `capsToggle` and its `capsTimeout` in ms.
+        /// `title` is the panel's: it changes a key or a chord (#43). While the keys of a new chord are picked on the
+        /// keyboard (`picking`), `picked` says them and `pickReady` whether there are enough to choose the action.
         /// For a macro or a tap-dance (`macroKind`): `stepNames` the steps in words and their number (`stepCount`), the `delay` the next delay step gets and the longest one (`maxDelay`),
         /// whether the macro is full (`macroFull`) and a key can be added (`canAddKey`), its limits in words
         /// (`macroLimits`) and the words of its fields.
@@ -139,7 +143,31 @@ mod ffi {
         #[qproperty(QString, label_mouse_direction)]
         #[qproperty(QString, label_mouse_interval)]
         #[qproperty(QString, label_mouse_distance)]
+        #[qproperty(QString, title)]
+        #[qproperty(bool, picking)]
+        #[qproperty(QString, picked)]
+        #[qproperty(bool, pick_ready)]
         type KeyEditor = super::KeyEditorRust;
+
+        /// Open the panel on the chord of the row `row` of the chords' list; false when the view has none there.
+        #[qinvokable]
+        fn open_chord(self: Pin<&mut KeyEditor>, row: i32) -> bool;
+
+        /// Start picking the keys of a new chord on the keyboard.
+        #[qinvokable]
+        fn start_chord(self: Pin<&mut KeyEditor>);
+
+        /// Click the key with evdev `code` while picking: it is taken in, or out again; false when it cannot be.
+        #[qinvokable]
+        fn click_key(self: Pin<&mut KeyEditor>, code: i32) -> bool;
+
+        /// Stop picking and open the panel on the new chord of the keys picked; false while there are not enough.
+        #[qinvokable]
+        fn pick_done(self: Pin<&mut KeyEditor>) -> bool;
+
+        /// Stop picking and add nothing.
+        #[qinvokable]
+        fn cancel_pick(self: Pin<&mut KeyEditor>);
 
         /// Open the panel on the key with evdev `code`; false when the keyboard view cannot change it.
         #[qinvokable]
@@ -365,6 +393,12 @@ pub struct KeyEditorRust {
     view: Option<KeyboardView>,
     /// The panel while it is open.
     panel: Option<Panel>,
+    title: QString,
+    picking: bool,
+    picked: QString,
+    pick_ready: bool,
+    /// The keys of a new chord while they are picked.
+    picker: Option<Picker>,
 }
 
 impl Default for KeyEditorRust {
@@ -466,6 +500,11 @@ impl Default for KeyEditorRust {
             label_mouse_distance: words(&Message::LabelWheelDistance),
             view: None,
             panel: None,
+            title: words(&Message::KeyEditTitle),
+            picking: false,
+            picked: QString::default(),
+            pick_ready: false,
+            picker: None,
         }
     }
 }
@@ -714,10 +753,89 @@ impl ffi::KeyEditor {
 
     fn accept(mut self: Pin<&mut Self>) {
         let panel = self.as_mut().rust_mut().panel.take();
-        if let Some((code, action)) = panel.and_then(|p| p.action().map(|a| (p.code, a))) {
-            hub::with(|session| session.set_key(code, action));
+        match panel.and_then(|p| p.outcome()) {
+            Some(Outcome::Key { code, action }) => {
+                hub::with(|session| session.set_key(code, action))
+            }
+            Some(Outcome::Chord(change)) => hub::with(|session| session.change_chord(change)),
+            None => {}
         }
         self.show();
+    }
+
+    fn open_chord(mut self: Pin<&mut Self>, row: i32) -> bool {
+        let panel = usize::try_from(row).ok().and_then(|at| {
+            self.rust()
+                .view
+                .as_ref()
+                .and_then(|view| Panel::open_chord(view, at))
+        });
+        let opened = panel.is_some();
+        self.as_mut().rust_mut().panel = panel;
+        self.show();
+        opened
+    }
+
+    fn start_chord(mut self: Pin<&mut Self>) {
+        self.as_mut().rust_mut().picker = Some(Picker::chord());
+        self.show_pick();
+    }
+
+    fn click_key(mut self: Pin<&mut Self>, code: i32) -> bool {
+        let clicked = {
+            let mut this = self.as_mut().rust_mut();
+            let this = &mut *this;
+            match (
+                this.picker.as_mut(),
+                this.view.as_ref(),
+                u16::try_from(code),
+            ) {
+                (Some(picker), Some(view), Ok(code)) => picker.click(view, code),
+                _ => false,
+            }
+        };
+        self.show_pick();
+        clicked
+    }
+
+    fn pick_done(mut self: Pin<&mut Self>) -> bool {
+        let panel = {
+            let this = self.rust();
+            this.picker
+                .as_ref()
+                .filter(|picker| picker.ready())
+                .zip(this.view.as_ref())
+                .and_then(|(picker, view)| {
+                    Panel::new_chord(view, picker.keys().iter().copied().collect())
+                })
+        };
+        let Some(panel) = panel else {
+            return false;
+        };
+        self.as_mut().rust_mut().picker = None;
+        self.as_mut().rust_mut().panel = Some(panel);
+        self.as_mut().show_pick();
+        self.show();
+        true
+    }
+
+    fn cancel_pick(mut self: Pin<&mut Self>) {
+        self.as_mut().rust_mut().picker = None;
+        self.show_pick();
+    }
+
+    /// Sets the properties of the keys being picked.
+    fn show_pick(mut self: Pin<&mut Self>) {
+        let (picking, ready, picked) = {
+            let this = self.rust();
+            match (this.picker.as_ref(), this.view.as_ref()) {
+                (Some(picker), Some(view)) => (true, picker.ready(), words(&picker.words(view))),
+                _ => (false, false, QString::default()),
+            }
+        };
+        self.as_mut().set_picked(picked);
+        self.as_mut().set_pick_ready(ready);
+        self.set_picking(picking);
     }
 
     fn cancel(mut self: Pin<&mut Self>) {
@@ -751,6 +869,7 @@ impl ffi::KeyEditor {
             .enumerate()
             .filter(|(_, m)| panel.choice.mods.contains(m))
             .fold(0, |bits, (at, _)| bits | (1 << at));
+        self.as_mut().set_title(words(&panel.title()));
         self.as_mut().set_key_label(words(&panel.label));
         self.as_mut()
             .set_kanata_name(QString::from(panel.kanata_name.as_str()));
@@ -918,7 +1037,10 @@ impl ffi::KeyEditor {
             this.view = Some(view);
         }
         if open {
-            self.show();
+            self.as_mut().show();
+        }
+        if self.rust().picker.is_some() {
+            self.show_pick();
         }
     }
 }

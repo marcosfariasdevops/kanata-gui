@@ -44,6 +44,10 @@ Kirigami.ScrollablePage {
             oneShotTimeout.value = page.preset.oneShotTimeout;
         }
 
+        function onChordsMinIdleChanged() {
+            chordsMinIdle.value = page.preset.chordsMinIdle;
+        }
+
         function onContinueNoDevsChanged() {
             continueNoDevs.checked = page.preset.continueNoDevs;
         }
@@ -254,6 +258,45 @@ Kirigami.ScrollablePage {
                     value: page.preset.oneShotTimeout
                     enabled: page.changes.editable
                     onValueModified: page.preset.changeOneShotTimeout(oneShotTimeout.value)
+                }
+
+                // the chords (#43): their idle time, and concurrent-tap-hold, which they need and so lock on
+                Controls.SpinBox {
+                    id: chordsMinIdle
+
+                    Kirigami.FormData.label: page.preset.chordsMinIdleLabel
+                    objectName: "chordsMinIdle"
+                    Accessible.name: page.preset.chordsMinIdleLabel
+                    Accessible.description: page.preset.chordsMinIdleHint
+                    from: 5
+                    to: 65535
+                    editable: true
+                    value: page.preset.chordsMinIdle
+                    enabled: page.changes.editable
+                    onValueModified: page.preset.changeChordsMinIdle(chordsMinIdle.value)
+                }
+
+                Controls.Label {
+                    Layout.fillWidth: true
+                    text: page.preset.chordsMinIdleHint
+                    wrapMode: Text.Wrap
+                    font: Kirigami.Theme.smallFont
+                }
+
+                Controls.CheckBox {
+                    objectName: "concurrentTapHold"
+                    text: page.preset.concurrentLabel
+                    checked: page.preset.concurrentTapHold
+                    enabled: false
+                    Accessible.description: page.preset.concurrentHint
+                }
+
+                Controls.Label {
+                    Layout.fillWidth: true
+                    visible: page.preset.concurrentTapHold
+                    text: page.preset.concurrentHint
+                    wrapMode: Text.Wrap
+                    font: Kirigami.Theme.smallFont
                 }
 
                 Kirigami.Separator {
