@@ -125,7 +125,7 @@ fn the_default_preset_remaps_nothing_and_shows_its_base_layer() {
     let preset = Preset::new(LayoutId::Ansi);
     let mappings = Mappings::Preset {
         preset: &preset,
-        live_layer: None,
+        layer: None,
     };
     let view = KeyboardView::new(&Layout::builtin(LayoutId::Ansi), &us(), mappings);
     assert_eq!(view.layer.as_deref(), Some("base"));
@@ -133,16 +133,16 @@ fn the_default_preset_remaps_nothing_and_shows_its_base_layer() {
 }
 
 #[test]
-fn the_base_layer_shows_its_actions_while_kanata_reports_no_layer_of_the_preset() {
+fn the_base_layer_shows_its_actions_for_no_layer_or_one_the_preset_lacks() {
     let preset = nav_preset();
     let layout = Layout::builtin(LayoutId::Ansi);
-    for live in [None, Some("elsewhere")] {
+    for layer in [None, Some(LayerId(7))] {
         let view = KeyboardView::new(
             &layout,
             &us(),
             Mappings::Preset {
                 preset: &preset,
-                live_layer: live,
+                layer,
             },
         );
         assert_eq!(view.layer.as_deref(), Some("base"));
@@ -158,11 +158,11 @@ fn the_base_layer_shows_its_actions_while_kanata_reports_no_layer_of_the_preset(
 }
 
 #[test]
-fn the_live_layer_shows_its_actions_and_the_base_layer_where_it_is_transparent() {
+fn the_chosen_layer_shows_its_actions_and_the_base_layer_where_it_is_transparent() {
     let preset = nav_preset();
     let mappings = Mappings::Preset {
         preset: &preset,
-        live_layer: Some("my-nav"),
+        layer: Some(LayerId(1)),
     };
     let view = KeyboardView::new(&Layout::builtin(LayoutId::Ansi), &us(), mappings);
     assert_eq!(view.layer.as_deref(), Some("My Nav"));
@@ -174,9 +174,85 @@ fn the_live_layer_shows_its_actions_and_the_base_layer_where_it_is_transparent()
         english(key(&view, KEY_Q).action.as_ref().unwrap()),
         "Nothing"
     );
-    // transparent on the layer: the base layer's action, or the key itself
-    assert!(key(&view, KEY_CAPSLOCK).remapped);
-    assert!(!key(&view, KEY_A).remapped && key(&view, KEY_A).action.is_none());
+    // transparent on the layer: the base layer's action, or the key itself, shown as transparent
+    let caps = key(&view, KEY_CAPSLOCK);
+    assert!(caps.remapped && caps.transparent);
+    assert_eq!(
+        english(&caps.name),
+        "Caps Lock, remapped to My Nav while held, transparent"
+    );
+    let a = key(&view, KEY_A);
+    assert!(!a.remapped && a.action.is_none() && a.transparent);
+    assert_eq!(english(&a.name), "A, transparent");
+    assert!(!h.transparent && !key(&view, KEY_Q).transparent);
+}
+
+#[test]
+fn no_key_of_the_base_layer_is_transparent() {
+    let preset = nav_preset();
+    let view = KeyboardView::new(
+        &Layout::builtin(LayoutId::Ansi),
+        &us(),
+        Mappings::Preset {
+            preset: &preset,
+            layer: None,
+        },
+    );
+    assert!(view.keys.iter().all(|k| !k.transparent));
+}
+
+#[test]
+fn the_tabs_are_the_layers_in_order_and_the_base_layer_stays_first() {
+    let mut preset = nav_preset();
+    preset.add_layer("sym").unwrap();
+    let view = KeyboardView::new(
+        &Layout::builtin(LayoutId::Ansi),
+        &us(),
+        Mappings::Preset {
+            preset: &preset,
+            layer: Some(LayerId(1)),
+        },
+    );
+    let tabs: Vec<_> = view
+        .layers
+        .iter()
+        .map(|t| {
+            (
+                t.name.as_str(),
+                t.shown,
+                t.move_left,
+                t.move_right,
+                t.deletable,
+            )
+        })
+        .collect();
+    assert_eq!(
+        tabs,
+        [
+            ("base", false, None, None, false),
+            ("My Nav", true, None, Some(2), true),
+            ("sym", false, Some(1), None, true),
+        ]
+    );
+    // Caps Lock points at My Nav: its delete asks first
+    assert_eq!(
+        view.layers[1]
+            .delete_question
+            .as_ref()
+            .map(english)
+            .as_deref(),
+        Some("1 key points at My Nav. Deleting the layer resets it.")
+    );
+    assert_eq!(view.layers[2].delete_question, None);
+    assert_eq!(view.layers[0].delete_question, None);
+}
+
+#[test]
+fn only_an_app_preset_has_tabs() {
+    for mappings in [Mappings::Text, Mappings::Identity] {
+        let view = KeyboardView::new(&Layout::builtin(LayoutId::Ansi), &us(), mappings);
+        assert!(view.layers.is_empty());
+    }
 }
 
 #[test]
@@ -197,7 +273,7 @@ fn a_chord_names_its_modifiers_in_kanatas_order_and_a_switch_its_layer() {
         .insert(KEY_2, Action::LayerSwitch { layer: LayerId(9) });
     let mappings = Mappings::Preset {
         preset: &preset,
-        live_layer: None,
+        layer: None,
     };
     let view = KeyboardView::new(&Layout::builtin(LayoutId::Ansi), &us(), mappings);
     let action = |code| english(key(&view, code).action.as_ref().unwrap());

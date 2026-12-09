@@ -130,6 +130,18 @@ fn every() -> Vec<Message> {
         Message::ConflictProcessRoot { pid: 7 },
         Message::ConflictProcessOtherUser { pid: 7 },
         Message::Colon { label: s("Layer") },
+        Message::KeyTransparent {
+            key: s("Caps Lock"),
+        },
+        Message::LayerNameTaken { name: s("nav") },
+        Message::DeleteLayerQuestion {
+            layer: s("nav"),
+            count: 1,
+        },
+        Message::DeleteLayerQuestion {
+            layer: s("nav"),
+            count: 3,
+        },
     ]);
     all.extend(about_the_kanata_program());
     all.extend(the_settings());

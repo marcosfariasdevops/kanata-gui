@@ -12,6 +12,7 @@ pub mod kanata;
 pub mod kbd;
 pub mod keyboard;
 pub mod keys;
+pub mod layers;
 pub mod layout;
 pub mod log;
 pub mod preset;
