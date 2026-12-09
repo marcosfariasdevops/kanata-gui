@@ -1,6 +1,6 @@
 # 0023: A text preset is the user's own config, judged by kanata and shown as text
 
-Status: accepted, 2026-12-09; amended 2026-12-09 (#66). Amends [ADR 0003](0003-drive-kanata.md): the app may also send `RequestCurrentLayerInfo`. #29 asked for it.
+Status: accepted, 2026-12-09; amended 2026-12-09 (#66). Amends [ADR 0003](0003-drive-kanata.md): the app may also send `RequestCurrentLayerInfo`. #29 asked for it. Amended by [ADR 0029](0029-a-preset-per-keyboard.md): a text preset cannot run while a keyboard has a preset of its own; and by [ADR 0030](0030-convert-text-presets-with-kanata-parser.md): a text preset within the model converts to an app preset.
 
 ## Context
 A text preset is a `.kbd` the user writes ([ADR 0004](0004-config-ownership.md)); the app does not parse it ([ADR 0003](0003-drive-kanata.md)). Its content is untrusted: it can hold kanata's `cmd` actions, and the bundled kanata is built without `cmd` ([ADR 0015](0015-packaging.md)). Checked against the pinned kanata (parser/src/cfg/list_actions.rs, parser/src/cfg/switch.rs, parser/src/cfg/defcfg.rs, src/tcp_server.rs): `cmd`, `cmd-log`, `cmd-output-keys`, `cmd-exit`, `clipboard-cmd-set` and `clipboard-save-cmd-set` run programs, and only when the binary has the cmd feature and the config sets `danger-enable-cmd`; a `RequestCurrentLayerInfo` is answered with the active layer's name and its `deflayer` source text.
