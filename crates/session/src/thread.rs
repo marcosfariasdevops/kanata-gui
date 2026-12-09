@@ -262,7 +262,12 @@ struct Runner<S, E> {
     after_job: AfterJob,
 }
 
-pub(crate) fn spawn<S, E>(parts: Parts<S>, input: Sender<Input>, inputs: Receiver<Input>, emit: E)
+pub(crate) fn spawn<S, E>(
+    parts: Parts<S>,
+    input: Sender<Input>,
+    inputs: Receiver<Input>,
+    emit: E,
+) -> thread::JoinHandle<()>
 where
     S: Systemd + Send + Sync + 'static,
     E: Fn(Event) + Send + 'static,
@@ -341,7 +346,7 @@ where
             window,
         };
         runner.run(&inputs);
-    });
+    })
 }
 
 impl<S, E> Runner<S, E>
