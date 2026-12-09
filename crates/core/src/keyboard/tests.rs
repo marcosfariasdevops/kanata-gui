@@ -251,7 +251,7 @@ fn the_tabs_are_the_layers_in_order_and_the_base_layer_stays_first() {
 fn only_an_app_preset_has_tabs() {
     for mappings in [Mappings::Text, Mappings::Identity] {
         let view = KeyboardView::new(&Layout::builtin(LayoutId::Ansi), &us(), mappings);
-        assert!(view.layers.is_empty());
+        assert_eq!(view.layers, Vec::new());
     }
 }
 

@@ -130,6 +130,18 @@ fn every() -> Vec<Message> {
         Message::ConflictProcessRoot { pid: 7 },
         Message::ConflictProcessOtherUser { pid: 7 },
         Message::Colon { label: s("Layer") },
+    ]);
+    all.extend(the_layers());
+    all.extend(about_the_kanata_program());
+    all.extend(the_settings());
+    all.extend(outside_the_window());
+    all
+}
+
+/// What the keyboard says of the layers (#20).
+fn the_layers() -> Vec<Message> {
+    let s = |text: &str| text.to_owned();
+    vec![
         Message::KeyTransparent {
             key: s("Caps Lock"),
         },
@@ -142,11 +154,7 @@ fn every() -> Vec<Message> {
             layer: s("nav"),
             count: 3,
         },
-    ]);
-    all.extend(about_the_kanata_program());
-    all.extend(the_settings());
-    all.extend(outside_the_window());
-    all
+    ]
 }
 
 /// What the settings page says: the port, and why a settings file is not trusted or was not written.

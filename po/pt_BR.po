@@ -1400,11 +1400,6 @@ msgid "{label}:"
 msgstr "{label}:"
 
 #: crates/core/src/text/message.rs
-msgctxt "@label:state the layer whose actions the keyboard shows"
-msgid "Shown layer"
-msgstr "Camada mostrada"
-
-#: crates/core/src/text/message.rs
 #, rust-format
 msgctxt "@item:keycap what a key types, or kanata's name for it"
 msgid "{text}"
@@ -1445,6 +1440,95 @@ msgctxt ""
 "{action} its action"
 msgid "{key}, remapped to {action}"
 msgstr "{key}, remapeada para {action}"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info what a screen reader says of a key that is transparent on the shown "
+"layer; {key} is the key"
+msgid "{key}, transparent"
+msgstr "{key}, transparente"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the tabs of the preset's layers, as a screen reader names them"
+msgid "Layers"
+msgstr "Camadas"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button add a layer to the preset"
+msgid "_Add layer…"
+msgstr "_Adicionar camada…"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button rename the shown layer"
+msgid "Re_name layer…"
+msgstr "Re_nomear camada…"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button move the shown layer one tab to the left"
+msgid "Move _left"
+msgstr "Mover para a _esquerda"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button move the shown layer one tab to the right"
+msgid "Move _right"
+msgstr "Mover para a _direita"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button delete the shown layer"
+msgid "_Delete layer"
+msgstr "E_xcluir camada"
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the dialog that names a new layer"
+msgid "Add a layer"
+msgstr "Adicionar uma camada"
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the dialog that renames a layer"
+msgid "Rename the layer"
+msgstr "Renomear a camada"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label a layer's name field, as a screen reader names it"
+msgid "Layer name"
+msgstr "Nome da camada"
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the question before deleting a layer"
+msgid "Delete the layer?"
+msgstr "Excluir a camada?"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button delete the layer and reset the keys that point at it"
+msgid "_Delete and reset the keys"
+msgstr "E_xcluir e redefinir as teclas"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status a layer was not named"
+msgid "A layer needs a name."
+msgstr "Uma camada precisa de um nome."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status a layer's name is another layer's; {name} is the name"
+msgid "Another layer is named {name}."
+msgstr "Outra camada se chama {name}."
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status a change to the layers was refused"
+msgid "The base layer stays first and cannot be deleted."
+msgstr "A camada base fica em primeiro lugar e não pode ser excluída."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info the question before deleting a layer; {layer} is its name, {count} the "
+"number of keys that point at it"
+msgid "{count} key points at {layer}. Deleting the layer resets it."
+msgid_plural "{count} keys point at {layer}. Deleting the layer resets them."
+msgstr[0] "{count} tecla aponta para {layer}. Excluir a camada a redefine."
+msgstr[1] "{count} teclas apontam para {layer}. Excluir a camada as redefine."
 
 #: crates/core/src/text/message.rs
 msgctxt "@info the active preset is a config written as text"

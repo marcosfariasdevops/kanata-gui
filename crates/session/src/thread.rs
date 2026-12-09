@@ -580,21 +580,19 @@ where
             self.keyboard_stale = true;
             return;
         }
-        self.edits = match &read {
-            Some((name, Loaded::App(preset))) => match self.edits.take() {
-                Some(edits) if edits.name() == name && edits.is_dirty() => Some(edits),
-                Some(edits) if edits.name() == name => {
-                    Some(Edits::new(name.clone(), preset.clone()))
-                }
-                _ => {
-                    self.shown_layer = None;
-                    Some(Edits::new(name.clone(), preset.clone()))
-                }
-            },
-            _ => {
+        let edits = self.edits.take();
+        self.edits = if let Some((name, Loaded::App(preset))) = &read {
+            // another preset shows its base layer first
+            if edits.as_ref().is_none_or(|edits| edits.name() != name) {
                 self.shown_layer = None;
-                None
             }
+            match edits {
+                Some(edits) if edits.name() == name && edits.is_dirty() => Some(edits),
+                _ => Some(Edits::new(name.clone(), preset.clone())),
+            }
+        } else {
+            self.shown_layer = None;
+            None
         };
         self.preset = read.map(|(_, loaded)| loaded);
         self.keyboard_stale = true;
