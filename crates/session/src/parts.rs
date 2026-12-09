@@ -119,7 +119,7 @@ pub const WAIT: Duration = Duration::from_secs(15);
 pub const JOURNAL_LINES: usize = 10;
 
 impl Parts<DbusSystemd> {
-    /// The user manager over D-Bus, a real TCP link, the chosen kanata, the bundled one ([`BUNDLED_KANATA`]) or the one on `PATH` or in `~/.cargo/bin`, the user's XDG directories
+    /// The user manager over D-Bus, a real TCP link, the chosen kanata, the bundled one (`BUNDLED_KANATA`) or the one on `PATH` or in `~/.cargo/bin`, the user's XDG directories
     /// and default port, for the frontend whose binary is `frontend` (its window's directory). The port, the binary and
     /// the layout come from the settings.
     #[must_use]

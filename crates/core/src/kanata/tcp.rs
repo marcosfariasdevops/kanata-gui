@@ -8,7 +8,7 @@
 //! What a session looks like:
 //! 1. `Hello` goes out. `HelloOk` with a version at least [`PINNED_VERSION`](super::PINNED_VERSION) gives
 //!    [`Event::Connected`]. [`Event::TooOld`] and the link is finished when: an `Error` answer comes (a kanata that
-//!    does not know `Hello`), the version is lower or unparseable, nothing answers within [`Timing::hello_timeout`],
+//!    does not know `Hello`), the version is lower or unparsable, nothing answers within [`Timing::hello_timeout`],
 //!    or three connections in a row close before `HelloOk` (an old kanata or a foreign process on the port, ADR
 //!    0003; a kanata that is merely restarting is refused, not closed, so it does not count).
 //! 2. kanata pushes `LayerChange` to every client, once on connect and after each reload, so there is nothing to

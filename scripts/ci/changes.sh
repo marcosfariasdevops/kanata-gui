@@ -4,7 +4,7 @@
 #   shared      the shared crates' build and tests (the check job): build unless every changed file is documentation
 #   <frontend>  the frontend's own checks (its job): build unless every changed file is documentation or in another frontend's crate
 #               (crates/frontend-headless is one too); a change to the shared crates builds it, since the frontend is built on them
-# Documentation is docs/ and the Markdown files at the top of the tree; no build reads them (scripts/check/docs.sh and i18n.sh,
+# Documentation is docs/ and every Markdown file; no build reads them (scripts/check/docs.sh and i18n.sh,
 # which do, run on every change).
 #   sh scripts/ci/changes.sh shared|<frontend> <event> [<base ref>]
 set -eu
@@ -12,7 +12,7 @@ set -eu
 part=$1 event=$2 base=${3:-}
 [ "$event" = pull_request ] || exit 0
 changed=$(git diff --name-only "origin/$base...HEAD")
-built=$(printf '%s\n' "$changed" | grep -Ev '^(docs/|[^/]+\.md$)' || true)
+built=$(printf '%s\n' "$changed" | grep -Ev '^docs/|\.md$' || true)
 case $part in
   shared)
     [ -z "$built" ] || exit 0
