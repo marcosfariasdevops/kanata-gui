@@ -90,7 +90,7 @@ deb() {
     echo "Section: utils"
     echo "Priority: optional"
     echo "Description: $summary"
-    printf '%s\n' "$description" | fold -s -w 77 | sed 's/ *$//; s/^/ /'
+    printf '%s\n' "$description" | fold -s -w 76 | sed 's/ *$//; s/^/ /'
   } > "$work/root/DEBIAN/control"
   doc=$work/root/usr/share/doc/$name
   mkdir -p "$doc"
@@ -98,15 +98,15 @@ deb() {
   # entry; dated by SOURCE_DATE_EPOCH so the package stays reproducible, and gzip -n keeps the name and time out of the archive
   {
     printf '%s (%s) unstable; urgency=medium\n\n  * Release %s.\n\n' "$name" "$pkgver" "$version"
-    printf ' -- %s  %s\n' "$MAINTAINER" "$(date -u -d "@$SOURCE_DATE_EPOCH" '+%a, %d %b %Y %H:%M:%S +0000')"
+    printf ' -- %s  %s\n' "$MAINTAINER" "$(LC_ALL=C date -u -d "@$SOURCE_DATE_EPOCH" '+%a, %d %b %Y %H:%M:%S +0000')"
   } | gzip -9n > "$doc/changelog.gz"
   {
     printf 'Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/\nUpstream-Name: %s\n\n' "$NAME"
-    printf 'Files: *\nCopyright: %s Marcos Farias\nLicense: GPL-3.0+\n' "$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y)"
+    printf 'Files: *\nCopyright: %s Marcos Farias\nLicense: GPL-3+\n' "$(LC_ALL=C date -u -d "@$SOURCE_DATE_EPOCH" +%Y)"
     if [ "$part" = common ]; then
       printf '\nFiles: usr/libexec/%s/kanata\nCopyright: the kanata authors, %s\nLicense: LGPL-3\n' "$NAME" "$KANATA_URL"
     fi
-    printf '\nLicense: GPL-3.0+\n The full text is in /usr/share/common-licenses/GPL-3.\n'
+    printf '\nLicense: GPL-3+\n The full text is in /usr/share/common-licenses/GPL-3.\n'
     if [ "$part" = common ]; then printf '\nLicense: LGPL-3\n The full text is in /usr/share/common-licenses/LGPL-3.\n'; fi
   } > "$doc/copyright"
   # why: a GUI program with no options but --version and --help has nothing a manual page would hold
@@ -116,6 +116,9 @@ deb() {
   fi
   # why: lintian's unstripped-binary-or-object; --strip-unneeded is deterministic, and the mtime is set again after it
   for elf in $elves; do strip --strip-unneeded "$work/root/$elf"; done
+  # why: the size of what is installed, measured after the strip and with the docs in place
+  size=$(cd "$work/root" && du -sk --exclude=DEBIAN . | cut -f1)
+  sed -i "s/^Installed-Size: .*/Installed-Size: $size/" "$work/root/DEBIAN/control"
   find "$work/root" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
   # why: dpkg has no hook for sysusers.d (rpm and pacman do), so the package creates its entries' groups itself once configured, as
   # debhelper's dh_installsysusers would; scripts/package/deps.sh makes systemd-sysusers a dependency
