@@ -470,6 +470,7 @@ version = "0.0.0"
 dependencies = [
  "gettext-rs",
  "kanata-gui-setup",
+ "libc",
  "rustix",
  "serde",
  "serde_json",

@@ -13,6 +13,8 @@ use kanata_gui_core::keyboard::{KeyboardView, Mappings};
 use kanata_gui_core::layout::Layout;
 use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::{Action, Layer, LayerId, Modifier, Preset};
+use kanata_gui_core::presets;
+use kanata_gui_core::store::Store;
 use kanata_gui_core::xkb::{Labels, Names};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -250,4 +252,21 @@ fn a_broken_file_fails_with_diagnostics() {
         check_text(kanata(), &text).unwrap(),
         CheckOutcome::Invalid { .. }
     ));
+}
+
+#[test]
+fn an_exported_kbd_passes_kanata_check() {
+    let dir = Scratch::new("export");
+    let store = Store::open(&dir.0.join("root")).unwrap();
+    store.save("busy", &busy(LayoutId::Iso)).unwrap();
+    let file = dir.0.join("busy.kbd");
+    presets::export(&store, "busy", &file).unwrap();
+    assert!(
+        matches!(
+            check_file(kanata(), &file).unwrap(),
+            CheckOutcome::Valid { .. }
+        ),
+        "{}",
+        std::fs::read_to_string(&file).unwrap()
+    );
 }

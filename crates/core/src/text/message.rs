@@ -109,6 +109,35 @@ pub enum Message {
         name: String,
     },
     PresetsLocked,
+    ImportPreset,
+    ExportPreset,
+    ImportTitle,
+    ExportTitle,
+    FilterPresetFile,
+    FilterKbdFile,
+    ImportClashTitle,
+    ImportClashQuestion {
+        name: String,
+    },
+    ImportButton,
+    PresetImported {
+        name: String,
+    },
+    PresetExported {
+        name: String,
+        path: String,
+    },
+    ImportTooBig,
+    ImportTooNew {
+        found: String,
+    },
+    ImportInvalid {
+        reason: String,
+    },
+    ExportKind {
+        name: String,
+    },
+    ExportInStore,
     /// The page of the presets while the store has none.
     PresetsEmpty,
     /// The button that shows the journal's last lines of a failed unit.
@@ -696,6 +725,14 @@ impl Message {
             Self::SelectTitle,
             Self::SelectDiscard,
             Self::PresetsEmpty,
+            Self::ImportPreset,
+            Self::ExportPreset,
+            Self::ImportTitle,
+            Self::ExportTitle,
+            Self::FilterPresetFile,
+            Self::FilterKbdFile,
+            Self::ImportClashTitle,
+            Self::ImportButton,
             Self::Start,
             Self::Restart,
             Self::Stop,
@@ -946,6 +983,76 @@ impl Message {
             Self::PresetsLocked => tr(
                 "@info:status why the list of presets cannot change now",
                 "Keep or revert the last changes first.",
+            ),
+            Self::ImportPreset => tr(
+                "@action:button choose a file to make a preset of",
+                "_Import…",
+            ),
+            Self::ExportPreset => tr(
+                "@action:button write the preset to a file",
+                "E_xport…",
+            ),
+            Self::ImportTitle => tr(
+                "@title:window the dialog that picks the file to import",
+                "Import preset",
+            ),
+            Self::ExportTitle => tr(
+                "@title:window the dialog that picks where a preset is written",
+                "Export preset",
+            ),
+            Self::FilterPresetFile => tr(
+                "@item file filter of the import and export dialogs: a preset",
+                "Preset (*.json)",
+            ),
+            Self::FilterKbdFile => tr(
+                "@item file filter of the export dialog: kanata's config",
+                "kanata config (*.kbd)",
+            ),
+            Self::ImportClashTitle => tr(
+                "@title:window the name of an imported preset is already used",
+                "Name already used",
+            ),
+            Self::ImportClashQuestion { name } => tr(
+                "@info an imported preset has another's name; {name} is that name",
+                "A preset named {name} already exists. Choose another name:",
+            )
+            .with("name", name),
+            Self::ImportButton => tr(
+                "@action:button import the preset under the name typed",
+                "_Import",
+            ),
+            Self::PresetImported { name } => tr(
+                "@info:status a preset was imported; {name} is its name",
+                "Imported {name}.",
+            )
+            .with("name", name),
+            Self::PresetExported { name, path } => tr(
+                "@info:status preset exported; {name} is its name, {path} the file",
+                "Exported {name} to {path}.",
+            )
+            .with("name", name).with("path", path),
+            Self::ImportTooBig => tr(
+                "@info:status why a file was not imported",
+                "The file is too large to be a preset.",
+            ),
+            Self::ImportTooNew { found } => tr(
+                "@info:status why a file was not imported; {found} is its format",
+                "A newer app made this preset (format {found}); it cannot be imported.",
+            )
+            .with("found", found),
+            Self::ImportInvalid { reason } => tr(
+                "@info:status why a file was not imported; {reason} says why",
+                "The file is not a preset this app can read: {reason}",
+            )
+            .with("reason", reason),
+            Self::ExportKind { name } => tr(
+                "@info:status why a preset was not exported; {name} is its name",
+                "{name} is a text preset: it exports only as a .kbd file.",
+            )
+            .with("name", name),
+            Self::ExportInStore => tr(
+                "@info:status why a preset was not exported",
+                "Choose a place outside the presets folder.",
             ),
             Self::PresetsEmpty => tr(
                 "@info the page of the presets while there is none; New preset is the page's button",
