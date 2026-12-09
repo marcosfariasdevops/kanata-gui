@@ -177,11 +177,9 @@ fn an_apply_runs_the_change_and_waits_for_keep() {
 
     // Keep saves what the record holds: any session could do this, not only the one that applied
     let store = crate::store::Store::open(&w.dir.path().join("config")).unwrap();
+    store.save("main", &Preset::new(LayoutId::Ansi)).unwrap();
     assert_eq!(
-        revert::keep_saving(&w.state_dir(), &w.systemd, |trial| trial
-            .save(&store)
-            .map_err(|e| e.to_string()))
-        .unwrap(),
+        revert::keep_saving(&w.state_dir(), &w.systemd, &store).unwrap(),
         Kept::Kept
     );
     assert!(matches!(

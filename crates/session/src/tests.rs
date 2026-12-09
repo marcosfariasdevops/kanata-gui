@@ -1257,6 +1257,11 @@ const KEY_CAPSLOCK_TRIAL: u16 = 58;
 
 /// A session applies a change to the default preset and goes away with it on trial: the record and the timer stay.
 fn left_on_trial(world: &World) {
+    drop(applied_ui(world));
+}
+
+/// A session that applied a change to the default preset, which is on trial.
+fn applied_ui(world: &World) -> Ui {
     let mut ui = Ui::start(world.parts());
     ui.session.change_settings(Settings {
         layout: Some(LayoutId::Ansi),
@@ -1277,6 +1282,7 @@ fn left_on_trial(world: &World) {
     });
     assert!(applied, "the apply works");
     ui.changes("the countdown", |c| c.revert_in.is_some());
+    ui
 }
 
 fn default_capslock(world: &World) -> Option<Action> {
@@ -1367,4 +1373,91 @@ fn keep_refuses_a_trial_it_does_not_understand_and_the_countdown_goes_on() {
     ui.until("the revert", |e| {
         matches!(e, Event::Answered(crate::Answered::Reverted)).then_some(())
     });
+}
+
+fn answer_of(ui: &mut Ui) -> crate::Answered {
+    ui.until("the answer", |e| match e {
+        Event::Answered(a) => Some(a.clone()),
+        _ => None,
+    })
+}
+
+#[test]
+fn a_keep_in_another_session_is_shown_as_kept_by_the_one_that_applied() {
+    let world = World::new(hold);
+    let mut a = applied_ui(&world);
+    let mut b = Ui::start(world.parts());
+    b.changes(
+        "the countdown of the other session",
+        crate::Changes::offers_keep,
+    );
+    b.session.keep_changes();
+    assert_eq!(answer_of(&mut b), crate::Answered::Kept);
+
+    // A hears it from the marker the Keep left: kept, not reverted, and what it ran on trial is its preset now
+    assert_eq!(answer_of(&mut a), crate::Answered::Kept);
+    a.changes("nothing on trial or unapplied", |c| {
+        c.revert_in.is_none() && !c.unapplied
+    });
+    assert_eq!(default_capslock(&world), Some(Action::NoOp));
+}
+
+#[test]
+fn a_revert_in_another_session_is_shown_as_reverted_by_the_one_that_applied() {
+    let world = World::new(hold);
+    let mut a = applied_ui(&world);
+    let mut b = Ui::start(world.parts());
+    b.changes(
+        "the countdown of the other session",
+        crate::Changes::offers_keep,
+    );
+    b.session.revert_changes();
+    assert_eq!(answer_of(&mut b), crate::Answered::Reverted);
+
+    assert_eq!(answer_of(&mut a), crate::Answered::Reverted);
+    // the change is unapplied again, as after its own Revert
+    a.changes("the change unapplied", |c| {
+        c.revert_in.is_none() && c.unapplied
+    });
+    assert_eq!(default_capslock(&world), None);
+}
+
+#[test]
+fn a_record_that_went_without_a_marker_is_not_claimed_as_reverted() {
+    let world = World::new(hold);
+    let mut a = applied_ui(&world);
+    fs::remove_file(world.dirs().state.join(revert::RECORD_FILE)).unwrap();
+    a.changes("no countdown", |c| c.revert_in.is_none());
+    assert!(
+        !a.seen.iter().any(|e| matches!(
+            e,
+            Event::Answered(crate::Answered::Reverted | crate::Answered::Kept)
+        )),
+        "{:#?}",
+        a.seen
+    );
+}
+
+#[test]
+fn a_keep_in_a_session_that_started_before_a_switch_marks_the_switched_preset() {
+    let world = kept_world(&["default", "work"], "[\"default\"]");
+    let mut a = Ui::start(world.parts());
+    a.session.start_kanata();
+    a.until("the start", |e| {
+        matches!(e, Event::Started(Ok(_))).then_some(())
+    });
+    // B knows the preset "default" as the active one
+    let mut b = Ui::start(world.parts());
+    a.session.switch_preset("work".to_owned());
+    a.until("the switch", |e| match e {
+        Event::Applied(r) => Some(r.is_ok()),
+        _ => None,
+    });
+    b.changes(
+        "the countdown of the other session",
+        crate::Changes::offers_keep,
+    );
+    b.session.keep_changes();
+    assert_eq!(answer_of(&mut b), crate::Answered::Kept);
+    kept_becomes(&world.dirs(), "kept = [\"default\", \"work\"]");
 }

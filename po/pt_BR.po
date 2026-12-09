@@ -418,6 +418,12 @@ msgid "The changes could not be kept: {detail}"
 msgstr "Não foi possível manter as alterações: {detail}"
 
 #: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status Keep was refused; {detail} says why"
+msgid "The changes stay on trial: {detail}"
+msgstr "As alterações seguem em teste: {detail}"
+
+#: crates/core/src/text/message.rs
 msgctxt "@title the page of the list of presets"
 msgid "Presets"
 msgstr "Predefinições"

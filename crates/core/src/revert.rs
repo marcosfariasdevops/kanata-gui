@@ -11,11 +11,11 @@
 
 use std::fmt;
 use std::fs::{self, File, OpenOptions, TryLockError};
-use std::io;
+use std::io::{self, Read};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::RecvTimeoutError;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
@@ -26,7 +26,7 @@ use crate::service::{
     Action, REVERT_SERVICE, REVERT_TIMER, Scope, Systemd, SystemdError, TransientTimer, UNIT_NAME,
 };
 use crate::settings::{Problem, Slot, State};
-use crate::store::{self, Store};
+use crate::store::{self, Kind, Store};
 use crate::text_preset;
 
 #[cfg(test)]
@@ -34,6 +34,11 @@ mod tests;
 
 /// The record's file in the state directory, next to active.kbd.
 pub const RECORD_FILE: &str = "pending-revert.toml";
+/// The marker Keep and a revert leave in the state directory, naming the record they answered and how (ADR 0025).
+pub const OUTCOME_FILE: &str = "last-outcome.toml";
+/// The largest record file, written or read: the previous active.kbd, the unit and the trial, with room to spare. A record
+/// over it is not written, so one is never left that cannot be read.
+pub const MAX_RECORD_BYTES: usize = 8 << 20;
 /// The lock Keep and a revert take, in the same directory.
 pub const LOCK_FILE: &str = "pending-revert.lock";
 /// Where the packages install `kanata-gui-ctl` (`kanata-gui-common`, ADR 0015).
@@ -101,7 +106,33 @@ pub struct Trial {
     pub content: String,
 }
 
+/// What the store holds under a trial's name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Target {
+    /// A preset of the trial's kind: Keep saves over it.
+    Present,
+    /// None: it was renamed or deleted since the apply, and Keep does not bring it back.
+    Missing,
+}
+
 impl Trial {
+    /// Whether Keep can save this trial in `store`, before anything is touched: an app preset must parse at a schema this
+    /// build reads, and the name must not be taken by a preset of the other kind.
+    ///
+    /// # Errors
+    /// The reason it cannot: invalid content, a schema too new, or a name the other kind has.
+    pub fn check(&self, store: &Store) -> Result<Target, String> {
+        if self.kind == TrialKind::App {
+            store::parse_app(&self.name, self.content.as_bytes()).map_err(|e| e.to_string())?;
+        }
+        let entries = store.list().map_err(|e| e.to_string())?;
+        Ok(match entries.into_iter().find(|e| e.name == self.name) {
+            None => Target::Missing,
+            Some(e) if (e.kind == Kind::App) == (self.kind == TrialKind::App) => Target::Present,
+            Some(_) => return Err(store::Error::NameTaken(self.name.clone()).to_string()),
+        })
+    }
+
     /// The edited app preset `preset`, named `name`.
     ///
     /// # Errors
@@ -157,6 +188,10 @@ pub struct Record {
     /// Whether kanata's unit was active before the apply.
     pub was_active: bool,
     pub class: Class,
+    /// Names the apply, so that a session whose record went can learn how it ended ([`outcome`]). Empty in a record
+    /// written before it existed.
+    #[serde(default)]
+    pub id: String,
     /// The port kanata listened on before the apply.
     pub port: u16,
     /// The unit file before the apply, when the apply changed it (the port, the binary).
@@ -248,7 +283,7 @@ fn io_at(path: &Path) -> impl FnOnce(io::Error) -> Error + '_ {
 /// version or misses a key.
 pub fn read(state_dir: &Path) -> Result<Option<Record>, Error> {
     let path = state_dir.join(RECORD_FILE);
-    let text = match fs::read_to_string(&path) {
+    let text = match read_capped(&path) {
         Ok(text) => text,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(io_at(&path)(e)),
@@ -270,6 +305,75 @@ pub fn read(state_dir: &Path) -> Result<Option<Record>, Error> {
     table.try_into().map(Some).map_err(|e| bad(e.to_string()))
 }
 
+/// Reads the record file, at most [`MAX_RECORD_BYTES`] of it.
+fn read_capped(path: &Path) -> io::Result<String> {
+    let mut text = String::new();
+    let limit = u64::try_from(MAX_RECORD_BYTES).unwrap_or(u64::MAX);
+    File::open(path)?
+        .take(limit.saturating_add(1))
+        .read_to_string(&mut text)?;
+    if text.len() > MAX_RECORD_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "the record is too large",
+        ));
+    }
+    Ok(text)
+}
+
+/// A name for an apply: the time and the process, so that two applies never share one.
+#[must_use]
+pub fn new_id() -> String {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    format!("{nanos:x}-{:x}", std::process::id())
+}
+
+/// How a record ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Outcome {
+    Kept,
+    Reverted,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Marker {
+    id: String,
+    outcome: Outcome,
+}
+
+/// How the record named `id` ended, when the last Keep or revert was about it: a session whose record went learns
+/// whether its change was kept or reverted, whoever answered (ADR 0025). `None` when the marker is not there, is of
+/// another record, or cannot be read: the answer is unknown.
+#[must_use]
+pub fn outcome(state_dir: &Path, id: &str) -> Option<Outcome> {
+    if id.is_empty() {
+        return None;
+    }
+    let text = read_capped(&state_dir.join(OUTCOME_FILE)).ok()?;
+    let marker: Marker = toml::from_str(&text).ok()?;
+    (marker.id == id).then_some(marker.outcome)
+}
+
+/// Leaves the marker for `record`, inside the lock and before the record is removed.
+fn note_outcome(state_dir: &Path, record: &Record, outcome: Outcome) {
+    if record.id.is_empty() {
+        return;
+    }
+    let marker = Marker {
+        id: record.id.clone(),
+        outcome,
+    };
+    // why: the marker only tells other sessions how it ended; without it they say they do not know, and the answer
+    // itself must not fail for it
+    if let Ok(body) = toml::to_string(&marker) {
+        fsutil::write_atomic(&state_dir.join(OUTCOME_FILE), body.as_bytes()).ok();
+    }
+}
+
 /// Writes the record atomically, with mode 0600 (it holds config text), creating `state_dir` with mode 0700.
 ///
 /// # Errors
@@ -281,8 +385,14 @@ pub fn write(state_dir: &Path, record: &Record) -> Result<(), Error> {
         path: path.clone(),
         reason: e.to_string(),
     })?;
-    fsutil::write_atomic(&path, format!("version = {VERSION}\n{body}").as_bytes())
-        .map_err(io_at(&path))
+    let text = format!("version = {VERSION}\n{body}");
+    if text.len() > MAX_RECORD_BYTES {
+        return Err(Error::Record {
+            path,
+            reason: "the record is too large".to_owned(),
+        });
+    }
+    fsutil::write_atomic(&path, text.as_bytes()).map_err(io_at(&path))
 }
 
 fn remove(path: &Path) -> Result<(), Error> {
@@ -353,26 +463,37 @@ pub enum Kept {
     Reverting,
 }
 
-/// Keep without saving a preset on trial: stops the timer and removes the record ([`keep_saving`]).
+/// Keep without saving a preset on trial: stops the timer and removes the record.
 ///
 /// # Errors
 /// As [`keep_saving`].
 pub fn keep<S: Systemd>(state_dir: &Path, systemd: &S) -> Result<Kept, Error> {
-    keep_saving(state_dir, systemd, |_| Ok(()))
+    keep_with(state_dir, systemd, None)
 }
 
-/// Keep: under the lock, without waiting for it, stops the timer, calls `save` with the record's preset on trial (when
-/// it has one) and removes the record. The record is the one place the trial is read from, so a session that did not
-/// apply the change keeps it as the one that did. A trial this build does not understand is refused before anything
-/// is touched; a `save` that fails still keeps the config running (`Kept::KeptUnsaved`), and a crash between the timer
-/// and the removal leaves a record without a timer, which the next session reverts.
+/// Keep: under the lock, without waiting for it, checks the record's preset on trial against `store`, stops the timer,
+/// saves the trial and removes the record, leaving the marker of how it ended ([`outcome`]). The record is the one place
+/// Keep reads the trial from, so a session that did not apply the change keeps it as the one that did.
+/// - A trial this build does not understand, or cannot save (a schema too new, a name the other kind has), is refused
+///   **before** the timer is touched: the record and the timer stay and Revert still works, so no config is lost.
+/// - A preset renamed or deleted since the apply is not saved again; the config stays and the result says so
+///   (`Kept::KeptUnsaved`). So does a save that fails.
+/// - A crash between the timer and the removal leaves a record without a timer, which the next session reverts.
 ///
 /// # Errors
 /// A systemd or file error; the record stays and the timer may still fire.
 pub fn keep_saving<S: Systemd>(
     state_dir: &Path,
     systemd: &S,
-    save: impl FnOnce(&Trial) -> Result<(), String>,
+    store: &Store,
+) -> Result<Kept, Error> {
+    keep_with(state_dir, systemd, Some(store))
+}
+
+fn keep_with<S: Systemd>(
+    state_dir: &Path,
+    systemd: &S,
+    store: Option<&Store>,
 ) -> Result<Kept, Error> {
     if read(state_dir)?.is_none() {
         return Ok(Kept::NothingPending);
@@ -383,15 +504,35 @@ pub fn keep_saving<S: Systemd>(
     let Some(record) = read(state_dir)? else {
         return Ok(Kept::NothingPending);
     };
-    let trial = match record.trial() {
-        Ok(trial) => trial,
-        Err(reason) => return Ok(Kept::Refused(reason)),
+    let trial = if store.is_some() {
+        match record.trial() {
+            Ok(trial) => trial,
+            Err(reason) => return Ok(Kept::Refused(reason)),
+        }
+    } else {
+        None
+    };
+    let target = match (&trial, store) {
+        (Some(trial), Some(store)) => match trial.check(store) {
+            Ok(target) => Some(target),
+            Err(reason) => return Ok(Kept::Refused(reason)),
+        },
+        _ => None,
     };
     stop_timer(systemd)?;
-    let saved = trial.as_ref().map(save).transpose();
+    let saved = match (&trial, store, target) {
+        (Some(trial), Some(store), Some(Target::Present)) => {
+            trial.save(store).map_err(|e| e.to_string())
+        }
+        (Some(_), _, _) => {
+            Err("the preset was renamed or deleted meanwhile, so it was not saved".to_owned())
+        }
+        _ => Ok(()),
+    };
+    note_outcome(state_dir, &record, Outcome::Kept);
     remove(&state_dir.join(RECORD_FILE))?;
     Ok(match saved {
-        Ok(_) => Kept::Kept,
+        Ok(()) => Kept::Kept,
         Err(reason) => Kept::KeptUnsaved(reason),
     })
 }
@@ -551,6 +692,7 @@ pub fn revert<S: Systemd, L: KanataLink>(
     previous.active_preset.clone_from(&record.previous_preset);
     state.set(previous).map_err(Error::State)?;
     bring_back(systemd, &record, connect, waits)?;
+    note_outcome(state_dir, &record, Outcome::Reverted);
     remove(&state_dir.join(RECORD_FILE))?;
     Ok(Reverted::Reverted)
 }

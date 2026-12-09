@@ -291,6 +291,14 @@ fn apply_config<S: Systemd, T: Systemd, L: KanataLink>(
     countdown: &Countdown,
     uinput: &UinputAccess,
 ) -> Result<(Activated, L), Error> {
+    if trial.is_some_and(|t| t.content.len() > revert::MAX_TRIAL_BYTES) {
+        // refused before anything is written: Keep could not read it back
+        return Err(revert::Error::Record {
+            path: PathBuf::from(RECORD_FILE),
+            reason: "the preset on trial is too large".to_owned(),
+        }
+        .into());
+    }
     let state_dir = &setup.state_dir;
     // held from the look at the record until the timer exists (revert::Lock): a second apply or a session that starts
     // meanwhile sees either no record or one with its timer
@@ -337,6 +345,7 @@ fn apply_config<S: Systemd, T: Systemd, L: KanataLink>(
         previous_preset: active.map(str::to_owned),
         was_active: running,
         class,
+        id: revert::new_id(),
         port: setup.port,
         unit,
         trial: None,
