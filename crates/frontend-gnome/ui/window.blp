@@ -53,6 +53,7 @@ template $KanataGuiWindow: Adw.ApplicationWindow {
           Adw.HeaderBar {}
 
           // kanata's state over every page: the unit's state, Start (or Restart) and Stop
+
           [top]
           Box kanata_bar {
             spacing: 6;
@@ -100,6 +101,7 @@ template $KanataGuiWindow: Adw.ApplicationWindow {
           }
 
           // why the unit failed or cannot be reached, with its journal
+
           [top]
           Adw.Banner failure {
             use-markup: false;
@@ -107,6 +109,7 @@ template $KanataGuiWindow: Adw.ApplicationWindow {
           }
 
           // the kanata program the app found: a broken installation, or another kanata used in its place
+
           [top]
           Adw.Banner notice {
             use-markup: false;
@@ -154,6 +157,7 @@ template $KanataGuiWindow: Adw.ApplicationWindow {
           };
 
           // the preset's changes: Apply and Discard while they are not applied, Keep and Revert while one runs on trial
+
           [bottom]
           ActionBar changes_bar {
             revealed: false;

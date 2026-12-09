@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the dev toolbox's image from containers/ci.Containerfile (its last stage, box) as localhost/<name>-ci:<tag>, unless it is
-# there. The tag is the first 12 hex digits of the Containerfile's sha256, as CI's image job tags the base and kde stages it pushes to
+# there. The tag is the first 12 hex digits of the Containerfile's sha256, as CI's image job tags the base, kde and gnome stages it pushes to
 # ghcr.io (.github/workflows/ci.yml): the same file gives the same tag on every branch, a changed one a new tag, so a changed
 # Containerfile makes new images and the next scripts/dev/box recreates the box.
 #   sh scripts/ci/image.sh          build the box's image when it is missing
