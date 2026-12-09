@@ -450,6 +450,62 @@ msgid "New preset"
 msgstr "Nova predefinição"
 
 #: crates/core/src/text/message.rs
+msgctxt "@action:button make a new preset from a template, which asks which"
+msgid "New from _template…"
+msgstr "Nova a partir de _modelo…"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@title:window the dialog that lists the templates a new preset can start from"
+msgid "New preset from a template"
+msgstr "Nova predefinição a partir de um modelo"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item a template of a new preset, and the name the preset is given; Esc and "
+"Ctrl are keys"
+msgid "Caps as Esc and Ctrl"
+msgstr "Caps como Esc e Ctrl"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info what the template of Caps as Esc and Ctrl does; Esc and Ctrl are keys"
+msgid "Caps Lock is Esc when tapped and Ctrl when held."
+msgstr "Caps Lock é Esc em um toque e Ctrl ao ser mantida pressionada."
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item a template of a new preset, and the name the preset is given; the keys "
+"of the home row are modifiers when held"
+msgid "Home-row mods"
+msgstr "Modificadores na linha central"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info what the template of the home row modifiers does and what it costs; "
+"Meta, Alt, Ctrl and Shift are keys"
+msgid ""
+"A S D F and J K L ; are Meta, Alt, Ctrl and Shift when held, mirrored on "
+"both hands. Fast typing can misfire with this variant."
+msgstr ""
+"A S D F e J K L ; são Meta, Alt, Ctrl e Shift ao manter pressionadas, "
+"espelhadas nas duas mãos. Digitar rápido pode errar com esta variante."
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item a template of a new preset, and the name the preset is given; the "
+"layer has the arrows"
+msgid "Navigation layer"
+msgstr "Camada de navegação"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info what the template of the navigation layer does; H J K L and Caps Lock "
+"are keys"
+msgid "Hold Caps Lock for the arrows on H J K L."
+msgstr "Mantenha Caps Lock pressionada para ter as setas em H J K L."
+
+#: crates/core/src/text/message.rs
 #, rust-format
 msgctxt ""
 "@item the name a copy of a preset is given; {name} is the preset's name, a "

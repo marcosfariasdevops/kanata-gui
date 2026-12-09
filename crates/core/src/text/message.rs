@@ -61,6 +61,22 @@ pub enum Message {
     NewPreset,
     /// The name a new preset is given, made unique with a number.
     PresetNewName,
+    /// Make a new preset from a template (#36).
+    NewFromTemplate,
+    /// The title of the dialog that lists the templates.
+    TemplatesTitle,
+    /// The caps template's name, which is also the name a preset made from it is given.
+    TemplateCapsEscCtrl,
+    /// What the caps template does.
+    TemplateCapsEscCtrlAbout,
+    /// The home row template's name, which is also the name a preset made from it is given.
+    TemplateHomeRowMods,
+    /// What the home row template does, and what it costs.
+    TemplateHomeRowModsAbout,
+    /// The navigation template's name, which is also the name a preset made from it is given.
+    TemplateNavigationLayer,
+    /// What the navigation template does.
+    TemplateNavigationLayerAbout,
     /// The name a copy of the preset `name` is given, made unique with a number.
     PresetCopyName {
         name: String,
@@ -804,6 +820,8 @@ impl Message {
             Self::GoPresets,
             Self::PresetsIntro,
             Self::NewPreset,
+            Self::NewFromTemplate,
+            Self::TemplatesTitle,
             Self::ShowPreset,
             Self::ApplyPreset,
             Self::DuplicatePreset,
@@ -1008,6 +1026,23 @@ impl Message {
             ),
             Self::NewPreset => tr("@action:button make a new preset that passes every key through", "_New preset"),
             Self::PresetNewName => tr("@item the name a new preset is given; a number is added when it is taken", "New preset"),
+            Self::NewFromTemplate => tr("@action:button make a new preset from a template, which asks which", "New from _template…"),
+            Self::TemplatesTitle => tr("@title:window the dialog that lists the templates a new preset can start from", "New preset from a template"),
+            Self::TemplateCapsEscCtrl => tr("@item a template of a new preset, and the name the preset is given; Esc and Ctrl are keys", "Caps as Esc and Ctrl"),
+            Self::TemplateCapsEscCtrlAbout => tr(
+                "@info what the template of Caps as Esc and Ctrl does; Esc and Ctrl are keys",
+                "Caps Lock is Esc when tapped and Ctrl when held.",
+            ),
+            Self::TemplateHomeRowMods => tr("@item a template of a new preset, and the name the preset is given; the keys of the home row are modifiers when held", "Home-row mods"),
+            Self::TemplateHomeRowModsAbout => tr(
+                "@info what the template of the home row modifiers does and what it costs; Meta, Alt, Ctrl and Shift are keys",
+                "A S D F and J K L ; are Meta, Alt, Ctrl and Shift when held, mirrored on both hands. Fast typing can misfire with this variant.",
+            ),
+            Self::TemplateNavigationLayer => tr("@item a template of a new preset, and the name the preset is given; the layer has the arrows", "Navigation layer"),
+            Self::TemplateNavigationLayerAbout => tr(
+                "@info what the template of the navigation layer does; H J K L and Caps Lock are keys",
+                "Hold Caps Lock for the arrows on H J K L.",
+            ),
             Self::PresetCopyName { name } => tr(
                 "@item the name a copy of a preset is given; {name} is the preset's name, a number is added when it is taken",
                 "Copy of {name}",

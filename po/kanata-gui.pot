@@ -444,6 +444,60 @@ msgid "New preset"
 msgstr ""
 
 #: crates/core/src/text/message.rs
+msgctxt "@action:button make a new preset from a template, which asks which"
+msgid "New from _template…"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@title:window the dialog that lists the templates a new preset can start from"
+msgid "New preset from a template"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item a template of a new preset, and the name the preset is given; Esc and "
+"Ctrl are keys"
+msgid "Caps as Esc and Ctrl"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info what the template of Caps as Esc and Ctrl does; Esc and Ctrl are keys"
+msgid "Caps Lock is Esc when tapped and Ctrl when held."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item a template of a new preset, and the name the preset is given; the keys "
+"of the home row are modifiers when held"
+msgid "Home-row mods"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info what the template of the home row modifiers does and what it costs; "
+"Meta, Alt, Ctrl and Shift are keys"
+msgid ""
+"A S D F and J K L ; are Meta, Alt, Ctrl and Shift when held, mirrored on "
+"both hands. Fast typing can misfire with this variant."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item a template of a new preset, and the name the preset is given; the "
+"layer has the arrows"
+msgid "Navigation layer"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info what the template of the navigation layer does; H J K L and Caps Lock "
+"are keys"
+msgid "Hold Caps Lock for the arrows on H J K L."
+msgstr ""
+
+#: crates/core/src/text/message.rs
 #, rust-format
 msgctxt ""
 "@item the name a copy of a preset is given; {name} is the preset's name, a "

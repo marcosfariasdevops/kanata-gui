@@ -19,7 +19,7 @@ Kanata GUI runs [kanata](https://github.com/jtroo/kanata), which reads your keyb
 
 - The "Keyboard" page shows the shown preset as a keyboard, with the labels of your own layout, and a tab per layer. The base layer is first and cannot be deleted. "Add layer…", "Rename layer…", "Move left", "Move right" and "Delete layer" work on the shown layer.
 - Pick a key to open "Change the key". The "Action" is one of "Remap to a key", "Key with modifiers", "Disable", "Layer while held", "Switch to layer" or "Reset to default". To choose the output key, click it on the keyboard below or use "Press it". While kanata runs it holds the keyboard, so a key pressed there is what kanata sends for it.
-- The "Presets" page lists your presets. "New preset" makes one that passes every key through; "Show" puts one on the Keyboard page without changing what kanata runs; "Duplicate", "Rename…" and "Delete…" do what they say. The active preset cannot be deleted, nor can the last one.
+- The "Presets" page lists your presets. "New preset" makes one that passes every key through, and "New from template…" one that starts from a template: "Caps as Esc and Ctrl", "Home-row mods" (which can misfire when you type fast) or "Navigation layer" (the arrows on H J K L while you hold Caps Lock); "Show" puts one on the Keyboard page without changing what kanata runs; "Duplicate", "Rename…" and "Delete…" do what they say. The active preset cannot be deleted, nor can the last one.
 - A preset written as a kanata config (text) is shown without actions, and the app leaves its text as it is.
 - Edits are not live: "The preset has changes that are not applied." "Discard" drops them.
 
