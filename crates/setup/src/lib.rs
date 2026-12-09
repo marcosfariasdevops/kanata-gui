@@ -12,15 +12,17 @@
 //!   `_keep`: every run asks for an administrator's password. `scripts/check/install.sh` fails on a policy with other
 //!   defaults, and `scripts/check/scripts.sh` tests that it does.
 //! - **Another local user** cannot change someone else's membership: the account is the one `PKEXEC_UID` names, never an
-//!   argument or another variable ([`caller`]; the tests `the_account_comes_from_pkexec_uid_only` and
-//!   `main_refuses_every_other_argument`, and `scripts/check/setup.sh`, which runs the binary).
+//!   argument or another variable ([`caller`], [`verb`]; the tests `the_account_comes_from_pkexec_uid_only` and
+//!   `two_verbs_and_no_other_argument`, and `scripts/check/setup.sh`, where `add root` is refused).
 //! - **Input to the helper** (arguments, environment, working directory): exactly one argument, `add` or `remove`
-//!   ([`verb`]); `PKEXEC_UID` must be a plain decimal number, not 0, of exactly one `/etc/passwd` entry whose name
-//!   is a safe login name ([`caller`]); the effective user must be root ([`effective_uid`]). The groups are two
-//!   constants ([`GROUPS`]), never created or deleted. `gpasswd` runs by its absolute path, with an empty
-//!   environment, `/` as its working directory and no standard input: nothing the caller set reaches it. Each refusal
-//!   has a test here and, for the binary, in `scripts/check/setup.sh`, which also checks that a refused call left
-//!   `/etc/group` as it was.
+//!   ([`verb`]); `PKEXEC_UID` must be a plain decimal number, not 0, of exactly one `/etc/passwd` entry whose name is
+//!   a safe login name ([`caller`]: `refused_for_a_pkexec_uid_that_is_not_one_account`,
+//!   `refused_for_an_account_whose_name_gpasswd_would_misread`); the effective user must be root and `PKEXEC_UID` set
+//!   (`refused_when_not_started_by_pkexec`). The groups are two constants ([`GROUPS`]), never created or deleted
+//!   (`add_creates_no_group_and_changes_nothing_when_one_is_missing`, `remove_takes_out_of_the_groups_and_leaves_them`).
+//!   `gpasswd` runs by its absolute path, with an empty environment, `/` as its working directory and no standard
+//!   input: nothing the caller set reaches it (`scripts/check/setup.sh` puts a `gpasswd` on `PATH` and checks it never
+//!   runs). Every refused call of the binary is run there too, and checked to leave `/etc/group` as it was.
 //! - **Out of scope** (an administrator, root, the package's integrity, a user already in `input`): nothing to hold.
 
 use std::fmt;

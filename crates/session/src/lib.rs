@@ -27,11 +27,15 @@ use std::sync::mpsc::{Sender, channel};
 /// What a start that worked reports: the preset, kanata's version and its layer.
 pub use kanata_gui_core::activate::Activated;
 pub use kanata_gui_core::keyboard::{KeyView, KeyboardView, Neighbours};
+pub use kanata_gui_core::sandbox::UinputSetup;
+pub use kanata_gui_core::service::UinputAccess;
 pub use kanata_gui_core::settings::{Problem, Settings, WindowState};
+pub use kanata_gui_core::setup::{Outcome as SetupOutcome, Verb};
 pub use layout::{Chain, Found, Layout, LayoutSource, Source};
 pub use parts::{Connect, Dirs, Parts};
 pub use state::{
-    Event, KanataState, KanataWords, Link, Offer, Order, QuitNote, StartError, StopError, Unit,
+    Access, Event, KanataState, KanataWords, Link, Offer, Order, QuitNote, StartError, StopError,
+    Unit,
 };
 use thread::Input;
 
@@ -73,6 +77,20 @@ impl Session {
     /// Stop kanata.
     pub fn stop_kanata(&self) {
         self.send(Input::Stop);
+    }
+
+    /// Ask for the keyboard access: the setup helper adds the user to the `input` and `uinput` groups, behind an
+    /// administrator's password ([ADR 0014](../../../docs/adr/0014-privileged-setup.md)). The session runs it, never the
+    /// frontend; it ends with [`Event::Access`] and [`Event::SetupEnded`]. In a Flatpak nothing runs, and the outcome
+    /// carries the commands for the host. Ignored while a run is under way.
+    pub fn set_up_access(&self) {
+        self.send(Input::Setup(Verb::Add));
+    }
+
+    /// Take the user out of the `input` and `uinput` groups, as [`Session::set_up_access`] puts them in; the groups
+    /// stay, and this session keeps them until the user logs out.
+    pub fn remove_access(&self) {
+        self.send(Input::Setup(Verb::Remove));
     }
 
     /// Make `settings` the settings. They are written when they differ from the current ones, and not at all to a

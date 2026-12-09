@@ -9,14 +9,16 @@ use std::time::{Duration, Instant};
 use kanata_gui_core::kanata::tcp::fake::Conn;
 use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::{Action, Layer, LayerId, Preset};
+use kanata_gui_core::sandbox::Sandbox;
 use kanata_gui_core::service::fake::FakeSystemd;
 use kanata_gui_core::service::{FailReason, ServiceError};
 use kanata_gui_core::store::Store;
 
 use crate::fake::{FakeLayout, World, hold};
 use crate::{
-    Chain, Event, Found, Job, KanataState, KeyboardView, LayoutSource, Link, Offer, Order, Parts,
-    QuitNote, Session, Settings, Source, StartError, Unit, WindowState,
+    Access, Chain, Event, Found, Job, KanataState, KeyboardView, LayoutSource, Link, Offer, Order,
+    Parts, QuitNote, Session, Settings, SetupOutcome, Source, StartError, UinputAccess,
+    UinputSetup, Unit, Verb, WindowState,
 };
 use kanata_gui_core::text::Message;
 use kanata_gui_core::xkb::Names;
@@ -577,4 +579,94 @@ fn without_a_preset_the_keyboard_is_the_layout_of_the_settings() {
     });
     let abnt2 = ui.keyboard("the ABNT2 keyboard", |_| true);
     assert_eq!((abnt2.keys.len(), abnt2.layer), (107, None));
+}
+
+impl Ui {
+    fn access(&mut self) -> Access {
+        self.until("the keyboard access", |e| match e {
+            Event::Access(a) => Some(a.clone()),
+            _ => None,
+        })
+    }
+
+    fn setup_ended(&mut self) -> (Verb, SetupOutcome) {
+        self.until("the end of a setup", |e| match e {
+            Event::SetupEnded { verb, outcome } => Some((*verb, outcome.clone())),
+            _ => None,
+        })
+    }
+}
+
+#[test]
+fn the_setup_runs_off_the_ui_thread_and_the_access_is_read_again_after_it() {
+    let world = World::new(hold);
+    world.access.set(UinputAccess::NotMember);
+    let mut ui = Ui::start(world.parts());
+    let first = ui.access();
+    assert_eq!(first.uinput, UinputAccess::NotMember);
+    assert_eq!(first.setup, UinputSetup::Polkit);
+    assert!(first.offers_setup());
+    assert_eq!(first.message(), Some(Message::AccessNeeded));
+
+    ui.session.set_up_access();
+    let running = ui.access();
+    assert!(running.busy);
+    assert!(!running.offers_setup());
+    let after = ui.access();
+    assert!(!after.busy);
+    assert_eq!(
+        after.uinput,
+        UinputAccess::NeedsRelogin {
+            group: "uinput".into()
+        }
+    );
+    assert_eq!(after.message(), Some(Message::AccessNeedsRelogin));
+    assert_eq!(ui.setup_ended(), (Verb::Add, SetupOutcome::Done(Verb::Add)));
+
+    ui.session.remove_access();
+    assert!(ui.access().busy);
+    assert_eq!(ui.access().uinput, UinputAccess::NotMember);
+    assert_eq!(
+        ui.setup_ended(),
+        (Verb::Remove, SetupOutcome::Done(Verb::Remove))
+    );
+    assert_eq!(world.access.runs(), [Verb::Add, Verb::Remove]);
+}
+
+#[test]
+fn a_dismissed_prompt_changes_nothing() {
+    let world = World::new(hold);
+    world.access.set(UinputAccess::NotMember);
+    world.access.answer(Some(SetupOutcome::Dismissed));
+    let mut ui = Ui::start(world.parts());
+    ui.access();
+    ui.session.set_up_access();
+    ui.access();
+    let after = ui.access();
+    assert_eq!(after.uinput, UinputAccess::NotMember);
+    assert!(after.offers_setup());
+    let (_, outcome) = ui.setup_ended();
+    assert_eq!(outcome.message(), Message::SetupDismissed);
+}
+
+#[test]
+fn a_flatpak_never_runs_the_helper_and_answers_with_the_hosts_commands() {
+    let world = World::new(hold);
+    world.access.set(UinputAccess::NotMember);
+    let mut parts = world.parts();
+    parts.sandbox = Sandbox::Flatpak {
+        files: "/var/lib/flatpak/app/x/current/active/files".into(),
+    };
+    let mut ui = Ui::start(parts);
+    let access = ui.access();
+    assert!(!access.offers_setup());
+    assert!(matches!(
+        access.message(),
+        Some(Message::SetupOnHost { .. })
+    ));
+    ui.session.set_up_access();
+    let (verb, outcome) = ui.setup_ended();
+    assert_eq!(verb, Verb::Add);
+    assert!(matches!(outcome, SetupOutcome::OnHost(ref commands) if !commands.is_empty()));
+    assert_eq!(world.access.runs(), []);
 }
