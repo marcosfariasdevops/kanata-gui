@@ -73,11 +73,13 @@ pub fn init_logging() {
 pub type Job = Box<dyn FnOnce() + Send>;
 
 /// The frontend's handle on the session. Dropping it tells the session's threads to end, without waiting for a systemd
-/// call that may hang; kanata keeps running, since it is a systemd user unit.
+/// call that may hang; kanata keeps running, since it is a systemd user unit. [`Session::end`] waits.
 pub struct Session {
     input: Sender<Input>,
     /// Set when the session is dropped, so the thread that serves the instance ends and gives the name up.
     stop: Arc<AtomicBool>,
+    /// The session thread, until [`Session::end`] waits for it.
+    thread: Option<std::thread::JoinHandle<()>>,
 }
 
 impl Session {
@@ -97,10 +99,11 @@ impl Session {
             let handler = handler.clone();
             ui(Box::new(move || handler(event)));
         };
-        thread::spawn(parts, input.clone(), inputs, emit);
+        let thread = thread::spawn(parts, input.clone(), inputs, emit);
         Self {
             input,
             stop: Arc::new(AtomicBool::new(false)),
+            thread: Some(thread),
         }
     }
 
@@ -251,15 +254,31 @@ impl Session {
         self.send(Input::QuitConfirmed);
     }
 
+    /// Ends the session and waits for its thread, which does nothing more once this returns: unlike a drop, it waits
+    /// for a systemd call the thread is in. A job the session started on a thread of its own (an apply, a revert) may
+    /// still finish. For a frontend that must know the session is over before it goes on, as the headless one does when
+    /// it is dropped; an order sent afterwards goes nowhere.
+    pub fn end(&mut self) {
+        self.halt();
+        if let Some(thread) = self.thread.take() {
+            // why: an Err is the thread's panic, which the panic hook has already reported
+            thread.join().ok();
+        }
+    }
+
+    fn halt(&self) {
+        self.stop.store(true, Ordering::Relaxed);
+        self.send(Input::Halt);
+    }
+
     fn send(&self, input: Input) {
-        // why: the session thread only ends when the session is dropped, which cannot happen during this call
+        // why: the session thread ends only on Halt, after which the session is over and its orders go nowhere
         self.input.send(input).ok();
     }
 }
 
 impl Drop for Session {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
-        self.send(Input::Halt);
+        self.halt();
     }
 }
