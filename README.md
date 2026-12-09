@@ -36,6 +36,12 @@ sha256sum --ignore-missing -c SHA256SUMS
 
 Then install with your distro's tool, for example `sudo dnf install ./kanata-gui-*.rpm` on Fedora. The first time the app starts, its setup page asks for an administrator's password once to put you in the groups kanata needs; log out and back in afterwards.
 
+## Using it
+
+The [user guide](docs/user-guide.md) covers the setup, editing, applying with Keep or Revert, the emergency exit (press Left Ctrl, Space and Esc together and kanata stops) and undoing the setup.
+
+**Read this before you set it up:** kanata needs your account in the `input` group, and a member of `input` lets every program that runs as you read every keystroke you type. See [ADR 0014](docs/adr/0014-privileged-setup.md).
+
 ## Build from source
 
 Everything builds in a toolbox made from the CI image, so the host needs only podman and toolbox:
@@ -48,6 +54,7 @@ sh scripts/dev/box cargo run -p kanata-gui-kde
 
 ## Documentation
 
+- [docs/user-guide.md](docs/user-guide.md): setup, editing, apply and revert, undoing the setup.
 - [docs/adr/](docs/adr/README.md): why things are as they are.
 - [docs/testing.md](docs/testing.md): what is tested and how.
 - [docs/frontends.md](docs/frontends.md): the session every frontend talks to.
