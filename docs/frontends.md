@@ -23,6 +23,7 @@ The crate named in plain text does not exist yet: #105 creates it.
 - An order says what to do with the window or the app: restore its size before it first shows, show, hide, raise with an activation token, ask to confirm Quit, quit with an exit code. The frontend obeys it; the rules behind it are the session's.
 - Messages finished, from the one catalog ([ADR 0011](adr/0011-user-facing-text-in-core.md)). A time is a value; how a date or a clock time reads is the frontend's.
 - Answers to what a page asks, decided in the shared crates and never in a bridge or a page: what an action offers now, what a state says, what is asked before a risky change. A frontend turns them into widgets and holds only what its toolkit needs, such as which dialog is open.
+- The diagnostic report on request (`Session::diagnostics`, `Event::Diagnostics`): finished English text, assembled in `core::diagnostics`, that the frontend puts on the clipboard. The log is the session's too: lines on stderr, filtered by `KANATA_GUI_LOG` (`error`, `warn`, `info` by default, `debug`); a frontend calls `init_logging` first in `main` and writes no log file.
 - Enums, not string keys. A frontend that needs a name for one (QML cannot match a Rust enum) turns it into a name of its own at its edge.
 
 ## What a frontend does not do
