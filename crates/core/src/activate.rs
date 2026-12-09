@@ -37,7 +37,7 @@ use crate::text::{self, Message};
 pub const ACTIVE_FILE: &str = "active.kbd";
 
 /// How many journal lines a failure carries.
-const JOURNAL_LINES: usize = 10;
+pub(crate) const JOURNAL_LINES: usize = 10;
 
 /// How long the port probe waits for a connection.
 const PROBE_TIMEOUT: Duration = Duration::from_millis(500);
@@ -93,6 +93,11 @@ pub enum Error {
         /// What `HelloOk` reported, if anything.
         version: Option<String>,
     },
+    /// kanata kept its old config: it refused the reload, or did not say whether it applied it (ADR 0003).
+    ReloadRefused {
+        /// kanata's own message, or what is known.
+        detail: String,
+    },
     /// The unit was started but kanata did not report a layer in time.
     NoAnswer {
         /// The unit's state at that point.
@@ -124,6 +129,9 @@ impl Error {
             Self::Service(e) => e.message(),
             Self::TooOld { version: Some(v) } => Message::TooOld { version: v.clone() },
             Self::TooOld { version: None } => Message::TooOldUnknown,
+            Self::ReloadRefused { detail } => Message::ReloadRefused {
+                detail: detail.clone(),
+            },
             Self::NoAnswer { status, .. } => Message::NoAnswer {
                 status: format!("{status:?}"),
             },

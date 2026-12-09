@@ -256,6 +256,9 @@ struct Runner<S, E> {
     /// The port the link goes to: the one the last start used, or the setting at start-up. A change of the setting
     /// restarts kanata when it runs, and with it the link.
     link_port: u16,
+    /// The file of the last `ConfigFileReload` heard since the last apply (ADR 0003): an apply restarts when kanata
+    /// was reloaded from a file other than active.kbd.
+    last_reload: Option<String>,
     /// The active app preset with the user's changes; none for a text preset or none at all.
     edits: Option<Edits>,
     /// The layer of the active preset the keyboard view shows and a key change changes; none for the base layer.
@@ -341,6 +344,7 @@ where
             polled: Instant::now(),
             journal_stale: true,
             link_port,
+            last_reload: None,
             edits: None,
             shown_layer: None,
             changes: Changes::default(),
@@ -1184,6 +1188,7 @@ where
             tcp::Event::LayerChange { name } | tcp::Event::CurrentLayerName { name } => {
                 self.state.layer = Some(name);
             }
+            tcp::Event::ConfigFileReload { path } => self.last_reload = Some(path),
             _ => {}
         }
     }
