@@ -18,6 +18,7 @@ mod kanata;
 mod keyboard;
 mod layers;
 mod platform;
+mod presets;
 mod settings;
 mod text;
 mod undo;

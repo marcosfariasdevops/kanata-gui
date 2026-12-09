@@ -1,0 +1,227 @@
+//! The preset list (#23): the active and the selected preset marked apart, a new preset, a copy, a rename and a delete
+//! with their rules, and the question before another preset is shown while the shown one has unapplied changes.
+
+use kanata_gui_core::layout::LayoutId;
+use kanata_gui_core::preset::{Action, Preset};
+use kanata_gui_core::store::{Loaded, Store};
+use kanata_gui_session::fake::{World, hold};
+use kanata_gui_session::{Changes, Event, Order, PresetList, PresetRefusal, QuitNote, Settings};
+
+use crate::common::Frontend;
+
+const KEY_CAPSLOCK: u16 = 58;
+
+fn store(world: &World) -> Store {
+    Store::open(&world.dirs().config).unwrap()
+}
+
+/// A store with the default preset and `work`, which remaps a key.
+fn two(world: &World) {
+    let s = store(world);
+    s.save("default", &Preset::new(LayoutId::Ansi)).unwrap();
+    let mut work = Preset::new(LayoutId::Ansi);
+    work.layers[0].keys.insert(KEY_CAPSLOCK, Action::NoOp);
+    s.save("work", &work).unwrap();
+}
+
+fn list(app: &mut Frontend, what: &str, wanted: impl Fn(&PresetList) -> bool) -> PresetList {
+    app.until(what, |e| match e {
+        Event::Presets(list) if wanted(list) => Some((**list).clone()),
+        _ => None,
+    })
+}
+
+fn names(list: &PresetList) -> Vec<&str> {
+    list.items.iter().map(|i| i.name.as_str()).collect()
+}
+
+fn refused(app: &mut Frontend) -> PresetRefusal {
+    app.until("a refusal", |e| match e {
+        Event::PresetRefused(r) => Some(r.clone()),
+        _ => None,
+    })
+}
+
+fn changes(app: &mut Frontend, what: &str, wanted: impl Fn(&Changes) -> bool) -> Changes {
+    app.until(what, |e| match e {
+        Event::Changes(c) if wanted(c) => Some(c.clone()),
+        _ => None,
+    })
+}
+
+/// kanata runs the default preset, on ANSI. A store with presets has its active one editable from start-up on.
+fn running(world: &World) -> Frontend {
+    let filled = !store(world).list().unwrap().is_empty();
+    let mut app = Frontend::start(world);
+    if filled {
+        changes(&mut app, "an editable preset", |c| c.editable);
+    }
+    app.ui.change_settings(Settings {
+        layout: Some(LayoutId::Ansi),
+        ..Settings::default()
+    });
+    app.ui.start_kanata();
+    let started = app.until("the start", |e| match e {
+        Event::Started(r) => Some(r.is_ok()),
+        _ => None,
+    });
+    assert!(started, "kanata starts");
+    app
+}
+
+#[test]
+fn the_selected_preset_is_shown_and_the_active_one_stays() {
+    let world = World::new(hold);
+    two(&world);
+    let mut app = Frontend::start(&world);
+    // the changes come before the list
+    changes(&mut app, "the active preset editable", |c| c.editable);
+    let first = list(&mut app, "the list", |l| !l.items.is_empty());
+    assert_eq!(names(&first), ["default", "work"]);
+    assert_eq!(first.active(), Some("default"));
+    assert_eq!(first.selected(), Some("default"));
+
+    // the keyboard view, the changes and the list come in that order
+    app.ui.select_preset("work");
+    // the view shows work's remapped key; it is not run, so its keys are not changed here (#24 switches)
+    app.until("work's keyboard", |e| match e {
+        Event::Keyboard(view) => view
+            .keys
+            .iter()
+            .any(|k| k.code == KEY_CAPSLOCK && k.remapped)
+            .then_some(()),
+        _ => None,
+    });
+    changes(&mut app, "not editable", |c| !c.editable);
+    let l = list(&mut app, "work selected", |l| l.selected() == Some("work"));
+    assert_eq!(l.active(), Some("default"));
+
+    app.ui.select_preset("default");
+    changes(&mut app, "editable again", |c| c.editable);
+    list(&mut app, "default selected again", |l| {
+        l.selected() == Some("default")
+    });
+}
+
+#[test]
+fn presets_are_made_copied_renamed_and_deleted_by_the_rules() {
+    let world = World::new(hold);
+    two(&world);
+    let mut app = Frontend::start(&world);
+    list(&mut app, "the list", |l| l.items.len() == 2);
+
+    app.ui.create_preset();
+    list(&mut app, "the new preset", |l| {
+        l.get("New preset").is_some()
+    });
+    assert_eq!(
+        store(&world).load("New preset").unwrap(),
+        Loaded::App(Preset::new(LayoutId::Ansi))
+    );
+    app.ui.create_preset();
+    list(&mut app, "a second new preset", |l| {
+        l.get("New preset 2").is_some()
+    });
+
+    app.ui.duplicate_preset("work");
+    list(&mut app, "the copy", |l| l.get("Copy of work").is_some());
+    assert_eq!(
+        store(&world).load("Copy of work").unwrap(),
+        store(&world).load("work").unwrap()
+    );
+
+    app.ui.rename_preset("Copy of work", "work");
+    assert_eq!(refused(&mut app), PresetRefusal::Taken("work".into()));
+    app.ui.rename_preset("Copy of work", "home");
+    list(&mut app, "the rename", |l| {
+        l.get("home").is_some() && l.get("Copy of work").is_none()
+    });
+
+    app.ui.delete_preset("default");
+    assert_eq!(refused(&mut app), PresetRefusal::Active("default".into()));
+    // the shown one can go; the window then shows the active one
+    app.ui.select_preset("home");
+    list(&mut app, "home selected", |l| l.selected() == Some("home"));
+    app.ui.delete_preset("home");
+    let l = list(&mut app, "home deleted", |l| l.get("home").is_none());
+    assert_eq!(l.selected(), Some("default"));
+}
+
+#[test]
+fn renaming_the_active_preset_keeps_it_active() {
+    let world = World::new(hold);
+    let mut app = running(&world);
+    list(&mut app, "the default preset active", |l| {
+        l.active() == Some("default")
+    });
+    app.ui.rename_preset("default", "main");
+    let l = list(&mut app, "the rename", |l| l.active() == Some("main"));
+    assert_eq!(l.selected(), Some("main"));
+    assert_eq!(names(&l), ["main"]);
+    app.ui.delete_preset("main");
+    assert_eq!(refused(&mut app), PresetRefusal::Active("main".into()));
+}
+
+#[test]
+fn renaming_the_active_preset_keeps_its_unapplied_changes() {
+    let world = World::new(hold);
+    two(&world);
+    let mut app = running(&world);
+    app.ui.set_key(KEY_CAPSLOCK, Action::NoOp);
+    changes(&mut app, "the unapplied change", |c| c.unapplied);
+    app.ui.rename_preset("default", "main");
+    list(&mut app, "the rename", |l| l.active() == Some("main"));
+    app.ui.choose_quit();
+    app.until("the question", |e| match e {
+        Event::Window(Order::ConfirmQuit(QuitNote::UnappliedChanges)) => Some(()),
+        _ => None,
+    });
+}
+
+#[test]
+fn showing_another_preset_with_unapplied_changes_asks_first() {
+    let world = World::new(hold);
+    two(&world);
+    let mut app = running(&world);
+    app.ui.set_key(KEY_CAPSLOCK, Action::NoOp);
+    changes(&mut app, "the unapplied change", |c| c.unapplied);
+
+    app.ui.select_preset("work");
+    let note = app.until("the question", |e| match e {
+        Event::ConfirmSelect(note) => Some(note.clone()),
+        _ => None,
+    });
+    assert_eq!(note.name, "work");
+
+    app.ui.confirm_select("work");
+    changes(&mut app, "the change dropped", |c| !c.unapplied);
+    list(&mut app, "work selected", |l| l.selected() == Some("work"));
+    app.ui.select_preset("default");
+    changes(&mut app, "no change left", |c| c.editable && !c.unapplied);
+    list(&mut app, "default selected", |l| {
+        l.selected() == Some("default")
+    });
+}
+
+#[test]
+fn the_list_is_locked_while_a_change_runs_on_trial() {
+    let world = World::new(hold);
+    two(&world);
+    let mut app = running(&world);
+    app.ui.set_key(KEY_CAPSLOCK, Action::NoOp);
+    changes(&mut app, "the unapplied change", |c| c.unapplied);
+    app.ui.apply_changes();
+    // locked from the start of the apply on
+    list(&mut app, "the list locked", |l| l.locked);
+    changes(&mut app, "the countdown", |c| c.revert_in.is_some());
+
+    app.ui.select_preset("work");
+    assert_eq!(refused(&mut app), PresetRefusal::Locked);
+    app.ui.rename_preset("default", "main");
+    assert_eq!(refused(&mut app), PresetRefusal::Locked);
+    app.ui.delete_preset("work");
+    assert_eq!(refused(&mut app), PresetRefusal::Locked);
+
+    app.ui.keep_changes();
+    list(&mut app, "the list unlocked", |l| !l.locked);
+}

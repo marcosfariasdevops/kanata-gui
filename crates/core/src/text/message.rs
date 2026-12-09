@@ -56,6 +56,63 @@ pub enum Message {
     KeepFailed {
         detail: String,
     },
+    // The preset list (#23).
+    PagePresets,
+    GoPresets,
+    PresetsIntro,
+    NewPreset,
+    /// The name a new preset is given, made unique with a number.
+    PresetNewName,
+    /// The name a copy of the preset `name` is given, made unique with a number.
+    PresetCopyName {
+        name: String,
+    },
+    /// Make the preset the one the window shows.
+    ShowPreset,
+    DuplicatePreset,
+    RenamePreset,
+    DeletePreset,
+    /// The mark of the preset kanata runs.
+    PresetActive,
+    /// The mark of the preset the window shows.
+    PresetSelected,
+    PresetTooNew,
+    PresetUnreadable {
+        reason: String,
+    },
+    RenameTitle,
+    LabelPresetName,
+    RenameButton,
+    DeleteTitle,
+    DeleteQuestion {
+        name: String,
+    },
+    DeleteButton,
+    /// The question before another preset is shown while the shown one has changes that are not applied.
+    SelectTitle,
+    SelectQuestion {
+        name: String,
+    },
+    SelectDiscard,
+    PresetNotFound {
+        name: String,
+    },
+    PresetNameInvalid {
+        name: String,
+    },
+    PresetNameTaken {
+        name: String,
+    },
+    PresetDeleteActive {
+        name: String,
+    },
+    PresetDeleteLast,
+    PresetUnusable {
+        name: String,
+    },
+    PresetsLocked,
+    /// The page of the presets while the store has none.
+    PresetsEmpty,
     /// The button that shows the journal's last lines of a failed unit.
     ShowJournal,
     // The pages and the navigation between them.
@@ -588,6 +645,24 @@ impl Message {
             Self::KeyDisable,
             Self::KeyReset,
             Self::ApplyPending,
+            Self::PagePresets,
+            Self::GoPresets,
+            Self::PresetsIntro,
+            Self::NewPreset,
+            Self::ShowPreset,
+            Self::DuplicatePreset,
+            Self::RenamePreset,
+            Self::DeletePreset,
+            Self::PresetActive,
+            Self::PresetSelected,
+            Self::RenameTitle,
+            Self::LabelPresetName,
+            Self::RenameButton,
+            Self::DeleteTitle,
+            Self::DeleteButton,
+            Self::SelectTitle,
+            Self::SelectDiscard,
+            Self::PresetsEmpty,
             Self::Start,
             Self::Restart,
             Self::Stop,
@@ -740,6 +815,88 @@ impl Message {
                 "The changes could not be kept: {detail}",
             )
             .with("detail", detail),
+            Self::PagePresets => tr("@title the page of the list of presets", "Presets"),
+            Self::GoPresets => tr("@action:inmenu go to the page of the list of presets", "_Presets"),
+            Self::PresetsIntro => tr(
+                "@info what the page of the presets is for; the active one is the one kanata runs, the shown one the one the Keyboard page shows",
+                "kanata runs the active preset. The Keyboard page shows the one marked as shown, which can be another.",
+            ),
+            Self::NewPreset => tr("@action:button make a new preset that passes every key through", "_New preset"),
+            Self::PresetNewName => tr("@item the name a new preset is given; a number is added when it is taken", "New preset"),
+            Self::PresetCopyName { name } => tr(
+                "@item the name a copy of a preset is given; {name} is the preset's name, a number is added when it is taken",
+                "Copy of {name}",
+            )
+            .with("name", name),
+            Self::ShowPreset => tr("@action:button show this preset on the Keyboard page; kanata keeps running the active one", "_Show"),
+            Self::DuplicatePreset => tr("@action:button make a copy of the preset", "D_uplicate"),
+            Self::RenamePreset => tr("@action:button give the preset another name", "_Rename…"),
+            Self::DeletePreset => tr("@action:button delete the preset; asks first", "_Delete…"),
+            Self::PresetActive => tr("@info:status the mark of the preset kanata runs", "Active"),
+            Self::PresetSelected => tr("@info:status the mark of the preset the Keyboard page shows", "Shown"),
+            Self::PresetTooNew => tr(
+                "@info:status a preset this app cannot read, made by a newer one",
+                "Made by a newer version of the app",
+            ),
+            Self::PresetUnreadable { reason } => tr(
+                "@info:status a preset this app cannot read; {reason} is the parser's or the system's message",
+                "Cannot be read: {reason}",
+            )
+            .with("reason", reason),
+            Self::RenameTitle => tr("@title:window the dialog that renames a preset", "Rename preset"),
+            Self::LabelPresetName => tr("@label:textbox a preset's name", "_Name"),
+            Self::RenameButton => tr("@action:button confirm the new name of the preset", "_Rename"),
+            Self::DeleteTitle => tr("@title:window the question before a preset is deleted", "Delete preset?"),
+            Self::DeleteQuestion { name } => tr(
+                "@info the question before a preset is deleted; {name} is the preset's name",
+                "{name} is deleted with its file. This cannot be undone.",
+            )
+            .with("name", name),
+            Self::DeleteButton => tr("@action:button confirm that the preset is deleted", "_Delete"),
+            Self::SelectTitle => tr(
+                "@title:window the question before another preset is shown while this one has changes that are not applied",
+                "Discard changes?",
+            ),
+            Self::SelectQuestion { name } => tr(
+                "@info the question before another preset is shown; {name} is that preset's name",
+                "The changes that are not applied are lost when {name} is shown.",
+            )
+            .with("name", name),
+            Self::SelectDiscard => tr("@action:button drop the changes and show the other preset", "_Discard and show"),
+            Self::PresetNotFound { name } => tr(
+                "@info:status a preset is not there any more; {name} is its name",
+                "There is no preset named {name}.",
+            )
+            .with("name", name),
+            Self::PresetNameInvalid { name } => tr(
+                "@info:status a name a preset cannot have; {name} is the name typed",
+                "{name} cannot be a preset's name: it must not be empty, start with a dot, start or end with a space, or hold a slash.",
+            )
+            .with("name", name),
+            Self::PresetNameTaken { name } => tr(
+                "@info:status the name is another preset's; {name} is the name",
+                "A preset named {name} already exists.",
+            )
+            .with("name", name),
+            Self::PresetDeleteActive { name } => tr(
+                "@info:status why the preset was not deleted; {name} is its name",
+                "{name} is the active preset, so it cannot be deleted.",
+            )
+            .with("name", name),
+            Self::PresetDeleteLast => tr("@info:status why the preset was not deleted", "The last preset cannot be deleted."),
+            Self::PresetUnusable { name } => tr(
+                "@info:status why the preset cannot be shown or copied; {name} is its name",
+                "This app cannot read {name}.",
+            )
+            .with("name", name),
+            Self::PresetsLocked => tr(
+                "@info:status why the list of presets cannot change now",
+                "Keep or revert the last changes first.",
+            ),
+            Self::PresetsEmpty => tr(
+                "@info the page of the presets while there is none; New preset is the page's button",
+                "No presets yet. The first start of kanata makes the default one, and New preset makes another.",
+            ),
             Self::NoLayer => tr("@item no layer is active", "—"),
             Self::LayerName { name } => tr("@item the active layer, named by the user's config", "{name}").with("name", name),
             Self::CopyDiagnostics => tr("@action:inmenu copy the diagnostic report to the clipboard", "Copy _diagnostics"),
