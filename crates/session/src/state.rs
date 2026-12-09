@@ -5,7 +5,7 @@ use std::sync::Arc;
 use kanata_gui_core::activate::{self, Activated};
 use kanata_gui_core::kanata::locate::Located;
 use kanata_gui_core::service::{FailReason, ServiceError, Status, SystemdError};
-use kanata_gui_core::settings::{Problem, Settings};
+use kanata_gui_core::settings::{Problem, Settings, WindowState};
 use kanata_gui_core::text::{self, Message};
 
 /// kanata's unit, as the last poll found it.
@@ -301,6 +301,9 @@ impl std::fmt::Display for StopError {
 /// What the frontend is told to do with its window.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Order {
+    /// Give the window this size and maximized state before it shows; sent once at start-up, before the first
+    /// [`Order::Show`], when the frontend keeps a window ([`crate::Dirs::window`]). A size of `None` is the frontend's own.
+    Restore(WindowState),
     Show,
     /// Ask before quitting, saying why.
     ConfirmQuit(QuitNote),

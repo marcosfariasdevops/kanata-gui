@@ -4,3 +4,4 @@
 mod common;
 mod kanata;
 mod settings;
+mod window;
