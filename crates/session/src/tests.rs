@@ -1343,8 +1343,10 @@ fn keep_refuses_a_trial_it_does_not_understand_and_the_countdown_goes_on() {
     let world = World::new(hold);
     left_on_trial(&world);
     let path = world.dirs().state.join(revert::RECORD_FILE);
-    let mut text = fs::read_to_string(&path).unwrap();
-    text.push_str("\n[trial]\nname = \"default\"\nkind = \"macro\"\ncontent = \"x\"\n");
+    // a newer build's kind of trial
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(text.contains("kind = \"app\""), "{text}");
+    let text = text.replace("kind = \"app\"", "kind = \"macro\"");
     fs::write(&path, text).unwrap();
 
     let mut ui = Ui::start(world.parts());
