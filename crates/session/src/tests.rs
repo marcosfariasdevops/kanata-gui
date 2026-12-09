@@ -7,6 +7,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use kanata_gui_core::apply::RunningConfig;
+use kanata_gui_core::instance::InstanceId;
 use kanata_gui_core::kanata::tcp::fake::Conn;
 use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::{Action, Layer, LayerId, Preset};
@@ -106,7 +107,8 @@ fn it_shows_the_window_and_the_state_at_the_start() {
             unit: Unit::NotInstalled,
             link: Link::Off,
             layer: None,
-            busy: false
+            busy: false,
+            shown: InstanceId::Default,
         }
     );
     assert_eq!(ui.order(), Order::Show);
@@ -556,6 +558,7 @@ fn the_offer_follows_the_state() {
         link: Link::Off,
         layer: None,
         busy,
+        shown: InstanceId::Default,
     };
     let offer = |start, restarts, stop| Offer {
         start,
@@ -949,7 +952,10 @@ fn set_up_world() -> (World, Ui) {
 #[test]
 fn undoing_the_setup_removes_the_unit_and_the_groups_and_keeps_the_data() {
     let (world, mut ui) = set_up_world();
-    let unit = world.dirs().units.join(kanata_gui_core::service::UNIT_NAME);
+    let unit = world
+        .dirs()
+        .units
+        .join(kanata_gui_core::service::TEMPLATE_NAME);
     assert!(unit.exists());
 
     let (access, undone) = ui.undo(false);
@@ -1254,7 +1260,7 @@ fn a_kanata_started_with_another_config_makes_the_apply_a_restart() {
     // a kanata on the app's own file is not one, and a command line that cannot be read says nothing
     let world = World::new(hold);
     *world.running_config.lock().unwrap() =
-        RunningConfig::File(world.dirs().state.join("active.kbd"));
+        RunningConfig::File(world.dirs().state.join("active@default.kbd"));
     assert_eq!(class_of_apply(&world, |_| {}), Class::Reload);
     let world = World::new(hold);
     assert_eq!(class_of_apply(&world, |_| {}), Class::Reload);

@@ -64,6 +64,8 @@ pub enum Refusal {
     Active(String),
     /// The last preset cannot be deleted.
     Last,
+    /// A keyboard with a preset of its own runs it, so it cannot be deleted (ADR 0029).
+    RunsOnKeyboard(String),
     /// The app cannot read this preset, so it cannot be shown or copied.
     Unusable(String),
     /// The tray runs only the presets the user kept; this one never was.
@@ -104,6 +106,7 @@ impl Refusal {
             Self::Taken(name) => Message::PresetNameTaken { name: name.clone() },
             Self::Active(name) => Message::PresetDeleteActive { name: name.clone() },
             Self::Last => Message::PresetDeleteLast,
+            Self::RunsOnKeyboard(name) => Message::PresetRunsOnKeyboard { name: name.clone() },
             Self::Unusable(name) => Message::PresetUnusable { name: name.clone() },
             Self::NotKept(name) => Message::PresetNotKept { name: name.clone() },
             Self::Locked => Message::PresetsLocked,

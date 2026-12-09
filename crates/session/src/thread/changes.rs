@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use kanata_gui_core::activate::Setup;
 use kanata_gui_core::apply::{self, Countdown};
 use kanata_gui_core::edits::Edits;
+use kanata_gui_core::instance::InstanceId;
 use kanata_gui_core::kanata::locate::Located;
 use kanata_gui_core::layers::LayerError;
 use kanata_gui_core::log;
@@ -180,7 +181,7 @@ where
             return;
         }
         let (name, preset) = (edits.name().to_owned(), edits.edited().clone());
-        let active = self.remembered.value().active_preset.clone();
+        let active = self.active_preset();
         self.start_apply(name, Loaded::App(preset), active);
     }
 
@@ -208,10 +209,12 @@ where
         let (state_dir, wait, port, layout) = (
             self.parts.dirs.state.clone(),
             self.parts.wait,
-            self.port(),
+            self.shown_port(),
             self.layout_check().current(),
         );
         self.link_port = port;
+        // the change is on the shown instance alone (ADR 0029)
+        let (instance, devices) = (self.shown, self.devices_of(self.shown));
         // the app wrote active.kbd only when the preset kanata runs is an app preset; unknown (kanata was running when
         // the app started) is the safe answer, a restart
         let previous_generated = self.running_kind == Some(Kind::App);
@@ -244,6 +247,8 @@ where
                     let setup = Setup {
                         kanata: path,
                         state_dir,
+                        instance,
+                        devices,
                         port,
                         layout,
                         wait,
@@ -460,20 +465,17 @@ where
     fn trial_kept(&mut self, local: bool, saved: bool) {
         if !local {
             self.remembered = Slot::open(&self.parts.dirs.state);
-            self.running_preset = self.remembered.value().active_preset.clone();
-            self.running_kind = self.running_preset.as_ref().and_then(|name| {
-                Store::open(&self.parts.dirs.config)
-                    .and_then(|store| store.list())
-                    .ok()
-                    .and_then(|entries| entries.into_iter().find(|e| e.name == *name))
-                    .map(|e| e.kind)
-            });
+            self.running_preset = self.active_preset();
+            self.running_kind = self
+                .running_preset
+                .as_deref()
+                .and_then(|name| self.kind_of(name));
         }
         self.switching_from = None;
         self.before_trial = None;
         self.trial_text = None;
         // the preset that runs was confirmed: the tray offers it from now on (ADR 0022)
-        if let Some(name) = self.remembered.value().active_preset.clone() {
+        if let Some(name) = self.active_preset() {
             self.mark_kept(&name);
         }
         if saved && let Some(edits) = &mut self.edits {
@@ -554,6 +556,16 @@ where
             }
             return;
         };
+        // a change on trial another session made shows its instance, whose countdown it is (ADR 0029)
+        if let Some(instance) = record.instance
+            && instance != self.shown
+            && self.before_trial.is_none()
+            && !self.state.busy
+            && !self.keyboards_busy
+            && (instance == InstanceId::Default || self.settings.value().claim(instance).is_some())
+        {
+            self.set_shown(instance);
+        }
         self.trial_id = Some(record.id);
         let now = (self.parts.monotonic)();
         match revert::remaining(&*self.parts.systemd, now) {

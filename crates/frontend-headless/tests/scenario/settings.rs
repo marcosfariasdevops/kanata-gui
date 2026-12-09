@@ -31,6 +31,7 @@ fn a_changed_setting_is_back_after_a_restart() {
         layout: Some(LayoutId::Abnt2),
         custom_layout: None,
         follow_layer: false,
+        keyboards: Vec::new(),
     };
 
     let mut app = Frontend::start(&world);
@@ -55,7 +56,7 @@ fn a_file_that_cannot_be_trusted_is_reported_and_left_as_it_was() {
     let dir = world.dirs().config;
     fs::create_dir_all(&dir).unwrap();
     let file = dir.join("settings.toml");
-    let text = "version = 2\nport = 22000\n";
+    let text = "version = 3\nport = 22000\n";
     fs::write(&file, text).unwrap();
 
     let mut app = Frontend::start(&world);
@@ -63,7 +64,7 @@ fn a_file_that_cannot_be_trusted_is_reported_and_left_as_it_was() {
         Event::SettingsProblem(problem) => Some(problem.clone()),
         _ => None,
     });
-    assert!(matches!(&problem, Problem::Newer { path, found: 2, .. } if *path == file));
+    assert!(matches!(&problem, Problem::Newer { path, found: 3, .. } if *path == file));
     assert_eq!(
         app.until("the settings at start-up", settings_event),
         Settings::default()

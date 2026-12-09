@@ -460,6 +460,30 @@ mod ffi {
             READ,
             CONSTANT
         )]
+        #[qproperty(QString, claims_title, cxx_name = "claimsTitle", READ, CONSTANT)]
+        #[qproperty(QString, claims_intro, cxx_name = "claimsIntro", READ, CONSTANT)]
+        #[qproperty(QString, claim_keyboard, cxx_name = "claimKeyboard", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            label_keyboard_preset,
+            cxx_name = "labelKeyboardPreset",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            label_shown_instance,
+            cxx_name = "labelShownInstance",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            instance_start_again,
+            cxx_name = "instanceStartAgain",
+            READ,
+            CONSTANT
+        )]
         type Words = super::WordsRust;
     }
 }
@@ -617,6 +641,12 @@ pub struct WordsRust {
     start_kanata_at_login: QString,
     start_kanata_at_login_hint: QString,
     login_unit_no_kanata: QString,
+    claims_title: QString,
+    claims_intro: QString,
+    claim_keyboard: QString,
+    label_keyboard_preset: QString,
+    label_shown_instance: QString,
+    instance_start_again: QString,
 }
 
 impl Default for WordsRust {
@@ -779,6 +809,12 @@ impl Default for WordsRust {
             start_kanata_at_login: say(&Message::StartKanataAtLogin),
             start_kanata_at_login_hint: say(&Message::StartKanataAtLoginHint),
             login_unit_no_kanata: say(&Message::LoginUnitNoKanata),
+            claims_title: say(&Message::ClaimsTitle),
+            claims_intro: say(&Message::ClaimsIntro),
+            claim_keyboard: say(&Message::ClaimKeyboard),
+            label_keyboard_preset: say(&Message::LabelKeyboardPreset),
+            label_shown_instance: say(&Message::LabelShownInstance),
+            instance_start_again: say(&Message::InstanceStartAgain),
         }
     }
 }

@@ -1,8 +1,8 @@
 //! Applying an edited preset with a revert countdown (#21, #65; [ADR 0012](../../../docs/adr/0012-revert-outlives-the-app.md)).
 //!
-//! [`apply`] generates the preset's config, writes it as a candidate next to active.kbd and runs `kanata --check` on
+//! [`apply`] generates the preset's config, writes it as a candidate next to the active file and runs `kanata --check` on
 //! it, holding the revert lock from the look for a pending record on. When the check passes it writes the revert record
-//! with what active.kbd and the unit file held, renames the candidate over active.kbd, makes the revert timer and only
+//! with what the active file and the unit file held, renames the candidate over the active file, makes the revert timer and only
 //! then lets go of the lock: a second apply never records an unconfirmed config as the previous one, and a session that
 //! starts meanwhile never takes the record for one whose timer was lost. When the timer cannot be made, the
 //! previous text goes back, the record is removed and kanata is not touched. Then the unit is started or restarted and
@@ -24,7 +24,7 @@ use std::sync::mpsc::RecvTimeoutError;
 use std::time::{Duration, Instant};
 
 use crate::activate::{
-    self, ACTIVE_FILE, Activated, JOURNAL_LINES, Setup, port_in_use, wait_for_layer,
+    self, Activated, JOURNAL_LINES, Setup, active_file, port_in_use, unit_spec, wait_for_layer,
 };
 use crate::check::{self, CheckOutcome};
 use crate::fsutil;
@@ -32,7 +32,9 @@ use crate::kanata::tcp::{Command, Event, KanataLink, ReloadOutcome};
 use crate::kbd;
 use crate::preset::Preset;
 use crate::revert::{self, Class, RECORD_FILE, Record, Trial, UnitBackup, Waits};
-use crate::service::{Service, Status, Systemd, UinputAccess, UnitSpec, unit_text};
+use crate::service::{
+    Service, Status, Systemd, UinputAccess, UnitSpec, dropin_text, template_text,
+};
 use crate::store::Loaded;
 use crate::text::{self, Message};
 
@@ -52,7 +54,7 @@ pub struct Countdown {
     /// the files the app asked for, so any other path means someone moved kanata's current config (ADR 0003): the
     /// apply restarts instead of reloading.
     pub last_reload: Option<String>,
-    /// Whether the app wrote active.kbd: the preset the unit runs is an app preset, not a text one. The decision does
+    /// Whether the app wrote the active file: the preset the unit runs is an app preset, not a text one. The decision does
     /// not read that out of the text, which a text preset can imitate.
     pub previous_generated: bool,
     /// Whether the record carries the preset on trial, for Keep to save from any session (ADR 0025): an edited app
@@ -65,9 +67,9 @@ pub struct Countdown {
 pub enum Error {
     /// An earlier change waits for Keep or Revert (ADR 0012, apply step 5); nothing was written.
     Pending,
-    /// The start's own failures before the unit is touched: the config, the check, the port; active.kbd is unchanged.
+    /// The start's own failures before the unit is touched: the config, the check, the port; the active file is unchanged.
     Activate(activate::Error),
-    /// The record or the timer could not be made; active.kbd is as it was and kanata was not touched.
+    /// The record or the timer could not be made; the active file is as it was and kanata was not touched.
     Revert(revert::Error),
     /// The change went live but kanata did not come up on it, and it was reverted.
     Reverted(activate::Error),
@@ -120,9 +122,9 @@ impl From<revert::Error> for Error {
     }
 }
 
-mod defcfg;
+pub(crate) mod defcfg;
 
-/// Whether a reload is enough to bring `new` in over `previous`, the text of active.kbd.
+/// Whether a reload is enough to bring `new` in over `previous`, the text of the active file.
 fn reload_is_enough(
     previous: Option<&str>,
     previous_generated: bool,
@@ -144,7 +146,7 @@ fn reload_is_enough(
 pub enum RunningConfig {
     /// It was started on this file: the first value of `--cfg` (or `-c`).
     File(PathBuf),
-    /// The command line names none: kanata looks for its own default config, which is not active.kbd.
+    /// The command line names none: kanata looks for its own default config, which is not the active file.
     Default,
     /// The command line could not be read (no such process, another pid namespace): nothing is known.
     Unknown,
@@ -210,7 +212,7 @@ pub fn apply<S: Systemd, T: Systemd, L: KanataLink>(
     countdown: &Countdown,
     uinput: &UinputAccess,
 ) -> Result<(Activated, L), Error> {
-    let config = kbd::generate(preset).map_err(activate::Error::from)?;
+    let config = kbd::generate_for(preset, &setup.devices).map_err(activate::Error::from)?;
     let trial = countdown
         .save_trial
         .then(|| Trial::app(name, preset))
@@ -255,6 +257,7 @@ pub fn apply_loaded<S: Systemd, T: Systemd, L: KanataLink>(
         Loaded::App(preset) => apply(
             name, preset, active, service, systemd, connect, setup, countdown, uinput,
         ),
+        Loaded::Text(_) if setup.devices.claims() => Err(activate::Error::TextWhileClaimed.into()),
         Loaded::Text(text) => apply_config(
             name,
             text,
@@ -315,13 +318,14 @@ fn apply_config<S: Systemd, T: Systemd, L: KanataLink>(
         return Err(activate::Error::PortTaken(setup.port).into());
     }
     fsutil::ensure_private_dir(state_dir).map_err(activate::Error::Io)?;
-    let target = state_dir.join(ACTIVE_FILE);
+    let target = state_dir.join(active_file(setup.instance));
     let staged = fsutil::stage(&target, config.as_bytes()).map_err(activate::Error::Io)?;
     if let CheckOutcome::Invalid { diagnostics } =
         check::check_file(&setup.kanata, staged.path()).map_err(activate::Error::Io)?
     {
         return Err(activate::Error::Check { diagnostics }.into());
     }
+    activate::check_devices(state_dir, setup.instance, config)?;
     let previous_text = previous(&target)?;
     // a text preset's defcfg is not read either: switching to one restarts
     let by_reload = running
@@ -333,13 +337,10 @@ fn apply_config<S: Systemd, T: Systemd, L: KanataLink>(
             countdown.last_reload.as_deref(),
             &target,
         );
-    let spec = UnitSpec {
-        binary: setup.kanata.clone(),
-        config: target.clone(),
-        port: setup.port,
-    };
+    let spec = unit_spec(setup);
     let (class, unit) = classify(service, &spec, by_reload)?;
     let record = Record {
+        instance: Some(setup.instance),
         active: target.clone(),
         previous_text,
         previous_preset: active.map(str::to_owned),
@@ -397,17 +398,23 @@ fn apply_config<S: Systemd, T: Systemd, L: KanataLink>(
     }
 }
 
-/// The class of the change and what it backs up. A reload needs `reload_ok` and a unit file that already says what
-/// `spec` would write: a changed port or binary rewrites the unit and restarts (ADR 0003). A reload leaves the unit file
-/// alone, a restart may rewrite it.
+/// The class of the change and what it backs up. A reload needs `reload_ok`, a template and an instance drop-in that
+/// already say what `spec` would write: a changed port or binary rewrites them and restarts (ADR 0003). A reload leaves the
+/// unit files alone, a restart may rewrite them. The backup is the instance's drop-in, the one unit file a change on trial
+/// owns; the template holds the binary, which is no trial change (ADR 0029).
 fn classify<S: Systemd>(
     service: &Service<S>,
     spec: &UnitSpec,
     reload_ok: bool,
 ) -> Result<(Class, Option<UnitBackup>), activate::Error> {
-    let path = service.unit_path();
+    let path = service.dropin_path();
     let current = previous(&path)?;
-    if reload_ok && current.is_some() && current == unit_text(spec).ok() {
+    let template = previous(&service.unit_path())?;
+    if reload_ok
+        && current.as_deref() == Some(dropin_text(spec.port).as_str())
+        && template.is_some()
+        && template == template_text(spec).ok()
+    {
         return Ok((Class::Reload, None));
     }
     let unit = UnitBackup {
@@ -483,7 +490,7 @@ fn reload<S: Systemd>(
     }
 }
 
-/// Puts active.kbd back and removes the record, for an apply that stopped before its timer existed.
+/// Puts the active file back and removes the record, for an apply that stopped before its timer existed.
 fn undo(state_dir: &Path, record: &Record) {
     // why: best effort on a path that already failed; a record left behind is reverted by the next session
     let _ = match &record.previous_text {

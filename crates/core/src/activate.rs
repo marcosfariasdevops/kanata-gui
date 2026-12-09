@@ -15,6 +15,11 @@
 //! and the unit is stopped, as is a kanata that is really too old.
 //! Reloading instead of restarting, and the revert countdown, are later work.
 //!
+//! Each instance of the unit ([ADR 0029](../../../docs/adr/0029-a-preset-per-keyboard.md)) runs its own file,
+//! `active@<instance>.kbd`, generated with the device options of the instance ([`kbd::Devices`]). Before a file replaces
+//! its instance's, the device options of every instance's config are checked against each other, so that no keyboard is
+//! read by two kanatas whatever the generator did.
+//!
 //! Paths, the binary and the port come in as values; nothing here reads the environment.
 
 use std::fmt;
@@ -24,17 +29,29 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::{Duration, Instant};
 
+use crate::apply::defcfg;
 use crate::check::{self, CheckOutcome};
 use crate::fsutil;
+use crate::instance::InstanceId;
 use crate::kanata::tcp::{Event, KanataLink};
-use crate::kbd::{self, GenerateError};
+use crate::kbd::{self, Devices, GenerateError};
 use crate::layout::LayoutId;
 use crate::service::{Service, ServiceError, Status, Systemd, UinputAccess, UnitSpec};
 use crate::store::{self, Loaded, Store};
 use crate::text::{self, Message};
 
-/// The file kanata runs, in the state directory (ADR 0004).
+/// The file kanata ran before ADR 0029, in the state directory (ADR 0004): the migration copies it to the default
+/// instance's.
 pub const ACTIVE_FILE: &str = "active.kbd";
+
+/// The file the default instance runs: [`active_file`] of [`InstanceId::Default`].
+pub const DEFAULT_ACTIVE_FILE: &str = "active@default.kbd";
+
+/// The file `instance` runs, in the state directory: `active@<instance>.kbd`.
+#[must_use]
+pub fn active_file(instance: InstanceId) -> String {
+    format!("active@{instance}.kbd")
+}
 
 /// How many journal lines a failure carries.
 pub(crate) const JOURNAL_LINES: usize = 10;
@@ -47,9 +64,13 @@ const PROBE_TIMEOUT: Duration = Duration::from_millis(500);
 pub struct Setup {
     /// The kanata binary, from `kanata::locate`.
     pub kanata: PathBuf,
-    /// `$XDG_STATE_HOME/kanata-gui`, which holds active.kbd.
+    /// `$XDG_STATE_HOME/kanata-gui`, which holds each instance's active file.
     pub state_dir: PathBuf,
-    /// The TCP port kanata listens on, on 127.0.0.1.
+    /// The instance that runs it; its unit is the [`Service`]'s.
+    pub instance: InstanceId,
+    /// The keyboards the instance reads, which its config's `defcfg` names.
+    pub devices: Devices,
+    /// The TCP port the instance listens on, on 127.0.0.1.
     pub port: u16,
     /// The layout of the default preset, if the store is empty.
     pub layout: LayoutId,
@@ -98,6 +119,11 @@ pub enum Error {
         /// kanata's own message, or what is known.
         detail: String,
     },
+    /// A text preset was to run while a keyboard is claimed: the app cannot write the device options into its `defcfg`
+    /// (ADR 0029). Nothing was written.
+    TextWhileClaimed,
+    /// The configs of two instances would read this keyboard; nothing was written.
+    DeviceClash { name: String },
     /// The unit was started but kanata did not report a layer in time.
     NoAnswer {
         /// The unit's state at that point.
@@ -147,6 +173,8 @@ impl Error {
             Self::ReloadRefused { detail } => Message::ReloadRefused {
                 detail: detail.clone(),
             },
+            Self::TextWhileClaimed => Message::TextPresetClaimed,
+            Self::DeviceClash { name } => Message::DeviceClash { name: name.clone() },
             Self::NoAnswer { status, .. } => Message::NoAnswer {
                 status: format!("{status:?}"),
             },
@@ -205,7 +233,7 @@ pub fn activate<S: Systemd, L: KanataLink>(
     wanted: Option<&str>,
     uinput: &UinputAccess,
 ) -> Result<(Activated, L), Error> {
-    let (preset, text) = preset_text(store, setup.layout, wanted)?;
+    let (preset, text) = preset_text(store, setup, wanted)?;
     let running = matches!(
         service.status()?,
         Status::Running | Status::Starting | Status::Stopping
@@ -213,12 +241,8 @@ pub fn activate<S: Systemd, L: KanataLink>(
     if !running && port_in_use(setup.port) {
         return Err(Error::PortTaken(setup.port));
     }
-    let config = write_active(&setup.kanata, &setup.state_dir, &text)?;
-    let spec = UnitSpec {
-        binary: setup.kanata.clone(),
-        config,
-        port: setup.port,
-    };
+    write_active(&setup.kanata, &setup.state_dir, setup.instance, &text)?;
+    let spec = unit_spec(setup);
     if running {
         service.restart(&spec, uinput)?;
     } else {
@@ -236,46 +260,129 @@ pub fn activate<S: Systemd, L: KanataLink>(
     ))
 }
 
-/// The preset `wanted` names (see [`Store::resolve_active`]; a store with none gets the default one on `layout`) and the
-/// config text it makes.
+/// What the unit of `setup`'s instance runs.
+#[must_use]
+pub fn unit_spec(setup: &Setup) -> UnitSpec {
+    UnitSpec {
+        binary: setup.kanata.clone(),
+        state_dir: setup.state_dir.clone(),
+        port: setup.port,
+    }
+}
+
+/// The text of a stored preset for an instance that reads `devices`: an app preset generated with them, a text preset as
+/// it is, which only an instance alone may run (ADR 0029).
+///
+/// # Errors
+/// [`Error::Generate`], or [`Error::TextWhileClaimed`].
+pub fn loaded_text(loaded: &Loaded, devices: &Devices) -> Result<String, Error> {
+    match loaded {
+        Loaded::App(p) => Ok(kbd::generate_for(p, devices)?),
+        Loaded::Text(_) if devices.claims() => Err(Error::TextWhileClaimed),
+        Loaded::Text(t) => Ok(t.clone()),
+    }
+}
+
+/// The preset `wanted` names (see [`Store::resolve_active`]; a store with none gets the default one on `setup.layout`) and
+/// the config text it makes for `setup`'s instance.
 fn preset_text(
     store: &Store,
-    layout: LayoutId,
+    setup: &Setup,
     wanted: Option<&str>,
 ) -> Result<(String, String), Error> {
-    store.ensure_default(layout)?;
+    store.ensure_default(setup.layout)?;
     let preset = store.resolve_active(wanted)?.ok_or(Error::NoPreset)?;
-    let text = match store.load(&preset)? {
-        Loaded::App(p) => kbd::generate(&p)?,
-        Loaded::Text(t) => t,
-    };
+    let text = loaded_text(&store.load(&preset)?, &setup.devices)?;
     Ok((preset, text))
 }
 
-/// Writes the config of the preset `wanted` names as active.kbd, as a start does, and starts nothing: what the unit needs
-/// to be enabled for the next login before kanata ran from the app. Returns the file's path.
+/// Writes the config of the preset `wanted` names as the instance's active file, as a start does, and starts nothing: what
+/// the unit needs to be enabled for the next login before kanata ran from the app. Returns the file's path.
 ///
 /// # Errors
-/// See [`Error`]; active.kbd is unchanged after an error.
+/// See [`Error`]; the file is unchanged after an error.
 pub fn prepare(store: &Store, setup: &Setup, wanted: Option<&str>) -> Result<PathBuf, Error> {
-    let (_, text) = preset_text(store, setup.layout, wanted)?;
-    write_active(&setup.kanata, &setup.state_dir, &text)
+    let (_, text) = preset_text(store, setup, wanted)?;
+    write_active(&setup.kanata, &setup.state_dir, setup.instance, &text)
 }
 
-/// Writes `text` as `<state_dir>/active.kbd` if `kanata --check` passes on it in that directory,
-/// and returns the file's path. The directory is created with mode 0700, the file has 0600, and
-/// temp files a crashed earlier write left there are removed first.
+/// Checks the config of the preset `wanted` names for `setup`'s instance with `kanata --check`, in the state directory, and
+/// writes nothing: a claim checks both configs it changes before it writes either (ADR 0029).
 ///
 /// # Errors
-/// [`Error::Check`] with kanata's output, or [`Error::Io`]; either way active.kbd is unchanged.
-pub fn write_active(kanata: &Path, state_dir: &Path, text: &str) -> Result<PathBuf, Error> {
+/// See [`Error`].
+pub fn verify(store: &Store, setup: &Setup, wanted: Option<&str>) -> Result<(), Error> {
+    let (_, text) = preset_text(store, setup, wanted)?;
+    fsutil::ensure_private_dir(&setup.state_dir)?;
+    let target = setup.state_dir.join(active_file(setup.instance));
+    // dropped without a commit: the candidate goes and the active file stays
+    let staged = fsutil::stage(&target, text.as_bytes())?;
+    match check::check_file(&setup.kanata, staged.path())? {
+        CheckOutcome::Valid { .. } => Ok(()),
+        CheckOutcome::Invalid { diagnostics } => Err(Error::Check { diagnostics }),
+    }
+}
+
+/// The instances whose active file is in `state_dir`, by its name.
+fn instances_in(state_dir: &Path) -> io::Result<Vec<InstanceId>> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(state_dir)?.flatten() {
+        let name = entry.file_name();
+        if let Some(instance) = name
+            .to_str()
+            .and_then(|n| n.strip_prefix("active@"))
+            .and_then(|n| n.strip_suffix(".kbd"))
+            .and_then(InstanceId::parse)
+        {
+            found.push(instance);
+        }
+    }
+    Ok(found)
+}
+
+/// Whether `text`, as `instance`'s config, and the active files of the other instances in `state_dir` read every keyboard
+/// once at most ([`defcfg::device_clash`]).
+///
+/// # Errors
+/// [`Error::DeviceClash`] with the keyboard, or [`Error::Io`] when a file cannot be read.
+pub fn check_devices(state_dir: &Path, instance: InstanceId, text: &str) -> Result<(), Error> {
+    let mut configs = vec![text.to_owned()];
+    for other in instances_in(state_dir)? {
+        if other == instance {
+            continue;
+        }
+        match std::fs::read_to_string(state_dir.join(active_file(other))) {
+            Ok(config) => configs.push(config),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
+    match defcfg::device_clash(configs.iter().map(String::as_str)) {
+        Some(name) => Err(Error::DeviceClash { name }),
+        None => Ok(()),
+    }
+}
+
+/// Writes `text` as `instance`'s active file in `state_dir` if `kanata --check` passes on it in that directory and no
+/// keyboard would be read by two instances ([`check_devices`]), and returns the file's path. The directory is created with
+/// mode 0700, the file has 0600, and temp files a crashed earlier write left there are removed first.
+///
+/// # Errors
+/// [`Error::Check`] with kanata's output, [`Error::DeviceClash`], or [`Error::Io`]; either way the file is unchanged.
+pub fn write_active(
+    kanata: &Path,
+    state_dir: &Path,
+    instance: InstanceId,
+    text: &str,
+) -> Result<PathBuf, Error> {
     fsutil::ensure_private_dir(state_dir)?;
     // why: leftovers only waste space; failing to remove one must not block an apply
     let _ = fsutil::remove_stale_tmp(state_dir, Path::new("/proc"), fsutil::STALE_AGE);
-    let target = state_dir.join(ACTIVE_FILE);
+    let target = state_dir.join(active_file(instance));
     let staged = fsutil::stage(&target, text.as_bytes())?;
     match check::check_file(kanata, staged.path())? {
         CheckOutcome::Valid { .. } => {
+            check_devices(state_dir, instance, text)?;
             staged.commit()?;
             Ok(target)
         }

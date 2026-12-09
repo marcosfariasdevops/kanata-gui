@@ -8,6 +8,7 @@
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 
+use kanata_gui_core::instance::InstanceId;
 use kanata_gui_core::service::dbus::BusAddress;
 use kanata_gui_core::tray::State;
 
@@ -28,8 +29,8 @@ pub enum TrayEvent {
     Activate,
     /// The run item: kanata starts, or stops when it runs.
     Toggle,
-    /// The preset with this name was chosen.
-    Preset(String),
+    /// The preset with this name was chosen for this instance (ADR 0029).
+    Preset(InstanceId, String),
     /// The Open item.
     Open,
     /// The Quit item.

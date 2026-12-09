@@ -27,6 +27,8 @@ Kirigami.ScrollablePage {
     }
     // the key edit panel's state
     readonly property KeyEditor editor: KeyEditor {}
+    // the keyboards with a preset of their own, whose kanata the page can show (#45)
+    readonly property ClaimsModel claims: ClaimsModel {}
     // the preset's changes and the countdown of an applied one
     readonly property Changes changes: Changes {
         onTold: text => (page.Controls.ApplicationWindow.window as Kirigami.ApplicationWindow)?.showPassiveNotification(text)
@@ -93,8 +95,34 @@ Kirigami.ScrollablePage {
             ]
         }
 
+        // why the session did not show another keyboard's kanata
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            type: Kirigami.MessageType.Error
+            visible: page.claims.refusal !== ""
+            text: page.claims.refusal
+        }
+
         Kirigami.FormLayout {
             Layout.fillWidth: true
+
+            // the kanata the page shows, while a keyboard has a preset of its own: the default one, or a keyboard's
+            Controls.ComboBox {
+                id: shownInstance
+
+                objectName: "shownInstance"
+                Kirigami.FormData.label: Words.labelShownInstance
+                visible: page.claims.instanceNames.length > 0
+                enabled: !page.claims.busy
+                Accessible.name: Words.labelShownInstance
+                model: page.claims.instanceNames
+                currentIndex: page.claims.shownIndex
+                onActivated: index => {
+                    page.claims.show(index);
+                    // the session decides: until it shows the kanata, the box shows the one shown
+                    shownInstance.currentIndex = Qt.binding(() => page.claims.shownIndex);
+                }
+            }
 
             Controls.Label {
                 Kirigami.FormData.label: Words.labelConnection

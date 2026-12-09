@@ -6,10 +6,12 @@ use std::path::Path;
 use kanata_gui_core::check::{self, CheckOutcome};
 use kanata_gui_core::edits::Edits;
 use kanata_gui_core::fsutil;
+use kanata_gui_core::instance::InstanceId;
 use kanata_gui_core::kanata::locate::Located;
 use kanata_gui_core::log;
 use kanata_gui_core::presets::{self, Imported, List, Refusal};
 use kanata_gui_core::service::Systemd;
+use kanata_gui_core::settings::Claim;
 use kanata_gui_core::store::{Loaded, Store};
 use kanata_gui_core::templates::Template;
 use kanata_gui_core::text::{self, Message};
@@ -67,6 +69,11 @@ where
             log::info("a shortcut press is dropped: a change is on trial");
             return;
         }
+        // the shortcuts act on the default instance (ADR 0029)
+        if !self.show_instance(InstanceId::Default) {
+            log::info("a shortcut press is dropped: the default instance cannot be shown now");
+            return;
+        }
         if let Err(refusal) = self.switch_from_tray(name) {
             log::info(&format!(
                 "a shortcut press is dropped: {}",
@@ -93,7 +100,7 @@ where
             // why: a store whose directory an undo deleted is not made again by reading it
             let stored = self.parts.dirs.config.exists();
             let read = if stored {
-                let wanted = self.remembered.value().active_preset.clone();
+                let wanted = self.active_preset();
                 Store::open(&self.parts.dirs.config).and_then(|store| {
                     List::read(&store, wanted.as_deref(), self.selected.as_deref(), locked)
                 })
@@ -410,9 +417,7 @@ where
                 name.clone_from(&to);
             }
         });
-        if self.active.as_deref() == Some(from) {
-            self.remember(&to);
-        }
+        self.rename_in_state(from, &to);
         if self.selected.as_deref() == Some(from) {
             self.selected = Some(to.clone());
         }
@@ -460,7 +465,44 @@ where
         Ok(())
     }
 
+    /// Writes `to` for `from` wherever the state names the preset an instance runs.
+    fn rename_in_state(&mut self, from: &str, to: &str) {
+        let mut state = self.remembered.value().clone();
+        let mut changed = false;
+        for running in state
+            .active_preset
+            .iter_mut()
+            .chain(state.instances.values_mut())
+            .filter(|running| running.as_str() == from)
+        {
+            to.clone_into(running);
+            changed = true;
+        }
+        if changed && let Err(problem) = self.remembered.set(state) {
+            self.settings_problem(problem);
+        }
+    }
+
+    /// Whether an instance other than the shown one runs `name`: a keyboard's, or the default one while a keyboard's is
+    /// shown.
+    fn runs_elsewhere(&self, name: &str) -> bool {
+        let state = self.remembered.value();
+        let runs = |instance| {
+            state
+                .active(instance)
+                .or_else(|| state.active(InstanceId::Default))
+                == Some(name)
+        };
+        std::iter::once(InstanceId::Default)
+            .chain(self.settings.value().keyboards.iter().map(Claim::id))
+            .filter(|instance| *instance != self.shown)
+            .any(runs)
+    }
+
     fn delete(&mut self, name: &str) -> Result<(), Refusal> {
+        if self.runs_elsewhere(name) {
+            return Err(Refusal::RunsOnKeyboard(name.to_owned()));
+        }
         self.on_store(|store, list| presets::delete(store, list, name))?;
         log::info(&format!("deleted the preset {name}"));
         self.change_kept(|kept| kept.retain(|kept| kept != name));

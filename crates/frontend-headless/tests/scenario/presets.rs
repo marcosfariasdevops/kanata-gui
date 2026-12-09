@@ -3,7 +3,7 @@
 
 use std::fs;
 
-use kanata_gui_core::activate::ACTIVE_FILE;
+use kanata_gui_core::activate::DEFAULT_ACTIVE_FILE;
 use kanata_gui_core::kbd;
 use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::{Action, Preset};
@@ -460,7 +460,7 @@ fn a_file_that_is_not_a_preset_is_refused() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 fn active_kbd(world: &World) -> String {
-    fs::read_to_string(world.dirs().state.join(ACTIVE_FILE)).unwrap()
+    fs::read_to_string(world.dirs().state.join(DEFAULT_ACTIVE_FILE)).unwrap()
 }
 
 fn remembered(world: &World) -> String {

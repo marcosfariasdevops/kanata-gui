@@ -15,6 +15,9 @@ use crate::service::fake::FakeSystemd;
 
 const KEY_A: u16 = 30;
 
+/// The default instance's active file.
+const ACTIVE: &str = "active@default.kbd";
+
 fn fast() -> Timing {
     Timing {
         poll: Duration::from_millis(5),
@@ -66,7 +69,7 @@ impl World {
     }
 
     fn active(&self) -> String {
-        fs::read_to_string(self.state_dir().join(ACTIVE_FILE)).unwrap_or_default()
+        fs::read_to_string(self.state_dir().join(ACTIVE)).unwrap_or_default()
     }
 
     fn service(&self) -> Service<&FakeSystemd> {
@@ -87,6 +90,8 @@ impl World {
         let setup = Setup {
             kanata: self.dir.path().join("kanata"),
             state_dir: self.state_dir(),
+            instance: crate::instance::InstanceId::Default,
+            devices: kbd::Devices::Alone,
             port: self.port,
             layout: LayoutId::Ansi,
             wait,
@@ -156,7 +161,7 @@ fn a_config_kanata_refuses_writes_no_record_and_makes_no_timer() {
 fn an_apply_runs_the_change_and_waits_for_keep() {
     let w = World::new();
     fs::create_dir_all(w.state_dir()).unwrap();
-    fs::write(w.state_dir().join(ACTIVE_FILE), "old").unwrap();
+    fs::write(w.state_dir().join(ACTIVE), "old").unwrap();
 
     let got = w.apply(&edited(), WAIT).unwrap();
 
@@ -195,7 +200,7 @@ fn an_apply_runs_the_change_and_waits_for_keep() {
 fn an_unanswered_apply_is_reverted_when_the_timer_fires() {
     let w = World::new();
     fs::create_dir_all(w.state_dir()).unwrap();
-    fs::write(w.state_dir().join(ACTIVE_FILE), "old").unwrap();
+    fs::write(w.state_dir().join(ACTIVE), "old").unwrap();
     w.apply(&edited(), WAIT).unwrap();
 
     assert!(w.systemd.fire(REVERT_TIMER).is_some());
@@ -280,6 +285,7 @@ fn a_change_to_a_running_unit_is_reloaded_not_restarted() {
     let record = revert::read(&w.state_dir()).unwrap().unwrap();
     assert_eq!(record.class, Class::Reload);
     assert!(record.unit.is_none());
+    assert_eq!(record.instance, Some(crate::instance::InstanceId::Default));
     assert_eq!(w.systemd.timer(REVERT_TIMER).unwrap().after, COUNTDOWN);
     assert_eq!(reloads(&w), 1);
     assert!(
@@ -363,7 +369,8 @@ fn a_changed_port_is_a_restart_that_rewrites_the_unit() {
 
     let record = revert::read(&w.state_dir()).unwrap().unwrap();
     assert_eq!(record.class, Class::Restart);
-    assert!(record.unit.is_some());
+    // the backup is the instance's port drop-in
+    assert_eq!(record.unit.map(|u| u.path), Some(w.service().dropin_path()));
     assert_eq!(reloads(&w), 0);
 }
 
@@ -372,7 +379,7 @@ fn a_text_preset_in_place_is_restarted_over() {
     let w = running("reload_result_ok", false);
     // the user activated a text preset: the app does not know its defcfg
     fs::write(
-        w.state_dir().join(ACTIVE_FILE),
+        w.state_dir().join(ACTIVE),
         "(defcfg linux-dev (/dev/input/x))\n(defsrc a)\n(deflayer x a)\n",
     )
     .unwrap();
@@ -388,7 +395,7 @@ fn a_text_preset_in_place_is_restarted_over() {
 #[test]
 fn a_reload_from_elsewhere_makes_the_next_apply_a_restart() {
     let w = running("reload_result_ok", false);
-    let ours = w.state_dir().join(ACTIVE_FILE);
+    let ours = w.state_dir().join(ACTIVE);
 
     w.apply_after(&other(), WAIT, Some("/home/user/other.kbd"))
         .unwrap();
@@ -415,6 +422,8 @@ impl World {
         let setup = Setup {
             kanata: self.dir.path().join("kanata"),
             state_dir: self.state_dir(),
+            instance: crate::instance::InstanceId::Default,
+            devices: kbd::Devices::Alone,
             port: self.port,
             layout: LayoutId::Ansi,
             wait: WAIT,
@@ -671,7 +680,7 @@ fn a_changed_exclusion_restarts_the_unit_and_a_changed_setting_reloads_it() {
 fn a_unit_that_does_not_start_is_reverted_at_once() {
     let w = World::new();
     fs::create_dir_all(w.state_dir()).unwrap();
-    fs::write(w.state_dir().join(ACTIVE_FILE), "old").unwrap();
+    fs::write(w.state_dir().join(ACTIVE), "old").unwrap();
     w.systemd.set_crashing(true);
 
     let e = w.apply(&edited(), WAIT).unwrap_err();

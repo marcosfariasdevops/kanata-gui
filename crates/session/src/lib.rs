@@ -49,6 +49,7 @@ pub use kanata_gui_core::autostart::{Launch, Start};
 pub use kanata_gui_core::defcfg_options::{DefcfgOptions, DetectMode, RawOption, RepeatRate};
 pub use kanata_gui_core::devices::Row as KeyboardRow;
 pub use kanata_gui_core::first_run::{KanataCheck, LayoutCheck, OtherKanata, Others};
+pub use kanata_gui_core::instance::InstanceId;
 pub use kanata_gui_core::keyboard::{KeyView, KeyboardView, LayerTab, Neighbours};
 pub use kanata_gui_core::layout::LayoutId;
 pub use kanata_gui_core::preset::{Action, LayerId, MouseTimings, TapHoldTimings};
@@ -72,10 +73,11 @@ pub use shortcuts::{
     PortalShortcuts, ShortcutAction, ShortcutEvent, Shortcuts, ShortcutsSeam, ShortcutsState,
 };
 pub use state::{
-    Access, Answered, ApplyError, Changes, Checks, CustomLayout, DangerAsk, Data, Event,
-    GeometryDraft, GeometryRow, ImportClash, KanataState, KanataWords, LayerText, Link, LoginUnit,
-    Notice, Offer, Order, QuitNote, Refused, SelectNote, Severity, StartError, StopError,
-    TextChecked, TextOpened, TextWarned, Undone, Unit, Verdict, danger_message,
+    Access, Answered, ApplyError, Changes, Checks, ClaimRow, CustomLayout, DangerAsk, Data, Event,
+    GeometryDraft, GeometryRow, ImportClash, KanataState, KanataWords, KeyboardClaims, LayerText,
+    Link, LoginUnit, Notice, Offer, Order, OwnKanata, QuitNote, Refused, SelectNote, Severity,
+    StartError, StopError, TextChecked, TextOpened, TextWarned, Undone, Unit, Verdict,
+    danger_message,
 };
 use thread::Input;
 pub use tray::{BACKGROUND, DbusTray, Tray, TrayEvent, TraySeam, background_owned, system_seams};
@@ -319,6 +321,35 @@ impl Session {
     /// start-up.
     pub fn refresh_keyboards(&self) {
         self.send(Input::RefreshKeyboards);
+    }
+
+    /// Give the keyboard of this kernel name a preset and a kanata of its own, or take them away (ADR 0029). A claim runs
+    /// the default preset on it, after the default kanata, restarted, left the keyboard; a release stops the keyboard's
+    /// kanata and gives the keyboard back to the default one. Ends with [`Event::Keyboards`]; refused or failed with
+    /// [`Event::KeyboardRefused`]: while a change is on trial, a start or stop runs, for a name claimed already, and while
+    /// the default preset is a text preset.
+    pub fn claim_keyboard(&self, name: String, claim: bool) {
+        self.send(Input::ClaimKeyboard(name, claim));
+    }
+
+    /// Run the preset `name` on the kanata of `instance` alone: the window shows that instance, as
+    /// [`Session::show_instance`] does, and the switch runs there on trial, as [`Session::switch_preset`] does. Refused
+    /// with [`Event::KeyboardRefused`] as a show is, and with [`Event::PresetRefused`] as a switch is.
+    pub fn switch_keyboard_preset(&self, instance: InstanceId, name: String) {
+        self.send(Input::SwitchKeyboardPreset(instance, name));
+    }
+
+    /// Show the kanata of `instance` in the window: [`KanataState::shown`] names it, and the unit, the link, the layer, the
+    /// presets' active mark, the keyboard view and the changes are its. Refused with [`Event::KeyboardRefused`] while the
+    /// shown preset has changes not applied or on trial, or while a start, a stop or a claim runs (ADR 0029).
+    pub fn show_instance(&self, instance: InstanceId) {
+        self.send(Input::ShowInstance(instance));
+    }
+
+    /// Start the claimed keyboard's kanata of `instance` again, after it failed: its row's problem goes when it runs.
+    /// Ends with [`Event::Keyboards`]; refused with [`Event::KeyboardRefused`] as a claim is.
+    pub fn start_keyboard(&self, instance: InstanceId) {
+        self.send(Input::StartKeyboard(instance));
     }
 
     /// Show the layer `layer` of the active preset: the keyboard view shows its actions and [`Session::set_key`] changes

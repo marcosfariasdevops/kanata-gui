@@ -1,7 +1,8 @@
 //! A fake systemd that models unit state: loading from files at `daemon-reload` and `NeedDaemonReload` when a
 //! file changed since, start and stop, the failed state, a crashing `Type=notify` unit that is retried until the
 //! start limit (driven by [`FakeSystemd::advance`]), `reset-failed`, the emergency-exit stop, a journal, and transient
-//! timers on a clock of its own that fire when the test says ([`FakeSystemd::fire`]).
+//! timers on a clock of its own that fire when the test says ([`FakeSystemd::fire`]). A template (`name@.service`) is no unit;
+//! its instances load from it and from their drop-ins (`name@instance.service.d/*.conf`), as systemd loads them on demand.
 
 use std::collections::HashMap;
 use std::fs;
@@ -141,6 +142,35 @@ fn missing(name: &str) -> UnitProperties {
         result: "success".into(),
         ..UnitProperties::default()
     }
+}
+
+/// The template an instance name is made of: `a@b.service` is `a@.service`'s; `None` for a name that is no instance.
+fn template_of(name: &str) -> Option<String> {
+    let (prefix, rest) = name.split_once('@')?;
+    let instance = rest.strip_suffix(".service")?;
+    (!instance.is_empty()).then(|| format!("{prefix}@.service"))
+}
+
+/// What a user unit is loaded from in `dir`: its own file, or for an instance its template's text followed by its
+/// drop-ins' in name order. `None` when there is no such file.
+fn source(dir: &std::path::Path, name: &str) -> Option<String> {
+    if let Ok(text) = fs::read_to_string(dir.join(name)) {
+        return Some(text);
+    }
+    let mut text = fs::read_to_string(dir.join(template_of(name)?)).ok()?;
+    let mut dropins: Vec<PathBuf> = match fs::read_dir(dir.join(format!("{name}.d"))) {
+        Ok(entries) => entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|e| e == "conf"))
+            .collect(),
+        Err(_) => Vec::new(),
+    };
+    dropins.sort();
+    for path in dropins {
+        text.push_str(&fs::read_to_string(path).unwrap_or_default());
+    }
+    Some(text)
 }
 
 fn scope_name(scope: Scope) -> &'static str {
@@ -283,15 +313,26 @@ impl FakeSystemd {
             .units
             .get(&(scope, unit.to_owned()))
             .cloned()
+            .or_else(|| instance_of_loaded(&inner, scope, unit))
             .unwrap_or_else(|| missing(unit));
+        // an instance that is not loaded yet loads on demand from what its template and drop-ins say now: no reload is due
         if let (Scope::User, Some(dir), Some(loaded)) =
             (scope, &inner.unit_dir, inner.loaded_text.get(unit))
-            && let Ok(text) = fs::read_to_string(dir.join(unit))
+            && let Some(text) = source(dir, unit)
         {
             p.need_daemon_reload = &text != loaded;
         }
         p
     }
+}
+
+/// An instance of a loaded template that nothing started yet: systemd loads it on demand, stopped and disabled.
+fn instance_of_loaded(inner: &Inner, scope: Scope, unit: &str) -> Option<UnitProperties> {
+    let template = template_of(unit)?;
+    (scope == Scope::User && inner.loaded_text.contains_key(&template)).then(|| UnitProperties {
+        id: unit.to_owned(),
+        ..props("inactive", "dead", "success", 0, "disabled", "")
+    })
 }
 
 impl Systemd for FakeSystemd {
@@ -318,32 +359,77 @@ impl Systemd for FakeSystemd {
             return Err(SystemdError("Failed to reload daemon".into()));
         }
         if let (Scope::User, Some(dir)) = (scope, inner.unit_dir.clone()) {
-            // a unit loaded from a file whose file is gone is unloaded, as systemd does at a reload
+            // a unit loaded from a file whose file is gone is unloaded, as systemd does at a reload; so is an instance whose
+            // template is gone
             let gone: Vec<String> = inner
                 .loaded_text
                 .keys()
-                .filter(|name| !dir.join(name).exists())
+                .filter(|name| source(&dir, name).is_none())
                 .cloned()
                 .collect();
             for name in gone {
                 inner.loaded_text.remove(&name);
                 inner.units.remove(&(Scope::User, name));
             }
-            for entry in fs::read_dir(dir)
+            let instances: Vec<String> = inner
+                .units
+                .keys()
+                .filter(|(s, name)| *s == Scope::User && template_of(name).is_some())
+                .map(|(_, name)| name.clone())
+                .collect();
+            for name in instances {
+                if source(&dir, &name).is_none() {
+                    inner.units.remove(&(Scope::User, name));
+                }
+            }
+            for entry in fs::read_dir(&dir)
                 .map_err(|e| SystemdError(e.to_string()))?
                 .flatten()
             {
                 let name = entry.file_name().to_string_lossy().into_owned();
-                if name.ends_with(".service") && !name.starts_with('.') {
-                    let text = fs::read_to_string(entry.path()).unwrap_or_default();
-                    inner.loaded_text.insert(name.clone(), text);
+                if let Some(instance) = name.strip_suffix(".d")
+                    && template_of(instance).is_some()
+                    && let Some(text) = source(&dir, instance)
+                {
+                    // an instance with drop-ins of its own is loaded, as a reference to it would load it
+                    inner.loaded_text.insert(instance.to_owned(), text);
                     inner
                         .units
-                        .entry((Scope::User, name.clone()))
+                        .entry((Scope::User, instance.to_owned()))
                         .or_insert_with(|| UnitProperties {
-                            id: name,
+                            id: instance.to_owned(),
                             ..props("inactive", "dead", "success", 0, "disabled", "")
                         });
+                    continue;
+                }
+                if !name.ends_with(".service") || name.starts_with('.') {
+                    continue;
+                }
+                let text = fs::read_to_string(entry.path()).unwrap_or_default();
+                if name.ends_with("@.service") {
+                    // a template is no unit: its instances are
+                    inner.loaded_text.insert(name, text);
+                    continue;
+                }
+                inner.loaded_text.insert(name.clone(), text);
+                inner
+                    .units
+                    .entry((Scope::User, name.clone()))
+                    .or_insert_with(|| UnitProperties {
+                        id: name,
+                        ..props("inactive", "dead", "success", 0, "disabled", "")
+                    });
+            }
+            // every loaded instance takes what its files say now
+            let loaded: Vec<String> = inner
+                .units
+                .keys()
+                .filter(|(s, name)| *s == Scope::User && template_of(name).is_some())
+                .map(|(_, name)| name.clone())
+                .collect();
+            for name in loaded {
+                if let Some(text) = source(&dir, &name) {
+                    inner.loaded_text.insert(name, text);
                 }
             }
         }
@@ -367,6 +453,15 @@ impl Systemd for FakeSystemd {
             inner.units.remove(&(Scope::User, t.timer));
             inner.units.remove(&(Scope::User, t.service));
             return Ok(());
+        }
+        if !inner.units.contains_key(&(scope, unit.to_owned()))
+            && let Some(p) = instance_of_loaded(&inner, scope, unit)
+        {
+            // an instance loads on demand, from its template and drop-ins as they are now
+            if let Some(text) = inner.unit_dir.clone().and_then(|dir| source(&dir, unit)) {
+                inner.loaded_text.insert(unit.to_owned(), text);
+            }
+            inner.units.insert((scope, unit.to_owned()), p);
         }
         let crashing = inner.crashing;
         inner.next_pid += 1;
