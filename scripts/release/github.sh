@@ -7,6 +7,8 @@ set -eu
 : "${GITHUB_RELEASE_TOKEN:?GITHUB_RELEASE_TOKEN is not set}"
 tag=$1
 shift
+# why: the release is published at the end, and a published release takes no new asset: no file, no release
+[ $# -gt 0 ] || { echo "no file to release for $tag" >&2; exit 1; }
 . packaging/package.env
 [ -n "${VCS_URL:-}" ] || { echo "VCS_URL is not set in packaging/package.env: there is no GitHub repository to release on" >&2; exit 1; }
 repo=${VCS_URL#https://github.com/}
@@ -24,12 +26,17 @@ trap 'rm -f "$hdr"' EXIT
 printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\nX-GitHub-Api-Version: 2022-11-28\n' "$GITHUB_RELEASE_TOKEN" > "$hdr"
 # why: the repository's releases are immutable, so a published release takes no new asset: the release is made a draft, filled,
 # then published. /releases/tags/<tag> does not see a draft, so the release is looked up in the list
-release() { curl -sf -H "@$hdr" "$api/releases?per_page=100" | jq -c --arg t "$tag" 'map(select(.tag_name == $t)) | first // empty'; }
+# why: sh has no pipefail, so the list is read first: a failed call must not read as "no release" and make a second draft
+release() {
+  list=$(curl -sf -H "@$hdr" "$api/releases?per_page=100") || return 1
+  printf %s "$list" | jq -c --arg t "$tag" 'map(select(.tag_name == $t)) | first // empty'
+}
 found=$(release || true)
 if [ -z "$found" ]; then
   notes=$(git tag -l "$tag" --format='%(contents:body)')
   case $tag in *-*) pre=true ;; *) pre=false ;; esac
-  # why: two runs may make it at once (a re-run beside the first); the POST of the second fails and the lookup finds the first's
+  # why: GitHub takes several drafts for one tag, so two runs at once would each make one; the workflow's concurrency group runs one
+  # publish per tag at a time. A POST that fails is retried by the lookup below
   jq -n --arg t "$tag" --arg b "$notes" --argjson p "$pre" '{tag_name: $t, name: $t, body: $b, prerelease: $p, draft: true}' |
     curl -sf -X POST -H "@$hdr" -H 'Content-Type: application/json' -d @- "$api/releases" >/dev/null || true
   for _ in 1 2 3 4 5; do
