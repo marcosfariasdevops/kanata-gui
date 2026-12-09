@@ -21,6 +21,15 @@ impl Frontend {
         }
     }
 
+    /// A frontend that keeps its window's size, as a desktop one does.
+    pub fn start_with_window(world: &World) -> Self {
+        let mut parts = world.parts();
+        parts.dirs = parts.dirs.with_window("kanata-gui-headless");
+        Self {
+            ui: Headless::start(parts),
+        }
+    }
+
     /// The first event after the last one found that `wanted` takes; fails the step after [`WAIT`].
     pub fn until<T>(&mut self, what: &str, wanted: impl Fn(&Event) -> Option<T>) -> T {
         self.ui

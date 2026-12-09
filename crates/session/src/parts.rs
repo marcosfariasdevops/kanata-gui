@@ -37,6 +37,9 @@ pub struct Dirs {
     pub units: PathBuf,
     /// `$XDG_STATE_HOME/kanata-gui`: active.kbd and `state.toml`.
     pub state: PathBuf,
+    /// `$XDG_STATE_HOME/<frontend>`: the frontend's own `state.toml`, its window ([ADR 0009](../../../docs/adr/0009-frontend-identity.md));
+    /// `None` for a frontend that keeps no window, whose size is then never read nor written.
+    pub window: Option<PathBuf>,
 }
 
 impl Dirs {
@@ -54,8 +57,17 @@ impl Dirs {
         Self {
             config: config.join(about::NAME),
             units: config.join("systemd/user"),
+            window: None,
             state: state.join(about::NAME),
         }
+    }
+
+    /// The same directories, and the window state of the frontend whose binary is `frontend` (`kanata-gui-kde`) in its
+    /// own directory beside the shared state one.
+    #[must_use]
+    pub fn with_window(mut self, frontend: &str) -> Self {
+        self.window = self.state.parent().map(|base| base.join(frontend));
+        self
     }
 }
 
@@ -92,15 +104,17 @@ pub const JOURNAL_LINES: usize = 10;
 
 impl Parts<Systemctl> {
     /// `systemctl --user`, a real TCP link, the chosen kanata, the bundled one (`BUNDLED_KANATA`) or the one on `PATH` or in `~/.cargo/bin`, the user's XDG directories
-    /// and default port. The port, the binary and the layout come from the settings.
+    /// and default port, for the frontend whose binary is `frontend` (its window's directory). The port, the binary and
+    /// the layout come from the settings.
     #[must_use]
-    pub fn system() -> Self {
+    pub fn system(frontend: &str) -> Self {
         let home = PathBuf::from(env::var_os("HOME").unwrap_or_default());
         let dirs = Dirs::xdg(
             &home,
             env::var_os("XDG_CONFIG_HOME").map(PathBuf::from),
             env::var_os("XDG_STATE_HOME").map(PathBuf::from),
-        );
+        )
+        .with_window(frontend);
         let proc_status = fs::read_to_string("/proc/self/status").unwrap_or_default();
         Self {
             systemd: Systemctl::default(),
@@ -166,6 +180,9 @@ mod tests {
         let d = Dirs::xdg(home, Some("/c".into()), Some("/s".into()));
         assert_eq!(d.config, Path::new("/c/kanata-gui"));
         assert_eq!(d.state, Path::new("/s/kanata-gui"));
+        assert_eq!(d.window, None);
+        let d = d.with_window("kanata-gui-kde");
+        assert_eq!(d.window.as_deref(), Some(Path::new("/s/kanata-gui-kde")));
     }
 
     #[test]
