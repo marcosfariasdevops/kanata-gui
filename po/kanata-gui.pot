@@ -3125,6 +3125,120 @@ msgctxt "@info why concurrent-tap-hold is on and locked"
 msgid "On while the preset has chords, which need it."
 msgstr ""
 
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item:inlistbox an action: the leader key, which starts a leader sequence"
+msgid "Leader key"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item the action of a key: the leader key, which starts a leader sequence"
+msgid "Leader key"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:group the preset's leader sequences"
+msgid "Leader sequences"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what a leader sequence is"
+msgid ""
+"After the leader key, keys typed one after another that do something of "
+"their own."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info the preset has no leader sequences"
+msgid "No leader sequences yet."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button add a leader sequence to the preset"
+msgid "Add _sequence…"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info how the keys of a new leader sequence are picked"
+msgid ""
+"Click the keys of the sequence on the keyboard in order, then choose what it "
+"does."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the panel that sets what a leader sequence does"
+msgid "Change the leader sequence"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status no key starts the leader sequences"
+msgid ""
+"No key is the leader key yet: make one a leader key to type these sequences."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@item keys typed in order; {keys} are the keys before, {key} the next one"
+msgid "{keys}, {key}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status a change to the leader sequences was refused"
+msgid "The leader sequence was not changed."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status another leader sequence starts with the same keys"
+msgid "Another leader sequence starts with these keys, or these keys start it."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status how many keys a leader sequence has; {max} is a number"
+msgid "A leader sequence is 1 to {max} keys."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a start failed: a leader sequence kanata does not take; "
+"{number} is its place in the list"
+msgid "Leader sequence {number} cannot run: check its keys and its action."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@label:spinbox the time within which the next key of a leader sequence is "
+"typed"
+msgid "Leader sequence _timeout (ms)"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@label:listbox what a leader sequence does with the keys typed into it"
+msgid "Keys typed in a _sequence"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the keys typed into a leader sequence are not typed"
+msgid "Not typed"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item:inlistbox the keys typed into a leader sequence are typed, then erased"
+msgid "Typed, then erased when it matches"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item:inlistbox the keys typed into a leader sequence are typed only when "
+"none matches"
+msgid "Typed when no sequence matches"
+msgstr ""
+
 #: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
 msgid "Kanata"
 msgstr ""
