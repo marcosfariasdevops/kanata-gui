@@ -280,7 +280,7 @@ fn is_kanata_process(p: &Process) -> bool {
 /// `own_uid` tells a process of the user from someone else's.
 pub fn detect(
     systemd: &impl Systemd,
-    procs: &impl ProcessLister,
+    procs: &(impl ProcessLister + ?Sized),
     own_uid: u32,
     own_pids: &[u32],
 ) -> Detection {

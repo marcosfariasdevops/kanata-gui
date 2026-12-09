@@ -3,6 +3,7 @@
 pub mod activate;
 pub mod check;
 pub mod conflict;
+pub mod first_run;
 pub mod fsutil;
 pub mod kanata;
 pub mod kbd;
