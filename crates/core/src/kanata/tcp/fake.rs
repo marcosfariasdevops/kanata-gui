@@ -129,7 +129,7 @@ impl Fake {
     /// Listens on `addr` (see [`Fake::unused_addr`]).
     ///
     /// # Panics
-    /// When `addr` cannot be bound.
+    /// When `addr` cannot be bound, or its reserved socket cannot listen.
     pub fn start_on(addr: SocketAddr, script: impl Fn(&mut Conn) + Send + 'static) -> Self {
         let reserved = RESERVED.lock().unwrap().remove(&addr);
         let listener = match reserved {
