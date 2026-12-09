@@ -1,6 +1,6 @@
 # Frontends
 
-A frontend is the toolkit's side of the app: windows, pages, dialogs, bindings and its toolkit's style. Everything else is in the shared crates ([ADR 0008](adr/0008-session-and-frontends.md)): `crates/core` (no toolkit: kanata, presets, the unit, the TCP client, the file formats, the text and the pure decisions) and the session (what only a frontend needs: threads, clocks, the state of kanata's unit and link, and the rules for tray, notifications, close and quit). This is the contract between them. A script in `scripts/check` holds the boundary in CI (#100).
+A frontend is the toolkit's side of the app: windows, pages, dialogs, bindings and its toolkit's style. Everything else is in the shared crates ([ADR 0008](adr/0008-session-and-frontends.md)): `crates/core` (no toolkit: kanata, presets, the unit, the TCP client, the file formats, the text and the pure decisions) and `crates/session` (what only a frontend needs: threads, clocks, the state of kanata's unit and link, and the rules for tray, notifications, close and quit). This is the contract between them. A script in `scripts/check` holds the boundary in CI (#100).
 
 | Crate | What |
 |---|---|

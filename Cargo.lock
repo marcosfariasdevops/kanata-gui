@@ -336,11 +336,13 @@ dependencies = [
 name = "kanata-gui-kde"
 version = "0.0.0"
 dependencies = [
+ "cxx",
  "cxx-qt",
  "cxx-qt-build",
  "cxx-qt-lib",
  "cxx-qt-lib-extras",
  "kanata-gui-core",
+ "kanata-gui-session",
 ]
 
 [[package]]

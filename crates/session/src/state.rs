@@ -112,6 +112,35 @@ pub enum StartError {
     Activate(Arc<activate::Error>),
 }
 
+impl std::fmt::Display for StartError {
+    // why: the sentences move to the catalog with #18; until then the frontends show these
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoKanata(Located::NotFound { .. }) => {
+                f.write_str("kanata was not found on PATH or in ~/.cargo/bin")
+            }
+            Self::NoKanata(Located::Found { path, .. }) => write!(
+                f,
+                "{} was built without its TCP server, which the app needs",
+                path.display()
+            ),
+            Self::NoKanata(Located::TooOld {
+                path,
+                version,
+                minimum,
+            }) => write!(
+                f,
+                "{} is kanata {version}; the app needs {minimum} or newer",
+                path.display()
+            ),
+            Self::NoKanata(Located::Broken { path, reason }) => {
+                write!(f, "{} does not run: {reason}", path.display())
+            }
+            Self::Activate(e) => e.fmt(f),
+        }
+    }
+}
+
 /// What the frontend is told to do with its window.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Order {
