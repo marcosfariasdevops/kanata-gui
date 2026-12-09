@@ -9,6 +9,7 @@ mod autostart;
 mod changes;
 mod checks;
 mod common;
+mod convert;
 mod diagnostics;
 mod installation;
 mod instance;

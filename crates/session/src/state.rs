@@ -646,6 +646,25 @@ impl ImportClash {
     }
 }
 
+/// A text preset cannot become an app preset (#47): what blocks it, one message for each construct, in kanata's words.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConvertRefused {
+    /// The text preset.
+    pub name: String,
+    /// The reasons, in the order the text has them; never empty.
+    pub reasons: Vec<Message>,
+}
+
+impl ConvertRefused {
+    /// What the list of reasons is under.
+    #[must_use]
+    pub fn message(&self) -> Message {
+        Message::ConvertRefusedIntro {
+            name: self.name.clone(),
+        }
+    }
+}
+
 /// The source of the layer kanata is on, from its own config (#29): what the keyboard page shows of a text preset, as text and
 /// not drawn on keys.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -930,6 +949,13 @@ pub enum Event {
     /// The name of the file to import is another preset's: ask for another and answer with
     /// [`crate::Session::import_preset_as`].
     ImportClash(ImportClash),
+    /// The text preset `from` became the app preset `name` ([`crate::Session::convert_preset`]); [`Event::Presets`] follows.
+    PresetConverted {
+        from: String,
+        name: String,
+    },
+    /// The text preset cannot become an app preset, and why ([`crate::Session::convert_preset`]); nothing changed.
+    ConvertRefused(ConvertRefused),
     /// The preset was written to this file ([`crate::Session::export_preset`]).
     PresetExported {
         name: String,

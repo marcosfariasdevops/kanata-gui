@@ -288,6 +288,8 @@ pub(crate) enum Input {
     /// Make a preset from this template.
     CreateFromTemplate(Template),
     DuplicatePreset(String),
+    /// Make an app preset of this text preset.
+    ConvertPreset(String),
     RenamePreset(String, String),
     DeletePreset(String),
     /// Run this preset in place of the active one, on trial.
@@ -1660,6 +1662,7 @@ where
             | Input::CreatePreset
             | Input::CreateFromTemplate(_)
             | Input::DuplicatePreset(_)
+            | Input::ConvertPreset(_)
             | Input::RenamePreset(..)
             | Input::DeletePreset(_)
             | Input::SwitchPreset(_)
