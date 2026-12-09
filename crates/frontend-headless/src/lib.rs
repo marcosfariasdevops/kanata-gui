@@ -7,7 +7,9 @@
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
-use kanata_gui_session::{Event, Job, Order, Parts, Session, Settings, WindowState};
+use kanata_gui_session::{
+    Event, Instance, Job, LayoutId, Order, Parts, Session, Settings, WindowState,
+};
 
 /// What the window is, as the orders of the session left it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -24,7 +26,7 @@ impl Window {
     fn obey(&mut self, order: &Order) {
         match order {
             Order::Restore(state) => self.restored = Some(*state),
-            Order::Show | Order::ConfirmQuit(_) => self.shown = true,
+            Order::Show | Order::Raise(_) | Order::ConfirmQuit(_) => self.shown = true,
             Order::Quit { code } => self.exit = Some(*code),
         }
     }
@@ -120,6 +122,11 @@ impl Headless {
         true
     }
 
+    /// Serves the instance this launch claimed, as a frontend's main does after it starts the session.
+    pub fn serve(&self, instance: Instance) {
+        self.session.serve(instance);
+    }
+
     /// Start kanata, or restart it.
     pub fn start_kanata(&self) {
         self.session.start_kanata();
@@ -138,6 +145,26 @@ impl Headless {
     /// The user asked to give the keyboard access back.
     pub fn remove_access(&self) {
         self.session.remove_access();
+    }
+
+    /// The user asked to run the checks again.
+    pub fn check_again(&self) {
+        self.session.check_again();
+    }
+
+    /// The user chose the bundled kanata over the one the settings name.
+    pub fn use_bundled_kanata(&self) {
+        self.session.use_bundled_kanata();
+    }
+
+    /// The user asked to stop and disable another kanata's user unit.
+    pub fn stop_other_kanata(&self, unit: &str) {
+        self.session.stop_other_kanata(unit.to_owned());
+    }
+
+    /// The user picked a physical layout.
+    pub fn pick_layout(&self, layout: LayoutId) {
+        self.session.pick_layout(layout);
     }
 
     /// The user changed the settings.

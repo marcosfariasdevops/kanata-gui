@@ -50,7 +50,7 @@ pub trait Document: Serialize + DeserializeOwned + Default + Clone + PartialEq {
 }
 
 /// What the user chooses. Every key has a default.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     /// The TCP port kanata listens on; `None` is the port derived from the user id.
@@ -59,18 +59,10 @@ pub struct Settings {
     /// The kanata binary; `None` is to look on `PATH` and in `~/.cargo/bin`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kanata: Option<PathBuf>,
-    /// The physical keyboard layout of the default preset.
-    pub layout: LayoutId,
-}
-
-impl Default for Settings {
-    fn default() -> Self {
-        Self {
-            port: None,
-            kanata: None,
-            layout: LayoutId::Ansi,
-        }
-    }
+    /// The physical keyboard layout of the default preset; `None` until the user picks one, while a guess from the
+    /// desktop's layout stands in (`first_run::guess_layout`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layout: Option<LayoutId>,
 }
 
 impl Document for Settings {
@@ -356,7 +348,7 @@ mod tests {
         let wanted = Settings {
             port: Some(21_000),
             kanata: Some("/opt/kanata".into()),
-            layout: LayoutId::Abnt2,
+            layout: Some(LayoutId::Abnt2),
         };
         let mut slot = Slot::<Settings>::open(&sub);
         slot.set(wanted.clone()).unwrap();
@@ -387,7 +379,7 @@ mod tests {
         );
         let mut slot = Slot::<Settings>::open(dir.path());
         slot.set(Settings {
-            layout: LayoutId::Iso,
+            layout: Some(LayoutId::Iso),
             ..Settings::default()
         })
         .unwrap();
@@ -438,7 +430,7 @@ mod tests {
         let slot = Slot::<Settings>::open(dir.path());
         assert_eq!(slot.problem(), None);
         assert_eq!(slot.value().port, Some(22_000));
-        assert_eq!(slot.value().layout, LayoutId::Ansi);
+        assert_eq!(slot.value().layout, None);
     }
 
     #[test]

@@ -190,6 +190,12 @@ impl ffi::Kanata {
                 self.finished(&QString::from(error.as_str()));
             }
             Event::Window(Order::Show) => self.show_window(),
+            Event::Window(Order::Raise(token)) => {
+                if let Some(token) = token {
+                    crate::platform::set_activation_token(&token);
+                }
+                self.show_window();
+            }
             Event::Window(Order::Restore(state)) => {
                 let size = |n: Option<u32>| n.and_then(|n| i32::try_from(n).ok()).unwrap_or(0);
                 self.restore_window(size(state.width), size(state.height), state.maximized);
@@ -199,13 +205,14 @@ impl ffi::Kanata {
             }
             Event::Window(Order::Quit { code }) => self.as_mut().quit(code),
             // why: the settings page is #32; until then the KDE frontend shows no setting. The keyboard view is the
-            // KeyboardModel's, and the layout reaches the page through it. The page that offers the keyboard access is
-            // #15's (removing it, #63's).
+            // KeyboardModel's, and the layout reaches the page through it. The checks, with the keyboard access, are the
+            // Checks object's (removing the access, #63's).
             Event::Settings(_)
             | Event::SettingsProblem(_)
             | Event::Layout(_)
             | Event::Keyboard(_)
             | Event::Access(_)
+            | Event::Checks(_)
             | Event::SetupEnded { .. } => {}
         }
     }

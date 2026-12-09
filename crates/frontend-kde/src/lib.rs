@@ -10,6 +10,7 @@ use kanata_gui_core::service::Systemd;
 use kanata_gui_core::text::Message;
 use kanata_gui_session::{Event, Parts};
 
+mod checks;
 mod hub;
 mod identity;
 mod kanata;
@@ -99,4 +100,10 @@ impl App {
     pub fn listen(&self, listener: impl Fn(&Event) -> bool + 'static) {
         hub::listen(listener);
     }
+}
+
+/// Keeps the single-instance name this launch claimed ([`kanata_gui_session::claim_session`]) until the session starts, which
+/// serves it. Call before [`App::new`].
+pub fn keep_instance(instance: kanata_gui_session::Instance) {
+    hub::keep(instance);
 }

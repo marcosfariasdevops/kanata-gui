@@ -15,14 +15,15 @@ use std::time::Duration;
 use zbus::Variant;
 use zbus::fdo;
 use zbus::object_server::SignalEmitter;
-use zbus::{Connection, OwnedObjectPath, block_on, connection, interface};
+use zbus::{Connection, OwnedObjectPath, OwnedVariant, block_on, connection, interface};
 
 use super::proxy::{Change, ExecCommand, ListedUnit as BusUnit};
 use super::{BusAddress, DbusSystemd, MANAGER_NAME};
 use crate::sandbox::Sandbox;
 use crate::service::fake::{FakeSystemd, props};
 use crate::service::{
-    Action, Scope, Service, Status, Systemd, UNIT_NAME, UinputAccess, UnitSpec, unit_text,
+    Action, REVERT_SERVICE, REVERT_TIMER, Scope, Service, Status, Systemd, TransientTimer,
+    UNIT_NAME, UinputAccess, UnitSpec, unit_text,
 };
 
 const MANAGER_PATH: &str = "/org/freedesktop/systemd1";
@@ -120,10 +121,17 @@ impl FakeManager {
             .at(path.clone(), object.clone())
             .await
             .map_err(|e| failure(&e))?;
-        served
-            .at(path.clone(), FakeService(object))
-            .await
-            .map_err(|e| failure(&e))?;
+        if object.name.rsplit('.').next() == Some("timer") {
+            served
+                .at(path.clone(), FakeTimer(object))
+                .await
+                .map_err(|e| failure(&e))?;
+        } else {
+            served
+                .at(path.clone(), FakeService(object))
+                .await
+                .map_err(|e| failure(&e))?;
+        }
         Ok(path)
     }
 
@@ -155,6 +163,30 @@ impl FakeManager {
     ) -> fdo::Result<OwnedObjectPath> {
         assert_eq!(mode, "replace");
         self.job(Action::Restart, &name, &emitter).await
+    }
+
+    /// Takes what `DbusSystemd` sends for the revert timer, and refuses anything else ADR 0012 does not ask for. Like
+    /// systemd, a name that is still loaded fails the call itself, not its job.
+    async fn start_transient_unit(
+        &self,
+        name: String,
+        mode: String,
+        properties: Vec<(String, OwnedVariant)>,
+        aux: Vec<(String, Vec<(String, OwnedVariant)>)>,
+        #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
+    ) -> fdo::Result<OwnedObjectPath> {
+        assert_eq!(mode, "replace");
+        let timer = transient(name, &properties, &aux).map_err(fdo::Error::InvalidArgs)?;
+        self.fake
+            .start_transient_timer(&timer)
+            .map_err(|e| failure(&e))?;
+        let id = self.jobs.fetch_add(1, Ordering::SeqCst) + 1;
+        let job = OwnedObjectPath::try_from(format!("{MANAGER_PATH}/job/{id}"))
+            .map_err(|e| failure(&e))?;
+        Self::job_removed(&emitter, id, job.clone(), timer.timer, "done".to_owned())
+            .await
+            .map_err(|e| failure(&e))?;
+        Ok(job)
     }
 
     fn reset_failed_unit(&self, name: &str) -> fdo::Result<()> {
@@ -270,6 +302,56 @@ impl FakeManager {
     }
 }
 
+/// One property of a transient unit, converted.
+fn property<T: TryFrom<OwnedVariant>>(
+    properties: &[(String, OwnedVariant)],
+    name: &str,
+) -> Result<T, String> {
+    let (_, value) = properties
+        .iter()
+        .find(|(n, _)| n == name)
+        .ok_or_else(|| format!("no {name}"))?;
+    let value = value.try_clone().map_err(|e| e.to_string())?;
+    T::try_from(value).map_err(|_| format!("{name} has the wrong type"))
+}
+
+/// The timer `StartTransientUnit` was asked for, when it is the one ADR 0012 describes.
+fn transient(
+    name: String,
+    timer: &[(String, OwnedVariant)],
+    aux: &[(String, Vec<(String, OwnedVariant)>)],
+) -> Result<TransientTimer, String> {
+    let monotonic: Vec<(String, u64)> = property(timer, "TimersMonotonic")?;
+    let [(base, after)] = &monotonic[..] else {
+        return Err(format!("one monotonic timer, not {monotonic:?}"));
+    };
+    if base != "OnActiveSec" || property::<bool>(timer, "RemainAfterElapse")? {
+        return Err("OnActiveSec with RemainAfterElapse=false".to_owned());
+    }
+    let [(service, on_service)] = aux else {
+        return Err("one auxiliary service".to_owned());
+    };
+    if property::<String>(on_service, "Type")? != "oneshot"
+        || property::<String>(on_service, "CollectMode")? != "inactive-or-failed"
+    {
+        return Err("a oneshot service collected when inactive or failed".to_owned());
+    }
+    let exec: Vec<(String, Vec<String>, bool)> = property(on_service, "ExecStart")?;
+    let [(path, command, false)] = &exec[..] else {
+        return Err(format!("one ExecStart that is not ignored, not {exec:?}"));
+    };
+    if command.first() != Some(path) {
+        return Err("argv[0] is the path".to_owned());
+    }
+    Ok(TransientTimer {
+        timer: name,
+        service: service.clone(),
+        after: Duration::from_micros(*after),
+        accuracy: Duration::from_micros(property(timer, "AccuracyUSec")?),
+        command: command.clone(),
+    })
+}
+
 #[derive(Clone)]
 struct FakeUnit {
     name: String,
@@ -347,6 +429,22 @@ impl FakeService {
             })
             .into_iter()
             .collect())
+    }
+}
+
+struct FakeTimer(FakeUnit);
+
+#[interface(name = "org.freedesktop.systemd1.Timer")]
+impl FakeTimer {
+    /// 0 when it does not wait, as systemd says
+    #[zbus(property, name = "NextElapseUSecMonotonic")]
+    fn next_elapse_usec_monotonic(&self) -> fdo::Result<u64> {
+        let at = self
+            .0
+            .fake
+            .next_elapse(&self.0.name)
+            .map_err(|e| failure(&e))?;
+        Ok(at.map_or(0, |d| u64::try_from(d.as_micros()).unwrap_or(u64::MAX)))
     }
 }
 
@@ -744,5 +842,39 @@ fn a_failed_start_in_a_flatpak_carries_the_host_command_as_its_journal() {
             .join("\n")
             .contains("journalctl --user -u kanata-gui-kanata.service"),
         "{journal:?}"
+    );
+}
+
+#[test]
+fn the_revert_timer_is_made_stopped_and_read_over_the_bus() {
+    let rig = Rig::new("timer");
+    let made = TransientTimer::revert(
+        std::path::Path::new("/usr/libexec/kanata-gui/kanata-gui-ctl"),
+        std::path::Path::new("/home/u/.local/state/kanata-gui"),
+        Duration::from_secs(18),
+    )
+    .unwrap();
+    assert_eq!(rig.client.next_elapse(REVERT_TIMER).unwrap(), None);
+    rig.client.start_transient_timer(&made).unwrap();
+    // the fake manager took the properties apart again: what it rebuilt is what was sent
+    assert_eq!(rig.fake.timer(REVERT_TIMER), Some(made.clone()));
+    assert_eq!(
+        rig.client.next_elapse(REVERT_TIMER).unwrap(),
+        Some(rig.fake.monotonic() + Duration::from_secs(18))
+    );
+    let service = rig.client.properties(Scope::User, REVERT_SERVICE).unwrap();
+    assert_eq!(service.load_state, "loaded");
+    let again = rig.client.start_transient_timer(&made).unwrap_err();
+    assert!(again.0.contains("already loaded"), "{again}");
+    rig.client
+        .action(Scope::User, Action::Stop, REVERT_TIMER)
+        .unwrap();
+    assert_eq!(rig.client.next_elapse(REVERT_TIMER).unwrap(), None);
+    assert_eq!(
+        rig.client
+            .properties(Scope::User, REVERT_SERVICE)
+            .unwrap()
+            .load_state,
+        "not-found"
     );
 }

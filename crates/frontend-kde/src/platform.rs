@@ -14,12 +14,18 @@ mod ffi {
         fn choose_style(engine: &QQmlApplicationEngine);
         fn trigger(engine: &QQmlApplicationEngine, name: &QString) -> bool;
         fn loaded(engine: &QQmlApplicationEngine) -> bool;
+        fn set_activation_token(token: &QString);
     }
 }
 
 /// Call before loading any QML: `org.kde.desktop` unless another style is chosen, or Qt's Basic one when it is missing.
 pub fn choose_style(engine: &QQmlApplicationEngine) {
     ffi::choose_style(engine);
+}
+
+/// Call just before raising the window for a second launch: its activation token, which the compositor wants for the focus.
+pub fn set_activation_token(token: &str) {
+    ffi::set_activation_token(&QString::from(token));
 }
 
 /// Whether the engine made a window: false when its QML failed to load.
