@@ -17,6 +17,7 @@ fn main() {
                 "qml/KeyboardView.qml",
                 "qml/Keycap.qml",
                 "qml/SetupPage.qml",
+                "qml/PresetsPage.qml",
             ]),
     )
     .file("src/kanata.rs")
@@ -26,6 +27,7 @@ fn main() {
     .file("src/changes.rs")
     .file("src/identity.rs")
     .file("src/undo.rs")
+    .file("src/presets.rs")
     .file("src/words.rs")
     .file("src/platform.rs")
     .cpp_file("src/platform.cpp")

@@ -48,8 +48,7 @@ where
     /// The list as it is now, read again when the store changed since.
     fn list(&mut self) -> List {
         let locked = self.locked();
-        if self.presets_stale || self.listed.is_none() {
-            self.presets_stale = false;
+        if self.listed.is_none() {
             // why: a store whose directory an undo deleted is not made again by reading it
             let read = if self.parts.dirs.config.exists() {
                 let wanted = self.remembered.value().active_preset.clone();
@@ -87,7 +86,7 @@ where
         let store =
             Store::open(&self.parts.dirs.config).map_err(|e| Refusal::Store(e.to_string()))?;
         let done = change(&store, &list)?;
-        self.presets_stale = true;
+        self.listed = None;
         Ok(done)
     }
 

@@ -1,9 +1,10 @@
 //! The smoke test of the KDE frontend: the window's QML, run offscreen on the session's fakes through what a user meets
 //! (kanata not there, the notice of a kanata used in place of the bundled one, the first-run checks with the layout picked
 //! there, every physical layout drawn, kanata running and stopped, a start that fails and a unit that failed with its
-//! journal, the settings page with a port set, put back and refused, the About page, the Quit question), logs no warning
-//! but the ones on [`KNOWN`], and quits through [`App::exec`] as `main` does, with exit code 0. The logic is the
-//! session's and the headless scenario's (docs/testing.md); this proves that the QML loads and binds.
+//! journal, the settings page with a port set, put back and refused, the Presets page with a new preset shown, the About
+//! page, the Quit question), logs no warning but the ones on [`KNOWN`], and quits through [`App::exec`] as `main` does,
+//! with exit code 0. The logic is the session's and the headless scenario's (docs/testing.md); this proves that the QML
+//! loads and binds.
 //!
 //! It starts itself again as a child with `QT_QPA_PLATFORM=offscreen` and a desktop's threaded render loop, which runs
 //! the window on its main thread and presses the window's actions by their `objectName`; then it reads what Qt logged on
@@ -63,6 +64,10 @@ const KNOWN: &[(&[&str], &str)] = &[
     ),
     (
         &["QML SettingsPage: Created graphical object was not placed in the graphics scene."],
+        "as the Keyboard page: PageRow's",
+    ),
+    (
+        &["QML PresetsPage: Created graphical object was not placed in the graphics scene."],
         "as the Keyboard page: PageRow's",
     ),
     (
@@ -348,6 +353,42 @@ fn changes(window: &mut Window) {
     window.named("the Quit question");
 }
 
+/// The Presets page: a new preset made from its action, shown in place of the active one and the active one shown
+/// again, both marks on the page.
+fn presets_page(window: &mut Window) {
+    window.press("presets");
+    // the list sent last, which may have come long before the page
+    let active = window
+        .seen
+        .borrow()
+        .iter()
+        .rev()
+        .find_map(|e| match e {
+            Event::Presets(list) => list.active().map(str::to_owned),
+            _ => None,
+        })
+        .expect("an active preset");
+    window.named("the presets page");
+    window.press("newPreset");
+    window.until("the new preset", |e| {
+        matches!(e, Event::Presets(l) if l.get("New preset").is_some()).then_some(())
+    });
+    window
+        .app
+        .session(|session| session.select_preset("New preset".to_owned()));
+    window.until("the new preset shown", |e| {
+        matches!(e, Event::Presets(l) if l.selected() == Some("New preset")).then_some(())
+    });
+    window.named("the presets page with both marks");
+    window
+        .app
+        .session(|session| session.select_preset(active.clone()));
+    window.until("the active preset shown again", |e| {
+        matches!(e, Event::Presets(l) if l.selected() == Some(active.as_str())).then_some(())
+    });
+    window.press("keyboard");
+}
+
 /// The settings page: a port set and back to the default, then one another program listens on, refused.
 fn settings_page(window: &mut Window) {
     window.press("settings");
@@ -501,6 +542,7 @@ fn child() -> ! {
     window.press("start");
     window.state("kanata running again", |s| s.unit == Unit::Running);
 
+    presets_page(&mut window);
     changes(&mut window);
     assert!(
         window.app.trigger("quitConfirmed"),

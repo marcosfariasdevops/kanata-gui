@@ -264,9 +264,8 @@ struct Runner<S, E> {
     selected: Option<String>,
     /// The active preset as it was last read: the one a start runs.
     active: Option<String>,
-    /// The preset list as read last, whether the store changed since, and the list sent last.
+    /// The preset list as read last, none once the store or a mark changed since; and the list sent last.
     listed: Option<kanata_gui_core::presets::List>,
-    presets_stale: bool,
     presets_sent: Option<kanata_gui_core::presets::List>,
     /// The changes as they are now, and as they were sent last.
     changes: Changes,
@@ -353,7 +352,6 @@ where
             selected: None,
             active: None,
             listed: None,
-            presets_stale: true,
             presets_sent: None,
             changes: Changes::default(),
             changes_sent: None,
@@ -589,7 +587,7 @@ where
     /// preset the app can read, leaves none, and the view shows every key as its cap says, as the default preset would.
     fn read_preset(&mut self) {
         let wanted = self.remembered.value().active_preset.clone();
-        self.presets_stale = true;
+        self.listed = None;
         let store = Store::open(&self.parts.dirs.config).ok();
         self.active = store
             .as_ref()
@@ -964,7 +962,7 @@ where
             self.preset = None;
             self.selected = None;
             self.active = None;
-            self.presets_stale = true;
+            self.listed = None;
             self.keyboard_stale = true;
         } else {
             self.read_preset();

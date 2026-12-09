@@ -11,7 +11,7 @@ import dev.marcosfarias.kanatagui
 Kirigami.ApplicationWindow {
     id: root
 
-    // The page the drawer shows as current: "checks", "keyboard", "settings", "setup" or "about".
+    // The page the drawer shows as current: "checks", "keyboard", "presets", "settings", "setup" or "about".
     property string current: ""
     // True once the session said to quit, so closing the window then ends the app.
     property bool quitting: false
@@ -169,6 +169,17 @@ Kirigami.ApplicationWindow {
                 }
             },
             Kirigami.Action {
+                objectName: "presets"
+                text: Words.goPresets
+                icon.name: "document-multiple"
+                checkable: true
+                checked: root.current === "presets"
+                onTriggered: {
+                    root.showPage("presets", presetsPage);
+                    checked = Qt.binding(() => root.current === "presets");
+                }
+            },
+            Kirigami.Action {
                 objectName: "settings"
                 text: Words.goSettings
                 icon.name: "settings-configure"
@@ -282,6 +293,12 @@ Kirigami.ApplicationWindow {
         KeyboardPage {
             kanata: kanata
         }
+    }
+
+    Component {
+        id: presetsPage
+
+        PresetsPage {}
     }
 
     Component {

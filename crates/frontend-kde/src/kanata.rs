@@ -232,7 +232,10 @@ impl ffi::Kanata {
             | Event::Undone(_)
             | Event::Changes(_)
             | Event::Applied(_)
-            | Event::Answered(_) => {}
+            | Event::Answered(_)
+            | Event::Presets(_)
+            | Event::ConfirmSelect(_)
+            | Event::PresetRefused(_) => {}
         }
     }
 }

@@ -231,21 +231,28 @@ impl List {
     pub fn unique(&self, base: &str) -> String {
         let base = base.trim();
         let taken = |name: &str| self.items.iter().any(|item| item.name == name);
-        (1_usize..)
-            .map(|n| {
-                let suffix = if n == 1 {
-                    String::new()
-                } else {
-                    format!(" {n}")
-                };
-                let mut cut = MAX_NAME_BYTES.saturating_sub(suffix.len()).min(base.len());
-                while !base.is_char_boundary(cut) {
-                    cut -= 1;
+        let mut n = 1_usize;
+        loop {
+            let suffix = if n == 1 {
+                String::new()
+            } else {
+                format!(" {n}")
+            };
+            let room = MAX_NAME_BYTES.saturating_sub(suffix.len());
+            let mut cut = String::new();
+            for c in base.chars() {
+                if cut.len() + c.len_utf8() > room {
+                    break;
                 }
-                format!("{}{suffix}", base[..cut].trim_end())
-            })
-            .find(|name| !taken(name))
-            .unwrap_or_default()
+                cut.push(c);
+            }
+            let name = format!("{}{suffix}", cut.trim_end());
+            // the list is finite, so some number is free
+            if !taken(&name) {
+                return name;
+            }
+            n += 1;
+        }
     }
 }
 

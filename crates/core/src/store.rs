@@ -634,7 +634,7 @@ mod tests {
         s.save_text("t", "(defsrc)").unwrap();
         s.delete("a").unwrap();
         s.delete("t").unwrap();
-        assert!(s.list().unwrap().is_empty());
+        assert_eq!(s.list().unwrap(), []);
         assert!(fs::read_dir(s.presets()).unwrap().next().is_none());
         assert!(matches!(s.delete("a"), Err(Error::NotFound(_))));
     }

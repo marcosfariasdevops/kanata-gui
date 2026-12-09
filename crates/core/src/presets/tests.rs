@@ -210,6 +210,6 @@ fn every_refusal_has_words() {
         Refusal::Locked,
         Refusal::Store("disk full".into()),
     ] {
-        assert!(!crate::text::english(&refusal.message()).is_empty());
+        assert_ne!(crate::text::english(&refusal.message()), "");
     }
 }

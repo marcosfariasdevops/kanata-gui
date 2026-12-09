@@ -1,0 +1,237 @@
+//! The preset list as a `QAbstractListModel`, a row per preset, for the Presets page (#23): the session's list converted
+//! for the QML, and the page's commands forwarded to the session (ADR 0008). The marks and what each row offers are the
+//! session's and core's; this decides nothing.
+
+use core::pin::Pin;
+
+use cxx_qt::{CxxQtType, Threading};
+use cxx_qt_lib::{QByteArray, QHash, QHashPair_i32_QByteArray, QModelIndex, QString, QVariant};
+use kanata_gui_core::text::Message;
+use kanata_gui_session::{Event, PresetList, Session};
+
+use crate::hub;
+use crate::text::qt;
+
+/// `Qt::UserRole`, where a model's own roles start.
+const USER_ROLE: i32 = 0x0100;
+
+/// The role names the QML delegate reads, in role order.
+const ROLES: [&str; 8] = [
+    "name",
+    "active",
+    "selected",
+    "note",
+    "canSelect",
+    "canDuplicate",
+    "canRename",
+    "canDelete",
+];
+
+#[cxx_qt::bridge]
+mod ffi {
+    unsafe extern "C++" {
+        include!("cxx-qt-lib/qstring.h");
+        type QString = cxx_qt_lib::QString;
+        include!("cxx-qt-lib/qmodelindex.h");
+        type QModelIndex = cxx_qt_lib::QModelIndex;
+        include!("cxx-qt-lib/qvariant.h");
+        type QVariant = cxx_qt_lib::QVariant;
+        include!("cxx-qt-lib/qhash.h");
+        type QHash_i32_QByteArray = cxx_qt_lib::QHash<cxx_qt_lib::QHashPair_i32_QByteArray>;
+        include!(<QtCore/QAbstractListModel>);
+        type QAbstractListModel;
+    }
+
+    #[auto_cxx_name]
+    unsafe extern "RustQt" {
+        /// The presets, a row each, as the store sorts them. A row has its `name` (never translated), whether it is the
+        /// `active` preset (kanata runs it) and the `selected` one (the Keyboard page shows it), its `note` (why the app cannot read it; empty for none) and what it offers: `canSelect`,
+        /// `canDuplicate`, `canRename`, `canDelete`.
+        #[qobject]
+        #[qml_element]
+        #[base = QAbstractListModel]
+        type PresetsModel = super::PresetsModelRust;
+
+        /// A change of the list was refused; `text` says why.
+        #[qsignal]
+        fn refused(self: Pin<&mut PresetsModel>, text: &QString);
+
+        /// The preset shown has changes that are not applied: ask before `name` is shown, with `text` as the question.
+        #[qsignal]
+        fn confirm_select(self: Pin<&mut PresetsModel>, name: &QString, text: &QString);
+
+        /// Show the preset `name`.
+        #[qinvokable]
+        fn select(self: Pin<&mut PresetsModel>, name: &QString);
+
+        /// The user confirmed that the changes go and `name` is shown.
+        #[qinvokable]
+        fn select_confirmed(self: Pin<&mut PresetsModel>, name: &QString);
+
+        /// Make a new preset.
+        #[qinvokable]
+        fn create(self: Pin<&mut PresetsModel>);
+
+        /// Copy the preset `name`.
+        #[qinvokable]
+        fn duplicate(self: Pin<&mut PresetsModel>, name: &QString);
+
+        /// Rename the preset `from` to `to`.
+        #[qinvokable]
+        fn rename(self: Pin<&mut PresetsModel>, from: &QString, to: &QString);
+
+        /// Delete the preset `name`.
+        #[qinvokable]
+        fn remove(self: Pin<&mut PresetsModel>, name: &QString);
+
+        /// The question before `name` is deleted.
+        #[qinvokable]
+        fn delete_question(self: &PresetsModel, name: &QString) -> QString;
+
+        #[cxx_override]
+        fn data(self: &PresetsModel, index: &QModelIndex, role: i32) -> QVariant;
+
+        #[cxx_override]
+        fn row_count(self: &PresetsModel, parent: &QModelIndex) -> i32;
+
+        #[cxx_override]
+        fn role_names(self: &PresetsModel) -> QHash_i32_QByteArray;
+
+        #[inherit]
+        unsafe fn begin_reset_model(self: Pin<&mut PresetsModel>);
+
+        #[inherit]
+        unsafe fn end_reset_model(self: Pin<&mut PresetsModel>);
+    }
+
+    impl cxx_qt::Threading for PresetsModel {}
+    impl cxx_qt::Initialize for PresetsModel {}
+}
+
+#[derive(Default)]
+pub struct PresetsModelRust {
+    /// The list the session sent last.
+    list: PresetList,
+}
+
+fn words(message: &Message) -> QString {
+    QString::from(qt(message).as_str())
+}
+
+// why: the commands forward to the frontend's one session, the hub's, and a method Qt invokes has to take self
+#[expect(
+    clippy::unused_self,
+    reason = "the commands forward to the frontend's one session, the hub's, and a method Qt invokes has to take self"
+)]
+impl ffi::PresetsModel {
+    fn select(self: Pin<&mut Self>, name: &QString) {
+        let name = name.to_string();
+        hub::with(|session| session.select_preset(name));
+    }
+
+    fn select_confirmed(self: Pin<&mut Self>, name: &QString) {
+        let name = name.to_string();
+        hub::with(|session| session.select_confirmed(name));
+    }
+
+    fn create(self: Pin<&mut Self>) {
+        hub::with(Session::create_preset);
+    }
+
+    fn duplicate(self: Pin<&mut Self>, name: &QString) {
+        let name = name.to_string();
+        hub::with(|session| session.duplicate_preset(name));
+    }
+
+    fn rename(self: Pin<&mut Self>, from: &QString, to: &QString) {
+        let (from, to) = (from.to_string(), to.to_string());
+        hub::with(|session| session.rename_preset(from, to));
+    }
+
+    fn remove(self: Pin<&mut Self>, name: &QString) {
+        let name = name.to_string();
+        hub::with(|session| session.delete_preset(name));
+    }
+
+    fn delete_question(&self, name: &QString) -> QString {
+        words(&Message::DeleteQuestion {
+            name: name.to_string(),
+        })
+    }
+
+    fn data(&self, index: &QModelIndex, role: i32) -> QVariant {
+        let list = &self.rust().list;
+        let Some(item) = usize::try_from(index.row())
+            .ok()
+            .and_then(|at| list.items.get(at))
+        else {
+            return QVariant::default();
+        };
+        let name = item.name.as_str();
+        match role - USER_ROLE {
+            0 => QVariant::from(&QString::from(name)),
+            1 => QVariant::from(&item.active),
+            2 => QVariant::from(&item.selected),
+            3 => QVariant::from(&item.note().map_or_else(QString::default, |m| words(&m))),
+            4 => QVariant::from(&list.may_select(name).is_ok()),
+            5 => QVariant::from(&list.may_duplicate(name).is_ok()),
+            6 => QVariant::from(&list.may_rename(name).is_ok()),
+            7 => QVariant::from(&list.may_delete(name).is_ok()),
+            _ => QVariant::default(),
+        }
+    }
+
+    fn row_count(&self, _parent: &QModelIndex) -> i32 {
+        i32::try_from(self.rust().list.items.len()).unwrap_or(i32::MAX)
+    }
+
+    // why: a Qt override has to take self, and the roles are the same for every list
+    #[expect(
+        clippy::unused_self,
+        reason = "a Qt override has to take self, and the roles are the same for every list"
+    )]
+    fn role_names(&self) -> QHash<QHashPair_i32_QByteArray> {
+        let mut names = QHash::<QHashPair_i32_QByteArray>::default();
+        for (at, name) in (USER_ROLE..).zip(ROLES) {
+            names.insert(at, QByteArray::from(name));
+        }
+        names
+    }
+
+    /// Runs on the UI thread: one event of the session's.
+    fn hear(mut self: Pin<&mut Self>, event: Event) {
+        match event {
+            Event::Presets(list) => {
+                // SAFETY: called on this model's own QObject from the Qt thread that runs the queued call; the list is
+                // replaced only between `begin_reset_model` and `end_reset_model`, so Qt sees one bracketed change.
+                unsafe { self.as_mut().begin_reset_model() };
+                self.as_mut().rust_mut().list = *list;
+                // SAFETY: closes the `begin_reset_model` above on the same QObject and thread.
+                unsafe { self.as_mut().end_reset_model() };
+            }
+            Event::ConfirmSelect(note) => {
+                let text = words(&note.message());
+                self.confirm_select(&QString::from(note.name.as_str()), &text);
+            }
+            Event::PresetRefused(refusal) => self.refused(&words(&refusal.message())),
+            _ => {}
+        }
+    }
+}
+
+impl cxx_qt::Initialize for ffi::PresetsModel {
+    fn initialize(self: Pin<&mut Self>) {
+        let object = self.qt_thread();
+        hub::listen(move |event| {
+            if !matches!(
+                event,
+                Event::Presets(_) | Event::ConfirmSelect(_) | Event::PresetRefused(_)
+            ) {
+                return true;
+            }
+            let event = event.clone();
+            // a failed queue means the object is gone, and with it the page: the hub drops this listener
+            object.queue(move |object| object.hear(event)).is_ok()
+        });
+    }
+}
