@@ -21,3 +21,4 @@ Each record says what was decided and why. A later record that changes one says 
 | [0015](0015-packaging.md) | Native packages for four distros and a Flatpak per frontend, with kanata built from source | Accepted |
 | [0016](0016-reproducible-offline-builds.md) | Package builds are reproducible and build offline | Accepted |
 | [0017](0017-release-builds-on-github.md) | Releases build on GitHub Actions, or on the local runners, by one switch | Accepted |
+| [0018](0018-ci-on-github.md) | The gate runs on GitHub Actions, or on the local runners, by one switch | Accepted |
