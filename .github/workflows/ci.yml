@@ -221,6 +221,10 @@ jobs:
           # why: only "nothing to build" (1) skips; any other failure fails the job instead of passing it unbuilt
           code=0; sh scripts/ci/changes.sh kde "$GITHUB_EVENT_NAME" "$BASE_REF" || code=$?
           case $code in 0) echo run=true >> "$GITHUB_OUTPUT" ;; 1) echo run=false >> "$GITHUB_OUTPUT" ;; *) exit "$code" ;; esac
+      # why: the session links upstream's parser from the submodule (docs/adr/0030-convert-text-presets-with-kanata-parser.md)
+      - name: submodules
+        if: ${{ steps.changes.outputs.run == 'true' }}
+        run: git submodule update --init --depth 1 third_party/kanata
       # why: the crates, the build and ccache's objects of the last run with the same lockfile and image; nothing here publishes
       - name: cache
         id: cache

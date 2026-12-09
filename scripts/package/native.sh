@@ -105,9 +105,13 @@ deb() {
     printf 'Files: *\nCopyright: %s Marcos Farias\nLicense: GPL-3+\n' "$(LC_ALL=C date -u -d "@$SOURCE_DATE_EPOCH" +%Y)"
     if [ "$part" = common ]; then
       printf '\nFiles: usr/libexec/%s/kanata\nCopyright: the kanata authors, %s\nLicense: LGPL-3\n' "$NAME" "$KANATA_URL"
+    else
+      # why: the frontend's binary links kanata's parser statically (docs/adr/0030-convert-text-presets-with-kanata-parser.md), so it is
+      # the parser's LGPL-3 as well as our GPL-3+
+      printf '\nFiles: usr/bin/%s\nCopyright: %s Marcos Farias, and the kanata authors, %s\nLicense: GPL-3+ and LGPL-3\n' "$name" "$(LC_ALL=C date -u -d "@$SOURCE_DATE_EPOCH" +%Y)" "$KANATA_URL"
     fi
     printf '\nLicense: GPL-3+\n The full text is in /usr/share/common-licenses/GPL-3.\n'
-    if [ "$part" = common ]; then printf '\nLicense: LGPL-3\n The full text is in /usr/share/common-licenses/LGPL-3.\n'; fi
+    printf '\nLicense: LGPL-3\n The full text is in /usr/share/common-licenses/LGPL-3.\n'
   } > "$doc/copyright"
   # why: a GUI program with no options but --version and --help has nothing a manual page would hold
   if [ "$part" != common ]; then
