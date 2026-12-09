@@ -114,7 +114,10 @@ fn label(keymap: &xkb::Keymap, keycode: xkb::Keycode) -> Option<String> {
     (0..2).find_map(|level| {
         let symbol = *keymap.key_get_syms_by_level(keycode, 0, level).first()?;
         let text = xkb::keysym_to_utf8(symbol);
-        let text = text.trim_end_matches('\0');
+        let text = match text.trim_end_matches('\0') {
+            "" => dead(&xkb::keysym_get_name(symbol))?,
+            text => text,
+        };
         let mut chars = text.chars();
         let first = chars.next()?;
         if first.is_control() || first.is_whitespace() {
@@ -129,6 +132,26 @@ fn label(keymap: &xkb::Keymap, keycode: xkb::Keycode) -> Option<String> {
                 text.to_owned()
             },
         )
+    })
+}
+
+/// The mark a dead key puts on the next letter, as a key's cap prints it: a dead key types no text of its own.
+fn dead(name: &str) -> Option<&'static str> {
+    Some(match name.strip_prefix("dead_")? {
+        "grave" => "`",
+        "acute" => "\u{b4}",
+        "circumflex" => "^",
+        "tilde" => "~",
+        "diaeresis" => "\u{a8}",
+        "cedilla" => "\u{b8}",
+        "abovering" => "\u{b0}",
+        "macron" => "\u{af}",
+        "caron" => "\u{2c7}",
+        "breve" => "\u{2d8}",
+        "doubleacute" => "\u{2dd}",
+        "ogonek" => "\u{2db}",
+        "abovedot" => "\u{2d9}",
+        _ => return None,
     })
 }
 
@@ -199,6 +222,9 @@ mod tests {
         assert_eq!(br.label(KEY_KPCOMMA), Some("."));
         assert_eq!(br.label(KEY_SEMICOLON), Some("\u{c7}"));
         assert_eq!(br.label(KEY_102ND), Some("\\"));
+        // dead keys: the acute and the tilde
+        assert_eq!(br.label(26), Some("\u{b4}"));
+        assert_eq!(br.label(40), Some("~"));
     }
 
     #[test]

@@ -6,6 +6,7 @@ pub mod conflict;
 pub mod fsutil;
 pub mod kanata;
 pub mod kbd;
+pub mod keyboard;
 pub mod keys;
 pub mod layout;
 pub mod preset;
