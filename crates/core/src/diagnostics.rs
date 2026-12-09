@@ -120,16 +120,15 @@ fn redact(text: &str, home: Option<&Path>) -> String {
     }
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
-    while let Some(at) = rest.find(home) {
-        let end = at + home.len();
+    while let Some((before, after)) = rest.split_once(home) {
         // a longer name that merely starts with the home ("/home/ann" in "/home/anna") is another directory
-        let whole = rest[end..]
+        let whole = after
             .chars()
             .next()
             .is_none_or(|c| !(c.is_alphanumeric() || matches!(c, '_' | '-' | '.')));
-        out.push_str(&rest[..at]);
+        out.push_str(before);
         out.push_str(if whole { "~" } else { home });
-        rest = &rest[end..];
+        rest = after;
     }
     out.push_str(rest);
     out

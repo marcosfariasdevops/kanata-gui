@@ -37,6 +37,8 @@ pub enum Outcome {
     /// The app runs in a Flatpak and cannot ask polkit ([ADR 0006](../../../docs/adr/0006-flatpak-sandbox.md)): the
     /// user runs these commands on the host.
     OnHost(Vec<String>),
+    /// As [`Outcome::OnHost`], for taking the access back: the user runs these commands on the host.
+    OnHostRemoval(Vec<String>),
 }
 
 impl Outcome {
@@ -54,6 +56,9 @@ impl Outcome {
                 detail: detail.clone(),
             },
             Self::OnHost(commands) => Message::SetupOnHost {
+                commands: commands.join("\n"),
+            },
+            Self::OnHostRemoval(commands) => Message::SetupRemovalOnHost {
                 commands: commands.join("\n"),
             },
         }

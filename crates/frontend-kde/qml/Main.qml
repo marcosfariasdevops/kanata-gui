@@ -11,7 +11,7 @@ import dev.marcosfarias.kanatagui
 Kirigami.ApplicationWindow {
     id: root
 
-    // The page the drawer shows as current: "checks", "keyboard", "settings" or "about".
+    // The page the drawer shows as current: "checks", "keyboard", "settings", "setup" or "about".
     property string current: ""
     // True once the session said to quit, so closing the window then ends the app.
     property bool quitting: false
@@ -171,12 +171,23 @@ Kirigami.ApplicationWindow {
             Kirigami.Action {
                 objectName: "settings"
                 text: Words.goSettings
-                icon.name: "configure"
+                icon.name: "settings-configure"
                 checkable: true
                 checked: root.current === "settings"
                 onTriggered: {
                     root.showPage("settings", settingsPage);
                     checked = Qt.binding(() => root.current === "settings");
+                }
+            },
+            Kirigami.Action {
+                objectName: "setup"
+                text: Words.goSetup
+                icon.name: "configure"
+                checkable: true
+                checked: root.current === "setup"
+                onTriggered: {
+                    root.showPage("setup", setupPage);
+                    checked = Qt.binding(() => root.current === "setup");
                 }
             },
             Kirigami.Action {
@@ -279,6 +290,12 @@ Kirigami.ApplicationWindow {
             settings: settings
             checks: checks
         }
+    }
+
+    Component {
+        id: setupPage
+
+        SetupPage {}
     }
 
     Component {

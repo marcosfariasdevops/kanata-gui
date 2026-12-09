@@ -218,7 +218,8 @@ impl ffi::Kanata {
             }
             Event::Window(Order::Quit { code }) => self.as_mut().quit(code),
             // why: the settings are the Settings object's. The keyboard view is the KeyboardModel's, and the layout reaches the
-            // page through it. The checks, with the keyboard access, are the Checks object's (removing the access, #63's).
+            // page through it. The checks, with the keyboard access, are the Checks object's, and the Setup page that removes
+            // the access is the SetupUndo object's (#63).
             Event::Settings(_)
             | Event::SettingsProblem(_)
             | Event::DefaultPort(_)
@@ -227,7 +228,8 @@ impl ffi::Kanata {
             | Event::Keyboard(_)
             | Event::Access(_)
             | Event::Checks(_)
-            | Event::SetupEnded { .. } => {}
+            | Event::SetupEnded { .. }
+            | Event::Undone(_) => {}
         }
     }
 }

@@ -18,9 +18,7 @@ const PORT_SPAN: u32 = 10_000;
 /// port stays below the ephemeral range (ADR 0003).
 #[must_use]
 pub fn default_port(uid: u32) -> u16 {
-    // why: uid % 10_000 is below 10_000, so it fits a u16 and PORT_BASE + it is at most 29_999: no cast can truncate
-    // and the sum cannot overflow
-    #[allow(clippy::cast_possible_truncation)]
+    // uid % 10_000 is below 10_000, so it fits a u16 and PORT_BASE + it is at most 29_999: the sum cannot overflow
     let offset = (uid % PORT_SPAN) as u16;
     PORT_BASE + offset
 }

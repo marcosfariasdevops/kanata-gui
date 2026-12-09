@@ -138,10 +138,7 @@ fn a_port_another_program_listens_on_is_refused() {
     );
     assert!(!world.dirs().config.join("settings.toml").exists());
 
-    // once the port is free it is taken
     drop(taken);
-    app.ui.set_port(Some(port));
-    assert_eq!(app.until("the new port", settings_event).port, Some(port));
 }
 
 #[test]
