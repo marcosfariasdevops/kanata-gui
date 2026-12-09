@@ -38,6 +38,7 @@ where
             Input::DeletePreset(name) => self.delete(&name),
             Input::SwitchPreset(name) => self.switch(name, false),
             Input::SwitchPresetConfirmed(name) => self.switch(name, true),
+            Input::SwitchPresetFromTray(name) => self.switch_from_tray(name),
             Input::ImportPreset(path, name) => self.import(&path, name.as_deref()),
             Input::ExportPreset(name, path) => self.export(&name, &path),
             Input::CreateTextPreset => self.create_text(),
@@ -69,7 +70,7 @@ where
     }
 
     /// The list as it is now, read again when the store changed since.
-    fn list(&mut self) -> List {
+    pub(super) fn list(&mut self) -> List {
         let locked = self.locked();
         if self.listed.is_none() {
             // why: a store whose directory an undo deleted is not made again by reading it
@@ -81,6 +82,17 @@ where
             } else {
                 Ok(List::default())
             };
+            // a preset removed outside the app is no longer one the user kept (ADR 0022)
+            if let Ok(read) = &read
+                && self
+                    .remembered
+                    .value()
+                    .kept
+                    .iter()
+                    .any(|name| read.get(name).is_none())
+            {
+                self.change_kept(|kept| kept.retain(|name| read.get(name).is_some()));
+            }
             self.listed = Some(read.unwrap_or_else(|e| {
                 log::error(&format!("the presets cannot be listed: {e}"));
                 List::default()
@@ -158,8 +170,28 @@ where
             return Ok(());
         }
         log::info(&format!("switching from the preset {previous:?} to {name}"));
-        self.switching_from = Some(SwitchFrom(previous.clone()));
+        self.switching_from = Some(SwitchFrom {
+            previous: previous.clone(),
+            keep_at_once: false,
+        });
         self.start_apply(name, loaded, previous);
+        Ok(())
+    }
+
+    /// Runs `name` as `Runner::switch` does, for the tray: only a preset that was kept before, which the user has seen
+    /// work, since nobody answers a countdown there; Keep follows the apply at once (`SwitchFrom::keep_at_once`).
+    fn switch_from_tray(&mut self, name: String) -> Result<(), Refusal> {
+        let list = self.list();
+        let offered =
+            list.active() == Some(name.as_str()) || self.remembered.value().kept.contains(&name);
+        if !offered {
+            // why: the tray cannot show the countdown, so a preset the user never kept is not one it can run
+            return Err(Refusal::NotKept(name));
+        }
+        self.switch(name, false)?;
+        if let Some(from) = &mut self.switching_from {
+            from.keep_at_once = true;
+        }
         Ok(())
     }
 
@@ -331,6 +363,11 @@ where
     fn rename(&mut self, from: &str, to: String) -> Result<(), Refusal> {
         self.on_store(|store, list| presets::rename(store, list, from, &to))?;
         log::info(&format!("renamed the preset {from} to {to}"));
+        self.change_kept(|kept| {
+            for name in kept.iter_mut().filter(|name| *name == from) {
+                name.clone_from(&to);
+            }
+        });
         if self.active.as_deref() == Some(from) {
             self.remember(&to);
         }
@@ -384,6 +421,7 @@ where
     fn delete(&mut self, name: &str) -> Result<(), Refusal> {
         self.on_store(|store, list| presets::delete(store, list, name))?;
         log::info(&format!("deleted the preset {name}"));
+        self.change_kept(|kept| kept.retain(|kept| kept != name));
         if self.selected.as_deref() == Some(name) {
             self.selected = None;
         }
