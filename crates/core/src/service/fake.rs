@@ -215,21 +215,23 @@ impl FakeSystemd {
         inner.next_pid += 1;
         let pid = 1000 + inner.next_pid;
         let mut count = inner.crash_count;
-        for u in inner.units.values_mut() {
-            if u.active_state == "activating" && u.sub_state == "auto-restart" {
-                if crashing {
-                    count += 1;
-                    if count >= BURST {
-                        u.active_state = "failed".into();
-                        u.sub_state = "failed".into();
-                        u.result = "start-limit-hit".into();
-                    }
-                } else {
-                    u.active_state = "active".into();
-                    u.sub_state = "running".into();
-                    u.result = "success".into();
-                    u.main_pid = pid;
+        let waiting = inner
+            .units
+            .values_mut()
+            .filter(|u| u.active_state == "activating" && u.sub_state == "auto-restart");
+        for u in waiting {
+            if crashing {
+                count += 1;
+                if count >= BURST {
+                    u.active_state = "failed".into();
+                    u.sub_state = "failed".into();
+                    u.result = "start-limit-hit".into();
                 }
+            } else {
+                u.active_state = "active".into();
+                u.sub_state = "running".into();
+                u.result = "success".into();
+                u.main_pid = pid;
             }
         }
         inner.crash_count = count;

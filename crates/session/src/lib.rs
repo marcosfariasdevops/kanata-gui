@@ -14,6 +14,13 @@
 
 /// Fakes for the tests of the session and of a frontend; no release build enables the `fake` feature.
 #[cfg(any(test, feature = "fake"))]
+// why: a test double behind the `fake` feature: a broken fake or a misused one is a failed test, so it panics where the
+// real implementation returns an error
+#[expect(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    reason = "a test double panics on misuse"
+)]
 pub mod fake;
 mod instance;
 mod layout;

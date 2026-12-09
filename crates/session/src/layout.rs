@@ -89,6 +89,11 @@ impl Layout {
     /// # Panics
     /// When the fallback layout does not compile: the image lacks xkeyboard-config.
     #[must_use]
+    // why: xkeyboard-config is a dependency of every package of the app, and without the fallback there are no labels to show
+    #[expect(
+        clippy::expect_used,
+        reason = "the fallback layout ships with xkeyboard-config"
+    )]
     pub fn resolve(found: Option<&Found>) -> Self {
         if let Some(found) = found
             && let Ok(labels) = Labels::compute(&found.names)

@@ -19,6 +19,9 @@ pub mod uinput;
 pub mod unit;
 
 #[cfg(any(test, feature = "fake"))]
+// why: a test double behind the `fake` feature: a broken fake or a misused one is a failed test, so it panics where the
+// real implementation returns an error
+#[expect(clippy::expect_used, reason = "a test double panics on misuse")]
 pub mod fake;
 
 pub use timer::{REVERT_SERVICE, REVERT_TIMER, TransientTimer};
