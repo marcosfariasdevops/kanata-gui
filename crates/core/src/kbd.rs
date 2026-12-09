@@ -26,7 +26,7 @@ use crate::keys;
 use crate::layout::Layout;
 use crate::preset::{
     Action, CAPS_WORD_TIMEOUT, Hold, LayerId, MacroStep, Preset, SCHEMA, TAP_DANCE_TIMEOUT,
-    dance_fits, macro_fits,
+    TapHoldVariant, dance_fits, macro_fits,
 };
 use std::collections::{BTreeSet, HashMap};
 use std::fmt;
