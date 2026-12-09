@@ -68,6 +68,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT
 
 ## Licence
 
-GPL-3.0-or-later: see [LICENSE](LICENSE). The bundled kanata is LGPL-3.0-only ([ADR 0015](docs/adr/0015-packaging.md)).
+GPL-3.0-or-later: see [LICENSE](LICENSE). The bundled kanata is LGPL-3.0-only ([ADR 0015](docs/adr/0015-packaging.md)), and so is its parser, which the frontends link to convert a text preset to an app preset: a frontend's binary is GPL-3.0-or-later AND LGPL-3.0-only ([ADR 0030](docs/adr/0030-convert-text-presets-with-kanata-parser.md)).
 
 Kanata GUI exists because of [kanata](https://github.com/jtroo/kanata), by jtroo and its contributors.

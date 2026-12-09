@@ -336,6 +336,11 @@ impl Headless {
         self.session.duplicate_preset(name.to_owned());
     }
 
+    /// The user asked to turn the text preset `name` into an app preset.
+    pub fn convert_preset(&self, name: &str) {
+        self.session.convert_preset(name.to_owned());
+    }
+
     /// The user renamed the preset `from` to `to`.
     pub fn rename_preset(&self, from: &str, to: &str) {
         self.session.rename_preset(from.to_owned(), to.to_owned());

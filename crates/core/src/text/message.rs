@@ -176,6 +176,45 @@ pub enum Message {
         name: String,
     },
     ExportInStore,
+    // Converting a text preset to an app preset (#47, ADR 0030).
+    /// The action on a text preset: turn it into an app preset the visual editor opens.
+    ConvertPreset,
+    ConvertTitle,
+    ConvertQuestion {
+        name: String,
+    },
+    ConvertButton,
+    PresetConverted {
+        from: String,
+        name: String,
+    },
+    ConvertRefusedTitle,
+    /// Over the list of what blocks a conversion; `name` is the text preset.
+    ConvertRefusedIntro {
+        name: String,
+    },
+    /// kanata does not accept the text; `reason` is its own message.
+    ConvertInvalid {
+        reason: String,
+    },
+    /// The text has a form the model has no place for; `form` is kanata's word for it.
+    ConvertForm {
+        form: String,
+    },
+    /// The text sets a `defcfg` option the model has no place for; `option` is kanata's word for it.
+    ConvertOption {
+        option: String,
+    },
+    /// The text maps a key the physical layout has not; `key` is kanata's name of it.
+    ConvertKey {
+        key: String,
+    },
+    /// A key's action has no place in the model; `what` is kanata's word for it, `layer` and `key` where it is.
+    ConvertAction {
+        what: String,
+        layer: String,
+        key: String,
+    },
     /// Why importing a keyboard geometry (#46) was refused; the values are what the file or the user gave.
     GeometryUnreadable {
         reason: String,
@@ -1127,6 +1166,10 @@ impl Message {
             Self::FilterKbdFile,
             Self::ImportClashTitle,
             Self::ImportButton,
+            Self::ConvertPreset,
+            Self::ConvertTitle,
+            Self::ConvertButton,
+            Self::ConvertRefusedTitle,
             Self::ImportKeyboard,
             Self::ImportKeyboardTitle,
             Self::ChooseKeyboardFile,
@@ -1551,6 +1594,65 @@ impl Message {
                 "@info:status why a preset was not exported",
                 "Choose a place outside the presets folder.",
             ),
+            Self::ConvertPreset => tr(
+                "@action:button turn a text preset into an app preset",
+                "_Convert to app preset…",
+            ),
+            Self::ConvertTitle => tr(
+                "@title:window the dialog that asks before a text preset is converted",
+                "Convert to app preset",
+            ),
+            Self::ConvertQuestion { name } => tr(
+                "@info the question before a text preset is converted; {name} is its name",
+                "Make an app preset from the text preset {name}? The text preset stays as it is. The app preset keeps only what the visual editor can hold: names of aliases, comments and the layout of the text are lost.",
+            )
+            .with("name", name),
+            Self::ConvertButton => tr(
+                "@action:button convert the text preset to an app preset",
+                "_Convert",
+            ),
+            Self::PresetConverted { from, name } => tr(
+                "@info:status a text preset was converted; {from} is its name, {name} the new app preset's",
+                "Converted {from} to the app preset {name}.",
+            )
+            .with("from", from)
+            .with("name", name),
+            Self::ConvertRefusedTitle => tr(
+                "@title:window the dialog that says why a text preset cannot be converted",
+                "Cannot convert",
+            ),
+            Self::ConvertRefusedIntro { name } => tr(
+                "@info over the list of what blocks a conversion; {name} is the text preset",
+                "{name} cannot become an app preset: the visual editor has no place for what follows. Keep it as a text preset.",
+            )
+            .with("name", name),
+            Self::ConvertInvalid { reason } => tr(
+                "@info one reason a text cannot be converted; {reason} is kanata's own message",
+                "kanata does not accept the text: {reason}",
+            )
+            .with("reason", reason),
+            Self::ConvertForm { form } => tr(
+                "@info one reason a text cannot be converted; {form} is kanata's word for a part of a config",
+                "It has {form}, which an app preset cannot hold.",
+            )
+            .with("form", form),
+            Self::ConvertOption { option } => tr(
+                "@info one reason a text cannot be converted; {option} is kanata's name of a defcfg option",
+                "It sets the option {option}, which an app preset cannot hold.",
+            )
+            .with("option", option),
+            Self::ConvertKey { key } => tr(
+                "@info one reason a text cannot be converted; {key} is kanata's name of a key",
+                "It maps the key {key}, which the keyboard layout does not have.",
+            )
+            .with("key", key),
+            Self::ConvertAction { what, layer, key } => tr(
+                "@info one reason a text cannot be converted; {what} is kanata's word for an action, {layer} a layer's name and {key} kanata's name of a key",
+                "It has {what} on the key {key} of the layer {layer}, which an app preset cannot hold.",
+            )
+            .with("what", what)
+            .with("layer", layer)
+            .with("key", key),
             Self::GeometryUnreadable { reason } => tr(
                 "@info:status why a keyboard geometry was not imported; {reason} says what is wrong with the file",
                 "This is not a keyboard-layout-editor file or a QMK info.json: {reason}.",

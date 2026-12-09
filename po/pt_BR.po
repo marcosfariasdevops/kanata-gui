@@ -844,6 +844,103 @@ msgid "Choose a place outside the presets folder."
 msgstr "Escolha um local fora da pasta das predefinições."
 
 #: crates/core/src/text/message.rs
+msgctxt "@action:button turn a text preset into an app preset"
+msgid "_Convert to app preset…"
+msgstr "_Converter em predefinição do aplicativo…"
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the dialog that asks before a text preset is converted"
+msgid "Convert to app preset"
+msgstr "Converter em predefinição do aplicativo"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info the question before a text preset is converted; {name} is its name"
+msgid ""
+"Make an app preset from the text preset {name}? The text preset stays as it "
+"is. The app preset keeps only what the visual editor can hold: names of "
+"aliases, comments and the layout of the text are lost."
+msgstr ""
+"Criar uma predefinição do aplicativo a partir da predefinição de texto "
+"{name}? A predefinição de texto continua como está. A do aplicativo guarda "
+"só o que o editor visual comporta: nomes de aliases, comentários e a "
+"disposição do texto se perdem."
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button convert the text preset to an app preset"
+msgid "_Convert"
+msgstr "_Converter"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a text preset was converted; {from} is its name, {name} the new "
+"app preset's"
+msgid "Converted {from} to the app preset {name}."
+msgstr "{from} convertida na predefinição do aplicativo {name}."
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@title:window the dialog that says why a text preset cannot be converted"
+msgid "Cannot convert"
+msgstr "Não é possível converter"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info over the list of what blocks a conversion; {name} is the text preset"
+msgid ""
+"{name} cannot become an app preset: the visual editor has no place for what "
+"follows. Keep it as a text preset."
+msgstr ""
+"{name} não pode virar uma predefinição do aplicativo: o editor visual não "
+"comporta o que segue. Mantenha-a como predefinição de texto."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info one reason a text cannot be converted; {reason} is kanata's own message"
+msgid "kanata does not accept the text: {reason}"
+msgstr "O kanata não aceita o texto: {reason}"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info one reason a text cannot be converted; {form} is kanata's word for a "
+"part of a config"
+msgid "It has {form}, which an app preset cannot hold."
+msgstr "Tem {form}, que uma predefinição do aplicativo não comporta."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info one reason a text cannot be converted; {option} is kanata's name of a "
+"defcfg option"
+msgid "It sets the option {option}, which an app preset cannot hold."
+msgstr ""
+"Define a opção {option}, que uma predefinição do aplicativo não comporta."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info one reason a text cannot be converted; {key} is kanata's name of a key"
+msgid "It maps the key {key}, which the keyboard layout does not have."
+msgstr "Mapeia a tecla {key}, que o layout do teclado não tem."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info one reason a text cannot be converted; {what} is kanata's word for an "
+"action, {layer} a layer's name and {key} kanata's name of a key"
+msgid ""
+"It has {what} on the key {key} of the layer {layer}, which an app preset "
+"cannot hold."
+msgstr ""
+"Tem {what} na tecla {key} da camada {layer}, que uma predefinição do "
+"aplicativo não comporta."
+
+#: crates/core/src/text/message.rs
 #, rust-format
 msgctxt ""
 "@info:status why a keyboard geometry was not imported; {reason} says what is "

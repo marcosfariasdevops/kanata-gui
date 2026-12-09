@@ -28,6 +28,8 @@ fresh() {
   rm -rf "$ws"
   mkdir -p "$ws"
   git ls-files -co --exclude-standard -z -- Cargo.toml Cargo.lock crates | tar --null -T - -cf - | tar -xf - -C "$ws"
+  # why: crates/convert's path dependencies are in the submodule (ADR 0030), which the copy reaches through the real one
+  ln -s "$root/third_party" "$ws/third_party"
 }
 # the copy with <text> appended to <file>
 append() { printf '%s\n' "$2" >> "$ws/$1"; }
@@ -91,6 +93,11 @@ for crate in zbus tokio futures; do
   stub "$crate" crates/frontend-kde/Cargo.toml
   expect "boundary: $crate in a frontend's dependencies" fail "kanata-gui-kde depends on $crate" boundary
 done
+
+# kanata's parser in a crate other than crates/convert
+fresh
+stub kanata-parser crates/ctl/Cargo.toml
+expect "boundary: the parser in a helper" fail 'kanata-gui-ctl depends on kanata-parser' boundary
 
 # a toolkit crate in the tree of core and of the session
 fresh

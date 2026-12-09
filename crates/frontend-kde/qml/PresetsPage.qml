@@ -80,6 +80,11 @@ Kirigami.ScrollablePage {
             dangerDialog.subtitle = text;
             dangerDialog.open();
         }
+        // the text preset cannot become an app preset: the dialog lists what blocks it
+        onConvertRefused: text => {
+            convertReasons.text = text;
+            convertRefusedDialog.open();
+        }
         onTextSaved: text => page.tell(text)
         onTextWarned: text => page.tell(text)
     }
@@ -231,6 +236,20 @@ Kirigami.ScrollablePage {
                     text: Words.editText
                     icon.name: "document-edit"
                     onClicked: page.presets.editText(row.name)
+                }
+
+                Controls.Button {
+                    objectName: "convertText"
+                    // only a text preset converts; the question comes first
+                    visible: row.canEditText
+                    enabled: row.canEditText
+                    text: Words.convertPreset
+                    icon.name: "go-next"
+                    onClicked: {
+                        convertDialog.name = row.name;
+                        convertDialog.subtitle = page.presets.convertQuestion(row.name);
+                        convertDialog.open();
+                    }
                 }
 
                 Controls.ToolButton {
@@ -481,6 +500,50 @@ Kirigami.ScrollablePage {
                 }
             }
         ]
+    }
+
+    // the question before a text preset becomes an app preset: the text preset stays, and the app preset keeps only the model
+    KirigamiDialogs.PromptDialog {
+        id: convertDialog
+
+        // the text preset to convert
+        property string name: ""
+
+        objectName: "convertDialog"
+        title: Words.convertTitle
+        standardButtons: KirigamiDialogs.PromptDialog.Cancel
+        customFooterActions: [
+            Kirigami.Action {
+                objectName: "convertConfirmed"
+                text: Words.convertButton
+                icon.name: "go-next"
+                onTriggered: {
+                    convertDialog.close();
+                    page.presets.convert(convertDialog.name);
+                }
+            }
+        ]
+    }
+
+    // why a text preset cannot become an app preset: every construct that blocks it, which the dialog scrolls when they are many
+    KirigamiDialogs.Dialog {
+        id: convertRefusedDialog
+
+        objectName: "convertRefusedDialog"
+        title: Words.convertRefusedTitle
+        standardButtons: KirigamiDialogs.Dialog.Close
+        preferredWidth: Kirigami.Units.gridUnit * 30
+
+        ColumnLayout {
+            Controls.Label {
+                id: convertReasons
+
+                Layout.fillWidth: true
+                // kanata's words in it are the user's own config's: shown as they are
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+            }
+        }
     }
 
     // the text of a text preset: kanata's own config, written here and checked by kanata before it runs; the text is only
