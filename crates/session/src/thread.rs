@@ -274,6 +274,9 @@ struct Runner<S, E> {
     running_preset: Option<String>,
     /// The layer [`Runner::active_layer`] found when the keyboard view was last made.
     last_active: Option<LayerId>,
+    /// The last active layer of kanata's seen, which the shown layer follows when the setting is on; cleared when the
+    /// setting turns on, so the layer kanata is on shows at once.
+    followed: Option<LayerId>,
     /// The changes as they are now, and as they were sent last.
     changes: Changes,
     changes_sent: Option<Changes>,
@@ -359,6 +362,7 @@ where
             shown_layer: None,
             running_preset: None,
             last_active: None,
+            followed: None,
             changes: Changes::default(),
             changes_sent: None,
             orphan_tried: None,
@@ -697,6 +701,7 @@ where
         if follows {
             // turned on: the layer kanata is on shows now, not at its next change
             self.last_active = None;
+            self.followed = None;
         }
         (self.emit)(Event::Settings(self.settings.value().clone()));
         self.read_preset();

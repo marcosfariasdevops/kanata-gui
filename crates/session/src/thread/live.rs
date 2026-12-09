@@ -47,10 +47,15 @@ where
         }
         self.last_active = active;
         self.keyboard_stale = true;
-        if self.settings.value().follow_layer
-            && let Some(layer) = active
+        // a layer that comes back after the changes were discarded or kept is not a change of kanata's layer: the tab the
+        // user picked meanwhile stays
+        if let Some(layer) = active
+            && self.followed != Some(layer)
         {
-            self.shown_layer = Some(layer);
+            self.followed = Some(layer);
+            if self.settings.value().follow_layer {
+                self.shown_layer = Some(layer);
+            }
         }
     }
 }
