@@ -96,6 +96,7 @@ fn the_presets() -> Vec<Message> {
         Message::ImportInvalid {
             reason: s("expected value"),
         },
+        Message::ImportInclude,
         Message::ExportKind { name: s("work") },
         Message::ExportInStore,
     ]

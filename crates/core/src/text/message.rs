@@ -155,6 +155,7 @@ pub enum Message {
     ImportInvalid {
         reason: String,
     },
+    ImportInclude,
     ExportKind {
         name: String,
     },
@@ -455,6 +456,7 @@ pub enum Message {
     LabelOthers,
     LabelPhysicalLayout,
     LabelKanataConfig,
+    ImportConfig,
     UseBundledKanata,
     SetUpAccess,
     StopAndDisable,
@@ -988,6 +990,7 @@ impl Message {
             Self::LabelOthers,
             Self::LabelPhysicalLayout,
             Self::LabelKanataConfig,
+            Self::ImportConfig,
             Self::UseBundledKanata,
             Self::SetUpAccess,
             Self::StopAndDisable,
@@ -1226,7 +1229,7 @@ impl Message {
                 "Preset (*.json)",
             ),
             Self::FilterKbdFile => tr(
-                "@item file filter of the export dialog: kanata's config",
+                "@item file filter of the import and export dialogs: kanata's config",
                 "kanata config (*.kbd)",
             ),
             Self::ImportClashTitle => tr(
@@ -1266,6 +1269,10 @@ impl Message {
                 "The file is not a preset this app can read: {reason}",
             )
             .with("reason", reason),
+            Self::ImportInclude => tr(
+                "@info:status why a file was not imported",
+                "The file includes other files; paste their text into it first.",
+            ),
             Self::ExportKind { name } => tr(
                 "@info:status why a preset was not exported; {name} is its name",
                 "{name} is a text preset: it exports only as a .kbd file.",
@@ -1647,6 +1654,10 @@ impl Message {
             Self::LabelOthers => tr("@label:state other kanata programs that would fight this one", "Other kanata"),
             Self::LabelPhysicalLayout => tr("@label:listbox the physical keyboard layout", "_Physical layout"),
             Self::LabelKanataConfig => tr("@label:state a config of kanata's own, not the app's", "kanata's own config"),
+            Self::ImportConfig => tr(
+                "@action:button make a text preset of the kanata config found",
+                "Make a _preset of it",
+            ),
             Self::UseBundledKanata => tr("@action:button use the kanata the package brings", "Use the _bundled kanata"),
             Self::SetUpAccess => tr(
                 "@action:button add the user to the input and uinput groups; asks for a password",

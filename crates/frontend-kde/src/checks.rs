@@ -3,9 +3,10 @@
 //! nothing.
 
 use core::pin::Pin;
+use std::path::PathBuf;
 
-use cxx_qt::Threading;
-use cxx_qt_lib::{QString, QStringList};
+use cxx_qt::{CxxQtType, Threading};
+use cxx_qt_lib::{QString, QStringList, QUrl};
 use kanata_gui_core::text::Message;
 use kanata_gui_session::{Checks, Event, LayoutId, Session};
 
@@ -19,6 +20,8 @@ mod ffi {
         type QString = cxx_qt_lib::QString;
         include!("cxx-qt-lib/qstringlist.h");
         type QStringList = cxx_qt_lib::QStringList;
+        include!("cxx-qt-lib/qurl.h");
+        type QUrl = cxx_qt_lib::QUrl;
     }
 
     #[auto_cxx_name]
@@ -53,6 +56,8 @@ mod ffi {
         #[qproperty(QStringList, layout_names)]
         #[qproperty(i32, layout_index)]
         #[qproperty(QString, config_text)]
+        #[qproperty(QString, config_path)]
+        #[qproperty(QString, import_result)]
         type Checks = super::ChecksRust;
 
         /// Run the checks again.
@@ -70,6 +75,14 @@ mod ffi {
         /// Stop and disable the other kanata's user unit `unit`, one of `otherUnits`.
         #[qinvokable]
         fn stop_other_kanata(self: Pin<&mut Checks>, unit: &QString);
+
+        /// Make a text preset of kanata's own config, `configPath`; `importResult` says how it went.
+        #[qinvokable]
+        fn import_config(self: Pin<&mut Checks>);
+
+        /// Make a text preset of the config file the user chose.
+        #[qinvokable]
+        fn import_file(self: Pin<&mut Checks>, file: &QUrl);
 
         /// The user picked the physical layout at `index` of `layoutNames`.
         #[qinvokable]
@@ -107,6 +120,10 @@ pub struct ChecksRust {
     layout_names: QStringList,
     layout_index: i32,
     config_text: QString,
+    config_path: QString,
+    import_result: QString,
+    /// An import this page started is under way, so its name clash is answered here.
+    importing: bool,
 }
 
 impl Default for ChecksRust {
@@ -136,6 +153,9 @@ impl Default for ChecksRust {
                 .collect(),
             layout_index: 0,
             config_text: QString::default(),
+            config_path: QString::default(),
+            import_result: QString::default(),
+            importing: false,
         }
     }
 }
@@ -169,6 +189,25 @@ impl ffi::Checks {
     fn stop_other_kanata(self: Pin<&mut Self>, unit: &QString) {
         let unit = unit.to_string();
         hub::with(|session| session.stop_other_kanata(unit));
+    }
+
+    fn import_config(mut self: Pin<&mut Self>) {
+        let path = PathBuf::from(self.config_path().to_string());
+        if !path.as_os_str().is_empty() {
+            self.as_mut().start_import(path);
+        }
+    }
+
+    fn import_file(mut self: Pin<&mut Self>, file: &QUrl) {
+        if let Some(path) = file.to_local_file() {
+            self.as_mut().start_import(PathBuf::from(path.to_string()));
+        }
+    }
+
+    fn start_import(mut self: Pin<&mut Self>, path: PathBuf) {
+        self.as_mut().set_import_result(QString::default());
+        self.as_mut().rust_mut().importing = true;
+        hub::with(|session| session.import_preset(path));
     }
 
     fn pick_layout(self: Pin<&mut Self>, index: i32) {
@@ -225,6 +264,14 @@ impl ffi::Checks {
             .set_layout_index(index.and_then(|i| i32::try_from(i).ok()).unwrap_or(0));
         self.as_mut()
             .set_config_text(optional(checks.config_message().as_ref()));
+        self.as_mut().set_config_path(
+            checks
+                .config
+                .as_ref()
+                .map_or_else(QString::default, |path| {
+                    QString::from(path.to_string_lossy().as_ref())
+                }),
+        );
         self.as_mut().set_busy(checks.busy);
         self.as_mut().set_passed(checks.passed());
         self.set_known(true);
@@ -236,6 +283,19 @@ impl ffi::Checks {
             Event::Checks(checks) => self.show(checks),
             Event::SetupEnded { outcome, .. } => {
                 self.as_mut().set_setup_result(text(&outcome.message()));
+            }
+            Event::PresetImported(name) if self.rust().importing => {
+                self.as_mut().rust_mut().importing = false;
+                self.set_import_result(text(&Message::PresetImported { name: name.clone() }));
+            }
+            Event::PresetRefused(refusal) if self.rust().importing => {
+                self.as_mut().rust_mut().importing = false;
+                self.set_import_result(text(&refusal.message()));
+            }
+            // a name another preset has: the page takes the first free one, as it has no dialog for it
+            Event::ImportClash(clash) if self.rust().importing => {
+                let (path, name) = (clash.path.clone(), clash.suggested.clone());
+                hub::with(|session| session.import_preset_as(path, name));
             }
             _ => {}
         }

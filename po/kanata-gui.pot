@@ -682,7 +682,7 @@ msgid "Preset (*.json)"
 msgstr ""
 
 #: crates/core/src/text/message.rs
-msgctxt "@item file filter of the export dialog: kanata's config"
+msgctxt "@item file filter of the import and export dialogs: kanata's config"
 msgid "kanata config (*.kbd)"
 msgstr ""
 
@@ -729,6 +729,11 @@ msgstr ""
 #, rust-format
 msgctxt "@info:status why a file was not imported; {reason} says why"
 msgid "The file is not a preset this app can read: {reason}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why a file was not imported"
+msgid "The file includes other files; paste their text into it first."
 msgstr ""
 
 #: crates/core/src/text/message.rs
@@ -1553,6 +1558,11 @@ msgstr ""
 #: crates/core/src/text/message.rs
 msgctxt "@label:state a config of kanata's own, not the app's"
 msgid "kanata's own config"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button make a text preset of the kanata config found"
+msgid "Make a _preset of it"
 msgstr ""
 
 #: crates/core/src/text/message.rs
