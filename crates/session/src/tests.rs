@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 
 use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::Preset;
-use kanata_gui_core::service::ServiceError;
 use kanata_gui_core::service::fake::FakeSystemd;
+use kanata_gui_core::service::{FailReason, ServiceError};
 use kanata_gui_core::store::Store;
 
 use crate::fake::{World, hold};
@@ -243,7 +243,7 @@ fn a_unit_that_fails_is_reported_with_its_journal() {
     assert_eq!(
         failed.unit,
         Unit::Failed {
-            reason: "kanata failed repeatedly and systemd stopped restarting it".into(),
+            reason: FailReason::StartLimit,
             start_limit_hit: true,
             journal: vec!["kanata[1]: error in config".into()],
         }
@@ -345,4 +345,32 @@ fn the_offer_follows_the_state() {
         state(Unit::Running, true).offer(),
         offer(false, true, false)
     );
+}
+
+#[test]
+fn the_words_of_a_state_are_messages_the_headless_frontend_gets_too() {
+    use crate::state::KanataState;
+    use kanata_gui_core::service::SystemdError;
+    use kanata_gui_core::text::Message;
+
+    let state = KanataState {
+        unit: Unit::Unreachable(SystemdError("systemctl: not found".into())),
+        layer: Some("base".into()),
+        ..KanataState::default()
+    };
+    let words = state.words();
+    assert_eq!(
+        words.failure,
+        Some(Message::SystemdUnreachable {
+            detail: "systemctl: not found".into()
+        })
+    );
+    assert_eq!(
+        words.layer,
+        Message::LayerName {
+            name: "base".into()
+        }
+    );
+    assert_eq!(KanataState::default().words().layer, Message::NoLayer);
+    assert_eq!(words.journal_title, Message::JournalTitle { count: 0 });
 }

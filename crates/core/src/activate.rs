@@ -31,6 +31,7 @@ use crate::kbd::{self, GenerateError};
 use crate::layout::LayoutId;
 use crate::service::{Service, ServiceError, Status, Systemd, UinputAccess, UnitSpec};
 use crate::store::{self, Loaded, Store};
+use crate::text::{self, Message};
 
 /// The file kanata runs, in the state directory (ADR 0004).
 pub const ACTIVE_FILE: &str = "active.kbd";
@@ -101,29 +102,39 @@ pub enum Error {
     },
 }
 
+impl Error {
+    /// What the user reads (ADR 0011); a variant that wraps another error carries its text as the detail.
+    #[must_use]
+    pub fn message(&self) -> Message {
+        match self {
+            Self::Store(e) => Message::StoreFailed {
+                detail: e.to_string(),
+            },
+            Self::NoPreset => Message::NoPreset,
+            Self::Generate(e) => Message::GenerateFailed {
+                detail: e.to_string(),
+            },
+            Self::Io(e) => Message::IoFailed {
+                detail: e.to_string(),
+            },
+            Self::Check { diagnostics } => Message::CheckRefused {
+                diagnostics: diagnostics.clone(),
+            },
+            Self::PortTaken(port) => Message::PortTaken { port: *port },
+            Self::Service(e) => e.message(),
+            Self::TooOld { version: Some(v) } => Message::TooOld { version: v.clone() },
+            Self::TooOld { version: None } => Message::TooOldUnknown,
+            Self::NoAnswer { status, .. } => Message::NoAnswer {
+                status: format!("{status:?}"),
+            },
+        }
+    }
+}
+
+// why: for a log; what the user reads is `Error::message`
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Store(e) => write!(f, "{e}"),
-            Self::NoPreset => f.write_str("no preset can be read"),
-            Self::Generate(e) => write!(f, "{e}"),
-            Self::Io(e) => write!(f, "{e}"),
-            Self::Check { diagnostics } => write!(f, "kanata refused the config:\n{diagnostics}"),
-            Self::PortTaken(port) => write!(
-                f,
-                "another program listens on port {port}; choose another port"
-            ),
-            Self::Service(e) => write!(f, "{e}"),
-            Self::TooOld { version: Some(v) } => {
-                write!(f, "kanata {v} is not supported; kanata was stopped")
-            }
-            Self::TooOld { version: None } => f.write_str(
-                "what listens on kanata's port is not a supported kanata; kanata was stopped",
-            ),
-            Self::NoAnswer { status, .. } => {
-                write!(f, "kanata did not answer on its port (unit: {status:?})")
-            }
-        }
+        f.write_str(&text::english(&self.message()))
     }
 }
 

@@ -20,7 +20,7 @@ jobs:
       # why: the base stage of .forgejo/ci.Containerfile: no Qt, no KDE, no GTK, so a shared crate that started to need a toolkit
       # fails to build here (ADR 0008). Built on the runner's host by scripts/ci/image.sh with every other stage and the dev
       # toolbox's image. Bump the one number of every localhost/kanata-gui-ci-* tag with any change to that file (here and in the kde job)
-      image: localhost/kanata-gui-ci-base:4
+      image: localhost/kanata-gui-ci-base:5
     env:
       # standard:begin rust-env
       # why: the runner's cache volume keeps the registry and the build between jobs; CARGO_TARGET_DIR is set in the command that builds (the runner's runner.envs wins over a job's env:), one dir per job
@@ -63,6 +63,11 @@ jobs:
       - name: boundary
         if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') }}
         run: CARGO_TARGET_DIR=/ci-cache/target/kanata-gui-base sh scripts/check/boundary.sh
+      # why: the text catalog of ADR 0011: the template is what extraction gives, each translation is in step with it, and no QML or
+      # Rust holds words of its own (the tools are in the base image, no Qt needed)
+      - name: i18n
+        if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') }}
+        run: sh scripts/check/i18n.sh
       # why: the tests of the checks above, each breach injected into a copy of the tree
       - name: scripts
         if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') }}
@@ -72,7 +77,7 @@ jobs:
   kde:
     runs-on: light
     container:
-      image: localhost/kanata-gui-ci-kde:4
+      image: localhost/kanata-gui-ci-kde:5
     env:
       CARGO_HOME: /ci-cache/cargo-home
     steps:

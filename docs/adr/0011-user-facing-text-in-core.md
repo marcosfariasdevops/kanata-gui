@@ -35,7 +35,7 @@ The KDE and GNOME guidelines differ in the form of the same words: the mnemonic 
 ### The catalog
 - One gettext domain, `kanata-gui`: one `po/kanata-gui.pot` and one `po/<lang>.po` per language, compiled with `msgfmt` when a package is built.
 - `kanata-gui-common` installs the compiled catalog as `locale/<lang>/LC_MESSAGES/kanata-gui.mo` under the data directory. Each frontend package depends on it, and each Flatpak bundles its own copy ([ADR 0006](0006-flatpak-sandbox.md), [ADR 0009](0009-frontend-identity.md)).
-- `msgfmt --check-accelerators=_` holds that a translation keeps its mnemonic.
+- `scripts/check/i18n.sh` holds that a translation keeps its mnemonic (`msgfmt --check-accelerators` takes one mark for a whole file, and the mark depends on the role).
 
 ### The reader
 - The reader is gettext-rs 0.9 with the `gettext-system` feature. It binds glibc's own libintl, so no GNU gettext is built from source. This matters for offline, reproducible builds ([ADR 0016](0016-reproducible-offline-builds.md)). Without the feature, gettext-sys compiles GNU gettext from its bundled source.

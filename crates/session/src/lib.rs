@@ -27,7 +27,9 @@ use std::sync::mpsc::{Sender, channel};
 pub use kanata_gui_core::activate::Activated;
 pub use kanata_gui_core::settings::{Problem, Settings};
 pub use parts::{Connect, Dirs, Parts};
-pub use state::{Event, KanataState, Link, Offer, Order, QuitNote, StartError, StopError, Unit};
+pub use state::{
+    Event, KanataState, KanataWords, Link, Offer, Order, QuitNote, StartError, StopError, Unit,
+};
 use thread::Input;
 
 /// A closure for the frontend's UI thread.

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tests of the checks in scripts/check that CI runs without a build: boundary.sh passes on the tree, and fails, with the right
+# Tests of the checks in scripts/check that CI runs without a build: boundary.sh and i18n.sh pass on the tree, and fails, with the right
 # message, on a copy of the tree with one breach injected, one kind at a time. Run it in the dev box:
 # sh scripts/dev/box sh scripts/check/scripts.sh
 set -eu
@@ -142,6 +142,69 @@ printf 'pub fn f() { let _ = std::time::Instant::now(); }\n' >> "$ws/crates/fron
 expect 'boundary: Instant::now in the headless frontend' ok '' boundary
 printf 'pub fn f() { std::thread::sleep(d); }\n' >> "$ws/crates/frontend-headless/src/lib.rs"
 expect 'boundary: a sleep in the headless frontend' fail 'a timer; the session owns the clocks' boundary
+
+# scripts/check/i18n.sh, on a copy of what it reads: it passes on the tree, and fails, with the right message, on each breach
+i18n_fresh() {
+  rm -rf "$ws"
+  mkdir -p "$ws/docs"
+  git ls-files -co --exclude-standard -z -- .standard.toml scripts po crates | tar --null -T - -cf - | tar -xf - -C "$ws"
+  cp docs/glossary.md "$ws/docs/"
+}
+i18n() { sh "$ws/scripts/check/i18n.sh"; }
+message=crates/core/src/text/message.rs
+# edit <file> <sed expression>: the copy's file, changed
+change() { sed -i "$2" "$ws/$1"; }
+i18n_fresh
+expect 'i18n: the tree holds it' ok 'untranslated' i18n
+i18n_fresh
+append crates/frontend-kde/qml/Main.qml 'Controls.Label { text: "Start now" }'
+expect 'i18n: a word in a user-visible property of the QML' fail 'a string in a user-visible property' i18n
+i18n_fresh
+append crates/frontend-kde/qml/Main.qml 'QtObject { property var key: "two words" }'
+expect 'i18n: a string that reads like words in the QML' fail 'a string that reads like words' i18n
+i18n_fresh
+append crates/frontend-kde/qml/Main.qml 'Controls.Label { text: qsTr("x") }'
+expect 'i18n: a translation call in the QML' fail 'a translation call in QML' i18n
+i18n_fresh
+append crates/frontend-kde/qml/Main.qml 'Controls.Label { text: Words.appTitle; icon.name: "view-refresh" }'
+expect 'i18n: a message and an icon name in the QML' ok '' i18n
+i18n_fresh
+append crates/core/src/lib.rs 'pub fn shown() -> &'"'"'static str { "Hello there my friend" }'
+expect 'i18n: a sentence literal in the Rust' fail 'words for the user outside the text module' i18n
+i18n_fresh
+append crates/core/src/lib.rs '// i18n: not shown, a test of the check'
+append crates/core/src/lib.rs 'pub fn shown() -> &'"'"'static str { "Hello there my friend" }'
+expect 'i18n: a sentence literal marked as not shown' ok '' i18n
+i18n_fresh
+change "$message" 's/"_Restart"/"_Restart it"/'
+expect 'i18n: a stale template' fail 'out of date' i18n
+i18n_fresh
+change po/pt_BR.po 's/porta {port}; escolha/porta; escolha/'
+expect 'i18n: a translation that lost a placeholder' fail 'lost placeholders' i18n
+i18n_fresh
+change po/pt_BR.po 's/^msgstr "_Iniciar"/msgstr "Iniciar"/'
+expect 'i18n: a translation that lost its mnemonic' fail 'lost its mnemonic' i18n
+i18n_fresh
+change po/pt_BR.po 's/porta {port}; escolha/porta {porta}; escolha/'
+expect 'i18n: a translation with a placeholder the message lacks' fail 'placeholders the message lacks' i18n
+i18n_fresh
+change "$message" 's/"No preset can be read"/"No PRESET can be read"/'
+expect 'i18n: a glossary term spelled otherwise' fail 'is spelled "Preset"' i18n
+i18n_fresh
+change po/pt_BR.po 's/^msgid "Never started"/msgid "Never began"/'
+expect 'i18n: a translation of a message the template lacks' fail 'this message is used but not defined' i18n
+i18n_fresh
+printf '\n#~ msgid "Gone"\n#~ msgstr "Foi"\n' >> "$ws/po/pt_BR.po"
+expect 'i18n: an obsolete entry' fail 'obsolete entries' i18n
+i18n_fresh
+change po/pt_BR.po 's/^"Language: pt_BR/"Language: pt/'
+expect 'i18n: a header whose Language is not the file' fail 'the header'"'"'s Language is not pt_BR' i18n
+i18n_fresh
+change "$message" 's/tr("@title:window the name of the app", "Kanata")/tr("", "Kanata")/'
+expect 'i18n: a message without a context' fail 'a message without a context' i18n
+i18n_fresh
+change "$message" 's/tr("@action:button start kanata", "_Start")/tr(CONTEXT, "_Start")/'
+expect 'i18n: a message whose context is not a literal' fail 'takes its context and words as literals' i18n
 
 [ "$fails" = 0 ] || { echo "$fails script checks failed" >&2; exit 1; }
 echo "script checks passed"

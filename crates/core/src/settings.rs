@@ -143,7 +143,7 @@ impl Problem {
 }
 
 impl fmt::Display for Problem {
-    // why: the sentences move to the catalog with #18
+    // why: the settings page (#32) moves these sentences to the catalog; until then no frontend shows them
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let path = self.path().display();
         match self {

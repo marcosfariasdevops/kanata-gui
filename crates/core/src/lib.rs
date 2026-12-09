@@ -12,11 +12,11 @@ pub mod preset;
 pub mod service;
 pub mod settings;
 pub mod store;
+pub mod text;
 
 /// The app's identity, the same in every frontend; each frontend adds its own app id (ADR 0009).
 pub mod about {
     pub const NAME: &str = "kanata-gui";
-    pub const TITLE: &str = "Kanata";
     pub const VERSION: &str = env!("CARGO_PKG_VERSION");
     /// An SPDX expression; the text is `LICENSE` at the root of the repo.
     pub const LICENSE: &str = env!("CARGO_PKG_LICENSE");

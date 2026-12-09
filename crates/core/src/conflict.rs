@@ -12,6 +12,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::service::{Action, Scope, Systemd, SystemdError, UNIT_NAME, UnitProperties};
+use crate::text::Message;
 
 /// A running process, as read from `/proc/<pid>`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -112,11 +113,11 @@ pub enum Remedy {
     /// The app cannot (it needs root, or the process is not under the app's control): show the user why and the
     /// command to run in a terminal.
     Command {
-        explanation: String,
+        explanation: Message,
         command: String,
     },
     /// Not sure enough to offer an action: tell the user.
-    Explain { explanation: String },
+    Explain { explanation: Message },
 }
 
 /// One other kanata and what to do about it.
@@ -185,11 +186,14 @@ fn unit_finding(scope: Scope, unit: &str, p: &UnitProperties, sure: bool) -> Fin
                 unit: unit.to_owned(),
             },
             remedy: Remedy::Explain {
-                explanation: format!(
-                    "The service {unit} has kanata in its name but its command could not be read, so it may run another kanata. Check it with systemctl{} cat {}.",
-                    if scope == Scope::User { " --user" } else { "" },
-                    shell_word(unit)
-                ),
+                explanation: Message::ConflictPossibleUnit {
+                    unit: unit.to_owned(),
+                    command: format!(
+                        "systemctl{} cat {}",
+                        if scope == Scope::User { " --user" } else { "" },
+                        shell_word(unit)
+                    ),
+                },
             },
         };
     }
@@ -213,9 +217,9 @@ fn unit_finding(scope: Scope, unit: &str, p: &UnitProperties, sure: bool) -> Fin
                     enabled,
                 },
                 remedy: Remedy::Command {
-                    explanation: format!(
-                        "The system service {unit} runs another kanata. Stopping a system service needs root, and this app never runs as root: run the command in a terminal."
-                    ),
+                    explanation: Message::ConflictSystemUnit {
+                        unit: unit.to_owned(),
+                    },
                     command: format!("sudo systemctl {verb} {}", shell_word(unit)),
                 },
             }
@@ -226,23 +230,16 @@ fn unit_finding(scope: Scope, unit: &str, p: &UnitProperties, sure: bool) -> Fin
 fn process_finding(p: &Process, own_uid: u32) -> Finding {
     let (explanation, command) = if p.uid == Some(own_uid) {
         (
-            format!(
-                "A kanata (process {}) runs under your user outside systemd. Close it where it was started, or end it with this command.",
-                p.pid
-            ),
+            Message::ConflictProcessOwn { pid: p.pid },
             format!("kill {}", p.pid),
         )
     } else {
-        let who = if p.uid == Some(0) {
-            "root"
-        } else {
-            "another user"
-        };
         (
-            format!(
-                "A kanata (process {}) runs as {who}. Ending it needs root, and this app never runs as root: run the command in a terminal.",
-                p.pid
-            ),
+            if p.uid == Some(0) {
+                Message::ConflictProcessRoot { pid: p.pid }
+            } else {
+                Message::ConflictProcessOtherUser { pid: p.pid }
+            },
             format!("sudo kill {}", p.pid),
         )
     };
@@ -481,7 +478,7 @@ mod tests {
             panic!()
         };
         assert_eq!(command, "sudo systemctl disable --now kanata.service");
-        assert!(explanation.contains("needs root"));
+        assert!(matches!(explanation, Message::ConflictSystemUnit { .. }));
         assert!(matches!(d.findings[0].kind, Kind::SystemUnit { .. }));
     }
 
@@ -560,7 +557,7 @@ mod tests {
             let Remedy::Explain { explanation } = &f.remedy else {
                 panic!("{f:?}")
             };
-            assert!(explanation.contains("may run another kanata"));
+            assert!(matches!(explanation, Message::ConflictPossibleUnit { .. }));
         }
     }
 
@@ -699,7 +696,7 @@ mod tests {
         let Remedy::Command { explanation, .. } = &d.findings[1].remedy else {
             panic!()
         };
-        assert!(explanation.contains("as root"));
+        assert_eq!(explanation, &Message::ConflictProcessRoot { pid: 200 });
     }
 
     #[test]

@@ -8,10 +8,23 @@ The gate is `scripts/check/rust.sh`, run by CI in two images built from `.forgej
 | Calling the tool (a command, D-Bus, a socket) | A test against a fake that behaves like the tool, behind a trait `core` owns | `crates/core` |
 | What the session does over time: kanata's state, the link, the window's orders | A test that starts the `Session` on core's fakes (its `fake` feature) and runs the UI thread itself | `crates/session/src/tests.rs` |
 | A feature, from start-up to quit, as a frontend shows it | A scenario: the headless frontend drives the session on the fakes of the session's `fake` feature | `crates/frontend-headless/tests/scenario` |
+| The words the user reads | A test of the `Message` in `crates/core/src/text/tests.rs` (English, placeholders, plurals); a translated language in a test binary of its own (`crates/core/tests/text_pt_br.rs`), since the locale is the process's | `crates/core` |
 | A bridge | Nothing beyond the session's and `core`'s tests while it only converts and forwards; if it holds logic, move the logic to the session or `core` | |
 | The UI | Run the app in the box and look; `qmllint` catches type and import errors | `crates/frontend-kde/qml` |
 
 No mocking libraries: write a fake that behaves like the real thing.
+
+## Text
+Every word the UI shows is a `Message` ([ADR 0011](adr/0011-user-facing-text-in-core.md), [glossary](glossary.md)). Adding one: a variant and its `tr`/`trn` arm in `crates/core/src/text/message.rs`, then `sh scripts/dev/box sh scripts/i18n/extract.sh` (it refreshes `po/kanata-gui.pot`, merges it into each `po/<lang>.po` and rewrites the KDE frontend's `words.rs`), then the translation in `po/pt_BR.po`. `scripts/check/i18n.sh` fails CI on a stale template, a translation that lost a placeholder or its mnemonic, a message without a context, a term spelled otherwise than the glossary, and words in QML or a sentence literal in Rust outside the text module (`// i18n: not shown, <why>` marks a literal that is not shown). The test binary of Portuguese compiles `po/pt_BR.po` with `msgfmt` and needs the locale `pt_BR.UTF-8`, which the image has.
+
+To see on screen what comes from the catalog, run the app in a pseudo-language, every message in accented letters between `⟦` and `⟧`; whatever shows without them is not from the catalog:
+
+```sh
+sh scripts/dev/box sh scripts/i18n/pseudo.sh
+sh scripts/dev/box env LANGUAGE=qps KANATA_GUI_LOCALEDIR=$PWD/target/pseudo-locale cargo run -p kanata-gui-kde
+```
+
+The toolbox passes none of the host's variables on, so `LANGUAGE` and `KANATA_GUI_LOCALEDIR` go through `env` inside it; glibc ignores `LANGUAGE` while the locale is `C` or `POSIX`. The app reads `<lang>/LC_MESSAGES/kanata-gui.mo` under `$KANATA_GUI_LOCALEDIR`, or under `/usr/share/kanata-gui/locale` where the package installs it (packaging is #101). `LANGUAGE=pt_BR` (through `env` too) shows Portuguese once `po/pt_BR.po` is compiled to a directory in the same layout (`msgfmt -o <dir>/pt_BR/LC_MESSAGES/kanata-gui.mo po/pt_BR.po`) and the host has the locale.
 
 ## Scenarios
 Every feature adds its scenario to `crates/frontend-headless/tests/scenario` before a frontend shows it: one test binary (`main.rs` and a module per area) in which the headless frontend, with no toolkit, drives the session from start-up to quit. Assert on typed values, never on string keys. A frontend that cannot do what a scenario does shows the session's contract is incomplete; fix the session.
