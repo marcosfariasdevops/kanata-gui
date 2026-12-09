@@ -98,8 +98,39 @@ pub struct ListedUnit {
     pub enabled: bool,
 }
 
+/// What a watch on a unit says after a wait.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Change {
+    /// The unit's properties changed since the last wait; what changed is read again with [`Systemd::properties`].
+    Changed,
+    /// Nothing happened within the time.
+    Quiet,
+    /// The watch is over (the bus went away): make a new one.
+    Ended,
+}
+
+/// The changes of one unit, as systemd announces them.
+pub trait UnitChanges: Send {
+    /// Waits up to `timeout` for a change. Changes that arrived meanwhile count as one.
+    fn wait(&self, timeout: std::time::Duration) -> Change;
+}
+
 /// systemd as the app uses it. [`dbus::DbusSystemd`] is the real one.
 pub trait Systemd {
+    /// Starts following a unit's properties, or `None` when this systemd cannot announce them (the caller reads on a
+    /// clock). A change between the unit being loaded and the watch starting is missed, so the caller reads
+    /// [`Systemd::properties`] once after this returns.
+    ///
+    /// # Errors
+    /// When systemd cannot be reached.
+    fn watch_unit(
+        &self,
+        _scope: Scope,
+        _unit: &str,
+    ) -> Result<Option<Box<dyn UnitChanges>>, SystemdError> {
+        Ok(None)
+    }
+
     /// `daemon-reload`.
     ///
     /// # Errors
@@ -137,6 +168,13 @@ pub trait Systemd {
 }
 
 impl<T: Systemd + ?Sized> Systemd for std::sync::Arc<T> {
+    fn watch_unit(
+        &self,
+        scope: Scope,
+        unit: &str,
+    ) -> Result<Option<Box<dyn UnitChanges>>, SystemdError> {
+        (**self).watch_unit(scope, unit)
+    }
     fn daemon_reload(&self, scope: Scope) -> Result<(), SystemdError> {
         (**self).daemon_reload(scope)
     }
@@ -162,6 +200,13 @@ impl<T: Systemd + ?Sized> Systemd for std::sync::Arc<T> {
 }
 
 impl<T: Systemd + ?Sized> Systemd for &T {
+    fn watch_unit(
+        &self,
+        scope: Scope,
+        unit: &str,
+    ) -> Result<Option<Box<dyn UnitChanges>>, SystemdError> {
+        (**self).watch_unit(scope, unit)
+    }
     fn daemon_reload(&self, scope: Scope) -> Result<(), SystemdError> {
         (**self).daemon_reload(scope)
     }

@@ -322,6 +322,21 @@ fn a_unit_that_fails_is_reported_with_its_journal() {
 }
 
 #[test]
+fn a_change_of_the_unit_is_read_when_systemd_announces_it_not_at_a_tick() {
+    let world = World::new(hold).running();
+    let mut parts = world.parts();
+    // no tick or safety read can see the change in time: only the watch can
+    parts.tick = Duration::from_secs(600);
+    parts.safety = Duration::from_secs(600);
+    let mut ui = Ui::start(parts);
+    ui.state("running", |s| s.unit == Unit::Running);
+    world
+        .systemd
+        .emergency_exit(kanata_gui_core::service::UNIT_NAME);
+    ui.state("stopped", |s| s.unit == Unit::Stopped);
+}
+
+#[test]
 fn a_lost_link_is_reported_and_comes_back() {
     let world = World::new(|conn| {
         conn.handshake();
