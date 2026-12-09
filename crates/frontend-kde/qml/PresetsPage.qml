@@ -1,6 +1,8 @@
 pragma ComponentBehavior: Bound
 
+import QtCore
 import QtQuick
+import QtQuick.Dialogs as Dialogs
 import QtQuick.Layouts
 import QtQuick.Controls as Controls
 import org.kde.kirigami as Kirigami
@@ -15,11 +17,25 @@ Kirigami.ScrollablePage {
     // the session's list and the answers to the page's commands
     readonly property PresetsModel presets: PresetsModel {
         onRefused: text => page.tell(text)
+        onTransferred: text => page.tell(text)
+        onImportClash: (path, suggested, text) => {
+            clashDialog.path = path;
+            clashDialog.subtitle = text;
+            clashField.text = suggested;
+            clashDialog.open();
+            clashField.selectAll();
+            clashField.forceActiveFocus();
+        }
         onConfirmSelect: (name, text) => {
             selectDialog.name = name;
             selectDialog.subtitle = text;
             selectDialog.open();
         }
+    }
+
+    // the path of a file the dialogs chose
+    function localPath(file: url): string {
+        return decodeURIComponent(file.toString().replace(/^file:\/\//, ""));
     }
 
     function tell(text: string) {
@@ -34,6 +50,12 @@ Kirigami.ScrollablePage {
             text: Words.newPreset
             icon.name: "list-add"
             onTriggered: page.presets.create()
+        },
+        Kirigami.Action {
+            objectName: "importPreset"
+            text: Words.importPreset
+            icon.name: "document-import"
+            onTriggered: importDialog.open()
         }
     ]
 
@@ -68,6 +90,8 @@ Kirigami.ScrollablePage {
             required property bool canDuplicate
             required property bool canRename
             required property bool canDelete
+            required property bool canExport
+            required property bool canExportJson
 
             width: ListView.view.width
             highlighted: row.selected
@@ -142,6 +166,23 @@ Kirigami.ScrollablePage {
                 Controls.ToolButton {
                     display: Controls.AbstractButton.IconOnly
                     action: Kirigami.Action {
+                        text: Words.exportPreset
+                        icon.name: "document-export"
+                        enabled: row.canExport
+                        onTriggered: {
+                            exportDialog.name = row.name;
+                            exportDialog.json = row.canExportJson;
+                            exportDialog.open();
+                        }
+                    }
+                    Controls.ToolTip.text: text
+                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                }
+
+                Controls.ToolButton {
+                    display: Controls.AbstractButton.IconOnly
+                    action: Kirigami.Action {
                         text: Words.renamePreset
                         icon.name: "edit-rename"
                         enabled: row.canRename
@@ -173,6 +214,76 @@ Kirigami.ScrollablePage {
                     Controls.ToolTip.text: text
                     Controls.ToolTip.visible: hovered
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                }
+            }
+        }
+    }
+
+    // the JSON file to make a preset of
+    Dialogs.FileDialog {
+        id: importDialog
+
+        title: Words.importTitle
+        fileMode: Dialogs.FileDialog.OpenFile
+        nameFilters: [Words.filterPresetFile]
+        onAccepted: page.presets.importFile(page.localPath(importDialog.selectedFile))
+    }
+
+    // where to write a preset: JSON for an app preset, or the config it generates; a text preset is only a config
+    Dialogs.FileDialog {
+        id: exportDialog
+
+        // the preset exported, and whether it can be written as JSON
+        property string name: ""
+        property bool json: true
+
+        title: Words.exportTitle
+        fileMode: Dialogs.FileDialog.SaveFile
+        nameFilters: exportDialog.json ? [Words.filterPresetFile, Words.filterKbdFile] : [Words.filterKbdFile]
+        currentFolder: StandardPaths.writableLocation(StandardPaths.DocumentsLocation)
+        onAccepted: {
+            let path = page.localPath(exportDialog.selectedFile);
+            // a name with no extension takes the one of the filter
+            if (!/\.[^/.]+$/.test(path)) {
+                path += "." + (exportDialog.json ? "json" : "kbd");
+            }
+            page.presets.exportTo(exportDialog.name, path);
+        }
+    }
+
+    // the name of the file to import is another preset's
+    KirigamiDialogs.PromptDialog {
+        id: clashDialog
+
+        // the file
+        property string path: ""
+
+        title: Words.importClashTitle
+        standardButtons: KirigamiDialogs.PromptDialog.Cancel
+        customFooterActions: [
+            Kirigami.Action {
+                objectName: "importConfirmed"
+                text: Words.importButton
+                icon.name: "document-import"
+                enabled: clashField.text !== ""
+                onTriggered: {
+                    clashDialog.close();
+                    page.presets.importAs(clashDialog.path, clashField.text);
+                }
+            }
+        ]
+
+        Kirigami.FormLayout {
+            Controls.TextField {
+                id: clashField
+
+                Kirigami.FormData.label: Words.labelPresetName
+                Accessible.name: Words.labelPresetName
+                onAccepted: {
+                    if (text !== "") {
+                        clashDialog.close();
+                        page.presets.importAs(clashDialog.path, text);
+                    }
                 }
             }
         }

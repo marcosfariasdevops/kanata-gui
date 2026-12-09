@@ -10,9 +10,11 @@
 )]
 
 use core::pin::Pin;
+use std::path::PathBuf;
 
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QByteArray, QHash, QHashPair_i32_QByteArray, QModelIndex, QString, QVariant};
+use kanata_gui_core::store::Kind;
 use kanata_gui_core::text::Message;
 use kanata_gui_session::{Event, PresetList, Session};
 
@@ -23,7 +25,7 @@ use crate::text::qt;
 const USER_ROLE: i32 = 0x0100;
 
 /// The role names the QML delegate reads, in role order.
-const ROLES: [&str; 8] = [
+const ROLES: [&str; 10] = [
     "name",
     "active",
     "selected",
@@ -32,6 +34,8 @@ const ROLES: [&str; 8] = [
     "canDuplicate",
     "canRename",
     "canDelete",
+    "canExport",
+    "canExportJson",
 ];
 
 #[cxx_qt::bridge]
@@ -67,6 +71,20 @@ mod ffi {
         #[qsignal]
         fn confirm_select(self: Pin<&mut PresetsModel>, name: &QString, text: &QString);
 
+        /// A file was imported or a preset exported; `text` says which.
+        #[qsignal]
+        fn transferred(self: Pin<&mut PresetsModel>, text: &QString);
+
+        /// The file at `path` would be a preset named like another: ask for another name, `suggested` being a free one, with
+        /// `text` as the question.
+        #[qsignal]
+        fn import_clash(
+            self: Pin<&mut PresetsModel>,
+            path: &QString,
+            suggested: &QString,
+            text: &QString,
+        );
+
         /// Show the preset `name`.
         #[qinvokable]
         fn select(self: Pin<&mut PresetsModel>, name: &QString);
@@ -90,6 +108,18 @@ mod ffi {
         /// Delete the preset `name`.
         #[qinvokable]
         fn remove(self: Pin<&mut PresetsModel>, name: &QString);
+
+        /// Make a preset of the JSON file at `path`, named after the file.
+        #[qinvokable]
+        fn import_file(self: Pin<&mut PresetsModel>, path: &QString);
+
+        /// Make a preset of the file at `path`, named `name`.
+        #[qinvokable]
+        fn import_as(self: Pin<&mut PresetsModel>, path: &QString, name: &QString);
+
+        /// Write the preset `name` to the file at `path`.
+        #[qinvokable]
+        fn export_to(self: Pin<&mut PresetsModel>, name: &QString, path: &QString);
 
         /// The question before `name` is deleted.
         #[qinvokable]
@@ -160,6 +190,21 @@ impl ffi::PresetsModel {
         hub::with(|session| session.delete_preset(name));
     }
 
+    fn import_file(self: Pin<&mut Self>, path: &QString) {
+        let path = PathBuf::from(path.to_string());
+        hub::with(|session| session.import_preset(path));
+    }
+
+    fn import_as(self: Pin<&mut Self>, path: &QString, name: &QString) {
+        let (path, name) = (PathBuf::from(path.to_string()), name.to_string());
+        hub::with(|session| session.import_preset_as(path, name));
+    }
+
+    fn export_to(self: Pin<&mut Self>, name: &QString, path: &QString) {
+        let (name, path) = (name.to_string(), PathBuf::from(path.to_string()));
+        hub::with(|session| session.export_preset(name, path));
+    }
+
     fn delete_question(&self, name: &QString) -> QString {
         words(&Message::DeleteQuestion {
             name: name.to_string(),
@@ -184,6 +229,8 @@ impl ffi::PresetsModel {
             5 => QVariant::from(&list.may_duplicate(name).is_ok()),
             6 => QVariant::from(&list.may_rename(name).is_ok()),
             7 => QVariant::from(&list.may_delete(name).is_ok()),
+            8 => QVariant::from(&list.may_duplicate(name).is_ok()),
+            9 => QVariant::from(&(item.kind == Kind::App && list.may_duplicate(name).is_ok())),
             _ => QVariant::default(),
         }
     }
@@ -221,6 +268,20 @@ impl ffi::PresetsModel {
                 self.confirm_select(&QString::from(note.name.as_str()), &text);
             }
             Event::PresetRefused(refusal) => self.refused(&words(&refusal.message())),
+            Event::PresetImported(name) => {
+                self.transferred(&words(&Message::PresetImported { name }))
+            }
+            Event::PresetExported { name, path } => {
+                self.transferred(&words(&Message::PresetExported {
+                    name,
+                    path: path.display().to_string(),
+                }))
+            }
+            Event::ImportClash(clash) => self.import_clash(
+                &QString::from(clash.path.to_string_lossy().as_ref()),
+                &QString::from(clash.suggested.as_str()),
+                &words(&clash.message()),
+            ),
             _ => {}
         }
     }
@@ -232,7 +293,12 @@ impl cxx_qt::Initialize for ffi::PresetsModel {
         hub::listen(move |event| {
             if !matches!(
                 event,
-                Event::Presets(_) | Event::ConfirmSelect(_) | Event::PresetRefused(_)
+                Event::Presets(_)
+                    | Event::ConfirmSelect(_)
+                    | Event::PresetRefused(_)
+                    | Event::PresetImported(_)
+                    | Event::PresetExported { .. }
+                    | Event::ImportClash(_)
             ) {
                 return true;
             }

@@ -25,6 +25,7 @@ pub mod settings;
 pub mod setup;
 pub mod store;
 pub mod text;
+pub mod transfer;
 pub mod xkb;
 
 /// The app's identity, the same in every frontend; each frontend adds its own app id (ADR 0009).

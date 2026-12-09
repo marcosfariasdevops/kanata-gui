@@ -8,10 +8,15 @@
 //! While a change runs on trial (ADR 0012) the list is `locked`: nothing is selected, renamed or deleted, since Keep
 //! saves the preset the change was made in and a revert puts the active one back by name.
 
+use std::fs;
+use std::path::Path;
+
+use crate::kbd;
 use crate::layout::LayoutId;
 use crate::preset::Preset;
 use crate::store::{self, Kind, Loaded, MAX_NAME_BYTES, Status, Store};
 use crate::text::Message;
+use crate::transfer::{self, Format, ImportError};
 
 /// One preset of the list.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -60,6 +65,14 @@ pub enum Refusal {
     Locked,
     /// The store failed; the system's own message.
     Store(String),
+    /// The file to import is larger than a preset can be.
+    ImportTooBig,
+    /// The file to import was made by a newer app: its schema number.
+    ImportTooNew(u64),
+    /// The file to import is not a preset the app can use; why.
+    ImportInvalid(String),
+    /// A text preset exports only as a .kbd.
+    ExportKind(String),
 }
 
 impl Refusal {
@@ -77,6 +90,23 @@ impl Refusal {
             Self::Store(detail) => Message::StoreFailed {
                 detail: detail.clone(),
             },
+            Self::ImportTooBig => Message::ImportTooBig,
+            Self::ImportTooNew(found) => Message::ImportTooNew {
+                found: found.to_string(),
+            },
+            Self::ImportInvalid(reason) => Message::ImportInvalid {
+                reason: reason.clone(),
+            },
+            Self::ExportKind(name) => Message::ExportKind { name: name.clone() },
+        }
+    }
+
+    fn of_import(e: ImportError) -> Self {
+        match e {
+            ImportError::TooBig => Self::ImportTooBig,
+            ImportError::TooNew(found) => Self::ImportTooNew(found),
+            ImportError::Invalid(why) => Self::ImportInvalid(why),
+            ImportError::Io(detail) => Self::Store(detail),
         }
     }
 
@@ -294,6 +324,68 @@ pub fn rename(store: &Store, list: &List, from: &str, to: &str) -> Result<(), Re
         return Err(Refusal::Taken(to.to_owned()));
     }
     store.rename(from, to).map_err(Refusal::of)
+}
+
+/// What importing a file did (#30).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Imported {
+    /// The file is a preset of this name now.
+    Done(String),
+    /// The name the file would take is another preset's, and nothing was saved: ask for another, `suggested` being the
+    /// first free one.
+    Clash { name: String, suggested: String },
+}
+
+/// Imports the JSON preset at `path` as the preset `name`, or, with no name, as the file's own name ([`transfer::stem`], else
+/// `fallback`), which another preset may have: then it is a [`Imported::Clash`] and nothing is saved. A name given and taken
+/// is `Taken`. The file is checked as [`transfer::parse`] does. The list may grow while a change runs on trial, as it does
+/// for a new preset.
+///
+/// # Errors
+/// `ImportTooBig`, `ImportTooNew`, `ImportInvalid`, `InvalidName`, `Taken`, or `Store`.
+pub fn import(
+    store: &Store,
+    list: &List,
+    path: &Path,
+    name: Option<&str>,
+    fallback: &str,
+) -> Result<Imported, Refusal> {
+    let bytes = transfer::read(path).map_err(Refusal::of_import)?;
+    let preset = transfer::parse(&bytes).map_err(Refusal::of_import)?;
+    let name = match name {
+        Some(name) if list.get(name).is_some() => return Err(Refusal::Taken(name.to_owned())),
+        Some(name) => name.to_owned(),
+        None => {
+            let name = transfer::stem(path).unwrap_or_else(|| fallback.trim().to_owned());
+            if list.get(&name).is_some() {
+                let suggested = list.unique(&name);
+                return Ok(Imported::Clash { name, suggested });
+            }
+            name
+        }
+    };
+    store.save(&name, &preset).map_err(Refusal::of)?;
+    Ok(Imported::Done(name))
+}
+
+/// Writes the preset `name` to `dest`, as [`Format::of`] says: an app preset as JSON or as its generated .kbd, a text preset
+/// as its .kbd. The file is the stored one, not the unsaved changes of the window. An existing file is replaced.
+///
+/// # Errors
+/// `NotFound`, `InvalidName`, `Unusable` for a preset the app cannot read, `ExportKind` for a text preset to a JSON file, or
+/// `Store`.
+pub fn export(store: &Store, name: &str, dest: &Path) -> Result<(), Refusal> {
+    let bytes = match (store.load(name).map_err(Refusal::of)?, Format::of(dest)) {
+        (Loaded::App(preset), Format::Json) => {
+            transfer::to_json(&preset).map_err(|e| Refusal::Store(e.to_string()))?
+        }
+        (Loaded::App(preset), Format::Kbd) => kbd::generate(&preset)
+            .map_err(|e| Refusal::Store(e.to_string()))?
+            .into_bytes(),
+        (Loaded::Text(text), Format::Kbd) => text.into_bytes(),
+        (Loaded::Text(_), Format::Json) => return Err(Refusal::ExportKind(name.to_owned())),
+    };
+    fs::write(dest, bytes).map_err(|e| Refusal::Store(format!("{}: {e}", dest.display())))
 }
 
 /// Deletes `name`, which is neither the active preset nor the last one.

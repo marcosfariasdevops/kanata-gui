@@ -237,7 +237,10 @@ impl ffi::Kanata {
             | Event::Answered(_)
             | Event::Presets(_)
             | Event::ConfirmSelect(_)
-            | Event::PresetRefused(_) => {}
+            | Event::PresetRefused(_)
+            | Event::PresetImported(_)
+            | Event::ImportClash(_)
+            | Event::PresetExported { .. } => {}
         }
     }
 }

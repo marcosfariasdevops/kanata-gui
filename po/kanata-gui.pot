@@ -592,6 +592,87 @@ msgid "Keep or revert the last changes first."
 msgstr ""
 
 #: crates/core/src/text/message.rs
+msgctxt "@action:button choose a file to make a preset of"
+msgid "_Import…"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button write the preset to a file"
+msgid "E_xport…"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the dialog that picks the file to import"
+msgid "Import preset"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the dialog that picks where a preset is written"
+msgid "Export preset"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item file filter of the import and export dialogs: a preset"
+msgid "Preset (*.json)"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item file filter of the export dialog: kanata's config"
+msgid "kanata config (*.kbd)"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the name of an imported preset is already used"
+msgid "Name already used"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info an imported preset has another's name; {name} is that name"
+msgid "A preset named {name} already exists. Choose another name:"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button import the preset under the name typed"
+msgid "_Import"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status a preset was imported; {name} is its name"
+msgid "Imported {name}."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status preset exported; {name} is its name, {path} the file"
+msgid "Exported {name} to {path}."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why a file was not imported"
+msgid "The file is too large to be a preset."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why a file was not imported; {found} is its format"
+msgid "A newer app made this preset (format {found}); it cannot be imported."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why a file was not imported; {reason} says why"
+msgid "The file is not a preset this app can read: {reason}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why a preset was not exported; {name} is its name"
+msgid "{name} is a text preset: it exports only as a .kbd file."
+msgstr ""
+
+#: crates/core/src/text/message.rs
 msgctxt ""
 "@info the page of the presets while there is none; New preset is the page's "
 "button"

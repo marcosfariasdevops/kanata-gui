@@ -1,0 +1,125 @@
+use std::fs;
+
+use super::*;
+use crate::fsutil::testutil::TempDir;
+use crate::layout::LayoutId;
+use crate::preset::{Action, LayerId};
+
+fn busy() -> Preset {
+    let mut p = Preset::new(LayoutId::Iso);
+    p.layers[0].keys.insert(30, Action::Key { code: 31 });
+    p
+}
+
+#[test]
+fn an_exported_json_parses_to_an_equal_preset() {
+    let p = busy();
+    assert_eq!(parse(&to_json(&p).unwrap()).unwrap(), p);
+}
+
+#[test]
+fn an_unknown_schema_is_refused() {
+    let json = String::from_utf8(to_json(&busy()).unwrap()).unwrap();
+    let newer = json.replacen("\"schema\": 1", "\"schema\": 99", 1);
+    assert_eq!(parse(newer.as_bytes()), Err(ImportError::TooNew(99)));
+    let none = json.replacen("\"schema\": 1,", "", 1);
+    assert!(matches!(
+        parse(none.as_bytes()),
+        Err(ImportError::Invalid(_))
+    ));
+}
+
+#[test]
+fn malformed_files_are_refused() {
+    for bytes in [
+        &b""[..],
+        b"not json",
+        b"[]",
+        b"{\"schema\":1}",
+        b"{\"schema\":1,\"layout\":\"qwerty\",\"layers\":[]}",
+        b"\xff\xfe",
+        // an unknown field
+        b"{\"schema\":1,\"layout\":\"ansi\",\"layers\":[],\"x\":1}",
+    ] {
+        assert!(
+            matches!(parse(bytes), Err(ImportError::Invalid(_))),
+            "{bytes:?}"
+        );
+    }
+}
+
+#[test]
+fn a_preset_the_generator_refuses_is_refused() {
+    let mut none = busy();
+    none.layers.clear();
+    assert!(matches!(
+        parse(&to_json(&none).unwrap()),
+        Err(ImportError::Invalid(_))
+    ));
+    let mut dangling = busy();
+    dangling.layers[0]
+        .keys
+        .insert(2, Action::LayerSwitch { layer: LayerId(7) });
+    assert!(matches!(
+        parse(&to_json(&dangling).unwrap()),
+        Err(ImportError::Invalid(_))
+    ));
+    let mut off_layout = busy();
+    off_layout.layers[0].keys.insert(60000, Action::NoOp);
+    assert!(matches!(
+        parse(&to_json(&off_layout).unwrap()),
+        Err(ImportError::Invalid(_))
+    ));
+}
+
+#[test]
+fn a_deeply_nested_file_is_refused_not_a_crash() {
+    let deep = format!("{}{}", "[".repeat(100_000), "]".repeat(100_000));
+    assert!(matches!(
+        parse(deep.as_bytes()),
+        Err(ImportError::Invalid(_))
+    ));
+}
+
+#[test]
+fn a_file_over_the_limit_is_refused_before_it_is_parsed() {
+    let d = TempDir::new();
+    let big = d.path().join("big.json");
+    fs::write(&big, vec![b' '; MAX_BYTES + 1]).unwrap();
+    assert_eq!(read(&big), Err(ImportError::TooBig));
+    let bytes = vec![b' '; MAX_BYTES + 1];
+    assert_eq!(parse(&bytes), Err(ImportError::TooBig));
+    let edge = d.path().join("edge.json");
+    fs::write(&edge, vec![b' '; MAX_BYTES]).unwrap();
+    assert_eq!(read(&edge).unwrap().len(), MAX_BYTES);
+}
+
+#[test]
+fn only_a_regular_file_is_read() {
+    let d = TempDir::new();
+    assert!(matches!(read(d.path()), Err(ImportError::Invalid(_))));
+    assert!(matches!(
+        read(&d.path().join("gone.json")),
+        Err(ImportError::Io(_))
+    ));
+}
+
+#[test]
+fn the_format_comes_from_the_extension() {
+    assert_eq!(Format::of(Path::new("a.kbd")), Format::Kbd);
+    assert_eq!(Format::of(Path::new("a.KBD")), Format::Kbd);
+    assert_eq!(Format::of(Path::new("a.json")), Format::Json);
+    assert_eq!(Format::of(Path::new("a")), Format::Json);
+}
+
+#[test]
+fn the_name_is_the_file_name_without_its_extension_when_it_can_be_one() {
+    assert_eq!(stem(Path::new("/x/work.json")).as_deref(), Some("work"));
+    assert_eq!(
+        stem(Path::new("/x/my keys.v2.json")).as_deref(),
+        Some("my keys.v2")
+    );
+    assert_eq!(stem(Path::new("/x/.json")), None);
+    assert_eq!(stem(Path::new("/x/ .json")), None);
+    assert_eq!(stem(Path::new("/")), None);
+}

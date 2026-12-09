@@ -412,6 +412,29 @@ fn presets_page(window: &mut Window) {
     window.until("the active preset shown again", |e| {
         matches!(e, Event::Presets(l) if l.selected() == Some(active.as_str())).then_some(())
     });
+    // a preset imported from a file, then the same file again, whose name is taken: the page asks for another
+    let stem = format!("kanata-gui-smoke-import-{}", std::process::id());
+    let file = std::env::temp_dir().join(format!("{stem}.json"));
+    std::fs::write(
+        &file,
+        kanata_gui_core::transfer::to_json(&Preset::new(LayoutId::Ansi)).unwrap(),
+    )
+    .unwrap();
+    let again = file.clone();
+    window.app.session(|session| session.import_preset(again));
+    window.until("the imported preset", |e| {
+        matches!(e, Event::PresetImported(name) if *name == stem).then_some(())
+    });
+    window.until("the imported preset listed", |e| {
+        matches!(e, Event::Presets(l) if l.get(&stem).is_some()).then_some(())
+    });
+    let again = file.clone();
+    window.app.session(|session| session.import_preset(again));
+    window.until("the name clash", |e| {
+        matches!(e, Event::ImportClash(c) if c.suggested == format!("{stem} 2")).then_some(())
+    });
+    window.named("the presets page with an imported preset and the name question");
+    std::fs::remove_file(&file).unwrap();
     window.press("keyboard");
 }
 
