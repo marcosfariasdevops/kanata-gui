@@ -769,6 +769,103 @@ msgid "Choose a place outside the presets folder."
 msgstr "Escolha um local fora da pasta das predefinições."
 
 #: crates/core/src/text/message.rs
+msgctxt "@action:button turn a text preset into an app preset"
+msgid "_Convert to app preset…"
+msgstr "_Converter em predefinição do aplicativo…"
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the dialog that asks before a text preset is converted"
+msgid "Convert to app preset"
+msgstr "Converter em predefinição do aplicativo"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info the question before a text preset is converted; {name} is its name"
+msgid ""
+"Make an app preset from the text preset {name}? The text preset stays as it "
+"is. The app preset keeps only what the visual editor can hold: names of "
+"aliases, comments and the layout of the text are lost."
+msgstr ""
+"Criar uma predefinição do aplicativo a partir da predefinição de texto "
+"{name}? A predefinição de texto continua como está. A do aplicativo guarda "
+"só o que o editor visual comporta: nomes de aliases, comentários e a "
+"disposição do texto se perdem."
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button convert the text preset to an app preset"
+msgid "_Convert"
+msgstr "_Converter"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a text preset was converted; {from} is its name, {name} the new "
+"app preset's"
+msgid "Converted {from} to the app preset {name}."
+msgstr "{from} convertida na predefinição do aplicativo {name}."
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@title:window the dialog that says why a text preset cannot be converted"
+msgid "Cannot convert"
+msgstr "Não é possível converter"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info over the list of what blocks a conversion; {name} is the text preset"
+msgid ""
+"{name} cannot become an app preset: the visual editor has no place for what "
+"follows. Keep it as a text preset."
+msgstr ""
+"{name} não pode virar uma predefinição do aplicativo: o editor visual não "
+"comporta o que segue. Mantenha-a como predefinição de texto."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info one reason a text cannot be converted; {reason} is kanata's own message"
+msgid "kanata does not accept the text: {reason}"
+msgstr "O kanata não aceita o texto: {reason}"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info one reason a text cannot be converted; {form} is kanata's word for a "
+"part of a config"
+msgid "It has {form}, which an app preset cannot hold."
+msgstr "Tem {form}, que uma predefinição do aplicativo não comporta."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info one reason a text cannot be converted; {option} is kanata's name of a "
+"defcfg option"
+msgid "It sets the option {option}, which an app preset cannot hold."
+msgstr ""
+"Define a opção {option}, que uma predefinição do aplicativo não comporta."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info one reason a text cannot be converted; {key} is kanata's name of a key"
+msgid "It maps the key {key}, which the keyboard layout does not have."
+msgstr "Mapeia a tecla {key}, que o layout do teclado não tem."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info one reason a text cannot be converted; {what} is kanata's word for an "
+"action, {layer} a layer's name and {key} kanata's name of a key"
+msgid ""
+"It has {what} on the key {key} of the layer {layer}, which an app preset "
+"cannot hold."
+msgstr ""
+"Tem {what} na tecla {key} da camada {layer}, que uma predefinição do "
+"aplicativo não comporta."
+
+#: crates/core/src/text/message.rs
 msgctxt ""
 "@info the page of the presets while there is none; New preset is the page's "
 "button"
@@ -1012,7 +1109,8 @@ msgctxt ""
 "@info a line of the diagnostic report: the settings; {port} is a TCP port, "
 "{kanata} a file and {layout} a physical keyboard layout"
 msgid "Settings: port {port}, kanata {kanata}, keyboard layout {layout}"
-msgstr "Configurações: porta {port}, kanata {kanata}, layout do teclado {layout}"
+msgstr ""
+"Configurações: porta {port}, kanata {kanata}, layout do teclado {layout}"
 
 #: crates/core/src/text/message.rs
 #, rust-format
@@ -2273,7 +2371,9 @@ msgctxt "@info what a pressed key is picked as while kanata runs"
 msgid ""
 "While kanata runs it holds the keyboard: a key pressed here is what kanata "
 "sends for it, not the physical key."
-msgstr "Enquanto o kanata executa, ele segura o teclado: uma tecla pressionada aqui é o que o kanata envia por ela, não a tecla física."
+msgstr ""
+"Enquanto o kanata executa, ele segura o teclado: uma tecla pressionada aqui "
+"é o que o kanata envia por ela, não a tecla física."
 
 #: crates/core/src/text/message.rs
 msgctxt "@item:inlistbox an action: the key sends another key"
@@ -2576,7 +2676,9 @@ msgctxt ""
 msgid ""
 "kanata types it with the Ctrl+Shift+U input method, which the focused "
 "application must support. On Wayland it may not work at all."
-msgstr "kanata o digita pelo método de entrada Ctrl+Shift+U, que o aplicativo em foco precisa aceitar. No Wayland pode não funcionar."
+msgstr ""
+"kanata o digita pelo método de entrada Ctrl+Shift+U, que o aplicativo em "
+"foco precisa aceitar. No Wayland pode não funcionar."
 
 #: crates/core/src/text/message.rs
 msgctxt "@label:listbox which mouse button a key presses"
@@ -2664,7 +2766,8 @@ msgstr "Uma ação Unicode precisa de um caractere que possa ser digitado."
 msgctxt ""
 "@info:status why a start failed: a mouse interval or distance is out of range"
 msgid "A mouse interval is at least 1 ms and a distance is 1 to 30000."
-msgstr "O intervalo do mouse deve ser de pelo menos 1 ms e a distância de 1 a 30000."
+msgstr ""
+"O intervalo do mouse deve ser de pelo menos 1 ms e a distância de 1 a 30000."
 
 #: crates/core/src/text/message.rs
 msgctxt "@title:group the mouse wheel and pointer values of the preset"
@@ -2676,7 +2779,9 @@ msgctxt "@info what the mouse values of the preset are for"
 msgid ""
 "Each key that scrolls or moves the pointer uses these unless it has values "
 "of its own."
-msgstr "Cada tecla que rola ou move o ponteiro usa estes valores, salvo se tiver os seus."
+msgstr ""
+"Cada tecla que rola ou move o ponteiro usa estes valores, salvo se tiver os "
+"seus."
 
 #: crates/core/src/text/message.rs
 msgctxt "@info the active preset is a config written as text"

@@ -135,6 +135,16 @@ mod ffi {
             CONSTANT
         )]
         #[qproperty(QString, import_button, cxx_name = "importButton", READ, CONSTANT)]
+        #[qproperty(QString, convert_preset, cxx_name = "convertPreset", READ, CONSTANT)]
+        #[qproperty(QString, convert_title, cxx_name = "convertTitle", READ, CONSTANT)]
+        #[qproperty(QString, convert_button, cxx_name = "convertButton", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            convert_refused_title,
+            cxx_name = "convertRefusedTitle",
+            READ,
+            CONSTANT
+        )]
         #[qproperty(QString, start, cxx_name = "start", READ, CONSTANT)]
         #[qproperty(QString, restart, cxx_name = "restart", READ, CONSTANT)]
         #[qproperty(QString, stop, cxx_name = "stop", READ, CONSTANT)]
@@ -454,6 +464,10 @@ pub struct WordsRust {
     filter_kbd_file: QString,
     import_clash_title: QString,
     import_button: QString,
+    convert_preset: QString,
+    convert_title: QString,
+    convert_button: QString,
+    convert_refused_title: QString,
     start: QString,
     restart: QString,
     stop: QString,
@@ -604,6 +618,10 @@ impl Default for WordsRust {
             filter_kbd_file: say(&Message::FilterKbdFile),
             import_clash_title: say(&Message::ImportClashTitle),
             import_button: say(&Message::ImportButton),
+            convert_preset: say(&Message::ConvertPreset),
+            convert_title: say(&Message::ConvertTitle),
+            convert_button: say(&Message::ConvertButton),
+            convert_refused_title: say(&Message::ConvertRefusedTitle),
             start: say(&Message::Start),
             restart: say(&Message::Restart),
             stop: say(&Message::Stop),

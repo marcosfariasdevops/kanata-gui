@@ -99,6 +99,25 @@ fn the_presets() -> Vec<Message> {
         Message::ImportInclude,
         Message::ExportKind { name: s("work") },
         Message::ExportInStore,
+        Message::ConvertQuestion { name: s("work") },
+        Message::PresetConverted {
+            from: s("work"),
+            name: s("work 2"),
+        },
+        Message::ConvertRefusedIntro { name: s("work") },
+        Message::ConvertInvalid {
+            reason: s("unknown key"),
+        },
+        Message::ConvertForm { form: s("defseq") },
+        Message::ConvertOption {
+            option: s("sequence-timeout"),
+        },
+        Message::ConvertKey { key: s("kp5") },
+        Message::ConvertAction {
+            what: s("tap-dance"),
+            layer: s("nav"),
+            key: s("f"),
+        },
     ]
 }
 
