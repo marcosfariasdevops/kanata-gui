@@ -1,0 +1,40 @@
+#!/bin/sh
+# Extracts the translatable strings into the one template po/<name>.pot (ADR 0011): the messages of the shared code's text
+# module (xgettext --language=Rust, the constructors tr and trn). No QML is read: the pages show the shared code's messages.
+# Merges the new template into every po/<lang>.po that exists and drops the entries that left it. The template has no creation
+# date, so it only changes with the strings.
+# Run it in the dev box after adding or changing a string: sh scripts/dev/box sh scripts/i18n/extract.sh [outfile]
+# With an outfile, writes the template there and merges nothing (scripts/check/i18n.sh uses it). Without one, it also writes
+# the KDE frontend's Words bridge again (scripts/i18n/words.sh).
+set -eu
+cd "$(dirname "$0")/../.."
+name=$(sed -n 's/^name *= *"\(.*\)"$/\1/p' .standard.toml)
+out=${1:-po/$name.pot}
+mkdir -p "$(dirname "$out")"
+err=$(mktemp)
+trap 'rm -f "$err"' EXIT
+
+# why: the constructors of crates/core/src/text: tr(context, id) and trn(context, singular, plural, count)
+# a test's own messages (tests.rs) are not the app's
+find crates/core/src/text -name '*.rs' -not -name 'tests.rs' | LC_ALL=C sort | xargs xgettext \
+    --language=Rust --from-code=UTF-8 --add-location=file --sort-by-file --force-po \
+    --no-git --package-name="$name" --msgid-bugs-address=none --copyright-holder= \
+    -ktr:1c,2 -ktrn:1c,2,3 \
+    --files-from=- --output="$out" 2> "$err" || { cat "$err" >&2; exit 1; }
+# why: xgettext exits 0 on a warning and may leave the message out of the template
+if [ -s "$err" ]; then
+    cat "$err" >&2
+    echo "xgettext warned: fix the call above, or the message is missing from the template" >&2
+    exit 1
+fi
+# why: --msgid-bugs-address must not be empty (xgettext warns that it was not specified), and the template has none
+sed -i -e '/^"POT-Creation-Date:/d' -e 's/charset=CHARSET/charset=UTF-8/' -e 's/^"Report-Msgid-Bugs-To: none\\n"$/"Report-Msgid-Bugs-To: \\n"/' "$out"
+
+[ $# -eq 0 ] || exit 0
+sh scripts/i18n/words.sh
+for po in po/*.po; do
+    [ -e "$po" ] || continue
+    msgmerge --quiet --update --backup=none "$po" "$out"
+    # why: a message that left the template stays in the po as an obsolete entry (#~) unless it is dropped here
+    msgattrib --no-obsolete --output-file="$po" "$po"
+done

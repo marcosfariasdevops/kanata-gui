@@ -1,0 +1,19 @@
+use cxx_qt_build::{CxxQtBuilder, QmlModule};
+
+const QML_MODULE: &str = "dev.marcosfarias.kanatagui";
+
+fn main() {
+    CxxQtBuilder::new_qml_module(QmlModule::new(QML_MODULE).qml_files([
+        "qml/Main.qml",
+        "qml/KanataHeader.qml",
+        "qml/KeyboardPage.qml",
+    ]))
+    .file("src/kanata.rs")
+    .file("src/identity.rs")
+    .file("src/words.rs")
+    .file("src/platform.rs")
+    .cpp_file("src/platform.cpp")
+    .qt_module("Widgets")
+    .qt_module("QuickControls2")
+    .build();
+}

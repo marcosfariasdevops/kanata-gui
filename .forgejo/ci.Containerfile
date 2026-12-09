@@ -1,0 +1,44 @@
+# why: one file, one stage per image (ADR 0008), so the CI jobs and the dev toolbox (scripts/dev/box) run the same tools:
+# - base: no Qt, no KDE and no GTK. The shared crates and the headless frontend build and are tested here, and every check that needs
+#   no toolkit runs here, so the image itself holds the frontend boundary.
+# - kde: base with Qt and Kirigami, where the KDE frontend's job runs. A new frontend is a stage FROM base.
+# - box: the last stage, built from every frontend's stage, the dev toolbox's; it keeps running everything.
+# scripts/ci/image.sh builds each on the runner's host under the tag .forgejo/workflows/ci.yml names for it
+# (localhost/kanata-gui-ci-<stage>:<n>, the box localhost/kanata-gui-ci:<n>); bump <n> in ci.yml with any change here.
+# standard:begin base
+FROM registry.fedoraproject.org/fedora-toolbox:45 AS base
+RUN dnf install -y --setopt=install_weak_deps=False git gitleaks && dnf clean all
+# standard:end base
+RUN dnf install -y --setopt=install_weak_deps=False rust cargo clippy rustfmt gcc mold && dnf clean all
+# why: sccache, the compiler cache CI's jobs share on the runner's cache volume (RUSTC_WRAPPER in .forgejo/workflows/ci.yml): it keys
+# on the content of the sources and compiler flags, so two pull requests' runs reuse each other's crates without sharing a target dir.
+# The dev box does not use it
+RUN dnf install -y --setopt=install_weak_deps=False sccache && dnf clean all
+# kanata at the tag third_party/kanata pins (docs/kanata.md), for the tests that run the real binary. Default features,
+# so the TCP server is in and cmd is not.
+RUN git clone -q --depth 1 --branch v1.12.0 https://github.com/jtroo/kanata /tmp/kanata \
+ && CARGO_HOME=/tmp/cargo cargo install -q --locked --root /usr/local --path /tmp/kanata \
+ && rm -rf /tmp/kanata /tmp/cargo /usr/local/.crates.toml /usr/local/.crates2.json
+# why: the text catalog's tools (xgettext, msgfmt, msgmerge, msgfilter: scripts/i18n and scripts/check/i18n.sh, ADR 0011), Python for
+# the check, and Portuguese's locale so the pt_BR test can setlocale; gettext-rs reads the catalog through glibc's own libintl
+RUN dnf install -y --setopt=install_weak_deps=False gettext python3 perl-interpreter glibc-langpack-pt && dnf clean all
+# why: the key labels (ADR 0005, #56): core's xkbcommon crate links libxkbcommon through pkg-config and compiles keymaps from
+# xkeyboard-config's data, so the base image, where core is built and tested, has both
+RUN dnf install -y --setopt=install_weak_deps=False libxkbcommon-devel xkeyboard-config && dnf clean all
+# why: the lints of the install layout (scripts/check/install.sh, #58): desktop-file-validate, appstreamcli, and udevadm verify and
+# systemd-sysusers for the udev rule and the sysusers entry of ADR 0014 (systemd-udev brings systemd, which replaces the image's
+# standalone sysusers)
+RUN dnf install -y --setopt=install_weak_deps=False desktop-file-utils appstream systemd-udev && dnf clean all
+
+FROM base AS kde
+# standard:begin rust-kirigami
+RUN dnf install -y --setopt=install_weak_deps=False gcc-c++ \
+      qt6-qtbase-devel qt6-qtdeclarative-devel kf6-kirigami-devel kf6-qqc2-desktop-style mesa-dri-drivers \
+ && dnf clean all
+# standard:end rust-kirigami
+# Qt Widgets comes with qt6-qtbase-devel; Plasma's platform theme draws the KDE frontend's QApplication in the
+# org.kde.desktop style when the box runs on a Plasma session (ADR 0008).
+RUN dnf install -y --setopt=install_weak_deps=False plasma-integration qt6-qtwayland && dnf clean all
+
+# why: the dev toolbox, built from every frontend's stage: each new frontend's toolkit is installed here too
+FROM kde AS box

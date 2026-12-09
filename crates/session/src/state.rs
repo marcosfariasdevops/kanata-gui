@@ -1,0 +1,354 @@
+//! What the session tells the frontend.
+
+use std::sync::Arc;
+
+use kanata_gui_core::activate::{self, Activated};
+use kanata_gui_core::kanata::locate::Located;
+use kanata_gui_core::service::{FailReason, ServiceError, Status, SystemdError};
+use kanata_gui_core::settings::{Problem, Settings, WindowState};
+use kanata_gui_core::text::{self, Message};
+
+/// kanata's unit, as the last poll found it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unit {
+    /// Not polled yet.
+    Unknown,
+    /// systemd could not be asked.
+    Unreachable(SystemdError),
+    /// There is no unit file loaded: kanata was never started from the app.
+    NotInstalled,
+    /// The unit file is loaded but systemd cannot use it, or it is masked.
+    Broken {
+        load_state: String,
+    },
+    /// Starting, or waiting to be restarted after a failure.
+    Starting,
+    Running,
+    Stopping,
+    /// Not running, and not failed: never started, stopped, or ended by the emergency exit.
+    Stopped,
+    /// The unit failed.
+    Failed {
+        /// Why, from systemd's `Result`.
+        reason: FailReason,
+        /// systemd stopped retrying.
+        start_limit_hit: bool,
+        /// The last journal lines, read when the unit failed.
+        journal: Vec<String>,
+    },
+}
+
+impl Unit {
+    pub(crate) fn from_status(status: Status, journal: Vec<String>) -> Self {
+        match status {
+            Status::NotInstalled => Self::NotInstalled,
+            Status::Broken { load_state } => Self::Broken { load_state },
+            Status::Starting => Self::Starting,
+            Status::Running => Self::Running,
+            Status::Stopping => Self::Stopping,
+            Status::Stopped => Self::Stopped,
+            Status::Failed {
+                reason,
+                start_limit_hit,
+            } => Self::Failed {
+                reason,
+                start_limit_hit,
+                journal,
+            },
+        }
+    }
+
+    /// What the user reads of the unit's state.
+    #[must_use]
+    pub const fn message(&self) -> Message {
+        match self {
+            Self::Unknown => Message::UnitUnknown,
+            Self::Unreachable(_) => Message::UnitUnreachable,
+            Self::NotInstalled => Message::UnitNotInstalled,
+            Self::Broken { .. } => Message::UnitBroken,
+            Self::Starting => Message::UnitStarting,
+            Self::Running => Message::UnitRunning,
+            Self::Stopping => Message::UnitStopping,
+            Self::Stopped => Message::UnitStopped,
+            Self::Failed { .. } => Message::UnitFailed,
+        }
+    }
+
+    /// kanata runs or is about to: a link to it is worth making, and quitting leaves it running.
+    #[must_use]
+    pub const fn is_up(&self) -> bool {
+        matches!(self, Self::Running | Self::Starting)
+    }
+}
+
+/// The app's TCP link to kanata.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Link {
+    /// No link: kanata does not run, or a start or stop is under way.
+    Off,
+    /// Trying to reach kanata.
+    Connecting,
+    /// kanata answered and its version is supported.
+    Connected { version: String },
+    /// The connection was lost; the link is trying again.
+    Lost,
+    /// What answers on the port is not a kanata the app supports: an older kanata, or another program.
+    Foreign {
+        /// The version it reported, if it reported one.
+        version: Option<String>,
+    },
+}
+
+impl Link {
+    /// What the user reads of the link.
+    #[must_use]
+    pub fn message(&self) -> Message {
+        match self {
+            Self::Off => Message::LinkOff,
+            Self::Connecting => Message::LinkConnecting,
+            Self::Connected { version } => Message::LinkConnected {
+                version: version.clone(),
+            },
+            Self::Lost => Message::LinkLost,
+            Self::Foreign {
+                version: Some(version),
+            } => Message::LinkTooOld {
+                version: version.clone(),
+            },
+            Self::Foreign { version: None } => Message::LinkForeign,
+        }
+    }
+}
+
+/// kanata's state: the unit and the link as one, so a frontend never combines them itself.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KanataState {
+    pub unit: Unit,
+    pub link: Link,
+    /// The active layer, while connected.
+    pub layer: Option<String>,
+    /// A start or a stop runs: the frontend offers neither until it ends.
+    pub busy: bool,
+}
+
+/// What the frontend offers for kanata now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Offer {
+    pub start: bool,
+    /// A start restarts kanata, which runs or is about to: the frontend calls it Restart.
+    pub restarts: bool,
+    pub stop: bool,
+}
+
+impl KanataState {
+    /// What a frontend offers in this state.
+    #[must_use]
+    pub const fn offer(&self) -> Offer {
+        let idle = !self.busy;
+        let up = matches!(self.unit, Unit::Running | Unit::Starting | Unit::Stopping);
+        Offer {
+            start: idle,
+            restarts: up,
+            stop: idle && up,
+        }
+    }
+
+    /// Whether quitting now may leave kanata running: it is up, a start or stop runs, or its state is not known.
+    #[must_use]
+    pub const fn quit_leaves_kanata(&self) -> bool {
+        self.busy
+            || matches!(
+                self.unit,
+                Unit::Running
+                    | Unit::Starting
+                    | Unit::Stopping
+                    | Unit::Unknown
+                    | Unit::Unreachable(_)
+            )
+    }
+}
+
+/// What the frontend says of kanata's state, finished by its messages, so every frontend says the same.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KanataWords {
+    pub unit: Message,
+    pub link: Message,
+    /// Why the unit failed or cannot be reached, when it did.
+    pub failure: Option<Message>,
+    /// The heading over the journal's lines.
+    pub journal_title: Message,
+    /// The last journal lines, read when the unit failed: what the system wrote, shown as it is.
+    pub journal: Vec<String>,
+    /// The active layer's name, or the words for there being none.
+    pub layer: Message,
+}
+
+impl KanataState {
+    /// The words for this state.
+    #[must_use]
+    pub fn words(&self) -> KanataWords {
+        let (failure, journal) = match &self.unit {
+            Unit::Failed {
+                reason, journal, ..
+            } => (Some(reason.message()), journal.clone()),
+            Unit::Unreachable(e) => (
+                Some(Message::SystemdUnreachable {
+                    detail: e.to_string(),
+                }),
+                Vec::new(),
+            ),
+            _ => (None, Vec::new()),
+        };
+        KanataWords {
+            unit: self.unit.message(),
+            link: self.link.message(),
+            failure,
+            journal_title: Message::JournalTitle {
+                count: u32::try_from(journal.len()).unwrap_or(u32::MAX),
+            },
+            journal,
+            layer: self
+                .layer
+                .clone()
+                .map_or(Message::NoLayer, |name| Message::LayerName { name }),
+        }
+    }
+}
+
+impl Default for KanataState {
+    fn default() -> Self {
+        Self {
+            unit: Unit::Unknown,
+            link: Link::Off,
+            layer: None,
+            busy: false,
+        }
+    }
+}
+
+/// Why a start failed.
+#[derive(Clone, Debug)]
+pub enum StartError {
+    /// No usable kanata binary: what the search found instead.
+    NoKanata(Located),
+    /// The activation failed; see [`activate::Error`] for what was left as it was.
+    Activate(Arc<activate::Error>),
+    /// The start's thread ended without an answer.
+    Interrupted,
+}
+
+impl StartError {
+    /// What the user reads.
+    #[must_use]
+    pub fn message(&self) -> Message {
+        match self {
+            Self::NoKanata(Located::NotFound { .. }) => Message::KanataNotFound,
+            Self::NoKanata(Located::Found { path, .. }) => Message::KanataNoTcpServer {
+                path: path.display().to_string(),
+            },
+            Self::NoKanata(Located::TooOld {
+                path,
+                version,
+                minimum,
+            }) => Message::KanataTooOld {
+                path: path.display().to_string(),
+                version: version.to_string(),
+                minimum: minimum.to_string(),
+            },
+            Self::NoKanata(Located::Broken { path, reason }) => Message::KanataBroken {
+                path: path.display().to_string(),
+                reason: reason.clone(),
+            },
+            Self::Activate(e) => e.message(),
+            Self::Interrupted => Message::StartInterrupted,
+        }
+    }
+}
+
+// why: for a log; what the user reads is `StartError::message`
+impl std::fmt::Display for StartError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&text::english(&self.message()))
+    }
+}
+
+/// Why a stop failed.
+#[derive(Clone, Debug)]
+pub enum StopError {
+    Service(Arc<ServiceError>),
+    /// The stop's thread ended without an answer.
+    Interrupted,
+}
+
+impl StopError {
+    /// What the user reads.
+    #[must_use]
+    pub fn message(&self) -> Message {
+        match self {
+            Self::Service(e) => e.message(),
+            Self::Interrupted => Message::StopInterrupted,
+        }
+    }
+}
+
+// why: as for StartError
+impl std::fmt::Display for StopError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&text::english(&self.message()))
+    }
+}
+
+/// What the frontend is told to do with its window.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Order {
+    /// Give the window this size and maximized state before it shows; sent once at start-up, before the first
+    /// [`Order::Show`], when the frontend keeps a window ([`crate::Dirs::window`]). A size of `None` is the frontend's own.
+    Restore(WindowState),
+    Show,
+    /// Ask before quitting, saying why.
+    ConfirmQuit(QuitNote),
+    /// Quit the app with `code`.
+    Quit {
+        code: i32,
+    },
+}
+
+/// What the Quit question tells the user.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum QuitNote {
+    /// kanata is a user unit: it keeps remapping the keyboard after the app quits.
+    KanataKeepsRunning,
+    /// A start or stop runs, or kanata's state is not known: it may keep running after the app quits.
+    KanataMayKeepRunning,
+}
+
+impl QuitNote {
+    /// What the Quit question says.
+    #[must_use]
+    pub const fn message(self) -> Message {
+        match self {
+            Self::KanataKeepsRunning => Message::QuitKeepsRunning,
+            Self::KanataMayKeepRunning => Message::QuitMayKeepRunning,
+        }
+    }
+}
+
+/// What the session tells the frontend.
+#[derive(Clone, Debug)]
+pub enum Event {
+    /// kanata's state, whenever any of it changes.
+    Kanata(KanataState),
+    /// A start ended: kanata runs the preset, or why not.
+    Started(Result<Activated, StartError>),
+    /// A stop ended.
+    Stopped(Result<(), StopError>),
+    Window(Order),
+    /// The settings: once at start-up, after kanata's state, and after each change.
+    Settings(Settings),
+    /// A settings or state file cannot be trusted, or could not be written; the file's path is in the problem. Sent
+    /// at start-up for a file that cannot be trusted, and after a change or a start whose write failed.
+    SettingsProblem(Problem),
+    /// The active keyboard layout and what its keys type: once at start-up, after the settings, and whenever the
+    /// source's answer changes. The source is [`crate::Source::Fallback`] when none answered.
+    Layout(Box<crate::Layout>),
+}

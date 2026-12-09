@@ -1,13 +1,26 @@
-[package]
-name = "kanata-gui"
-version = "0.0.0"
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+
+[workspace.package]
 edition = "2024"
-description = "KDE (Kirigami) GUI for kanata"
+license = "GPL-3.0-or-later"
 publish = false
 
-[dependencies]
+[workspace.dependencies]
+cxx = "1.0"
 cxx-qt = "0.10"
 cxx-qt-lib = { version = "0.10", features = ["qt_gui", "qt_qml"] }
-
-[build-dependencies]
 cxx-qt-build = "0.10"
+cxx-qt-lib-extras = "0.10"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "1"
+
+# why: the full standard clippy set plus pedantic; scripts/check/rust.sh turns every warning into an error
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "warn"

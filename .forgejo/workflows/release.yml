@@ -1,0 +1,392 @@
+name: release
+
+# A v* tag (scripts/release/tag.sh) checks the tagged commit, builds every package, tries each in a clean container and
+# attaches them to the tag's Forgejo release, and to the GitHub mirror's when VCS_URL is set. Nothing is uploaded unless the check, every try and the second build of the shared package (reproduce) passed.
+on:
+  push:
+    tags: ['v*']
+
+env:
+  CI_COMMIT_TAG: ${{ github.ref_name }}
+
+jobs:
+  # why: the tag is on master, but nothing has run the gate on that commit as a whole (see ci.yml); a failing check stops the release.
+  # As in ci.yml, the shared crates are checked in the base image and each frontend in its own (check-kde)
+  check:
+    runs-on: light
+    timeout-minutes: 30
+    container:
+      # why: ci.yml's check job's image (keep the tag in step with ci.yml)
+      image: localhost/kanata-gui-ci-base:5
+    env:
+      CARGO_HOME: /ci-cache/cargo-home
+      # why: a release does not share the pull requests' target dir, so it does not race a run that holds it. Under another name, as the
+      # runner's runner.envs CARGO_TARGET_DIR wins over a job's env:; the rust step exports it
+      JOB_TARGET_DIR: /ci-cache/target/kanata-gui-release
+    steps:
+      # why: the first step, before anything runs: the tag name goes into package files (one is sourced as shell), and a git tag name
+      # may hold $(...), quotes or ;. Only 1.2.3, 1.2.3-alpha.1 and 1.2.3-beta.1 release (scripts/release/version.sh checks it again)
+      - name: tag
+        run: |
+          printf '%s\n' "$CI_COMMIT_TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta)\.[0-9]+)?$' || { echo "not a release tag: $CI_COMMIT_TAG" >&2; exit 1; }
+      - name: checkout
+        # why: the job token goes to git as a header in the environment, never in an argument (readable in /proc/<pid>/cmdline) or in .git/config, so the scripts a run executes do not hold it
+        env:
+          JOB_TOKEN: ${{ github.token }}
+        run: |
+          server='${{ github.server_url }}'
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader
+          GIT_CONFIG_VALUE_0="Authorization: basic $(printf 'ci:%s' "$JOB_TOKEN" | base64 -w0)"
+          export GIT_CONFIG_VALUE_0
+          git init -q .
+          git remote add origin "${server}/${{ github.repository }}.git"
+          git fetch -q --tags origin '+refs/heads/*:refs/remotes/origin/*'
+          git checkout -q --detach '${{ github.sha }}'
+      # why: a v* tag pushed from any commit would build and publish it, so the tagged commit must be on master
+      - name: tag-on-master
+        run: git merge-base --is-ancestor '${{ github.sha }}' origin/master || { echo "release tags must point at a commit on master"; exit 1; }
+      # why: the core tests compare against upstream kanata pinned there (docs/kanata.md)
+      - name: submodules
+        run: git submodule update --init --depth 1 third_party/kanata
+      - name: rust
+        run: |
+          export CARGO_TARGET_DIR="$JOB_TARGET_DIR"
+          echo "CARGO_TARGET_DIR=$CARGO_TARGET_DIR"
+          flock "$CARGO_TARGET_DIR.lock" sh scripts/check/rust.sh shared
+      - name: docs
+        run: sh scripts/check/docs.sh
+      - name: i18n
+        run: sh scripts/check/i18n.sh
+
+  check-kde:
+    runs-on: light
+    timeout-minutes: 30
+    container:
+      # why: ci.yml's kde job's image (keep the tag in step with ci.yml)
+      image: localhost/kanata-gui-ci-kde:5
+    env:
+      CARGO_HOME: /ci-cache/cargo-home
+      JOB_TARGET_DIR: /ci-cache/target/kanata-gui-release
+    steps:
+      - name: checkout
+        # why: the job token goes to git as a header in the environment, never in an argument (readable in /proc/<pid>/cmdline) or in .git/config, so the scripts a run executes do not hold it
+        env:
+          JOB_TOKEN: ${{ github.token }}
+        run: |
+          server='${{ github.server_url }}'
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader
+          GIT_CONFIG_VALUE_0="Authorization: basic $(printf 'ci:%s' "$JOB_TOKEN" | base64 -w0)"
+          export GIT_CONFIG_VALUE_0
+          git init -q .
+          git remote add origin "${server}/${{ github.repository }}.git"
+          git fetch -q --tags origin '+refs/heads/*:refs/remotes/origin/*'
+          git checkout -q --detach '${{ github.sha }}'
+      - name: submodules
+        run: git submodule update --init --depth 1 third_party/kanata
+      - name: rust
+        run: |
+          export CARGO_TARGET_DIR="$JOB_TARGET_DIR"
+          echo "CARGO_TARGET_DIR=$CARGO_TARGET_DIR"
+          # why: the check job's rust step shares the target dir; the lock keeps the two from running each other's builds
+          flock "$CARGO_TARGET_DIR.lock" sh scripts/check/rust.sh kde
+
+  # why: the SBOM needs cargo-cyclonedx, which the CI image must hold (the distro images do not); the files go to the cache volume like
+  # the packages, and the upload job publishes them with the packages
+  sbom:
+    needs: check
+    runs-on: light
+    timeout-minutes: 15
+    container:
+      # why: ci.yml's check job's image (keep the tag in step with ci.yml)
+      image: localhost/kanata-gui-ci-base:5
+    env:
+      CARGO_HOME: /ci-cache/cargo-home
+      SBOM_DIR: /ci-cache/package/${{ github.event.repository.name }}/sbom/dist
+    steps:
+      - name: checkout
+        # why: the job token goes to git as a header in the environment, never in an argument (readable in /proc/<pid>/cmdline) or in .git/config, so the scripts a run executes do not hold it
+        env:
+          JOB_TOKEN: ${{ github.token }}
+        run: |
+          server='${{ github.server_url }}'
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader
+          GIT_CONFIG_VALUE_0="Authorization: basic $(printf 'ci:%s' "$JOB_TOKEN" | base64 -w0)"
+          export GIT_CONFIG_VALUE_0
+          git init -q .
+          git remote add origin "${server}/${{ github.repository }}.git"
+          git fetch -q --tags origin '+refs/heads/*:refs/remotes/origin/*'
+          git checkout -q --detach '${{ github.sha }}'
+      - name: submodules
+        run: git submodule update --init --depth 1 third_party/kanata
+      - name: sbom
+        run: |
+          rm -rf "$SBOM_DIR"
+          sh scripts/release/sbom.sh "$(sh scripts/release/version.sh)" "$SBOM_DIR"
+
+  # why: one job per target, architecture and frontend (a new frontend is an entry per target): each builds the frontend's package and
+  # the shared kanata-gui-common (it holds the bundled kanata, so it is built per architecture), which a frontend's try needs; assets.sh publishes each shared file once
+  build:
+    needs: [check, check-kde]
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # why: a job container is the target distro itself; keep these images in step with scripts/package/image.sh and the reproduce and try jobs' lists
+        include:
+          - { target: fedora-45, arch: x86_64, frontend: kde, image: 'registry.fedoraproject.org/fedora:45@sha256:cb7fd37191c41f7585538a46eb16ebd54b22196bddc02c9820dbcc837578ffc9' }
+          - { target: debian-13, arch: x86_64, frontend: kde, image: 'docker.io/library/debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2' }
+          - { target: ubuntu-26.04, arch: x86_64, frontend: kde, image: 'docker.io/library/ubuntu:26.04@sha256:2431ef40ba297198424288808116592542a461063c4abe97e2bbe048582b8d49' }
+          - { target: arch, arch: x86_64, frontend: kde, image: 'docker.io/library/archlinux:latest@sha256:2c5ac1ad1892a11f26b77c0de62d15556ab4b11e97c166db9706f13e35ab77a7' }
+    runs-on: docker
+    container:
+      image: ${{ matrix.image }}
+    env:
+      # why: the runner's cache volume keeps the toolchain, the registry and the build per target between releases
+      CARGO_HOME: /ci-cache/package/${{ github.event.repository.name }}/${{ matrix.target }}-${{ matrix.arch }}/cargo
+      RUSTUP_HOME: /ci-cache/package/${{ github.event.repository.name }}/${{ matrix.target }}-${{ matrix.arch }}/rustup
+      JOB_TARGET_DIR: /ci-cache/package/${{ github.event.repository.name }}/${{ matrix.target }}-${{ matrix.arch }}/target
+      # why: the packages go to the cache volume, where the try job (a clean container) and the upload job find them
+      PACKAGE_DIR: /ci-cache/package/${{ github.event.repository.name }}/${{ matrix.target }}-${{ matrix.arch }}-${{ matrix.frontend }}/dist
+      FRONTEND: ${{ matrix.frontend }}
+    steps:
+      - name: tools
+        run: |
+          if command -v apt-get >/dev/null; then
+            apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends git ca-certificates >/dev/null
+          elif command -v dnf >/dev/null; then
+            dnf install -y -q git
+          else
+            pacman -Syu --noconfirm --needed git >/dev/null
+          fi
+      - name: checkout
+        # why: the job token goes to git as a header in the environment, never in an argument (readable in /proc/<pid>/cmdline) or in .git/config, so the scripts a run executes do not hold it
+        env:
+          JOB_TOKEN: ${{ github.token }}
+        run: |
+          server='${{ github.server_url }}'
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader
+          GIT_CONFIG_VALUE_0="Authorization: basic $(printf 'ci:%s' "$JOB_TOKEN" | base64 -w0)"
+          export GIT_CONFIG_VALUE_0
+          git init -q .
+          git remote add origin "${server}/${{ github.repository }}.git"
+          git fetch -q --tags origin '+refs/heads/*:refs/remotes/origin/*'
+          git checkout -q --detach '${{ github.sha }}'
+      # why: kanata is built from this submodule (docs/kanata.md) and the try reads its pinned version; the checkout step's token header is gone with its shell
+      - name: submodules
+        run: git submodule update --init --depth 1 third_party/kanata
+      - name: build
+        run: |
+          # why: the runner's runner.envs sets CARGO_TARGET_DIR and wins over a job's env:, so the job's own dir (one per target, so
+          # the matrix builds never mix glibc or Qt) is kept under another name and exported here
+          export CARGO_TARGET_DIR="$JOB_TARGET_DIR"
+          echo "CARGO_TARGET_DIR=$CARGO_TARGET_DIR"
+          rm -rf "$PACKAGE_DIR"
+          APP_VERSION="$(sh scripts/release/version.sh)" sh scripts/package/build.sh "$PACKAGE_DIR" "$FRONTEND"
+
+  # why: the same commit built again, apart from the build job (docs/adr/0016-reproducible-offline-builds.md): a fresh cargo cache, toolchain and target directory, the source
+  # cloned to another path. The packages must be byte for byte the build job's; the `.buildinfo` of each says what was installed, so a
+  # difference with another record means a repository moved between the two builds and the job is run again. No package is uploaded
+  # while the shared one differs (a frontend's difference is printed: cxx-qt-build links Qt in a changing order, docs/adr/0016-reproducible-offline-builds.md)
+  reproduce:
+    needs: build
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: fedora-45, arch: x86_64, frontend: kde, image: 'registry.fedoraproject.org/fedora:45@sha256:cb7fd37191c41f7585538a46eb16ebd54b22196bddc02c9820dbcc837578ffc9' }
+          - { target: debian-13, arch: x86_64, frontend: kde, image: 'docker.io/library/debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2' }
+          - { target: ubuntu-26.04, arch: x86_64, frontend: kde, image: 'docker.io/library/ubuntu:26.04@sha256:2431ef40ba297198424288808116592542a461063c4abe97e2bbe048582b8d49' }
+          - { target: arch, arch: x86_64, frontend: kde, image: 'docker.io/library/archlinux:latest@sha256:2c5ac1ad1892a11f26b77c0de62d15556ab4b11e97c166db9706f13e35ab77a7' }
+    runs-on: docker
+    container:
+      image: ${{ matrix.image }}
+    env:
+      PACKAGE_DIR: /ci-cache/package/${{ github.event.repository.name }}/${{ matrix.target }}-${{ matrix.arch }}-${{ matrix.frontend }}/dist
+      FRONTEND: ${{ matrix.frontend }}
+    steps:
+      - name: tools
+        run: |
+          if command -v apt-get >/dev/null; then
+            apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends git ca-certificates >/dev/null
+          elif command -v dnf >/dev/null; then
+            dnf install -y -q git
+          else
+            pacman -Syu --noconfirm --needed git >/dev/null
+          fi
+      - name: checkout
+        # why: the job token goes to git as a header in the environment, never in an argument (readable in /proc/<pid>/cmdline) or in .git/config, so the scripts a run executes do not hold it
+        env:
+          JOB_TOKEN: ${{ github.token }}
+        run: |
+          server='${{ github.server_url }}'
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader
+          GIT_CONFIG_VALUE_0="Authorization: basic $(printf 'ci:%s' "$JOB_TOKEN" | base64 -w0)"
+          export GIT_CONFIG_VALUE_0
+          git init -q .
+          git remote add origin "${server}/${{ github.repository }}.git"
+          git fetch -q --tags origin '+refs/heads/*:refs/remotes/origin/*'
+          git checkout -q --detach '${{ github.sha }}'
+      - name: rebuild
+        run: |
+          again=/tmp/reproduce
+          rm -rf "$again" && mkdir -p "$again/elsewhere"
+          git clone -q . "$again/elsewhere/kanata-gui"
+          cd "$again/elsewhere/kanata-gui"
+          git submodule update --init --depth 1 third_party/kanata
+          CARGO_HOME="$again/cargo" RUSTUP_HOME="$again/rustup" CARGO_TARGET_DIR="$again/target" \
+            APP_VERSION="$(sh scripts/release/version.sh)" sh scripts/package/build.sh "$again/dist" "$FRONTEND"
+      - name: compare
+        run: sh scripts/package/compare.sh "$PACKAGE_DIR" /tmp/reproduce/dist
+
+  # why: this container is the bare distro image, where build.sh never ran: a runtime dependency the package forgets to
+  # declare is missing here (docs/adr/0015-packaging.md), unlike in the build job, which holds the -devel packages
+  try:
+    needs: build
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: fedora-45, arch: x86_64, frontend: kde, image: 'registry.fedoraproject.org/fedora:45@sha256:cb7fd37191c41f7585538a46eb16ebd54b22196bddc02c9820dbcc837578ffc9' }
+          - { target: debian-13, arch: x86_64, frontend: kde, image: 'docker.io/library/debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2' }
+          - { target: ubuntu-26.04, arch: x86_64, frontend: kde, image: 'docker.io/library/ubuntu:26.04@sha256:2431ef40ba297198424288808116592542a461063c4abe97e2bbe048582b8d49' }
+          - { target: arch, arch: x86_64, frontend: kde, image: 'docker.io/library/archlinux:latest@sha256:2c5ac1ad1892a11f26b77c0de62d15556ab4b11e97c166db9706f13e35ab77a7' }
+    runs-on: docker
+    container:
+      image: ${{ matrix.image }}
+    env:
+      PACKAGE_DIR: /ci-cache/package/${{ github.event.repository.name }}/${{ matrix.target }}-${{ matrix.arch }}-${{ matrix.frontend }}/dist
+      FRONTEND: ${{ matrix.frontend }}
+    steps:
+      # why: git only, to fetch the scripts; the Qt and KDE packages come from the package's own dependencies
+      - name: tools
+        run: |
+          if command -v apt-get >/dev/null; then
+            apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends git ca-certificates >/dev/null
+          elif command -v dnf >/dev/null; then
+            dnf install -y -q git
+          else
+            pacman -Syu --noconfirm --needed git >/dev/null
+          fi
+      - name: checkout
+        # why: the job token goes to git as a header in the environment, never in an argument (readable in /proc/<pid>/cmdline) or in .git/config, so the scripts a run executes do not hold it
+        env:
+          JOB_TOKEN: ${{ github.token }}
+        run: |
+          server='${{ github.server_url }}'
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader
+          GIT_CONFIG_VALUE_0="Authorization: basic $(printf 'ci:%s' "$JOB_TOKEN" | base64 -w0)"
+          export GIT_CONFIG_VALUE_0
+          git init -q .
+          git remote add origin "${server}/${{ github.repository }}.git"
+          git fetch -q --tags origin '+refs/heads/*:refs/remotes/origin/*'
+          git checkout -q --detach '${{ github.sha }}'
+      # why: kanata is built from this submodule (docs/kanata.md) and the try reads its pinned version; the checkout step's token header is gone with its shell
+      - name: submodules
+        run: git submodule update --init --depth 1 third_party/kanata
+      # why: installs the package with the distro's installer and starts the app, as a user would
+      - name: try
+        run: sh scripts/package/try.sh "$PACKAGE_DIR" "$FRONTEND"
+
+  # why: one job after every try, so a package that failed its try leaves the release without any native asset
+  upload:
+    needs: [try, sbom, reproduce]
+    runs-on: docker
+    container:
+      image: registry.fedoraproject.org/fedora:45@sha256:cb7fd37191c41f7585538a46eb16ebd54b22196bddc02c9820dbcc837578ffc9
+    steps:
+      - name: tools
+        run: dnf install -y -q git curl jq
+      - name: checkout
+        # why: the job token goes to git as a header in the environment, never in an argument (readable in /proc/<pid>/cmdline) or in .git/config, so the scripts a run executes do not hold it
+        env:
+          JOB_TOKEN: ${{ github.token }}
+        run: |
+          server='${{ github.server_url }}'
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader
+          GIT_CONFIG_VALUE_0="Authorization: basic $(printf 'ci:%s' "$JOB_TOKEN" | base64 -w0)"
+          export GIT_CONFIG_VALUE_0
+          git init -q .
+          git remote add origin "${server}/${{ github.repository }}.git"
+          git fetch -q --tags origin '+refs/heads/*:refs/remotes/origin/*'
+          git checkout -q --detach '${{ github.sha }}'
+      # why: the release attaches the bundled kanata's source (scripts/release/kanata-source.sh), which the source offer in the packages names
+      - name: submodules
+        run: git submodule update --init --depth 1 third_party/kanata
+      - name: upload
+        env:
+          RELEASE_TOKEN: ${{ github.token }}
+          PACKAGES: /ci-cache/package/${{ github.event.repository.name }}
+        # why: the packages are read from the cache volume of the runner host the build jobs wrote to (the distro images have no node
+        # for upload-artifact), so build, try, sbom and upload must run on one host sharing /ci-cache (docs/adr/0015-packaging.md). assets.sh lists the files of the
+        # four targets of each frontend and the SBOMs' (the shared package once per target) and fails unless each holds only this version's, so a stale
+        # file is never published
+        run: |
+          files=$(sh scripts/release/assets.sh "$PACKAGES" "$(sh scripts/release/version.sh)" fedora-45-x86_64-kde debian-13-x86_64-kde ubuntu-26.04-x86_64-kde arch-x86_64-kde sbom)
+          files="$files $(sh scripts/release/kanata-source.sh /tmp/kanata-source)"
+          # why: the file list is one path per word and a few targets, split on purpose
+          # shellcheck disable=SC2086
+          sh scripts/release/upload.sh '${{ github.server_url }}/api/v1/repos/${{ github.repository }}' "$CI_COMMIT_TAG" $files
+
+      # why: the GitHub mirror is optional (VCS_URL in packaging/package.env); without it the release stays on the Forgejo (docs/adr/0015-packaging.md)
+      - name: github
+        env:
+          GITHUB_RELEASE_TOKEN: ${{ secrets.GH_RELEASE_TOKEN }}
+          PACKAGES: /ci-cache/package/${{ github.event.repository.name }}
+        run: |
+          . packaging/package.env
+          [ -n "${VCS_URL:-}" ] || { echo "no VCS_URL in packaging/package.env: no GitHub mirror to release on"; exit 0; }
+          files=$(sh scripts/release/assets.sh "$PACKAGES" "$(sh scripts/release/version.sh)" fedora-45-x86_64-kde debian-13-x86_64-kde ubuntu-26.04-x86_64-kde arch-x86_64-kde sbom)
+          files="$files $(sh scripts/release/kanata-source.sh /tmp/kanata-source)"
+          # why: the file list is one path per word and a few targets, split on purpose
+          # shellcheck disable=SC2086
+          sh scripts/release/github.sh "$CI_COMMIT_TAG" $files
+
+  # why: one SHA256SUMS over every file the release holds (packages, SBOMs), made after all uploads from the release itself, so the
+  # file the user checks is the file the user downloads; signed when RELEASE_SIGNING_KEY holds a minisign key (docs/adr/0015-packaging.md)
+  checksums:
+    needs: [upload]
+    runs-on: docker
+    container:
+      image: registry.fedoraproject.org/fedora:45@sha256:cb7fd37191c41f7585538a46eb16ebd54b22196bddc02c9820dbcc837578ffc9
+    steps:
+      - name: tools
+        run: dnf install -y -q git curl jq minisign
+      - name: checkout
+        # why: the job token goes to git as a header in the environment, never in an argument (readable in /proc/<pid>/cmdline) or in .git/config, so the scripts a run executes do not hold it
+        env:
+          JOB_TOKEN: ${{ github.token }}
+        run: |
+          server='${{ github.server_url }}'
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader
+          GIT_CONFIG_VALUE_0="Authorization: basic $(printf 'ci:%s' "$JOB_TOKEN" | base64 -w0)"
+          export GIT_CONFIG_VALUE_0
+          git init -q .
+          git remote add origin "${server}/${{ github.repository }}.git"
+          git fetch -q --tags origin '+refs/heads/*:refs/remotes/origin/*'
+          git checkout -q --detach '${{ github.sha }}'
+      # why: the mirror as in the upload job; skipped without VCS_URL (docs/adr/0015-packaging.md)
+      - name: sums
+        env:
+          RELEASE_TOKEN: ${{ github.token }}
+          GITHUB_RELEASE_TOKEN: ${{ secrets.GH_RELEASE_TOKEN }}
+          MINISIGN_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          api='${{ github.server_url }}/api/v1/repos/${{ github.repository }}'
+          dir=$(mktemp -d)
+          sh scripts/release/fetch.sh "$api" "$CI_COMMIT_TAG" "$dir"
+          files=$(sh scripts/release/checksums.sh "$dir" "$PWD/packaging/release/minisign.pub")
+          # why: an earlier run's signature or key must not stay beside sums this run did not sign
+          DELETE_ASSETS=
+          for n in SHA256SUMS.sig minisign.pub; do
+            case "$files" in *"/$n"*) ;; *) DELETE_ASSETS="$DELETE_ASSETS $n" ;; esac
+          done
+          export DELETE_ASSETS
+          # why: the file list is one path per word, SHA256SUMS and maybe its signature and key, split on purpose
+          # shellcheck disable=SC2086
+          sh scripts/release/upload.sh "$api" "$CI_COMMIT_TAG" $files
+          . packaging/package.env
+          [ -n "${VCS_URL:-}" ] || exit 0
+          # shellcheck disable=SC2086
+          sh scripts/release/github.sh "$CI_COMMIT_TAG" $files

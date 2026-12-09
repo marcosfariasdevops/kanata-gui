@@ -1,0 +1,116 @@
+//! The session ([ADR 0008](../../../docs/adr/0008-session-and-frontends.md)): what any frontend needs between
+//! `kanata-gui-core` and its widgets.
+//!
+//! A frontend starts one [`Session`] and then only talks to it: it sends commands (the methods of [`Session`]) and
+//! is handed typed [`Event`]s on its UI thread. The session owns its threads:
+//! - the session thread, which holds the state, polls the unit every [`Parts::tick`] and decides what the window does;
+//! - one thread per start or stop of kanata, since both block on systemd and the start also on kanata's answer;
+//! - one thread per TCP link, which hands the link's events to the session thread. A link is made while the unit is
+//!   running or starting, and dropped when it is not.
+//!
+//! None of them needs a call from the UI to keep going. Every event reaches the frontend's handler through the `ui`
+//! closure of [`Session::start`], in the order the session made them.
+
+/// Fakes for the tests of the session and of a frontend; no release build enables the `fake` feature.
+#[cfg(any(test, feature = "fake"))]
+pub mod fake;
+mod layout;
+mod parts;
+mod state;
+#[cfg(test)]
+mod tests;
+mod thread;
+
+use std::sync::Arc;
+use std::sync::mpsc::{Sender, channel};
+
+/// What a start that worked reports: the preset, kanata's version and its layer.
+pub use kanata_gui_core::activate::Activated;
+pub use kanata_gui_core::settings::{Problem, Settings, WindowState};
+pub use layout::{Chain, Found, Layout, LayoutSource, Source};
+pub use parts::{Connect, Dirs, Parts};
+pub use state::{
+    Event, KanataState, KanataWords, Link, Offer, Order, QuitNote, StartError, StopError, Unit,
+};
+use thread::Input;
+
+/// A closure for the frontend's UI thread.
+pub type Job = Box<dyn FnOnce() + Send>;
+
+/// The frontend's handle on the session. Dropping it tells the session's threads to end, without waiting for a systemd
+/// call that may hang; kanata keeps running, since it is a systemd user unit.
+pub struct Session {
+    input: Sender<Input>,
+}
+
+impl Session {
+    /// Starts the session on `parts`. `ui` runs a job on the frontend's UI thread; `handler` is called there with
+    /// each event. The first events are the state of kanata and [`Order::Show`].
+    pub fn start<S>(
+        parts: Parts<S>,
+        ui: impl Fn(Job) + Send + 'static,
+        handler: impl Fn(Event) + Send + Sync + 'static,
+    ) -> Self
+    where
+        S: kanata_gui_core::service::Systemd + Send + Sync + 'static,
+    {
+        let (input, inputs) = channel();
+        let handler = Arc::new(handler);
+        let emit = move |event: Event| {
+            let handler = handler.clone();
+            ui(Box::new(move || handler(event)));
+        };
+        thread::spawn(parts, input.clone(), inputs, emit);
+        Self { input }
+    }
+
+    /// Start kanata on the active preset, or restart it when it runs.
+    pub fn start_kanata(&self) {
+        self.send(Input::Start);
+    }
+
+    /// Stop kanata.
+    pub fn stop_kanata(&self) {
+        self.send(Input::Stop);
+    }
+
+    /// Make `settings` the settings. They are written when they differ from the current ones, and not at all to a
+    /// file reported untrusted; then they are sent as [`Event::Settings`]. A port, a binary or a layout applies at the
+    /// next start.
+    pub fn change_settings(&self, settings: Settings) {
+        self.send(Input::ChangeSettings(settings));
+    }
+
+    /// The window's size and whether it is maximized, as it is when the window closes or Quit is chosen: report it
+    /// before [`Session::window_closed`] or [`Session::quit_chosen`]. Remembered in the frontend's own state file; a
+    /// maximized window keeps the size remembered before, since its own is the screen's.
+    pub fn window_state(&self, state: WindowState) {
+        self.send(Input::WindowState(state));
+    }
+
+    /// The user closed the window.
+    pub fn window_closed(&self) {
+        self.send(Input::Quit);
+    }
+
+    /// The user chose Quit.
+    pub fn quit_chosen(&self) {
+        self.send(Input::Quit);
+    }
+
+    /// The user confirmed the Quit question.
+    pub fn quit_confirmed(&self) {
+        self.send(Input::QuitConfirmed);
+    }
+
+    fn send(&self, input: Input) {
+        // why: the session thread only ends when the session is dropped, which cannot happen during this call
+        self.input.send(input).ok();
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.send(Input::Halt);
+    }
+}

@@ -1,0 +1,157 @@
+//! A frontend with no toolkit, for the scenario tests ([ADR 0008](../../../docs/adr/0008-session-and-frontends.md)).
+//!
+//! It drives the [`Session`] the way the KDE frontend does: its UI thread is the caller's, and a closure sent to it
+//! is a message on a channel that [`Headless::pump`] runs. It keeps what a window would: whether it is shown and the
+//! exit code of a quit. It starts no thread and opens no file, socket or process.
+
+use std::sync::mpsc::{Receiver, channel};
+use std::time::{Duration, Instant};
+
+use kanata_gui_session::{Event, Job, Order, Parts, Session, Settings, WindowState};
+
+/// What the window is, as the orders of the session left it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Window {
+    /// Has been shown: true once a `Show` or `ConfirmQuit` order came (no order hides it yet).
+    pub shown: bool,
+    /// The exit code of the order to quit, once it came.
+    pub exit: Option<i32>,
+    /// The size the session restored, once it did.
+    pub restored: Option<WindowState>,
+}
+
+impl Window {
+    fn obey(&mut self, order: &Order) {
+        match order {
+            Order::Restore(state) => self.restored = Some(*state),
+            Order::Show | Order::ConfirmQuit(_) => self.shown = true,
+            Order::Quit { code } => self.exit = Some(*code),
+        }
+    }
+}
+
+/// The frontend: a session, the events it told, and the window they left.
+pub struct Headless {
+    session: Session,
+    jobs: Receiver<Job>,
+    events: Receiver<Event>,
+    seen: Vec<Event>,
+    window: Window,
+    /// Where [`Headless::until`] looks next in `seen`.
+    next: usize,
+}
+
+impl Headless {
+    /// Starts the session on `parts`, as a frontend's main does.
+    pub fn start<S>(parts: Parts<S>) -> Self
+    where
+        S: kanata_gui_core::service::Systemd + Send + Sync + 'static,
+    {
+        let (jobs_in, jobs) = channel::<Job>();
+        let (events_in, events) = channel();
+        let session = Session::start(
+            parts,
+            move |job| {
+                // why: the receiver is gone only when the frontend was dropped, and then no one wants the job
+                jobs_in.send(job).ok();
+            },
+            move |event| {
+                // why: as above
+                events_in.send(event).ok();
+            },
+        );
+        Self {
+            session,
+            jobs,
+            events,
+            seen: Vec::new(),
+            window: Window::default(),
+            next: 0,
+        }
+    }
+
+    /// Every event the UI thread has run so far, in order.
+    #[must_use]
+    pub fn seen(&self) -> &[Event] {
+        &self.seen
+    }
+
+    /// The window as the orders so far left it.
+    #[must_use]
+    pub fn window(&self) -> Window {
+        self.window
+    }
+
+    /// Runs the UI thread until an event `wanted` takes arrives, looking first at the events after the one the last
+    /// call found; an event before that match is not looked at again. The session's events come in one deterministic
+    /// order, so that order is part of what a scenario asserts. `None` after `timeout`.
+    pub fn until<T>(
+        &mut self,
+        timeout: Duration,
+        wanted: impl Fn(&Event) -> Option<T>,
+    ) -> Option<T> {
+        let end = Instant::now() + timeout;
+        loop {
+            while self.next < self.seen.len() {
+                self.next += 1;
+                if let Some(found) = wanted(&self.seen[self.next - 1]) {
+                    return Some(found);
+                }
+            }
+            let left = end.saturating_duration_since(Instant::now());
+            if !self.pump(left) {
+                return None;
+            }
+        }
+    }
+
+    /// Runs one job of the UI thread, waiting up to `timeout` for it; false when none came.
+    fn pump(&mut self, timeout: Duration) -> bool {
+        let Ok(job) = self.jobs.recv_timeout(timeout) else {
+            return false;
+        };
+        job();
+        for event in self.events.try_iter() {
+            if let Event::Window(order) = &event {
+                self.window.obey(order);
+            }
+            self.seen.push(event);
+        }
+        true
+    }
+
+    /// Start kanata, or restart it.
+    pub fn start_kanata(&self) {
+        self.session.start_kanata();
+    }
+
+    /// Stop kanata.
+    pub fn stop_kanata(&self) {
+        self.session.stop_kanata();
+    }
+
+    /// The user changed the settings.
+    pub fn change_settings(&self, settings: Settings) {
+        self.session.change_settings(settings);
+    }
+
+    /// The window's size, reported before it closes or Quit is chosen.
+    pub fn report_window(&self, state: WindowState) {
+        self.session.window_state(state);
+    }
+
+    /// The user closed the window.
+    pub fn close_window(&self) {
+        self.session.window_closed();
+    }
+
+    /// The user chose Quit.
+    pub fn choose_quit(&self) {
+        self.session.quit_chosen();
+    }
+
+    /// The user confirmed the Quit question.
+    pub fn confirm_quit(&self) {
+        self.session.quit_confirmed();
+    }
+}

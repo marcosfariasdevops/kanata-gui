@@ -1,0 +1,89 @@
+# Testing
+
+The gate is `scripts/check/rust.sh`, run by CI in two images built from `.forgejo/ci.Containerfile`: `base` (no Qt, no KDE, no GTK; `rust.sh shared` checks every crate but the toolkit frontends) and `kde` (the base with Qt and Kirigami; `rust.sh kde` checks the KDE frontend and runs `qmllint`). The `check` job also runs `scripts/check/boundary.sh` ([frontends](frontends.md)), `scripts/check/i18n.sh` (below), `scripts/check/install.sh` (the install layout, [Packages](#packages)) and `scripts/check/scripts.sh`, their breach-injection tests. The dev box's image has both; run the whole gate there with `sh scripts/dev/box sh scripts/check/rust.sh` (no scope). Every tool runs with its full rule set and the tree holds zero findings.
+
+CI runs each pull request's jobs side by side with other pull requests': a newer push cancels the older run of the same pull request, each job builds in its own directory on the runner's cache volume, `/ci-cache/kanata-gui/target/pr-<n>-<job>`, linked to `/ci-target` by `scripts/ci/target.sh` (which also removes directories unused for two days), and compiles through sccache, whose cache on the volume the jobs share (the `cache` step prints its hits). `scripts/ci/changes.sh` decides what a pull request builds: a change to the documentation alone (`docs/`, the Markdown files at the top) builds nothing, and the `check` job runs only its quick checks (commits, secrets, docs, boundary, i18n, install, scripts); a change to one frontend's crate alone skips the other frontend jobs' build. Every job still runs and reports, so its check can be required.
+
+| You are testing | Write | Where |
+|---|---|---|
+| Logic: parsing the tool's output or config, the model, decisions | A unit test (`#[cfg(test)] mod tests`) | next to the code in `crates/core` |
+| Calling the tool (a command, D-Bus, a socket) | A test against a fake that behaves like the tool, behind a trait `core` owns | `crates/core` |
+| What the session does over time: kanata's state, the link, the window's orders | A test that starts the `Session` on core's fakes (its `fake` feature) and runs the UI thread itself | `crates/session/src/tests.rs` |
+| A feature, from start-up to quit, as a frontend shows it | A scenario: the headless frontend drives the session on the fakes of the session's `fake` feature | `crates/frontend-headless/tests/scenario` |
+| The words the user reads | A test of the `Message` in `crates/core/src/text/tests.rs` (English, placeholders, plurals); a translated language in a test binary of its own (`crates/core/tests/text_pt_br.rs`), since the locale is the process's | `crates/core` |
+| A bridge | Nothing beyond the session's and `core`'s tests while it only converts and forwards; if it holds logic, move the logic to the session or `core` | |
+| The UI | Run the app in the box and look; `qmllint` catches type and import errors | `crates/frontend-kde/qml` |
+
+No mocking libraries: write a fake that behaves like the real thing.
+
+## Text
+Every word the UI shows is a `Message` ([ADR 0011](adr/0011-user-facing-text-in-core.md), [glossary](glossary.md)). Adding one: a variant and its `tr`/`trn` arm in `crates/core/src/text/message.rs`, then `sh scripts/dev/box sh scripts/i18n/extract.sh` (it refreshes `po/kanata-gui.pot`, merges it into each `po/<lang>.po` and rewrites the KDE frontend's `words.rs`), then the translation in `po/pt_BR.po`. `scripts/check/i18n.sh` fails CI on a stale template, a translation that lost a placeholder or its mnemonic, a message without a context, a term spelled otherwise than the glossary, and words in QML or a sentence literal in Rust outside the text module (`// i18n: not shown, <why>` marks a literal that is not shown). The test binary of Portuguese compiles `po/pt_BR.po` with `msgfmt` and needs the locale `pt_BR.UTF-8`, which the image has.
+
+To see on screen what comes from the catalog, run the app in a pseudo-language, every message in accented letters between `⟦` and `⟧`; whatever shows without them is not from the catalog:
+
+```sh
+sh scripts/dev/box sh scripts/i18n/pseudo.sh
+sh scripts/dev/box env LANGUAGE=qps KANATA_GUI_LOCALEDIR=$PWD/target/pseudo-locale cargo run -p kanata-gui-kde
+```
+
+The toolbox passes none of the host's variables on, so `LANGUAGE` and `KANATA_GUI_LOCALEDIR` go through `env` inside it; glibc ignores `LANGUAGE` while the locale is `C` or `POSIX`. The app reads `<lang>/LC_MESSAGES/kanata-gui.mo` under `$KANATA_GUI_LOCALEDIR`, or under `/usr/share/kanata-gui/locale` where the package installs it. `LANGUAGE=pt_BR` (through `env` too) shows Portuguese once `po/pt_BR.po` is compiled to a directory in the same layout (`msgfmt -o <dir>/pt_BR/LC_MESSAGES/kanata-gui.mo po/pt_BR.po`) and the host has the locale.
+
+## Scenarios
+Every feature adds its scenario to `crates/frontend-headless/tests/scenario` before a frontend shows it: one test binary (`main.rs` and a module per area) in which the headless frontend, with no toolkit, drives the session from start-up to quit. Assert on typed values, never on string keys. A frontend that cannot do what a scenario does shows the session's contract is incomplete; fix the session.
+
+## Running kanata for real
+The tests drive fakes; real kanata cannot run in the dev box (no uinput, no input devices, and the unit runs under the host's systemd). `crates/core/examples/activate.rs` runs the whole path on the host: it activates the active preset (the default one in an empty store), then prints every layer kanata reports until Ctrl+C. Once per machine, give your user uinput access by hand as upstream describes ([setup-linux.md at the pinned tag](https://github.com/jtroo/kanata/blob/v1.12.0/docs/setup-linux.md), then log out and back in) and put the image's kanata on your `PATH`:
+
+```sh
+sh scripts/dev/box install -D -m 755 /usr/local/bin/kanata "$HOME/.local/bin/kanata"
+```
+
+Then build the example in the box and run it on the host, with the layout of your keyboard (`ansi`, `iso` or `abnt2`) and optionally a preset name:
+
+```sh
+sh scripts/dev/box cargo build -p kanata-gui-core --example activate
+target/debug/examples/activate iso
+systemctl --user stop kanata-gui-kanata.service
+```
+
+The keyboard should type as before (the default preset passes every key through) while kanata holds it. The files it leaves are the app's: presets in `~/.config/kanata-gui/presets`, `~/.local/state/kanata-gui/active.kbd` and the unit in `~/.config/systemd/user`.
+
+## Hunting a bug
+1. Reproduce it in a failing test in `crates/core`.
+2. Fix the code until it passes, and keep the test.
+
+## Kanata TCP fixtures
+`crates/core/tests/fixtures/tcp/*.jsonl` are the lines of kanata's TCP protocol that the fake kanata (`crates/core/src/kanata/tcp/fake.rs`) replays and the client's messages are compared with. They are serialised from upstream's own `tcp_protocol` types at the pinned tag, not captured from a running binary: real kanata cannot run in the dev box (no uinput, no input devices). The generator is a separate package, outside the workspace, because a path dependency on the submodule from `crates/core` would make every build need it. It is not part of CI. After moving the pin ([upstream kanata](kanata.md)), regenerate the fixtures and review the diff:
+
+```sh
+M=crates/core/tests/fixtures/tcp/generate/Cargo.toml
+sh scripts/dev/box cargo run -q --manifest-path $M --locked --target-dir target/fixtures -- crates/core/tests/fixtures/tcp
+```
+
+Format and lint the generator with the same rules as the workspace:
+
+```sh
+sh scripts/dev/box cargo fmt --manifest-path $M
+sh scripts/dev/box cargo clippy --manifest-path $M --locked --target-dir target/fixtures -- -D warnings -W clippy::pedantic
+```
+
+## Packages
+The packaging scripts ([scripts](../scripts/README.md), [ADR 0015](adr/0015-packaging.md)) run on the host with podman, not in the box. Build a target's packages, a frontend's with `kanata-gui-common` or `common` alone, into `dist/`, then install and run them in a bare container of the same distro:
+
+```sh
+CARGO_BUILD_JOBS=4 sh scripts/package/run.sh fedora-45 x86_64 common
+sh scripts/package/smoke.sh fedora-45 x86_64 common
+```
+
+`run.sh` makes the target's build image (`.forgejo/package-build.Containerfile`: the pinned distro image with what `scripts/package/deps.sh` lists), vendors the crates of the workspace's and kanata's lockfiles into a cache volume (the only step with the network), then builds with `podman run --network=none` ([ADR 0016](adr/0016-reproducible-offline-builds.md)). kanata is built from `third_party/kanata` and installed at `/usr/libexec/kanata-gui/kanata`; `smoke.sh` checks that it prints the pinned version. `sh scripts/package/repro.sh <target> [arch] [frontend|common]` builds a clone of `HEAD` twice apart and compares the packages (`scripts/package/compare.sh`: the common package must be identical, a frontend's difference is printed, #103), with diffoscope's report per package in `dist/repro/` when they differ.
+
+What each package installs is `packaging/install.manifest`, one line per file, and `scripts/package/stage.sh` is the one script that reads it: adding a file to a package is a line there. A frontend's package holds its program and, named by its app id ([ADR 0009](adr/0009-frontend-identity.md)), the desktop file, metainfo and SVG icon in `packaging/<frontend>/`; `kanata-gui-common` holds the bundled kanata with its licence and source offer, the catalog, and the udev rule, sysusers entry and modules-load entry of [ADR 0014](adr/0014-privileged-setup.md) in `packaging/common/`. `scripts/check/install.sh` stages the layout without a build (`stage.sh --placeholders`: each program an empty file) and lints it: `desktop-file-validate`, `appstreamcli validate-tree`, `udevadm verify` and `systemd-sysusers`; CI runs it in the `check` job. To see the layout, or to stage a release build of your own into a prefix:
+
+```sh
+sh scripts/dev/box sh scripts/check/install.sh
+sh scripts/dev/box sh scripts/package/stage.sh --placeholders target/stage
+sh scripts/dev/box sh -c 'cargo build --release -p kanata-gui-kde && cargo build --release --locked --manifest-path third_party/kanata/Cargo.toml --target-dir target/kanata'
+sh scripts/dev/box sh scripts/package/stage.sh --built target target/stage
+```
+
+`smoke.sh` (through `scripts/package/try.sh`) also checks that the install created the group `uinput`: rpm and pacman's hook do it from the sysusers entry, and the .deb has a postinst that runs `systemd-sysusers`, as dpkg has no such hook.

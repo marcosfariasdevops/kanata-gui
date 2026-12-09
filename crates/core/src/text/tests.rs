@@ -1,0 +1,298 @@
+//! The words, in English and with their placeholders; a translated language runs in its own test binary
+//! (`crates/core/tests/text_pt_br.rs`), since the locale is the process's.
+
+use super::*;
+
+/// Every message the app has, one of each variant, with values that exercise its placeholders.
+fn every() -> Vec<Message> {
+    let s = |text: &str| text.to_owned();
+    let mut all = Message::fixed();
+    all.extend([
+        Message::JournalTitle { count: 1 },
+        Message::JournalTitle { count: 7 },
+        Message::QuitKeepsRunning,
+        Message::QuitMayKeepRunning,
+        Message::AppDescription,
+        Message::AboutAuthor,
+        Message::AboutKanataCredit,
+        Message::NoLayer,
+        Message::UnitUnknown,
+        Message::UnitUnreachable,
+        Message::UnitNotInstalled,
+        Message::UnitBroken,
+        Message::UnitStarting,
+        Message::UnitRunning,
+        Message::UnitStopping,
+        Message::UnitStopped,
+        Message::UnitFailed,
+        Message::LinkOff,
+        Message::LinkConnecting,
+        Message::LinkConnected {
+            version: s("1.12.0"),
+        },
+        Message::LinkLost,
+        Message::LinkTooOld {
+            version: s("1.9.0"),
+        },
+        Message::LinkForeign,
+        Message::FailStartLimit,
+        Message::FailExit,
+        Message::FailSignal,
+        Message::FailTimeout,
+        Message::FailResources,
+        Message::FailOther,
+        Message::NoPreset,
+        Message::CheckRefused {
+            diagnostics: s("bad config"),
+        },
+        Message::PortTaken { port: 5829 },
+        Message::TooOld {
+            version: s("1.9.0"),
+        },
+        Message::TooOldUnknown,
+        Message::NoAnswer {
+            status: s("Stopped"),
+        },
+        Message::StoreFailed {
+            detail: s("denied"),
+        },
+        Message::GenerateFailed {
+            detail: s("no layers"),
+        },
+        Message::IoFailed {
+            detail: s("denied"),
+        },
+        Message::SystemdFailed {
+            detail: s("denied"),
+        },
+        Message::SystemdUnreachable {
+            detail: s("systemctl: No such file or directory (os error 2)"),
+        },
+        Message::LayerName { name: s("base") },
+        Message::UnitFileNotWritten {
+            detail: s("denied"),
+        },
+        Message::LogOutAndBackIn { group: s("uinput") },
+        Message::StartFailed {
+            message: s("job failed"),
+        },
+        Message::KanataNotFound,
+        Message::KanataNoTcpServer {
+            path: s("/usr/bin/kanata"),
+        },
+        Message::KanataTooOld {
+            path: s("/usr/bin/kanata"),
+            version: s("1.9.0"),
+            minimum: s("1.12.0"),
+        },
+        Message::KanataBroken {
+            path: s("/usr/bin/kanata"),
+            reason: s("timed out"),
+        },
+        Message::StartInterrupted,
+        Message::StopInterrupted,
+        Message::ConflictPossibleUnit {
+            unit: s("x.service"),
+            command: s("systemctl cat x"),
+        },
+        Message::ConflictSystemUnit {
+            unit: s("x.service"),
+        },
+        Message::ConflictProcessOwn { pid: 7 },
+        Message::ConflictProcessRoot { pid: 7 },
+        Message::ConflictProcessOtherUser { pid: 7 },
+        Message::Colon { label: s("Layer") },
+    ]);
+    all
+}
+
+#[test]
+fn every_message_has_a_context_that_names_a_role() {
+    for message in every() {
+        let entry = message.entry();
+        assert!(
+            Role::of_context(entry.context).is_some(),
+            "{message:?}: {}",
+            entry.context
+        );
+    }
+}
+
+#[test]
+fn every_placeholder_of_a_message_is_filled() {
+    for message in every() {
+        let entry = message.entry();
+        for name in entry.names() {
+            assert!(
+                entry.values.iter().any(|(n, _)| *n == name),
+                "{message:?} has no value for {{{name}}}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_message_without_values_is_listed_as_fixed() {
+    for message in Message::fixed() {
+        assert!(message.entry().values.is_empty(), "{message:?}");
+    }
+}
+
+#[test]
+fn english_fills_a_placeholder() {
+    assert_eq!(
+        english(&Message::PortTaken { port: 5829 }),
+        "Another program listens on port 5829; choose another port"
+    );
+    assert_eq!(
+        english(&Message::LinkConnected {
+            version: "1.12.0".into()
+        }),
+        "Connected to kanata 1.12.0"
+    );
+}
+
+#[test]
+fn english_picks_the_plural_form() {
+    assert_eq!(
+        english(&Message::JournalTitle { count: 1 }),
+        "Last journal line"
+    );
+    assert_eq!(
+        english(&Message::JournalTitle { count: 10 }),
+        "Last 10 journal lines"
+    );
+    assert_eq!(
+        english(&Message::JournalTitle { count: 0 }),
+        "Last 0 journal lines"
+    );
+}
+
+#[test]
+fn a_value_is_inserted_as_it_is_and_never_read_again() {
+    let shown = english(&Message::LayerName {
+        name: "{name} {{x}} _a".into(),
+    });
+    assert_eq!(shown, "{name} {{x}} _a");
+    let shown = show(&Message::CheckRefused {
+        diagnostics: "{diagnostics}".into(),
+    });
+    assert_eq!(shown.text, "kanata refused the config:\n{diagnostics}");
+}
+
+#[test]
+fn a_brace_is_literal_when_doubled() {
+    let (text, _, _) = render("a {{b}} {c}", &[("c", "1".into())], false);
+    assert_eq!(text, "a {b} 1");
+}
+
+#[test]
+fn the_mnemonic_is_reported_and_its_mark_taken_out() {
+    let shown = show(&Message::Start);
+    assert_eq!(shown.text, "Start");
+    assert_eq!(shown.mnemonic, Some(0));
+    assert_eq!(show(&Message::Stop).mnemonic, Some(1));
+    // in a role that takes no mnemonic, the underscore is a character
+    let (text, at, _) = render("a_b", &[], false);
+    assert_eq!((text.as_str(), at), ("a_b", None));
+    let (text, at, _) = render("a__b", &[], true);
+    assert_eq!((text.as_str(), at), ("a_b", None));
+}
+
+#[test]
+fn the_role_comes_from_the_context() {
+    assert_eq!(show(&Message::AppTitle).role, Role::Title);
+    assert_eq!(show(&Message::Start).role, Role::Button);
+    assert_eq!(show(&Message::LabelLayer).role, Role::FormLabel);
+    assert_eq!(
+        show(&Message::JournalTitle { count: 2 }).role,
+        Role::Heading
+    );
+    assert_eq!(show(&Message::UnitRunning).role, Role::Sentence);
+}
+
+#[test]
+fn title_case_leaves_minor_words_and_filled_values() {
+    assert_eq!(
+        title_case("quit the app to the end"),
+        "Quit the App to the End"
+    );
+    assert_eq!(title_case("Last 10 journal lines"), "Last 10 Journal Lines");
+    let shown = Shown {
+        text: "Open nav".into(),
+        role: Role::Button,
+        mnemonic: None,
+        translated: false,
+        filled: std::iter::once(5..8).collect(),
+    };
+    assert_eq!(shown.title_case(), "Open nav");
+}
+
+#[test]
+fn a_translation_that_lost_a_placeholder_does_not_stand_for_the_message() {
+    let entry = Message::PortTaken { port: 1 }.entry();
+    assert!(entry.fits("Outro programa usa a porta {port}", Role::Sentence));
+    assert!(!entry.fits("Outro programa usa a porta", Role::Sentence));
+    assert!(!entry.fits("Outro programa usa a porta {porta}", Role::Sentence));
+    let plural = Message::JournalTitle { count: 3 }.entry();
+    assert!(plural.fits("Última linha do diário", Role::Heading));
+    let button = Message::Start.entry();
+    assert!(!button.fits("Iniciar", Role::Button));
+    assert!(button.fits("_Iniciar", Role::Button));
+}
+
+#[test]
+fn a_display_of_an_error_is_its_english() {
+    use crate::activate::Error;
+    assert_eq!(
+        Error::PortTaken(5829).to_string(),
+        "Another program listens on port 5829; choose another port"
+    );
+    assert_eq!(
+        Error::TooOld {
+            version: Some("1.9.0".into())
+        }
+        .to_string(),
+        "kanata 1.9.0 is not supported; kanata was stopped"
+    );
+    assert_eq!(
+        Error::Check {
+            diagnostics: "bad".into()
+        }
+        .to_string(),
+        "kanata refused the config:\nbad"
+    );
+}
+
+/// The tags the check script's Python holds as taking a mnemonic and as taking none (`scripts/check/i18n.sh`): the same
+/// judgment as `Role::takes_mnemonic`.
+#[test]
+fn the_check_script_and_the_role_agree_on_which_tags_take_a_mnemonic() {
+    let script = include_str!("../../../../scripts/check/i18n.sh");
+    let tags = |name: &str| -> Vec<String> {
+        let line = script
+            .lines()
+            .find(|l| l.starts_with(name))
+            .unwrap_or_else(|| panic!("{name} is not in i18n.sh"));
+        line.split('"')
+            .skip(1)
+            .step_by(2)
+            .map(str::to_owned)
+            .collect()
+    };
+    let with = tags("MNEMONIC_TAGS");
+    let without = tags("NO_MNEMONIC_TAGS");
+    assert!(with.len() > 3 && without.len() > 3);
+    for tag in with {
+        assert!(
+            Role::of_context(&tag).is_some_and(Role::takes_mnemonic),
+            "{tag}"
+        );
+    }
+    for tag in without {
+        assert!(
+            Role::of_context(&tag).is_some_and(|r| !r.takes_mnemonic()),
+            "{tag}"
+        );
+    }
+}

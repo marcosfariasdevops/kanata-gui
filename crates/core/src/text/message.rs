@@ -1,0 +1,378 @@
+//! Every message of the app: its context, its English and the values it is filled with. The words are the glossary's
+//! (`docs/glossary.md`); `scripts/i18n/extract.sh` reads them from the calls of [`tr`] and [`trn`] here.
+
+use super::{Entry, tr, trn};
+
+/// What a frontend shows, by a typed id: a variant per message, its values as fields.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Message {
+    // The words of the window.
+    AppTitle,
+    Start,
+    Restart,
+    Stop,
+    LabelKanata,
+    LabelConnection,
+    LabelLayer,
+    LabelWorking,
+    /// The heading of the journal's last `count` lines.
+    JournalTitle {
+        count: u32,
+    },
+    QuitTitle,
+    /// The button that confirms the Quit question.
+    QuitButton,
+    QuitKeepsRunning,
+    QuitMayKeepRunning,
+    /// The button that shows the journal's last lines of a failed unit.
+    ShowJournal,
+    // The pages and the navigation between them.
+    PageKeyboard,
+    PageAbout,
+    GoKeyboard,
+    GoAbout,
+    Quit,
+    // The About page.
+    AppDescription,
+    AboutAuthor,
+    AboutKanataCredit,
+    /// What shows for the active layer while there is none.
+    NoLayer,
+    /// The active layer, by the name the user's config gives it.
+    LayerName {
+        name: String,
+    },
+    // The state of kanata's unit.
+    UnitUnknown,
+    UnitUnreachable,
+    UnitNotInstalled,
+    UnitBroken,
+    UnitStarting,
+    UnitRunning,
+    UnitStopping,
+    UnitStopped,
+    UnitFailed,
+    // The app's link to kanata.
+    LinkOff,
+    LinkConnecting,
+    LinkConnected {
+        version: String,
+    },
+    LinkLost,
+    /// What answers on kanata's port is a kanata of this version, which the app does not support.
+    LinkTooOld {
+        version: String,
+    },
+    LinkForeign,
+    // Why a unit failed, from systemd's result.
+    FailStartLimit,
+    FailExit,
+    FailSignal,
+    FailTimeout,
+    FailResources,
+    FailOther,
+    // Why a start or a stop failed.
+    NoPreset,
+    CheckRefused {
+        diagnostics: String,
+    },
+    PortTaken {
+        port: u16,
+    },
+    TooOld {
+        version: String,
+    },
+    TooOldUnknown,
+    NoAnswer {
+        status: String,
+    },
+    StoreFailed {
+        detail: String,
+    },
+    GenerateFailed {
+        detail: String,
+    },
+    IoFailed {
+        detail: String,
+    },
+    SystemdFailed {
+        detail: String,
+    },
+    SystemdUnreachable {
+        detail: String,
+    },
+    UnitFileNotWritten {
+        detail: String,
+    },
+    LogOutAndBackIn {
+        group: String,
+    },
+    StartFailed {
+        message: String,
+    },
+    KanataNotFound,
+    KanataNoTcpServer {
+        path: String,
+    },
+    KanataTooOld {
+        path: String,
+        version: String,
+        minimum: String,
+    },
+    KanataBroken {
+        path: String,
+        reason: String,
+    },
+    StartInterrupted,
+    StopInterrupted,
+    // Another kanata that would fight ours for the keyboard.
+    ConflictPossibleUnit {
+        unit: String,
+        command: String,
+    },
+    ConflictSystemUnit {
+        unit: String,
+    },
+    ConflictProcessOwn {
+        pid: u32,
+    },
+    ConflictProcessRoot {
+        pid: u32,
+    },
+    ConflictProcessOtherUser {
+        pid: u32,
+    },
+    /// A form label with the colon after it, which an adapter adds where its guidelines put one.
+    Colon {
+        label: String,
+    },
+}
+
+impl Message {
+    /// The messages that carry no value, which a frontend's page names by variant (the KDE frontend's `Words`).
+    #[must_use]
+    pub fn fixed() -> Vec<Self> {
+        vec![
+            Self::AppTitle,
+            Self::Start,
+            Self::Restart,
+            Self::Stop,
+            Self::LabelKanata,
+            Self::LabelConnection,
+            Self::LabelLayer,
+            Self::LabelWorking,
+            Self::QuitTitle,
+            Self::QuitButton,
+            Self::ShowJournal,
+            Self::PageKeyboard,
+            Self::PageAbout,
+            Self::GoKeyboard,
+            Self::GoAbout,
+            Self::Quit,
+        ]
+    }
+
+    /// The message's words, before translation.
+    #[must_use]
+    // why: the catalog's source is one line per message, which scripts/i18n/extract.sh reads; splitting the table would only move it
+    #[expect(
+        clippy::too_many_lines,
+        reason = "a table of the messages, one arm each"
+    )]
+    pub fn entry(&self) -> Entry {
+        match self {
+            Self::AppTitle => tr("@title:window the name of the app", "Kanata"),
+            Self::Start => tr("@action:button start kanata", "_Start"),
+            Self::Restart => tr("@action:button start kanata again, it already runs", "_Restart"),
+            Self::Stop => tr("@action:button stop kanata", "S_top"),
+            Self::LabelKanata => tr("@label:state the state of kanata", "kanata"),
+            Self::LabelConnection => tr("@label:state the app's link to kanata", "Connection"),
+            Self::LabelLayer => tr("@label:state the layer kanata is on", "Layer"),
+            Self::LabelWorking => tr("@label:state a start or stop is under way", "Working"),
+            Self::JournalTitle { count } => trn(
+                "@title:group the last lines of kanata's journal",
+                "Last journal line",
+                "Last {count} journal lines",
+                *count,
+            ),
+            Self::QuitTitle => tr("@title:window the question before quitting", "Quit Kanata?"),
+            Self::QuitButton => tr("@action:button quit the app, kanata stays as it is", "_Quit"),
+            Self::ShowJournal => tr("@action:button show the last lines of kanata's journal", "Show _journal"),
+            Self::PageKeyboard => tr("@title the main page: kanata's layer and keyboard", "Keyboard"),
+            Self::PageAbout => tr("@title the page about the app", "About Kanata"),
+            Self::GoKeyboard => tr("@action:inmenu go to the main page", "_Keyboard"),
+            Self::GoAbout => tr("@action:inmenu go to the page about the app", "_About Kanata"),
+            Self::Quit => tr("@action:inmenu quit the app", "_Quit"),
+            Self::AppDescription => tr("@info what the app does, under its name", "Remap the keyboard with kanata"),
+            Self::AboutAuthor => tr("@item what a person did for the app", "Author"),
+            Self::AboutKanataCredit => tr("@item what kanata's author did for the app", "Author of kanata, which the app drives"),
+            Self::QuitKeepsRunning => tr(
+                "@info the app quits and kanata keeps running",
+                "kanata keeps remapping the keyboard after the app quits. Stop it first to get the keyboard back as it was.",
+            ),
+            Self::QuitMayKeepRunning => tr(
+                "@info the app quits and kanata may keep running",
+                "kanata may keep remapping the keyboard after the app quits.",
+            ),
+            Self::NoLayer => tr("@item no layer is active", "—"),
+            Self::LayerName { name } => tr("@item the active layer, named by the user's config", "{name}").with("name", name),
+            Self::UnitUnknown => tr("@info:status kanata's unit is not known yet", "Checking…"),
+            Self::UnitUnreachable => tr("@info:status systemd does not answer", "systemd cannot be reached"),
+            Self::UnitNotInstalled => tr("@info:status kanata's unit does not exist yet", "Never started"),
+            Self::UnitBroken => tr("@info:status systemd cannot use kanata's unit", "The unit cannot be used"),
+            Self::UnitStarting => tr("@info:status kanata's unit is starting", "Starting"),
+            Self::UnitRunning => tr("@info:status kanata's unit runs", "Running"),
+            Self::UnitStopping => tr("@info:status kanata's unit is stopping", "Stopping"),
+            Self::UnitStopped => tr("@info:status kanata's unit does not run", "Stopped"),
+            Self::UnitFailed => tr("@info:status kanata's unit failed", "Failed"),
+            Self::LinkOff => tr("@info:status the app has no link to kanata", "Not connected"),
+            Self::LinkConnecting => tr("@info:status the app is making its link to kanata", "Connecting…"),
+            Self::LinkConnected { version } => tr(
+                "@info:status the app is linked to kanata; {version} is kanata's version",
+                "Connected to kanata {version}",
+            )
+            .with("version", version),
+            Self::LinkLost => tr("@info:status the link to kanata broke", "Lost, reconnecting…"),
+            Self::LinkTooOld { version } => tr(
+                "@info:status a kanata the app does not support answers; {version} is its version",
+                "kanata {version} is not supported",
+            )
+            .with("version", version),
+            Self::LinkForeign => tr(
+                "@info:status something else than kanata answers on kanata's port",
+                "Another program uses kanata's port",
+            ),
+            Self::FailStartLimit => tr(
+                "@info:status why the unit failed",
+                "kanata failed repeatedly and systemd stopped restarting it",
+            ),
+            Self::FailExit => tr("@info:status why the unit failed", "kanata exited with an error"),
+            Self::FailSignal => tr("@info:status why the unit failed", "kanata was killed by a signal"),
+            Self::FailTimeout => tr("@info:status why the unit failed", "kanata did not become ready in time"),
+            Self::FailResources => tr("@info:status why the unit failed", "systemd could not start kanata (resources)"),
+            Self::FailOther => tr("@info:status why the unit failed", "kanata failed"),
+            Self::NoPreset => tr("@info:status why a start failed", "No preset can be read"),
+            Self::CheckRefused { diagnostics } => tr(
+                "@info:status why a start failed; {diagnostics} is what kanata printed",
+                "kanata refused the config:\n{diagnostics}",
+            )
+            .with("diagnostics", diagnostics),
+            Self::PortTaken { port } => tr(
+                "@info:status why a start failed; {port} is a TCP port",
+                "Another program listens on port {port}; choose another port",
+            )
+            .with("port", port),
+            Self::TooOld { version } => tr(
+                "@info:status why a start failed; {version} is kanata's version",
+                "kanata {version} is not supported; kanata was stopped",
+            )
+            .with("version", version),
+            Self::TooOldUnknown => tr(
+                "@info:status why a start failed",
+                "What listens on kanata's port is not a supported kanata; kanata was stopped",
+            ),
+            Self::NoAnswer { status } => tr(
+                "@info:status why a start failed; {status} is the state of kanata's unit",
+                "kanata did not answer on its port (unit: {status})",
+            )
+            .with("status", status),
+            Self::StoreFailed { detail } => tr(
+                "@info:status why a start failed; {detail} is the system's own message",
+                "The presets cannot be used: {detail}",
+            )
+            .with("detail", detail),
+            Self::GenerateFailed { detail } => tr(
+                "@info:status why a start failed; {detail} says what in the preset is wrong",
+                "The preset cannot be turned into a config: {detail}",
+            )
+            .with("detail", detail),
+            Self::IoFailed { detail } => tr(
+                "@info:status why a start failed; {detail} is the system's own message",
+                "A file or a program failed: {detail}",
+            )
+            .with("detail", detail),
+            Self::SystemdFailed { detail } => tr(
+                "@info:status why a start or a stop failed; {detail} is systemd's own message",
+                "systemd failed: {detail}",
+            )
+            .with("detail", detail),
+            Self::SystemdUnreachable { detail } => tr(
+                "@info:status systemd does not answer; {detail} is the system's own message",
+                "systemd cannot be reached: {detail}",
+            )
+            .with("detail", detail),
+            Self::UnitFileNotWritten { detail } => tr(
+                "@info:status why a start failed; {detail} is the system's own message",
+                "The unit file cannot be written: {detail}",
+            )
+            .with("detail", detail),
+            Self::LogOutAndBackIn { group } => tr(
+                "@info:status why a start failed; {group} is a group of the system",
+                "You were added to the {group} group, but this session started before that: log out and back in, then start kanata",
+            )
+            .with("group", group),
+            Self::StartFailed { message } => tr(
+                "@info:status why a start failed; {message} is systemd's own message",
+                "kanata did not start: {message}",
+            )
+            .with("message", message),
+            Self::KanataNotFound => tr(
+                "@info:status why a start failed",
+                "kanata was not found on PATH or in ~/.cargo/bin",
+            ),
+            Self::KanataNoTcpServer { path } => tr(
+                "@info:status why a start failed; {path} is a file",
+                "{path} was built without its TCP server, which the app needs",
+            )
+            .with("path", path),
+            Self::KanataTooOld { path, version, minimum } => tr(
+                "@info:status why a start failed; {path} is a file, the others kanata versions",
+                "{path} is kanata {version}; the app needs {minimum} or newer",
+            )
+            .with("path", path)
+            .with("version", version)
+            .with("minimum", minimum),
+            Self::KanataBroken { path, reason } => tr(
+                "@info:status why a start failed; {path} is a file, {reason} the system's own message",
+                "{path} does not run: {reason}",
+            )
+            .with("path", path)
+            .with("reason", reason),
+            Self::StartInterrupted => tr(
+                "@info:status why a start failed",
+                "The start ended without an answer; look at kanata's state",
+            ),
+            Self::StopInterrupted => tr(
+                "@info:status why a stop failed",
+                "The stop ended without an answer; look at kanata's state",
+            ),
+            Self::ConflictPossibleUnit { unit, command } => tr(
+                "@info:status another kanata may run; {unit} is a systemd unit, {command} a shell command",
+                "The service {unit} has kanata in its name but its command could not be read, so it may run another kanata. Check it with {command}.",
+            )
+            .with("unit", unit)
+            .with("command", command),
+            Self::ConflictSystemUnit { unit } => tr(
+                "@info:status another kanata runs; {unit} is a systemd unit",
+                "The system service {unit} runs another kanata. Stopping a system service needs root, and this app never runs as root: run the command in a terminal.",
+            )
+            .with("unit", unit),
+            Self::ConflictProcessOwn { pid } => tr(
+                "@info:status another kanata runs; {pid} is a process id",
+                "A kanata (process {pid}) runs under your user outside systemd. Close it where it was started, or end it with this command.",
+            )
+            .with("pid", pid),
+            Self::ConflictProcessRoot { pid } => tr(
+                "@info:status another kanata runs as root; {pid} is a process id",
+                "A kanata (process {pid}) runs as root. Ending it needs root, and this app never runs as root: run the command in a terminal.",
+            )
+            .with("pid", pid),
+            Self::ConflictProcessOtherUser { pid } => tr(
+                "@info:status another kanata runs as another user; {pid} is a process id",
+                "A kanata (process {pid}) runs as another user. Ending it needs root, and this app never runs as root: run the command in a terminal.",
+            )
+            .with("pid", pid),
+            Self::Colon { label } => tr("@item a form label followed by its mark", "{label}:").with("label", label),
+        }
+    }
+}

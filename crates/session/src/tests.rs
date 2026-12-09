@@ -1,0 +1,510 @@
+//! The session against core's fake systemd and fake kanata, on a UI thread that is the test's own.
+
+use std::fs;
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, channel};
+use std::time::{Duration, Instant};
+
+use kanata_gui_core::layout::LayoutId;
+use kanata_gui_core::preset::Preset;
+use kanata_gui_core::service::fake::FakeSystemd;
+use kanata_gui_core::service::{FailReason, ServiceError};
+use kanata_gui_core::store::Store;
+
+use crate::fake::{FakeLayout, World, hold};
+use crate::{
+    Chain, Event, Found, Job, KanataState, LayoutSource, Link, Offer, Order, Parts, QuitNote,
+    Session, Settings, Source, StartError, Unit, WindowState,
+};
+use kanata_gui_core::xkb::Names;
+
+const WAIT: Duration = Duration::from_secs(5);
+
+/// The test's thread as the frontend's UI thread.
+struct Ui {
+    session: Session,
+    jobs: Receiver<Job>,
+    events: Receiver<Event>,
+    seen: Vec<Event>,
+    /// Where [`Ui::until`] looks next in `seen`.
+    next: usize,
+}
+
+impl Ui {
+    fn start(parts: Parts<Arc<FakeSystemd>>) -> Self {
+        let (jobs_in, jobs) = channel::<Job>();
+        let (events_in, events) = channel();
+        let session = Session::start(
+            parts,
+            move |job| {
+                jobs_in.send(job).ok();
+            },
+            move |event| {
+                events_in.send(event).ok();
+            },
+        );
+        Self {
+            session,
+            jobs,
+            events,
+            seen: Vec::new(),
+            next: 0,
+        }
+    }
+
+    /// The next event `wanted` takes, after the one the last call found, running the UI thread until it arrives;
+    /// panics after [`WAIT`].
+    fn until<T>(&mut self, what: &str, wanted: impl Fn(&Event) -> Option<T>) -> T {
+        let end = Instant::now() + WAIT;
+        loop {
+            while self.next < self.seen.len() {
+                self.next += 1;
+                if let Some(found) = wanted(&self.seen[self.next - 1]) {
+                    return found;
+                }
+            }
+            let left = end.saturating_duration_since(Instant::now());
+            let Ok(job) = self.jobs.recv_timeout(left) else {
+                panic!("no {what} within {WAIT:?}; seen: {:#?}", self.seen)
+            };
+            job();
+            self.seen.extend(self.events.try_iter());
+        }
+    }
+
+    /// Waits for a state `wanted` accepts.
+    fn state(&mut self, what: &str, wanted: impl Fn(&KanataState) -> bool) -> KanataState {
+        self.until(what, |e| match e {
+            Event::Kanata(s) if wanted(s) => Some(s.clone()),
+            _ => None,
+        })
+    }
+
+    fn order(&mut self) -> Order {
+        self.until("an order", |e| match e {
+            Event::Window(o) => Some(o.clone()),
+            _ => None,
+        })
+    }
+}
+
+#[test]
+fn it_shows_the_window_and_the_state_at_the_start() {
+    let world = World::new(hold);
+    let mut ui = Ui::start(world.parts());
+    let first = ui.state("the first state", |_| true);
+    assert_eq!(
+        first,
+        KanataState {
+            unit: Unit::NotInstalled,
+            link: Link::Off,
+            layer: None,
+            busy: false
+        }
+    );
+    assert_eq!(ui.order(), Order::Show);
+}
+
+impl Ui {
+    fn layout(&mut self) -> crate::Layout {
+        self.until("a layout", |e| match e {
+            Event::Layout(l) => Some((**l).clone()),
+            _ => None,
+        })
+    }
+}
+
+fn found(source: Source, layout: &str, variant: &str) -> Found {
+    Found {
+        source,
+        names: Names::new(layout, variant),
+    }
+}
+
+#[test]
+fn with_no_source_the_fallback_layout_is_used_and_reported() {
+    let world = World::new(hold);
+    let mut ui = Ui::start(world.parts());
+    let layout = ui.layout();
+    assert_eq!(layout.source, Source::Fallback);
+    assert_eq!(layout.names, Names::fallback());
+    assert_eq!(layout.labels.label(16), Some("Q"));
+}
+
+#[test]
+fn a_layout_switch_is_published_once_with_the_new_labels() {
+    let world = World::new(hold);
+    world.layout.set(Some(found(Source::Kde, "br", "abnt2")));
+    let mut ui = Ui::start(world.parts());
+    let first = ui.layout();
+    assert_eq!(first.source, Source::Kde);
+    assert_eq!(first.labels.label(89), Some("/"));
+
+    world.layout.set(Some(found(Source::Kde, "de", "")));
+    let second = ui.layout();
+    assert_eq!(second.names, Names::new("de", ""));
+    assert_eq!(second.labels.label(21), Some("Z"));
+
+    // the source going away is the fallback again
+    world.layout.set(None);
+    assert_eq!(ui.layout().source, Source::Fallback);
+}
+
+#[test]
+fn a_layout_that_does_not_compile_falls_back_and_says_so() {
+    let world = World::new(hold);
+    world
+        .layout
+        .set(Some(found(Source::Gnome, "nonexistent-layout", "")));
+    let mut ui = Ui::start(world.parts());
+    let layout = ui.layout();
+    assert_eq!(layout.source, Source::Fallback);
+    assert_eq!(layout.names, Names::fallback());
+}
+
+#[test]
+fn the_first_source_of_a_chain_that_answers_wins() {
+    let kde = FakeLayout::default();
+    let locale = FakeLayout::default();
+    locale.set(Some(found(Source::SystemDefault, "fr", "")));
+    let chain = Chain(vec![Box::new(kde), Box::new(locale)]);
+    assert_eq!(chain.active().unwrap().source, Source::SystemDefault);
+}
+
+#[test]
+fn a_start_runs_the_remembered_preset_and_remembers_the_one_it_ran() {
+    let world = World::new(hold);
+    let dirs = world.dirs();
+    let store = Store::open(&dirs.config).unwrap();
+    for name in ["default", "work"] {
+        store.save(name, &Preset::new(LayoutId::Ansi)).unwrap();
+    }
+    fs::create_dir_all(&dirs.state).unwrap();
+    let file = dirs.state.join("state.toml");
+    fs::write(&file, "version = 1\nactive_preset = \"work\"\n").unwrap();
+
+    let mut ui = Ui::start(world.parts());
+    ui.session.start_kanata();
+    let started = ui.until("the start's outcome", |e| match e {
+        Event::Started(r) => Some(r.clone()),
+        _ => None,
+    });
+    assert_eq!(started.expect("kanata starts").preset, "work");
+
+    // a preset that is gone falls back, and the one that ran is what is kept
+    fs::remove_file(dirs.config.join("presets/work.json")).unwrap();
+    ui.session.start_kanata();
+    let started = ui.until("the second outcome", |e| match e {
+        Event::Started(r) => Some(r.clone()),
+        _ => None,
+    });
+    assert_eq!(started.expect("kanata restarts").preset, "default");
+    assert_eq!(
+        fs::read_to_string(&file).unwrap(),
+        "version = 1\nactive_preset = \"default\"\n"
+    );
+}
+
+#[test]
+fn a_changed_setting_is_written_once_and_a_repeat_writes_nothing() {
+    let world = World::new(hold);
+    let file = world.dirs().config.join("settings.toml");
+    let mut ui = Ui::start(world.parts());
+    let first = ui.until("the settings", |e| match e {
+        Event::Settings(s) => Some(s.clone()),
+        _ => None,
+    });
+    assert_eq!(first, Settings::default());
+    assert!(!file.exists());
+
+    let changed = Settings {
+        port: Some(23_000),
+        ..Settings::default()
+    };
+    ui.session.change_settings(changed.clone());
+    ui.until("the change", |e| {
+        matches!(e, Event::Settings(s) if *s == changed).then_some(())
+    });
+    // an equivalent text: a write would replace it
+    let sentinel = "# sentinel\nversion = 1\nport = 23000\n";
+    fs::write(&file, sentinel).unwrap();
+    ui.session.change_settings(changed.clone());
+    ui.until("the repeat", |e| {
+        matches!(e, Event::Settings(s) if *s == changed).then_some(())
+    });
+    assert_eq!(fs::read_to_string(&file).unwrap(), sentinel);
+
+    // a refused value is reported and not taken
+    ui.session.change_settings(Settings {
+        port: Some(0),
+        ..changed.clone()
+    });
+    let problem = ui.until("the refusal", |e| match e {
+        Event::SettingsProblem(p) => Some(p.clone()),
+        _ => None,
+    });
+    assert!(matches!(problem, crate::Problem::Invalid { .. }));
+    ui.until("the settings after it", |e| {
+        matches!(e, Event::Settings(s) if *s == changed).then_some(())
+    });
+}
+
+#[test]
+fn start_runs_kanata_and_follows_its_layer_then_stop_stops_it() {
+    let world = World::new(hold);
+    let mut ui = Ui::start(world.parts());
+    ui.state("the first state", |_| true);
+    ui.session.start_kanata();
+    ui.state("busy", |s| s.busy);
+    // the state comes first, so a frontend that shows the outcome already shows the state it left
+    ui.state("running and connected", |s| {
+        !s.busy
+            && s.unit == Unit::Running
+            && matches!(s.link, Link::Connected { .. })
+            && s.layer.as_deref() == Some("base")
+    });
+    let started = ui.until("the start's outcome", |e| match e {
+        Event::Started(r) => Some(r.clone()),
+        _ => None,
+    });
+    let activated = started.expect("kanata starts");
+    assert_eq!(activated.layer, "base");
+
+    ui.session.stop_kanata();
+    ui.state("stopped", |s| {
+        !s.busy && s.unit == Unit::Stopped && s.link == Link::Off && s.layer.is_none()
+    });
+    let stopped = ui.until("the stop's outcome", |e| match e {
+        Event::Stopped(r) => Some(r.is_ok()),
+        _ => None,
+    });
+    assert!(stopped);
+}
+
+#[test]
+fn a_unit_that_fails_is_reported_with_its_journal() {
+    let world = World::new(hold);
+    world.systemd.set_crashing(true);
+    world.systemd.set_journal(&["kanata[1]: error in config"]);
+    let mut ui = Ui::start(world.parts());
+    ui.session.start_kanata();
+    ui.state("waiting to be restarted", |s| {
+        !s.busy && s.unit == Unit::Starting
+    });
+    let error = ui.until("the start's outcome", |e| match e {
+        Event::Started(r) => Some(r.clone()),
+        _ => None,
+    });
+    let Err(StartError::Activate(error)) = error else {
+        panic!("{error:?}")
+    };
+    assert!(matches!(
+        &*error,
+        kanata_gui_core::activate::Error::Service(ServiceError::StartFailed { .. })
+    ));
+    // systemd retries until the start limit
+    for _ in 0..4 {
+        world.systemd.advance();
+    }
+    let failed = ui.state("failed", |s| matches!(s.unit, Unit::Failed { .. }));
+    assert_eq!(
+        failed.unit,
+        Unit::Failed {
+            reason: FailReason::StartLimit,
+            start_limit_hit: true,
+            journal: vec!["kanata[1]: error in config".into()],
+        }
+    );
+    assert_eq!(failed.link, Link::Off);
+}
+
+#[test]
+fn a_lost_link_is_reported_and_comes_back() {
+    let world = World::new(|conn| {
+        conn.handshake();
+        if conn.index > 0 {
+            conn.hold();
+        }
+    })
+    .running();
+    let mut ui = Ui::start(world.parts());
+    ui.state("connected", |s| matches!(s.link, Link::Connected { .. }));
+    ui.state("lost", |s| s.link == Link::Lost && s.layer.is_none());
+    let back = ui.state("connected again", |s| {
+        matches!(s.link, Link::Connected { .. }) && s.layer.is_some()
+    });
+    assert_eq!(back.unit, Unit::Running);
+}
+
+#[test]
+fn quit_asks_first_while_kanata_runs_and_leaves_it_running() {
+    let world = World::new(hold).running();
+    let mut ui = Ui::start(world.parts());
+    ui.state("running", |s| s.unit == Unit::Running);
+    assert_eq!(ui.order(), Order::Show);
+    ui.session.window_closed();
+    assert_eq!(ui.order(), Order::ConfirmQuit(QuitNote::KanataKeepsRunning));
+    ui.session.quit_confirmed();
+    assert_eq!(ui.order(), Order::Quit { code: 0 });
+    drop(ui);
+    assert!(
+        !world.systemd.calls().iter().any(|c| c.contains("stop")),
+        "{:?}",
+        world.systemd.calls()
+    );
+}
+
+#[test]
+fn the_window_size_is_restored_and_a_maximized_window_keeps_the_size_before() {
+    let world = World::new(hold);
+    let parts = || {
+        let mut parts = world.parts();
+        parts.dirs = parts.dirs.with_window("kanata-gui-test");
+        parts
+    };
+    let mut ui = Ui::start(parts());
+    assert_eq!(ui.order(), Order::Restore(WindowState::default()));
+    assert_eq!(ui.order(), Order::Show);
+    let sized = WindowState {
+        width: Some(800),
+        height: Some(500),
+        maximized: false,
+    };
+    ui.session.window_state(sized);
+    ui.session.window_closed();
+    assert_eq!(ui.order(), Order::Quit { code: 0 });
+    drop(ui);
+
+    let mut ui = Ui::start(parts());
+    assert_eq!(ui.order(), Order::Restore(sized));
+    ui.session.window_state(WindowState {
+        width: Some(1920),
+        height: Some(1080),
+        maximized: true,
+    });
+    ui.session.quit_chosen();
+    assert_eq!(ui.order(), Order::Show);
+    assert_eq!(ui.order(), Order::Quit { code: 0 });
+    drop(ui);
+
+    let mut ui = Ui::start(parts());
+    assert_eq!(
+        ui.order(),
+        Order::Restore(WindowState {
+            maximized: true,
+            ..sized
+        })
+    );
+}
+
+#[test]
+fn an_untrusted_window_file_is_reported_and_the_window_takes_its_own_size() {
+    let world = World::new(hold);
+    let mut parts = world.parts();
+    parts.dirs = parts.dirs.with_window("kanata-gui-test");
+    let dir = parts.dirs.window.clone().unwrap();
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("state.toml"), "version = 1\nwidth = 0\n").unwrap();
+    let mut ui = Ui::start(parts);
+    let problem = ui.until("the problem", |e| match e {
+        Event::SettingsProblem(p) => Some(p.clone()),
+        _ => None,
+    });
+    assert_eq!(problem.path(), dir.join("state.toml"));
+    assert_eq!(ui.order(), Order::Restore(WindowState::default()));
+}
+
+#[test]
+fn a_frontend_without_a_window_gets_no_restore() {
+    let world = World::new(hold);
+    let mut ui = Ui::start(world.parts());
+    assert_eq!(ui.order(), Order::Show);
+}
+
+#[test]
+fn quit_does_not_ask_when_kanata_does_not_run() {
+    let world = World::new(hold);
+    let mut ui = Ui::start(world.parts());
+    ui.state("not installed", |s| s.unit == Unit::NotInstalled);
+    assert_eq!(ui.order(), Order::Show);
+    ui.session.quit_chosen();
+    assert_eq!(ui.order(), Order::Quit { code: 0 });
+}
+
+#[test]
+fn quit_during_a_start_asks_first() {
+    // the fake never answers, so the start stays busy until it gives up
+    let world = World::new(|conn| {
+        conn.hold();
+    });
+    let mut ui = Ui::start(world.parts());
+    ui.state("not installed", |s| s.unit == Unit::NotInstalled);
+    ui.session.start_kanata();
+    ui.state("busy", |s| s.busy);
+    ui.session.quit_chosen();
+    let order = ui.until("an order to ask", |e| match e {
+        Event::Window(o @ Order::ConfirmQuit(_)) => Some(o.clone()),
+        _ => None,
+    });
+    assert_eq!(order, Order::ConfirmQuit(QuitNote::KanataMayKeepRunning));
+}
+
+#[test]
+fn the_offer_follows_the_state() {
+    let state = |unit, busy| KanataState {
+        unit,
+        link: Link::Off,
+        layer: None,
+        busy,
+    };
+    let offer = |start, restarts, stop| Offer {
+        start,
+        restarts,
+        stop,
+    };
+    assert_eq!(
+        state(Unit::Stopped, false).offer(),
+        offer(true, false, false)
+    );
+    assert_eq!(
+        state(Unit::NotInstalled, false).offer(),
+        offer(true, false, false)
+    );
+    assert_eq!(state(Unit::Running, false).offer(), offer(true, true, true));
+    assert_eq!(
+        state(Unit::Starting, false).offer(),
+        offer(true, true, true)
+    );
+    assert_eq!(
+        state(Unit::Running, true).offer(),
+        offer(false, true, false)
+    );
+}
+
+#[test]
+fn the_words_of_a_state_are_messages_the_headless_frontend_gets_too() {
+    use crate::state::KanataState;
+    use kanata_gui_core::service::SystemdError;
+    use kanata_gui_core::text::Message;
+
+    let state = KanataState {
+        unit: Unit::Unreachable(SystemdError("systemctl: not found".into())),
+        layer: Some("base".into()),
+        ..KanataState::default()
+    };
+    let words = state.words();
+    assert_eq!(
+        words.failure,
+        Some(Message::SystemdUnreachable {
+            detail: "systemctl: not found".into()
+        })
+    );
+    assert_eq!(
+        words.layer,
+        Message::LayerName {
+            name: "base".into()
+        }
+    );
+    assert_eq!(KanataState::default().words().layer, Message::NoLayer);
+    assert_eq!(words.journal_title, Message::JournalTitle { count: 0 });
+}
