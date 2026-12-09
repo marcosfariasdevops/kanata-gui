@@ -953,6 +953,9 @@ pub enum Event {
     /// A change to the active preset's chords was refused, and why: too few or too many keys, the keys of another chord,
     /// or a chord that is gone (#43).
     ChordRefused(Message),
+    /// A change to the active preset's leader sequences was refused, and why: no key or too many, or keys that start,
+    /// or are the start of, another sequence's (#70).
+    SequenceRefused(Message),
     /// The presets, with the active one and the selected one marked: once at start-up, after the changes, and whenever
     /// the list, a mark or whether it is locked changes.
     Presets(Box<PresetList>),

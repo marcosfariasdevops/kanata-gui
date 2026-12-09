@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use kanata_gui_session::{
     Action, ChordChange, DefcfgOptions, Event, Instance, Job, LayerId, LayoutId, MouseTimings,
-    Order, Parts, Session, Settings, TapHoldTimings, Template, WindowState,
+    Order, Parts, SequenceChange, Session, Settings, TapHoldTimings, Template, WindowState,
 };
 
 /// What the window is, as the orders of the session left it.
@@ -254,6 +254,12 @@ impl Headless {
     /// The user changed the preset's chords: added one, changed or removed one, or set their idle time (#43).
     pub fn change_chord(&self, change: ChordChange) {
         self.session.change_chord(change);
+    }
+
+    /// The user changed the preset's leader sequences: added, changed or removed one, or set their timeout or input mode
+    /// (#70).
+    pub fn change_sequence(&self, change: SequenceChange) {
+        self.session.change_sequence(change);
     }
 
     /// The user set the interval and the distance of the preset's wheel and pointer keys.

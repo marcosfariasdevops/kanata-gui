@@ -46,14 +46,16 @@ pub use instance::{Claim, Instance, claim, claim_session};
 /// What a start that worked reports: the preset, kanata's version and its layer.
 pub use kanata_gui_core::activate::Activated;
 pub use kanata_gui_core::autostart::{Launch, Start};
-pub use kanata_gui_core::chords::ChordChange;
+pub use kanata_gui_core::chords::{ChordChange, SequenceChange};
 pub use kanata_gui_core::defcfg_options::{DefcfgOptions, DetectMode, RawOption, RepeatRate};
 pub use kanata_gui_core::devices::Row as KeyboardRow;
 pub use kanata_gui_core::first_run::{KanataCheck, LayoutCheck, OtherKanata, Others};
-pub use kanata_gui_core::keyboard::{ChordView, KeyView, KeyboardView, LayerTab, Neighbours};
+pub use kanata_gui_core::keyboard::{
+    ChordView, KeyView, KeyboardView, LayerTab, Neighbours, SequenceView,
+};
 pub use kanata_gui_core::layout::LayoutId;
 pub use kanata_gui_core::preset::{
-    Action, Chord, ChordRelease, LayerId, MouseTimings, TapHoldTimings,
+    Action, Chord, ChordRelease, LayerId, MouseTimings, SequenceInputMode, TapHoldTimings,
 };
 pub use kanata_gui_core::preset_settings::View as PresetSettings;
 pub use kanata_gui_core::presets::{
@@ -325,6 +327,13 @@ impl Session {
     /// [`Event::PresetSettings`].
     pub fn change_chord(&self, change: ChordChange) {
         self.send(Input::ChangeChord(Box::new(change)));
+    }
+
+    /// Change the active preset's leader sequences (#70): add one, change its action, remove one, or set their timeout or
+    /// input mode, as [`Session::change_chord`] changes the chords; one the preset cannot hold is refused with
+    /// [`Event::SequenceRefused`].
+    pub fn change_sequence(&self, change: SequenceChange) {
+        self.send(Input::ChangeSequence(Box::new(change)));
     }
 
     /// Read the machine's keyboards again, for the list of [`Event::PresetSettings`]; the session reads them once at

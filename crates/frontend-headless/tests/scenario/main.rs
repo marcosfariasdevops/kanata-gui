@@ -19,6 +19,7 @@ mod keyboard;
 mod notify;
 mod preset_settings;
 mod presets;
+mod sequences;
 mod settings;
 mod shortcuts;
 mod text_presets;

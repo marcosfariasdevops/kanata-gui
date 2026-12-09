@@ -1534,7 +1534,7 @@ mod tests {
     }
 
     #[test]
-    fn a_preset_with_chords_reads_and_round_trips() {
+    fn a_preset_with_chords_and_sequences_reads_and_round_trips() {
         let v10 = parse_app(
             "v10",
             include_bytes!("../tests/fixtures/presets/app-v10-chords-sequences.json"),
@@ -1553,6 +1553,14 @@ mod tests {
             [crate::preset::LayerId(1)].into_iter().collect()
         );
         assert_eq!(v10.chords_min_idle, 20);
+        assert_eq!(v10.layers[0].keys[&58], Action::Leader);
+        assert_eq!(v10.sequences.len(), 2);
+        assert_eq!(v10.sequences[1].keys, [2, 3, 4]);
+        assert_eq!(v10.sequence_timeout, 600);
+        assert_eq!(
+            v10.sequence_input_mode,
+            crate::preset::SequenceInputMode::VisibleBackspaced
+        );
         assert_eq!(
             parse_app("again", serde_json::to_string(&v10).unwrap().as_bytes()).unwrap(),
             v10

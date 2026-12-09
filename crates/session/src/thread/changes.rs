@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use kanata_gui_core::activate::Setup;
 use kanata_gui_core::apply::{self, Countdown};
-use kanata_gui_core::chords::ChordChange;
+use kanata_gui_core::chords::{ChordChange, SequenceChange};
 use kanata_gui_core::edits::Edits;
 use kanata_gui_core::kanata::locate::Located;
 use kanata_gui_core::layers::LayerError;
@@ -83,6 +83,7 @@ where
                 self.change_preset_settings(|p| p.set_mouse(timings));
             }
             Input::ChangeChord(change) => self.change_chord(*change),
+            Input::ChangeSequence(change) => self.change_sequence(*change),
             Input::Apply => self.apply(),
             Input::Discard => self.discard(),
             Input::Keep => self.keep(),
@@ -135,6 +136,27 @@ where
             Some(e) => {
                 log::info(&format!("a change to the chords was refused: {e:?}"));
                 (self.emit)(Event::ChordRefused(e.message()));
+            }
+            None => self.keyboard_stale = true,
+        }
+    }
+
+    /// Changes the active preset's leader sequences (#70), as [`Self::change_chord`] does the chords; a refused change is
+    /// told with [`Event::SequenceRefused`].
+    fn change_sequence(&mut self, change: SequenceChange) {
+        let mut refused = None;
+        self.change_preset_settings(|p| {
+            p.change_sequence(change).unwrap_or_else(|e| {
+                refused = Some(e);
+                false
+            })
+        });
+        match refused {
+            Some(e) => {
+                log::info(&format!(
+                    "a change to the leader sequences was refused: {e:?}"
+                ));
+                (self.emit)(Event::SequenceRefused(e.message()));
             }
             None => self.keyboard_stale = true,
         }

@@ -252,6 +252,7 @@ impl ffi::Kanata {
             | Event::Keyboard(_)
             | Event::LayerRefused(_)
             | Event::ChordRefused(_)
+            | Event::SequenceRefused(_)
             | Event::DefcfgRefused(_)
             | Event::Access(_)
             | Event::Checks(_)
