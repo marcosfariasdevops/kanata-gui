@@ -64,3 +64,13 @@ Format and lint the generator with the same rules as the workspace:
 sh scripts/dev/box cargo fmt --manifest-path $M
 sh scripts/dev/box cargo clippy --manifest-path $M --locked --target-dir target/fixtures -- -D warnings -W clippy::pedantic
 ```
+
+## Packages
+The packaging scripts ([scripts](../scripts/README.md), [ADR 0015](adr/0015-packaging.md)) run on the host with podman, not in the box. Build a target's packages, a frontend's with `kanata-gui-common` or `common` alone, into `dist/`, then install and run them in a bare container of the same distro:
+
+```sh
+CARGO_BUILD_JOBS=4 sh scripts/package/run.sh fedora-45 x86_64 common
+sh scripts/package/smoke.sh fedora-45 x86_64 common
+```
+
+`run.sh` makes the target's build image (`.forgejo/package-build.Containerfile`: the pinned distro image with what `scripts/package/deps.sh` lists), vendors the crates of the workspace's and kanata's lockfiles into a cache volume (the only step with the network), then builds with `podman run --network=none` ([ADR 0016](adr/0016-reproducible-offline-builds.md)). kanata is built from `third_party/kanata` and installed at `/usr/libexec/kanata-gui/kanata`; `smoke.sh` checks that it prints the pinned version. `sh scripts/package/repro.sh <target> [arch] [frontend|common]` builds a clone of `HEAD` twice apart and compares the packages (`scripts/package/compare.sh`: the common package must be identical, a frontend's difference is printed, #103), with diffoscope's report per package in `dist/repro/` when they differ.
