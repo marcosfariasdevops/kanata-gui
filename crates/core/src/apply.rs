@@ -1,8 +1,8 @@
 //! Applying an edited preset with a revert countdown (#21, #65; [ADR 0012](../../../docs/adr/0012-revert-outlives-the-app.md)).
 //!
-//! [`apply`] generates the preset's config, writes it as a candidate next to active.kbd and runs `kanata --check` on
+//! [`apply`] generates the preset's config, writes it as a candidate next to the active file and runs `kanata --check` on
 //! it, holding the revert lock from the look for a pending record on. When the check passes it writes the revert record
-//! with what active.kbd and the unit file held, renames the candidate over active.kbd, makes the revert timer and only
+//! with what the active file and the unit file held, renames the candidate over the active file, makes the revert timer and only
 //! then lets go of the lock: a second apply never records an unconfirmed config as the previous one, and a session that
 //! starts meanwhile never takes the record for one whose timer was lost. When the timer cannot be made, the
 //! previous text goes back, the record is removed and kanata is not touched. Then the unit is started or restarted and
@@ -54,7 +54,7 @@ pub struct Countdown {
     /// the files the app asked for, so any other path means someone moved kanata's current config (ADR 0003): the
     /// apply restarts instead of reloading.
     pub last_reload: Option<String>,
-    /// Whether the app wrote active.kbd: the preset the unit runs is an app preset, not a text one. The decision does
+    /// Whether the app wrote the active file: the preset the unit runs is an app preset, not a text one. The decision does
     /// not read that out of the text, which a text preset can imitate.
     pub previous_generated: bool,
     /// Whether the record carries the preset on trial, for Keep to save from any session (ADR 0025): an edited app
@@ -67,9 +67,9 @@ pub struct Countdown {
 pub enum Error {
     /// An earlier change waits for Keep or Revert (ADR 0012, apply step 5); nothing was written.
     Pending,
-    /// The start's own failures before the unit is touched: the config, the check, the port; active.kbd is unchanged.
+    /// The start's own failures before the unit is touched: the config, the check, the port; the active file is unchanged.
     Activate(activate::Error),
-    /// The record or the timer could not be made; active.kbd is as it was and kanata was not touched.
+    /// The record or the timer could not be made; the active file is as it was and kanata was not touched.
     Revert(revert::Error),
     /// The change went live but kanata did not come up on it, and it was reverted.
     Reverted(activate::Error),
@@ -124,7 +124,7 @@ impl From<revert::Error> for Error {
 
 pub(crate) mod defcfg;
 
-/// Whether a reload is enough to bring `new` in over `previous`, the text of active.kbd.
+/// Whether a reload is enough to bring `new` in over `previous`, the text of the active file.
 fn reload_is_enough(
     previous: Option<&str>,
     previous_generated: bool,
@@ -146,7 +146,7 @@ fn reload_is_enough(
 pub enum RunningConfig {
     /// It was started on this file: the first value of `--cfg` (or `-c`).
     File(PathBuf),
-    /// The command line names none: kanata looks for its own default config, which is not active.kbd.
+    /// The command line names none: kanata looks for its own default config, which is not the active file.
     Default,
     /// The command line could not be read (no such process, another pid namespace): nothing is known.
     Unknown,
@@ -490,7 +490,7 @@ fn reload<S: Systemd>(
     }
 }
 
-/// Puts active.kbd back and removes the record, for an apply that stopped before its timer existed.
+/// Puts the active file back and removes the record, for an apply that stopped before its timer existed.
 fn undo(state_dir: &Path, record: &Record) {
     // why: best effort on a path that already failed; a record left behind is reverted by the next session
     let _ = match &record.previous_text {

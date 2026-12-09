@@ -307,16 +307,21 @@ pub fn read(state_dir: &Path) -> Result<Option<Record>, Error> {
         reason,
     };
     let mut table: toml::Table = toml::from_str(&text).map_err(|e| bad(e.to_string()))?;
-    match table.remove("version").and_then(|v| v.as_integer()) {
-        Some(1..=VERSION) => {}
+    let version = match table.remove("version").and_then(|v| v.as_integer()) {
+        Some(version @ 1..=VERSION) => version,
         Some(found) if found > VERSION => {
             return Err(bad(format!(
                 "version {found} is newer than this build's {VERSION}"
             )));
         }
         _ => return Err(bad("no valid version".to_owned())),
+    };
+    let record: Record = table.try_into().map_err(|e| bad(e.to_string()))?;
+    // a version 2 record always names its instance; only a version 1 record is the single unit's
+    if version > 1 && record.instance.is_none() {
+        return Err(bad("the record names no instance".to_owned()));
     }
-    table.try_into().map(Some).map_err(|e| bad(e.to_string()))
+    Ok(Some(record))
 }
 
 /// Reads the record file, at most [`MAX_RECORD_BYTES`] of it.

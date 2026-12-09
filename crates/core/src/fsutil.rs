@@ -1,6 +1,6 @@
 //! File helpers for what the app writes: private directories and atomic file replacement
 //! (ADR 0004). The preset store uses them; so does anything else that writes a file kanata or the
-//! user reads (active.kbd, the unit file).
+//! user reads (an instance's active file, the unit files).
 
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{self, Write};

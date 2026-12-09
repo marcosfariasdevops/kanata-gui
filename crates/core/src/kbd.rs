@@ -148,6 +148,10 @@ pub enum GenerateError {
     /// A mouse wheel or pointer action has an interval of 0 or a distance outside 1 to
     /// [`crate::preset::MOUSE_MAX_DISTANCE`], its own or the preset's (#42).
     InvalidMouse { layer: LayerId, code: u16 },
+    /// The config is for a keyboard's instance whose claim is gone (ADR 0029): it would read no keyboard of its own.
+    Unclaimed,
+    /// The generated config has no `defcfg` to write an instance's device options into.
+    NoDefcfg,
 }
 
 impl fmt::Display for GenerateError {
@@ -157,6 +161,8 @@ impl fmt::Display for GenerateError {
                 write!(f, "the preset has schema {found}, expected {SCHEMA}")
             }
             GenerateError::NoLayers => write!(f, "the preset has no layers"),
+            GenerateError::Unclaimed => write!(f, "the keyboard's instance has no claim"),
+            GenerateError::NoDefcfg => write!(f, "the config has no defcfg"),
             GenerateError::DuplicateLayerId(id) => write!(f, "two layers have the id {}", id.0),
             GenerateError::UnknownLayer(id) => {
                 write!(
@@ -308,6 +314,8 @@ pub enum Devices {
     /// A claimed keyboard's instance: only the keyboard of that name is read, the preset's keyboards to leave alone do not
     /// apply, and kanata runs on while the keyboard is unplugged.
     Keyboard { name: String },
+    /// A keyboard's instance whose claim is gone: no config is generated for it ([`GenerateError::Unclaimed`]).
+    Unclaimed,
 }
 
 impl Devices {
@@ -323,7 +331,7 @@ impl Devices {
                 .iter()
                 .find(|c| c.id() == instance)
                 // an instance whose claim is gone has no name to read; the session releases it
-                .map_or(Self::Alone, |c| Self::Keyboard {
+                .map_or(Self::Unclaimed, |c| Self::Keyboard {
                     name: c.name.clone(),
                 }),
         }
@@ -342,13 +350,11 @@ const CONTINUE: &str = "  linux-continue-if-no-devs-found";
 
 /// `text`, a generated config, with `extra` lines and `linux-continue-if-no-devs-found yes` at the end of its `defcfg`,
 /// in place of the preset's own value of that option.
-fn with_device_lines(text: &str, extra: &[String]) -> String {
-    let Some((head, rest)) = text.split_once("(defcfg\n") else {
-        return text.to_owned();
-    };
-    let Some((body, tail)) = rest.split_once("\n)\n") else {
-        return text.to_owned();
-    };
+fn with_device_lines(text: &str, extra: &[String]) -> Result<String, GenerateError> {
+    let (head, rest) = text
+        .split_once("(defcfg\n")
+        .ok_or(GenerateError::NoDefcfg)?;
+    let (body, tail) = rest.split_once("\n)\n").ok_or(GenerateError::NoDefcfg)?;
     let mut out = String::with_capacity(text.len() + 128);
     out.push_str(head);
     out.push_str("(defcfg\n");
@@ -363,7 +369,7 @@ fn with_device_lines(text: &str, extra: &[String]) -> String {
     out.push_str(CONTINUE);
     out.push_str(" yes\n)\n");
     out.push_str(tail);
-    out
+    Ok(out)
 }
 
 /// Generates the config of `preset` for an instance that reads `devices` (ADR 0029). [`Devices::Alone`] is [`generate`].
@@ -376,18 +382,19 @@ pub fn generate_for(preset: &Preset, devices: &Devices) -> Result<String, Genera
         Devices::Default { claimed } => {
             let mut preset = preset.clone();
             preset.excluded_devices.extend(claimed.iter().cloned());
-            Ok(with_device_lines(&generate(&preset)?, &[]))
+            with_device_lines(&generate(&preset)?, &[])
         }
         Devices::Keyboard { name } => {
             let atom = devices::config_atom(name)
                 .ok_or_else(|| GenerateError::UnwritableDevice(name.clone()))?;
             let mut preset = preset.clone();
             preset.excluded_devices.clear();
-            Ok(with_device_lines(
+            with_device_lines(
                 &generate(&preset)?,
                 &[format!("  linux-dev-names-include ({atom})")],
-            ))
+            )
         }
+        Devices::Unclaimed => Err(GenerateError::Unclaimed),
     }
 }
 
@@ -1883,7 +1890,22 @@ mod tests {
         let text = "x\n(defcfg\n  a b\n  linux-continue-if-no-devs-found no\n)\n(defsrc)\n";
         assert_eq!(
             with_device_lines(text, &["  c d".to_owned()]),
-            "x\n(defcfg\n  a b\n  c d\n  linux-continue-if-no-devs-found yes\n)\n(defsrc)\n"
+            Ok(
+                "x\n(defcfg\n  a b\n  c d\n  linux-continue-if-no-devs-found yes\n)\n(defsrc)\n"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            with_device_lines("(defsrc)\n", &[]),
+            Err(GenerateError::NoDefcfg)
+        );
+        assert_eq!(
+            Devices::of(InstanceId::Keyboard(2), &[]),
+            Devices::Unclaimed
+        );
+        assert_eq!(
+            generate_for(&Preset::new(LayoutId::Ansi), &Devices::Unclaimed),
+            Err(GenerateError::Unclaimed)
         );
     }
 }

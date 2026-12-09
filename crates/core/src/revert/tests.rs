@@ -731,6 +731,8 @@ fn a_version_1_record_reverts_the_single_unit() {
     rig.apply(&record);
     let path = rig.state().join(RECORD_FILE);
     let text = fs::read_to_string(&path).unwrap();
+    // a version 2 record with no instance is not taken for the single unit's
+    assert!(matches!(read(&rig.state()), Err(Error::Record { .. })));
     fs::write(&path, text.replacen("version = 2", "version = 1", 1)).unwrap();
     assert_eq!(read(&rig.state()).unwrap().unwrap().instance, None);
     rig.fake.clear_calls();

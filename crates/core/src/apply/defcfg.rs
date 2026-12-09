@@ -194,23 +194,27 @@ fn names(text: &str, option: &str) -> Option<BTreeSet<String>> {
 }
 
 /// A keyboard that two of the configs would read: the first name found that one config includes and another includes
-/// too, or that a config reading every keyboard (no include list) does not exclude (ADR 0029, "Devices"). `None` when every
-/// keyboard is read by one config at most.
+/// too, or that a config reading every keyboard (no include list) does not exclude (ADR 0029, "Devices"). Two configs
+/// with no include list both read every keyboard that neither excludes, which is reported as the empty name. `None` when
+/// every keyboard is read by one config at most.
 #[must_use]
 pub fn device_clash<'a>(configs: impl IntoIterator<Item = &'a str>) -> Option<String> {
     let mut includes: Vec<BTreeSet<String>> = Vec::new();
     let mut excludes: Vec<BTreeSet<String>> = Vec::new();
     for text in configs {
         match names(text, "linux-dev-names-include") {
-            Some(included) => includes.push(included),
+            Some(list) => includes.push(list),
             None => excludes.push(names(text, "linux-dev-names-exclude").unwrap_or_default()),
         }
     }
-    for (i, included) in includes.iter().enumerate() {
-        for name in included {
+    if excludes.len() > 1 {
+        return Some(String::new());
+    }
+    for (at, list) in includes.iter().enumerate() {
+        for name in list {
             let twice = includes
                 .iter()
-                .skip(i + 1)
+                .skip(at + 1)
                 .any(|other| other.contains(name));
             if twice || excludes.iter().any(|excluded| !excluded.contains(name)) {
                 return Some(name.clone());
@@ -339,6 +343,11 @@ mod tests {
             Some("Keychron K2".to_owned())
         );
         assert_eq!(device_clash(["(defsrc a)"]), None);
+        // two configs that read every keyboard
+        assert_eq!(
+            device_clash(["(defsrc a)", both.as_str()]),
+            Some(String::new())
+        );
         assert_eq!(
             device_clash([
                 "(defcfg linux-dev-names-include (r#\"Das \"K\" 4\"#))",

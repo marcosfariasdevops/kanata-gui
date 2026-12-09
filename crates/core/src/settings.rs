@@ -145,7 +145,7 @@ impl Document for Settings {
                     claim.instance
                 ));
             }
-            if claim.port == 0 || !ports.insert(claim.port) {
+            if claim.port == 0 || Some(claim.port) == self.port || !ports.insert(claim.port) {
                 return Err(format!("port {} is not one claim's own", claim.port));
             }
         }
@@ -814,11 +814,13 @@ mod tests {
             (claim("K2", 1, 21001) + &claim("Mx", 1, 21002), true),
             (claim("K2", 1, 21001) + &claim("Mx", 2, 21001), true),
             (claim("K2", 0, 21001), true),
+            // the default instance's port
+            (claim("K2", 1, 22000), true),
         ] {
             let dir = TempDir::new();
             fs::write(
                 file(&dir, "settings.toml"),
-                format!("version = 2\n{claims}"),
+                format!("version = 2\nport = 22000\n{claims}"),
             )
             .unwrap();
             let slot = Slot::<Settings>::open(dir.path());
