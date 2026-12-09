@@ -111,7 +111,7 @@ fn kanata_at_login_is_independent_of_the_apps_and_needs_no_start_first() {
     let config = world
         .dirs()
         .state
-        .join(kanata_gui_core::activate::ACTIVE_FILE);
+        .join(kanata_gui_core::activate::DEFAULT_ACTIVE_FILE);
     assert!(!config.exists());
     app.ui.set_kanata_at_login(true);
     let enabled = unit_at_login(&mut app, "the unit enabled", |u| u.enabled);
