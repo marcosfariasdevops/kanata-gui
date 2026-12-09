@@ -33,6 +33,7 @@ use crate::kbd;
 use crate::preset::Preset;
 use crate::revert::{self, Class, RECORD_FILE, Record, UnitBackup, Waits};
 use crate::service::{Service, Status, Systemd, UinputAccess, UnitSpec, unit_text};
+use crate::store::Loaded;
 use crate::text::{self, Message};
 
 /// The countdown the user is shown before an unanswered change is reverted.
@@ -127,6 +128,10 @@ fn reload_is_enough(
     let Some(previous) = previous.filter(|p| p.contains(kbd::DEFCFG)) else {
         return false;
     };
+    // a text preset's defcfg is not read either: switching to one restarts (#24)
+    if !new.contains(kbd::DEFCFG) {
+        return false;
+    }
     last_reload.is_none_or(|path| Path::new(path) == active)
         && defcfg::device_options(previous) == defcfg::device_options(new)
 }
@@ -161,6 +166,58 @@ pub fn apply<S: Systemd, T: Systemd, L: KanataLink>(
     countdown: &Countdown,
     uinput: &UinputAccess,
 ) -> Result<(Activated, L), Error> {
+    let config = kbd::generate(preset).map_err(activate::Error::from)?;
+    apply_config(
+        name, &config, active, service, systemd, connect, setup, countdown, uinput,
+    )
+}
+
+/// Runs the stored preset `loaded`, named `name`, with a revert countdown: the switch of #24. An app preset is
+/// generated as [`apply`] does; a text preset's text is run as it is and is always a restart, since its `defcfg` is
+/// not read (ADR 0003).
+///
+/// # Errors
+/// See [`Error`].
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the start's parts and the countdown's; a struct would only name them again"
+)]
+pub fn apply_loaded<S: Systemd, T: Systemd, L: KanataLink>(
+    name: &str,
+    loaded: &Loaded,
+    active: Option<&str>,
+    service: &Service<S>,
+    systemd: &T,
+    connect: impl Fn(u16) -> L,
+    setup: &Setup,
+    countdown: &Countdown,
+    uinput: &UinputAccess,
+) -> Result<(Activated, L), Error> {
+    match loaded {
+        Loaded::App(preset) => apply(
+            name, preset, active, service, systemd, connect, setup, countdown, uinput,
+        ),
+        Loaded::Text(text) => apply_config(
+            name, text, active, service, systemd, connect, setup, countdown, uinput,
+        ),
+    }
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the start's parts and the countdown's; a struct would only name them again"
+)]
+fn apply_config<S: Systemd, T: Systemd, L: KanataLink>(
+    name: &str,
+    config: &str,
+    active: Option<&str>,
+    service: &Service<S>,
+    systemd: &T,
+    connect: impl Fn(u16) -> L,
+    setup: &Setup,
+    countdown: &Countdown,
+    uinput: &UinputAccess,
+) -> Result<(Activated, L), Error> {
     let state_dir = &setup.state_dir;
     // held from the look at the record until the timer exists (revert::Lock): a second apply or a session that starts
     // meanwhile sees either no record or one with its timer
@@ -168,7 +225,6 @@ pub fn apply<S: Systemd, T: Systemd, L: KanataLink>(
     if revert::read(state_dir)?.is_some() {
         return Err(Error::Pending);
     }
-    let config = kbd::generate(preset).map_err(activate::Error::from)?;
     let status = service.status().map_err(activate::Error::from)?;
     let running = matches!(
         status,
@@ -189,7 +245,7 @@ pub fn apply<S: Systemd, T: Systemd, L: KanataLink>(
     let by_reload = running
         && reload_is_enough(
             previous_text.as_deref(),
-            &config,
+            config,
             countdown.last_reload.as_deref(),
             &target,
         );

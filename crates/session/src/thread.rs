@@ -136,6 +136,8 @@ pub(crate) enum Input {
     DuplicatePreset(String),
     RenamePreset(String, String),
     DeletePreset(String),
+    /// Run this preset in place of the active one, on trial.
+    SwitchPreset(String),
     Apply,
     Discard,
     Keep,
@@ -289,6 +291,9 @@ struct Runner<S, E> {
     presets_sent: Option<kanata_gui_core::presets::List>,
     /// The preset the last start or apply ran, when this session ran one; else the remembered one is what runs.
     running_preset: Option<String>,
+    /// While a switch of the active preset (#24) is on trial: the preset that was active, which a revert puts back and
+    /// Keep has nothing to save for.
+    switching_from: Option<String>,
     /// The layer [`Runner::active_layer`] found when the keyboard view was last made.
     last_active: Option<LayerId>,
     /// The last active layer of kanata's seen, which the shown layer follows when the setting is on; cleared when the
@@ -383,6 +388,7 @@ where
             listed: None,
             presets_sent: None,
             running_preset: None,
+            switching_from: None,
             last_active: None,
             followed: None,
             changes: Changes::default(),
@@ -933,7 +939,8 @@ where
             | Input::CreatePreset
             | Input::DuplicatePreset(_)
             | Input::RenamePreset(..)
-            | Input::DeletePreset(_)) => self.handle_presets(input),
+            | Input::DeletePreset(_)
+            | Input::SwitchPreset(_)) => self.handle_presets(input),
             Input::LinkEnded(generation) => {
                 // the next poll makes a new one if kanata is up
                 if self.is_current(generation) {

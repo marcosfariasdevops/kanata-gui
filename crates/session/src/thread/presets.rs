@@ -1,6 +1,7 @@
 //! The preset list (#23): showing another preset than the active one, and making, copying, renaming and deleting
 //! presets. The rules are core's ([`kanata_gui_core::presets`]); this runs them on the store and keeps the marks.
 
+use kanata_gui_core::edits::Edits;
 use kanata_gui_core::log;
 use kanata_gui_core::presets::{self, List, Refusal};
 use kanata_gui_core::service::Systemd;
@@ -23,6 +24,7 @@ where
             Input::DuplicatePreset(name) => self.duplicate(&name),
             Input::RenamePreset(from, to) => self.rename(&from, to),
             Input::DeletePreset(name) => self.delete(&name),
+            Input::SwitchPreset(name) => self.switch(name),
             _ => Ok(()),
         };
         if let Err(refusal) = result {
@@ -107,6 +109,34 @@ where
         }
         self.selected = Some(name);
         self.read_preset();
+        Ok(())
+    }
+
+    /// Runs `name` in place of the active preset, on trial (#24). Not while the shown preset has changes that are not
+    /// applied, which a switch would lose without the question #23 asks.
+    fn switch(&mut self, name: String) -> Result<(), Refusal> {
+        let list = self.list();
+        list.may_switch(&name)?;
+        let Some(previous) = list.active().map(str::to_owned) else {
+            return Ok(());
+        };
+        if previous == name {
+            return Ok(());
+        }
+        if self.state.busy || self.changes.busy {
+            return Err(Refusal::Locked);
+        }
+        if self.edits.as_ref().is_some_and(Edits::is_dirty) {
+            return Err(Refusal::Unapplied);
+        }
+        let store =
+            Store::open(&self.parts.dirs.config).map_err(|e| Refusal::Store(e.to_string()))?;
+        let loaded = store
+            .load(&name)
+            .map_err(|e| Refusal::Store(e.to_string()))?;
+        log::info(&format!("switching from the preset {previous} to {name}"));
+        self.switching_from = Some(previous.clone());
+        self.start_apply(name, loaded, Some(previous));
         Ok(())
     }
 

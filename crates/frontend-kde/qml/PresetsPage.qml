@@ -8,7 +8,7 @@ import org.kde.kirigami.dialogs as KirigamiDialogs
 import dev.marcosfarias.kanatagui
 
 // The presets: a row each, with the active one (kanata runs it) and the shown one (the Keyboard page shows it) marked apart.
-// A click on a row shows that preset; the row's buttons copy, rename and delete it. What each row offers is the session's.
+// A click on a row shows that preset; the row's buttons apply it (kanata runs it, on trial), copy, rename and delete it. What each row offers is the session's.
 Kirigami.ScrollablePage {
     id: page
 
@@ -68,6 +68,7 @@ Kirigami.ScrollablePage {
             required property bool canDuplicate
             required property bool canRename
             required property bool canDelete
+            required property bool canApply
 
             width: ListView.view.width
             highlighted: row.selected
@@ -124,6 +125,14 @@ Kirigami.ScrollablePage {
                     checkable: false
                     closable: false
                     activeFocusOnTab: false
+                }
+
+                Controls.Button {
+                    objectName: "applyPreset"
+                    visible: row.canApply
+                    text: Words.applyPreset
+                    icon.name: "media-playback-start"
+                    onClicked: page.presets.applyTo(row.name)
                 }
 
                 Controls.ToolButton {

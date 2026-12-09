@@ -41,6 +41,21 @@ fn the_active_and_the_selected_are_marked_apart() {
 }
 
 #[test]
+fn another_preset_can_be_switched_to_unless_unreadable_or_locked() {
+    let d = TempDir::new();
+    let s = three(&d);
+    let list = List::read(&s, Some("work"), None, false).unwrap();
+    assert_eq!(list.may_switch("default"), Ok(()));
+    assert_eq!(list.may_switch("text"), Ok(()));
+    assert_eq!(
+        list.may_switch("nope"),
+        Err(Refusal::NotFound("nope".into()))
+    );
+    let locked = List::read(&s, Some("work"), None, true).unwrap();
+    assert_eq!(locked.may_switch("default"), Err(Refusal::Locked));
+}
+
+#[test]
 fn the_selected_is_the_active_until_another_is_picked() {
     let d = TempDir::new();
     let s = three(&d);

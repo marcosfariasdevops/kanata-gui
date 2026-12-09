@@ -58,6 +58,8 @@ pub enum Refusal {
     Unusable(String),
     /// A change runs on trial: Keep or Revert first.
     Locked,
+    /// The shown preset has changes that are not applied: apply or discard them before another preset is run (#24).
+    Unapplied,
     /// The store failed; the system's own message.
     Store(String),
 }
@@ -74,6 +76,7 @@ impl Refusal {
             Self::Last => Message::PresetDeleteLast,
             Self::Unusable(name) => Message::PresetUnusable { name: name.clone() },
             Self::Locked => Message::PresetsLocked,
+            Self::Unapplied => Message::ChangesUnapplied,
             Self::Store(detail) => Message::StoreFailed {
                 detail: detail.clone(),
             },
@@ -185,6 +188,15 @@ impl List {
         } else {
             Err(Refusal::Unusable(name.to_owned()))
         }
+    }
+
+    /// Whether `name` can be run in place of the active preset: it is there, the app can read it and the list is not
+    /// locked. The active preset is not refused: running it again is a no-op the caller skips.
+    ///
+    /// # Errors
+    /// The rule it breaks.
+    pub fn may_switch(&self, name: &str) -> Result<(), Refusal> {
+        self.may_select(name)
     }
 
     /// Whether `name` can be renamed: it is there and the list is not locked.
