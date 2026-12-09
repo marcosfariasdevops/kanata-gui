@@ -402,6 +402,11 @@ struct Runner<S, E> {
     tray_sent: Option<kanata_gui_core::tray::State>,
 }
 
+// why: the one place that builds the runner, a field per piece of state; splitting it would only move the list
+#[expect(
+    clippy::too_many_lines,
+    reason = "one initializer per field of the runner"
+)]
 pub(crate) fn spawn<S, E>(
     parts: Parts<S>,
     input: Sender<Input>,
