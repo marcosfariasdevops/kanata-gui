@@ -31,11 +31,11 @@ case $kind in
       kde-rpm) toolkit="gcc-c++ mold qt6-qtbase-devel qt6-qtdeclarative-devel" ;;
       kde-arch) toolkit="mold qt6-base qt6-declarative" ;;
       # why: the GNOME frontend (ADR 0031) links GTK 4 and libadwaita (no older than gtk v4_18 and libadwaita v1_7, the bindings' features),
-      # and its build script runs blueprint-compiler and glib-compile-resources (libglib2.0-dev-bin, glib2-devel); Debian's GTK does not pull
-      # in libxkbcommon's headers, which core's xkbcommon crate links
+      # and its build script runs blueprint-compiler and glib-compile-resources (libglib2.0-dev-bin, glib2-devel); neither Debian's nor
+      # Fedora's GTK pulls in libxkbcommon's headers, which core's xkbcommon crate links
       gnome-deb) toolkit="libxkbcommon-dev libgtk-4-dev libadwaita-1-dev libglib2.0-dev libglib2.0-dev-bin blueprint-compiler" ;;
-      gnome-rpm) toolkit="gtk4-devel libadwaita-devel glib2-devel blueprint-compiler" ;;
-      gnome-arch) toolkit="gtk4 libadwaita blueprint-compiler" ;;
+      gnome-rpm) toolkit="libxkbcommon-devel gtk4-devel libadwaita-devel glib2-devel blueprint-compiler" ;;
+      gnome-arch) toolkit="libxkbcommon gtk4 libadwaita blueprint-compiler" ;;
       *) echo "no build dependencies for $part" >&2; exit 2 ;;
     esac
     echo "$common${toolkit:+ $toolkit}" ;;
