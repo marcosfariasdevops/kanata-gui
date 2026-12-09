@@ -405,6 +405,11 @@ fn settings_page(window: &mut Window) {
     window.until("the default port", |e| {
         matches!(e, Event::Settings(s) if s.port.is_none()).then_some(())
     });
+    window.app.session(|session| session.set_follow_layer(true));
+    window.until("the follow setting", |e| {
+        matches!(e, Event::Settings(s) if s.follow_layer).then_some(())
+    });
+    window.named("the settings page with the follow setting on");
     let taken = TcpListener::bind("127.0.0.1:0").expect("a port to hold");
     let port = taken.local_addr().expect("its address").port();
     window.app.session(|session| session.set_port(Some(port)));

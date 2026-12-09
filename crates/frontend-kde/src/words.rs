@@ -217,6 +217,8 @@ mod ffi {
         #[qproperty(QString, go_settings, cxx_name = "goSettings", READ, CONSTANT)]
         #[qproperty(QString, label_port, cxx_name = "labelPort", READ, CONSTANT)]
         #[qproperty(QString, port_name, cxx_name = "portName", READ, CONSTANT)]
+        #[qproperty(QString, follow_layer, cxx_name = "followLayer", READ, CONSTANT)]
+        #[qproperty(QString, layer_active, cxx_name = "layerActive", READ, CONSTANT)]
         #[qproperty(QString, use_default_port, cxx_name = "useDefaultPort", READ, CONSTANT)]
         #[qproperty(
             QString,
@@ -334,6 +336,8 @@ pub struct WordsRust {
     go_settings: QString,
     label_port: QString,
     port_name: QString,
+    follow_layer: QString,
+    layer_active: QString,
     use_default_port: QString,
     label_kanata_program: QString,
     bundled_kanata_chosen: QString,
@@ -433,6 +437,8 @@ impl Default for WordsRust {
             go_settings: say(&Message::GoSettings),
             label_port: say(&Message::LabelPort),
             port_name: say(&Message::PortName),
+            follow_layer: say(&Message::FollowLayer),
+            layer_active: say(&Message::LayerActive),
             use_default_port: say(&Message::UseDefaultPort),
             label_kanata_program: say(&Message::LabelKanataProgram),
             bundled_kanata_chosen: say(&Message::BundledKanataChosen),

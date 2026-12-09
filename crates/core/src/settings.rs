@@ -1,7 +1,8 @@
 //! The settings and the state files (ADR 0010): `settings.toml` holds what the user chooses and
 //! `state.toml` what the app remembers.
 //!
-//! What exists: the TCP port, the kanata binary and the keyboard layout in [`Settings`], the active preset in
+//! What exists: the TCP port, the kanata binary, the keyboard layout and whether the keyboard view follows kanata's
+//! active layer in [`Settings`], the active preset in
 //! [`State`], and a frontend's window in [`WindowState`]. A key that has no field here is not read and not written.
 //!
 //! A file is a [`Slot`]: the value in memory, and the problem that made the file untrusted, if any. The caller
@@ -64,6 +65,9 @@ pub struct Settings {
     /// desktop's layout stands in (`first_run::guess_layout`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub layout: Option<LayoutId>,
+    /// The keyboard view shows kanata's active layer when it changes (#22); off by default.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub follow_layer: bool,
 }
 
 impl Document for Settings {
@@ -371,6 +375,7 @@ mod tests {
             port: Some(21_000),
             kanata: Some("/opt/kanata".into()),
             layout: Some(LayoutId::Abnt2),
+            follow_layer: true,
         };
         let mut slot = Slot::<Settings>::open(&sub);
         slot.set(wanted.clone()).unwrap();

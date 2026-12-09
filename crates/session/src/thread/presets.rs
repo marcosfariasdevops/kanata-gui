@@ -138,6 +138,9 @@ where
         if self.selected.as_deref() == Some(from) {
             self.selected = Some(to.clone());
         }
+        if self.running_preset.as_deref() == Some(from) {
+            self.running_preset = Some(to.clone());
+        }
         if let Some(edits) = &mut self.edits
             && edits.name() == from
         {

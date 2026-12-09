@@ -201,6 +201,13 @@ impl Session {
         self.send(Input::SetPort(port));
     }
 
+    /// Set whether the keyboard view shows kanata's active layer when it changes (off by default), as
+    /// [`Session::change_settings`] does with the other settings kept. The active layer's tab is marked ([`LayerTab::active`])
+    /// either way, while the preset shown is what kanata runs.
+    pub fn set_follow_layer(&self, on: bool) {
+        self.send(Input::SetFollowLayer(on));
+    }
+
     /// Run the kanata program at `path`, as [`Session::change_settings`] does with the other settings kept; the checks
     /// look at it again.
     pub fn choose_kanata(&self, path: std::path::PathBuf) {

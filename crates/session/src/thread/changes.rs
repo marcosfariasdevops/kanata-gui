@@ -226,6 +226,7 @@ where
         self.changes.busy = false;
         let result = result.map(|(activated, link)| {
             log::info(&format!("applied preset {} on trial", activated.preset));
+            self.running_preset = Some(activated.preset.clone());
             // kanata now runs active.kbd, whatever it was reloaded from before
             self.last_reload = None;
             self.adopt(link);
