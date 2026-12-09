@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Kanata
+GenericName=Keyboard Remapper
+Comment=Remap the keyboard with kanata
+Exec=kanata-gui-kde
+Icon=dev.marcosfarias.KanataGui.Kde
+Terminal=false
+Categories=Qt;KDE;Settings;HardwareSettings;
+Keywords=keyboard;remap;layer;tap-hold;kanata;
+StartupNotify=true

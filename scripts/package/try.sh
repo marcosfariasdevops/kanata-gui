@@ -2,7 +2,7 @@
 # Inside a container of the target distro: installs the newest packages of a part from <dir> with the distro's installer (which pulls
 # the declared dependencies), NAME-common always and a frontend's (default kde) with it, then checks them: a .deb packs its root
 # directory as 0755, the install leaves the mode of / alone, every file of NAME-common is owned by it alone and the frontend's package
-# holds none in its places (so a second frontend installs beside it), the bundled kanata runs as an unprivileged user and prints the
+# holds none in its places (so a second frontend installs beside it), the group uinput of its sysusers entry exists, the bundled kanata runs as an unprivileged user and prints the
 # pinned version (scripts/package/kanata.sh), and the frontend starts offscreen and keeps running for a few seconds without reporting
 # a missing QML module or library (an undeclared dependency).
 # sh scripts/package/try.sh <dir> [frontend|common]
@@ -78,6 +78,9 @@ if [ -n "$PACKAGE" ]; then
   shared=$(files "$PACKAGE" | grep -E "^/usr/(libexec|share)/$NAME/" || true)
   [ -z "$shared" ] || { echo "$PACKAGE holds files of $common:" >&2; echo "$shared" >&2; exit 1; }
 fi
+# why: the sysusers entry's group, which the udev rule gives /dev/uinput to (docs/adr/0014-privileged-setup.md): rpm and pacman's hook
+# create it from the entry, a .deb's postinst runs systemd-sysusers
+getent group uinput >/dev/null || { echo "the install did not create the group uinput (/usr/lib/sysusers.d/$NAME.conf)" >&2; exit 1; }
 catalog=$(listed "$common" | grep -c "/LC_MESSAGES/$NAME\.mo\$" || true)
 echo "$common owns its files ($catalog languages in the catalog)"
 
