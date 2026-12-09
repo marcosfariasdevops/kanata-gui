@@ -71,6 +71,9 @@ impl Conn {
     }
 
     /// Reads one line the client sent (without the newline), or None when it closed or sent nothing in time.
+    ///
+    /// # Panics
+    /// When another script panicked while holding the log of received lines.
     pub fn recv(&mut self) -> Option<String> {
         let mut line = String::new();
         match self.reader.read_line(&mut line) {
@@ -84,6 +87,9 @@ impl Conn {
     }
 
     /// What kanata does on connect: pushes the layer, then answers the client's `Hello`.
+    ///
+    /// # Panics
+    /// When the client's first line is not `Hello`.
     pub fn handshake(&mut self) {
         self.send("layer_change_base");
         assert_eq!(
@@ -108,11 +114,17 @@ pub struct Fake {
 
 impl Fake {
     /// Listens on a free port of 127.0.0.1.
+    ///
+    /// # Panics
+    /// When no port can be bound.
     pub fn start(script: impl Fn(&mut Conn) + Send + 'static) -> Self {
         Self::start_on("127.0.0.1:0".parse().expect("a valid address"), script)
     }
 
     /// Listens on `addr` (see [`Fake::unused_addr`]).
+    ///
+    /// # Panics
+    /// When `addr` cannot be bound.
     pub fn start_on(addr: SocketAddr, script: impl Fn(&mut Conn) + Send + 'static) -> Self {
         let listener = TcpListener::bind(addr).expect("the fake binds");
         listener
@@ -151,12 +163,20 @@ impl Fake {
     }
 
     /// An address nothing listens on: bound and released, so a connect is refused until a fake starts there.
+    ///
+    /// # Panics
+    /// When no port can be bound.
+    #[must_use]
     pub fn unused_addr() -> SocketAddr {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
         listener.local_addr().expect("a local address")
     }
 
     /// Every line the clients sent so far, over all connections.
+    ///
+    /// # Panics
+    /// When a script panicked while holding the log.
+    #[must_use]
     pub fn received(&self) -> Vec<String> {
         self.received.lock().unwrap().clone()
     }

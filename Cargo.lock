@@ -344,6 +344,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "kanata-gui-session"
+version = "0.0.0"
+dependencies = [
+ "kanata-gui-core",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
