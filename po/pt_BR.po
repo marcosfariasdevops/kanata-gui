@@ -15,6 +15,157 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
 #: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Escape key"
+msgid "Esc"
+msgstr "Esc"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@item:keycap a function key; {number} is its number"
+msgid "F{number}"
+msgstr "F{number}"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Backspace key"
+msgid "Backspace"
+msgstr "Backspace"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Tab key"
+msgid "Tab"
+msgstr "Tab"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Caps Lock key"
+msgid "Caps Lock"
+msgstr "Caps Lock"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Enter key"
+msgid "Enter"
+msgstr "Enter"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Shift key"
+msgid "Shift"
+msgstr "Shift"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the right Shift key, held in a chord"
+msgid "Right Shift"
+msgstr "Shift direito"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Control key"
+msgid "Ctrl"
+msgstr "Ctrl"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the right Control key, held in a chord"
+msgid "Right Ctrl"
+msgstr "Ctrl direito"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Alt key"
+msgid "Alt"
+msgstr "Alt"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the right Alt key, held in a chord"
+msgid "AltGr"
+msgstr "AltGr"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Super (Meta, Windows) key"
+msgid "Super"
+msgstr "Super"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the right Super key, held in a chord"
+msgid "Right Super"
+msgstr "Super direito"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Menu key"
+msgid "Menu"
+msgstr "Menu"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the space bar"
+msgid "Space"
+msgstr "Espaço"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Print Screen key"
+msgid "PrtSc"
+msgstr "PrtSc"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Scroll Lock key"
+msgid "ScrLk"
+msgstr "ScrLk"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Pause key"
+msgid "Pause"
+msgstr "Pause"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Insert key"
+msgid "Ins"
+msgstr "Ins"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Delete key"
+msgid "Del"
+msgstr "Del"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Home key"
+msgid "Home"
+msgstr "Home"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the End key"
+msgid "End"
+msgstr "End"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Page Up key"
+msgid "PgUp"
+msgstr "PgUp"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Page Down key"
+msgid "PgDn"
+msgstr "PgDn"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Up arrow key"
+msgid "↑"
+msgstr "↑"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Down arrow key"
+msgid "↓"
+msgstr "↓"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Left arrow key"
+msgid "←"
+msgstr "←"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Right arrow key"
+msgid "→"
+msgstr "→"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Num Lock key"
+msgid "Num Lock"
+msgstr "Num Lock"
+
+#: crates/core/src/text/message.rs
 msgctxt "@title:window the name of the app"
 msgid "Kanata"
 msgstr "Kanata"
@@ -470,3 +621,57 @@ msgstr ""
 msgctxt "@item a form label followed by its mark"
 msgid "{label}:"
 msgstr "{label}:"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:state the layer whose actions the keyboard shows"
+msgid "Shown layer"
+msgstr "Camada mostrada"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@item:keycap what a key types, or kanata's name for it"
+msgid "{text}"
+msgstr "{text}"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@item:keycap a key pressed with a modifier held; {modifier} and {key} are "
+"keys"
+msgid "{modifier}+{key}"
+msgstr "{modifier}+{key}"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item the action of a key that does nothing"
+msgid "Nothing"
+msgstr "Nada"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@item the action of a key: {layer}, a layer's name, is active while the key "
+"is held"
+msgid "{layer} while held"
+msgstr "{layer} enquanto pressionada"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@item the action of a key: it makes {layer}, a layer's name, the active layer"
+msgid "To layer {layer}"
+msgstr "Para a camada {layer}"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info what a screen reader says of a remapped key; {key} is the key, "
+"{action} its action"
+msgid "{key}, remapped to {action}"
+msgstr "{key}, remapeada para {action}"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info the active preset is a config written as text"
+msgid ""
+"The active preset is a config written as text, so the keyboard shows no "
+"actions."
+msgstr "A predefinição ativa é uma configuração escrita como texto, então o teclado não mostra ações."

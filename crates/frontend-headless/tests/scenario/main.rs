@@ -3,5 +3,6 @@
 
 mod common;
 mod kanata;
+mod keyboard;
 mod settings;
 mod window;

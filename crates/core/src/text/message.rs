@@ -152,6 +152,125 @@ pub enum Message {
     Colon {
         label: String,
     },
+    // The keyboard view.
+    LabelShownLayer,
+    /// A key that types no text, by what its cap says.
+    Key(Cap),
+    /// What a key types, as the user's layout has it, or kanata's name of a key that has no cap of its own.
+    KeyText {
+        text: String,
+    },
+    /// A key pressed with a modifier held: both already in words.
+    Chord {
+        modifier: String,
+        key: String,
+    },
+    /// The action of a key that does nothing.
+    ActionNothing,
+    /// The action of a key that keeps a layer active while it is held.
+    ActionLayerWhileHeld {
+        layer: String,
+    },
+    /// The action of a key that makes a layer the active one.
+    ActionLayerSwitch {
+        layer: String,
+    },
+    /// What a screen reader says of a remapped key: the key and its action, both already in words.
+    KeyRemapped {
+        key: String,
+        action: String,
+    },
+    /// The active preset is a config written as text, whose actions the keyboard does not show.
+    KeyboardTextPreset,
+}
+
+/// A key that types no text, by what its cap says: the left and right keys of a pair share a cap, and a modifier held
+/// in a chord says its side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cap {
+    Escape,
+    /// F1 to F24.
+    Function(u8),
+    Backspace,
+    Tab,
+    CapsLock,
+    Enter,
+    Shift,
+    RightShift,
+    Ctrl,
+    RightCtrl,
+    Alt,
+    AltGr,
+    Super,
+    RightSuper,
+    Menu,
+    Space,
+    PrintScreen,
+    ScrollLock,
+    Pause,
+    Insert,
+    Delete,
+    Home,
+    End,
+    PageUp,
+    PageDown,
+    Up,
+    Down,
+    Left,
+    Right,
+    NumLock,
+}
+
+impl Cap {
+    /// The cap's words, before translation.
+    #[must_use]
+    pub fn entry(self) -> Entry {
+        match self {
+            Self::Escape => tr("@item:keycap the Escape key", "Esc"),
+            Self::Function(number) => tr(
+                "@item:keycap a function key; {number} is its number",
+                "F{number}",
+            )
+            .with("number", &number),
+            Self::Backspace => tr("@item:keycap the Backspace key", "Backspace"),
+            Self::Tab => tr("@item:keycap the Tab key", "Tab"),
+            Self::CapsLock => tr("@item:keycap the Caps Lock key", "Caps Lock"),
+            Self::Enter => tr("@item:keycap the Enter key", "Enter"),
+            Self::Shift => tr("@item:keycap the Shift key", "Shift"),
+            Self::RightShift => tr(
+                "@item:keycap the right Shift key, held in a chord",
+                "Right Shift",
+            ),
+            Self::Ctrl => tr("@item:keycap the Control key", "Ctrl"),
+            Self::RightCtrl => tr(
+                "@item:keycap the right Control key, held in a chord",
+                "Right Ctrl",
+            ),
+            Self::Alt => tr("@item:keycap the Alt key", "Alt"),
+            Self::AltGr => tr("@item:keycap the right Alt key, held in a chord", "AltGr"),
+            Self::Super => tr("@item:keycap the Super (Meta, Windows) key", "Super"),
+            Self::RightSuper => tr(
+                "@item:keycap the right Super key, held in a chord",
+                "Right Super",
+            ),
+            Self::Menu => tr("@item:keycap the Menu key", "Menu"),
+            Self::Space => tr("@item:keycap the space bar", "Space"),
+            Self::PrintScreen => tr("@item:keycap the Print Screen key", "PrtSc"),
+            Self::ScrollLock => tr("@item:keycap the Scroll Lock key", "ScrLk"),
+            Self::Pause => tr("@item:keycap the Pause key", "Pause"),
+            Self::Insert => tr("@item:keycap the Insert key", "Ins"),
+            Self::Delete => tr("@item:keycap the Delete key", "Del"),
+            Self::Home => tr("@item:keycap the Home key", "Home"),
+            Self::End => tr("@item:keycap the End key", "End"),
+            Self::PageUp => tr("@item:keycap the Page Up key", "PgUp"),
+            Self::PageDown => tr("@item:keycap the Page Down key", "PgDn"),
+            Self::Up => tr("@item:keycap the Up arrow key", "↑"),
+            Self::Down => tr("@item:keycap the Down arrow key", "↓"),
+            Self::Left => tr("@item:keycap the Left arrow key", "←"),
+            Self::Right => tr("@item:keycap the Right arrow key", "→"),
+            Self::NumLock => tr("@item:keycap the Num Lock key", "Num Lock"),
+        }
+    }
 }
 
 impl Message {
@@ -175,6 +294,7 @@ impl Message {
             Self::GoKeyboard,
             Self::GoAbout,
             Self::Quit,
+            Self::LabelShownLayer,
         ]
     }
 
@@ -389,6 +509,36 @@ impl Message {
             )
             .with("pid", pid),
             Self::Colon { label } => tr("@item a form label followed by its mark", "{label}:").with("label", label),
+            Self::LabelShownLayer => tr("@label:state the layer whose actions the keyboard shows", "Shown layer"),
+            Self::Key(cap) => cap.entry(),
+            Self::KeyText { text } => tr("@item:keycap what a key types, or kanata's name for it", "{text}").with("text", text),
+            Self::Chord { modifier, key } => tr(
+                "@item:keycap a key pressed with a modifier held; {modifier} and {key} are keys",
+                "{modifier}+{key}",
+            )
+            .with("modifier", modifier)
+            .with("key", key),
+            Self::ActionNothing => tr("@item the action of a key that does nothing", "Nothing"),
+            Self::ActionLayerWhileHeld { layer } => tr(
+                "@item the action of a key: {layer}, a layer's name, is active while the key is held",
+                "{layer} while held",
+            )
+            .with("layer", layer),
+            Self::ActionLayerSwitch { layer } => tr(
+                "@item the action of a key: it makes {layer}, a layer's name, the active layer",
+                "To layer {layer}",
+            )
+            .with("layer", layer),
+            Self::KeyRemapped { key, action } => tr(
+                "@info what a screen reader says of a remapped key; {key} is the key, {action} its action",
+                "{key}, remapped to {action}",
+            )
+            .with("key", key)
+            .with("action", action),
+            Self::KeyboardTextPreset => tr(
+                "@info the active preset is a config written as text",
+                "The active preset is a config written as text, so the keyboard shows no actions.",
+            ),
         }
     }
 }

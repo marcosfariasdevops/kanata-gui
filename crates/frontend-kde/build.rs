@@ -3,12 +3,20 @@ use cxx_qt_build::{CxxQtBuilder, QmlModule};
 const QML_MODULE: &str = "dev.marcosfarias.kanatagui";
 
 fn main() {
-    CxxQtBuilder::new_qml_module(QmlModule::new(QML_MODULE).qml_files([
-        "qml/Main.qml",
-        "qml/KanataHeader.qml",
-        "qml/KeyboardPage.qml",
-    ]))
+    CxxQtBuilder::new_qml_module(
+        QmlModule::new(QML_MODULE)
+            // why: KeyboardModel is a QAbstractListModel, whose QML type qmllint finds in QtQml.Models
+            .depend("QtQml.Models")
+            .qml_files([
+                "qml/Main.qml",
+                "qml/KanataHeader.qml",
+                "qml/KeyboardPage.qml",
+                "qml/KeyboardView.qml",
+                "qml/Keycap.qml",
+            ]),
+    )
     .file("src/kanata.rs")
+    .file("src/keyboard.rs")
     .file("src/identity.rs")
     .file("src/words.rs")
     .file("src/platform.rs")
