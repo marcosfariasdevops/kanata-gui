@@ -51,6 +51,16 @@ The keyboard should type as before (the default preset passes every key through)
 ## The smoke test
 `crates/frontend-kde/tests/smoke.rs` (`cargo test -p kanata-gui-kde --test smoke`) starts itself again with `QT_QPA_PLATFORM=offscreen`, runs the window on the fake world of the session's `fake` feature and presses its actions by their `objectName`: the notice of a kanata used in place of the bundled one, the first-run checks the window opens on (run again, the guessed layout kept, on to the main page), kanata not there, started, stopped, a start that fails and a unit that failed with its journal, every physical layout, the settings page (a port set, put back to the default and one another program listens on, refused), the Setup page with its undo question, the About page and the Quit question, then quits through the event loop as `main` does, on the threaded render loop of a desktop session. Then it reads what Qt logged. A QML file that fails to load, a warning not on `KNOWN` or an exit code other than 0 (a crash in Qt's teardown, #158) fails it; a new page or dialog adds its step, and an action it presses gets an `objectName`. A warning of Kirigami's own goes on `KNOWN` with why it is not the app's, never one of the app's.
 
+## Fuzzing
+The parsers of input the app does not control have cargo-fuzz targets in `fuzz/fuzz_targets`: `tcp_line` (a line from kanata's TCP server, `kanata::tcp::protocol::parse`) and `preset` (a preset file's bytes, `store::parse_app`). `.forgejo/workflows/schedule.yml` runs each for two minutes every day from the seeds in `fuzz/corpus/<target>/seed-*`. cargo-fuzz needs a nightly toolchain, which the image does not carry, so `scripts/fuzz/run.sh` installs rustup, the nightly and cargo-fuzz in a cache directory of its own the first time:
+
+```sh
+sh scripts/dev/box sh scripts/fuzz/run.sh 60          # every target, 60 s each
+sh scripts/dev/box sh scripts/fuzz/run.sh 300 preset  # one target
+```
+
+A crash leaves its input in `fuzz/artifacts/<target>/` (not versioned): turn it into a regression test in `crates/core`, then fix the parser.
+
 ## Hunting a bug
 1. Reproduce it in a failing test in `crates/core`.
 2. Fix the code until it passes, and keep the test.

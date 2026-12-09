@@ -16,6 +16,10 @@ pub enum ClientMessage {
 
 impl ClientMessage {
     /// The message as it goes on the wire, newline included.
+    ///
+    /// # Panics
+    /// Never: a `ClientMessage` holds only strings, numbers and booleans, which `serde_json` always serialises.
+    #[must_use]
     // why: a ClientMessage is an enum of strings, numbers and booleans, which serde_json always serialises
     #[expect(clippy::expect_used, reason = "a ClientMessage always serialises")]
     pub fn to_line(&self) -> String {
