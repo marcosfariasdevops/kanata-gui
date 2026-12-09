@@ -123,6 +123,9 @@ pub enum Message {
         name: String,
     },
     PresetDeleteLast,
+    PresetNotKept {
+        name: String,
+    },
     PresetUnusable {
         name: String,
     },
@@ -160,6 +163,20 @@ pub enum Message {
     PresetsEmpty,
     /// The button that shows the journal's last lines of a failed unit.
     ShowJournal,
+    // The tray (#25).
+    /// The tray menu's item that starts kanata, or stops it; checked while it runs.
+    TrayRun,
+    /// The tray menu's item that shows the window.
+    TrayOpen,
+    /// The tray's tooltip while kanata runs: the active preset and the active layer.
+    TrayTooltip {
+        preset: String,
+        layer: String,
+    },
+    /// The tray's tooltip while kanata runs and no layer is known yet.
+    TrayTooltipPreset {
+        preset: String,
+    },
     // The pages and the navigation between them.
     PageKeyboard,
     PageAbout,
@@ -1075,6 +1092,11 @@ impl Message {
                 "This app cannot read {name}.",
             )
             .with("name", name),
+            Self::PresetNotKept { name } => tr(
+                "@info:status why the tray cannot run the preset; {name} is its name",
+                "{name} was never kept, so run it from the window first.",
+            )
+            .with("name", name),
             Self::PresetsLocked => tr(
                 "@info:status why the list of presets cannot change now",
                 "Keep or revert the last changes first.",
@@ -1737,6 +1759,19 @@ impl Message {
                 "@info the active preset is a config written as text",
                 "The active preset is a config written as text, so the keyboard shows no actions.",
             ),
+            Self::TrayRun => tr("@action:inmenu turn kanata on or off in the tray's menu", "Run kanata"),
+            Self::TrayOpen => tr("@action:inmenu show the window from the tray's menu", "Open"),
+            Self::TrayTooltip { preset, layer } => tr(
+                "@info:tooltip the tray's tooltip; both values are names",
+                "Active preset {preset}, layer {layer}",
+            )
+            .with("preset", preset)
+            .with("layer", layer),
+            Self::TrayTooltipPreset { preset } => tr(
+                "@info:tooltip the tray's tooltip; the value is a name",
+                "Active preset {preset}",
+            )
+            .with("preset", preset),
         }
     }
 }

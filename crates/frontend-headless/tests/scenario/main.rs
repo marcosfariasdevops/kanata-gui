@@ -15,5 +15,6 @@ mod kanata;
 mod keyboard;
 mod presets;
 mod settings;
+mod tray;
 mod undo;
 mod window;

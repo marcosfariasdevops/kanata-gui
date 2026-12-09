@@ -208,8 +208,86 @@ fn a_start_runs_the_remembered_preset_and_remembers_the_one_it_ran() {
     assert_eq!(started.expect("kanata restarts").preset, "default");
     assert_eq!(
         fs::read_to_string(&file).unwrap(),
-        "version = 1\nactive_preset = \"default\"\n"
+        "version = 1\nactive_preset = \"default\"\nkept = [\"default\"]\n"
     );
+}
+
+/// The `kept` line of the remembered state, once it reads `wanted`.
+fn kept_becomes(dirs: &crate::Dirs, wanted: &str) {
+    let file = dirs.state.join("state.toml");
+    let end = Instant::now() + WAIT;
+    loop {
+        let text = fs::read_to_string(&file).unwrap_or_default();
+        let kept = text.lines().find(|l| l.starts_with("kept")).unwrap_or("");
+        if kept == wanted {
+            return;
+        }
+        assert!(Instant::now() < end, "kept is {kept:?}, not {wanted:?}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn kept_world(names: &[&str], kept: &str) -> World {
+    let world = World::new(hold);
+    let dirs = world.dirs();
+    let store = Store::open(&dirs.config).unwrap();
+    for name in names {
+        store.save(name, &Preset::new(LayoutId::Ansi)).unwrap();
+    }
+    fs::create_dir_all(&dirs.state).unwrap();
+    fs::write(
+        dirs.state.join("state.toml"),
+        format!("version = 1\nactive_preset = \"default\"\nkept = {kept}\n"),
+    )
+    .unwrap();
+    world
+}
+
+#[test]
+fn the_kept_presets_follow_a_rename_and_lose_a_deleted_one() {
+    let world = kept_world(&["default", "work"], "[\"work\", \"default\"]");
+    let ui = Ui::start(world.parts());
+    ui.session
+        .rename_preset("work".to_owned(), "job".to_owned());
+    kept_becomes(&world.dirs(), "kept = [\"job\", \"default\"]");
+    ui.session.delete_preset("job".to_owned());
+    kept_becomes(&world.dirs(), "kept = [\"default\"]");
+}
+
+#[test]
+fn a_preset_removed_outside_the_app_is_dropped_from_the_kept_ones() {
+    let world = kept_world(&["default"], "[\"gone\", \"default\"]");
+    let _ui = Ui::start(world.parts());
+    kept_becomes(&world.dirs(), "kept = [\"default\"]");
+}
+
+#[test]
+fn keep_after_a_switch_adds_the_preset_to_the_kept_ones() {
+    let world = kept_world(&["default", "work"], "[\"default\"]");
+    let mut ui = Ui::start(world.parts());
+    ui.session.start_kanata();
+    ui.until("the start", |e| {
+        matches!(e, Event::Started(Ok(_))).then_some(())
+    });
+    ui.session.switch_preset("work".to_owned());
+    ui.until("the switch", |e| match e {
+        Event::Applied(r) => Some(r.is_ok()),
+        _ => None,
+    });
+    ui.until("the countdown", |e| match e {
+        Event::Changes(c) if c.offers_keep() => Some(()),
+        _ => None,
+    });
+    // on trial it is not kept yet
+    assert_eq!(
+        fs::read_to_string(world.dirs().state.join("state.toml"))
+            .unwrap()
+            .lines()
+            .find(|l| l.starts_with("kept")),
+        Some("kept = [\"default\"]")
+    );
+    ui.session.keep_changes();
+    kept_becomes(&world.dirs(), "kept = [\"default\", \"work\"]");
 }
 
 #[test]

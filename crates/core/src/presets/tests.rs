@@ -257,6 +257,7 @@ fn every_refusal_has_words() {
         Refusal::Active("a".into()),
         Refusal::Last,
         Refusal::Unusable("a".into()),
+        Refusal::NotKept("a".into()),
         Refusal::Locked,
         Refusal::Store("disk full".into()),
     ] {

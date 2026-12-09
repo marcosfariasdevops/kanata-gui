@@ -657,6 +657,12 @@ msgid "This app cannot read {name}."
 msgstr "Este aplicativo não consegue ler {name}."
 
 #: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why the tray cannot run the preset; {name} is its name"
+msgid "{name} was never kept, so run it from the window first."
+msgstr "{name} nunca foi mantida; execute-a antes pela janela."
+
+#: crates/core/src/text/message.rs
 msgctxt "@info:status why the list of presets cannot change now"
 msgid "Keep or revert the last changes first."
 msgstr "Mantenha ou reverta as últimas alterações primeiro."
@@ -2185,6 +2191,28 @@ msgid ""
 msgstr ""
 "A predefinição ativa é uma configuração escrita como texto, então o teclado "
 "não mostra ações."
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:inmenu turn kanata on or off in the tray's menu"
+msgid "Run kanata"
+msgstr "Executar o kanata"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:inmenu show the window from the tray's menu"
+msgid "Open"
+msgstr "Abrir"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:tooltip the tray's tooltip; both values are names"
+msgid "Active preset {preset}, layer {layer}"
+msgstr "Predefinição ativa {preset}, camada {layer}"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:tooltip the tray's tooltip; the value is a name"
+msgid "Active preset {preset}"
+msgstr "Predefinição ativa {preset}"
 
 #: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
 msgid "Kanata"

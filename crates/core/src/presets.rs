@@ -64,6 +64,8 @@ pub enum Refusal {
     Last,
     /// The app cannot read this preset, so it cannot be shown or copied.
     Unusable(String),
+    /// The tray runs only the presets the user kept; this one never was.
+    NotKept(String),
     /// A change runs on trial: Keep or Revert first.
     Locked,
     /// The shown preset has changes that are not applied: apply or discard them before another preset is run.
@@ -93,6 +95,7 @@ impl Refusal {
             Self::Active(name) => Message::PresetDeleteActive { name: name.clone() },
             Self::Last => Message::PresetDeleteLast,
             Self::Unusable(name) => Message::PresetUnusable { name: name.clone() },
+            Self::NotKept(name) => Message::PresetNotKept { name: name.clone() },
             Self::Locked => Message::PresetsLocked,
             Self::Unapplied => Message::ChangesUnapplied,
             Self::Store(detail) => Message::StoreFailed {
