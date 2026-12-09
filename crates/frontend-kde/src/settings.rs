@@ -134,7 +134,8 @@ impl ffi::Settings {
         hub::with(|session| session.choose_kanata(path));
     }
 
-    fn change_follow_layer(self: Pin<&mut Self>, on: bool) {
+    fn change_follow_layer(mut self: Pin<&mut Self>, on: bool) {
+        self.as_mut().set_refused(QString::default());
         hub::with(|session| session.set_follow_layer(on));
     }
 
