@@ -376,7 +376,7 @@ fn a_preset_renamed_or_deleted_meanwhile_is_not_saved_again() {
     // the config stays, and the preset did not come back
     assert!(!rig.pending());
     assert_eq!(rig.fake.timer(REVERT_TIMER), None);
-    assert!(store.list().unwrap().is_empty());
+    assert_eq!(store.list().unwrap(), []);
 }
 
 #[test]

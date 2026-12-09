@@ -426,7 +426,6 @@ where
             }
         }
         match &answered {
-            Answered::Kept => {}
             Answered::Failed(message) => log::error(&format!(
                 "keep or revert failed: {}",
                 kanata_gui_core::text::english(message)
@@ -435,7 +434,7 @@ where
                 "kept, but the preset was not saved: {}",
                 kanata_gui_core::text::english(message)
             )),
-            Answered::Reverted | Answered::Reverting => {}
+            Answered::Kept | Answered::Reverted | Answered::Reverting => {}
         }
         self.follow_countdown();
         self.poll();
