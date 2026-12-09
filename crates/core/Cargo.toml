@@ -21,8 +21,9 @@ serde_json.workspace = true
 toml.workspace = true
 zbus.workspace = true
 # why: CLOCK_MONOTONIC, the clock of the revert timer's next elapse (ADR 0012), which std's Instant does not expose; zbus and
-# zruntime have it in the tree already
-rustix = { version = "1", default-features = false, features = ["std", "time"] }
+# zruntime have it in the tree already. "net": the fake kanata reserves a port with a socket that is bound but not listening
+# (std cannot make one)
+rustix = { version = "1", default-features = false, features = ["std", "time", "net"] }
 # why: the timer of the job wait; zbus 6 drives its connections on this runtime already, so it adds no crate
 zruntime = { version = "0.2", features = ["helper"] }
 
