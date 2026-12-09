@@ -1,4 +1,4 @@
-//! The shortcuts seam against a private bus whose fake GlobalShortcuts portal answers as a desktop would
+//! The shortcuts seam against a private bus whose fake `GlobalShortcuts` portal answers as a desktop would
 //! ([ADR 0020](../../../../docs/adr/0020-tray-and-desktop-seams.md)). The bus needs `dbus-daemon`, which the CI image has.
 
 use std::collections::HashMap;
@@ -143,7 +143,7 @@ impl FakePortal {
 
 #[interface(name = "org.freedesktop.portal.GlobalShortcuts")]
 impl FakePortal {
-    async fn create_session(
+    fn create_session(
         &self,
         options: HashMap<String, OwnedVariant>,
         #[zbus(connection)] connection: &Connection,
@@ -171,7 +171,7 @@ impl FakePortal {
         )
     }
 
-    async fn bind_shortcuts(
+    fn bind_shortcuts(
         &self,
         session_handle: OwnedObjectPath,
         shortcuts: Vec<(String, HashMap<String, OwnedVariant>)>,
@@ -218,7 +218,7 @@ impl FakePortal {
         )
     }
 
-    async fn list_shortcuts(
+    fn list_shortcuts(
         &self,
         session_handle: OwnedObjectPath,
         options: HashMap<String, OwnedVariant>,
@@ -246,7 +246,7 @@ impl FakePortal {
     }
 }
 
-/// A desktop with the GlobalShortcuts portal on the private bus.
+/// A desktop with the `GlobalShortcuts` portal on the private bus.
 struct Desktop {
     answer: Arc<Mutex<Answer>>,
     record: Arc<Mutex<Record>>,
@@ -306,28 +306,29 @@ impl Desktop {
             .triggers
             .insert(id.to_owned(), trigger.to_owned());
     }
+}
 
-    /// The portal emits `signal` of the GlobalShortcuts interface.
-    fn emit<B>(&self, from: &Connection, signal: &str, body: &B)
-    where
-        B: zbus::export::serde::Serialize + zbus::DynamicType,
-    {
-        block_on(from.emit_signal(None::<&str>, PATH, INTERFACE, signal, body))
-            .expect("the signal is sent");
-    }
+/// Emits `signal` of the `GlobalShortcuts` interface from `from`.
+fn emit<B>(from: &Connection, signal: &str, body: &B)
+where
+    B: zbus::export::serde::Serialize + zbus::DynamicType,
+{
+    block_on(from.emit_signal(None::<&str>, PATH, INTERFACE, signal, body))
+        .expect("the signal is sent");
+}
 
-    fn press(&self, from: &Connection, session: &OwnedObjectPath, id: &str) {
-        self.emit(
-            from,
-            "Activated",
-            &(
-                session.clone(),
-                id,
-                1_u64,
-                HashMap::<String, OwnedVariant>::new(),
-            ),
-        );
-    }
+/// `from` emits the press of the shortcut `id` for `session`.
+fn press(from: &Connection, session: &OwnedObjectPath, id: &str) {
+    emit(
+        from,
+        "Activated",
+        &(
+            session.clone(),
+            id,
+            1_u64,
+            HashMap::<String, OwnedVariant>::new(),
+        ),
+    );
 }
 
 fn connect(bus: &PrivateBus) -> Connection {
@@ -447,22 +448,22 @@ fn a_press_is_reported_and_a_foreign_or_unknown_one_is_not() {
     let session = desktop.session();
 
     // a process of the user's emits the signal for the same session: only the portal's owner is heard
-    desktop.press(&intruder, &session, "toggle");
+    press(&intruder, &session, "toggle");
     // the portal's own press for a session that is not ours, and for an id of another version
     let other = OwnedObjectPath::try_from("/org/freedesktop/portal/desktop/session/x/y").unwrap();
-    desktop.press(&desktop.portal, &other, "toggle");
-    desktop.press(&desktop.portal, &session, "from-the-future");
-    desktop.press(&desktop.portal, &session, "next-preset");
+    press(&desktop.portal, &other, "toggle");
+    press(&desktop.portal, &session, "from-the-future");
+    press(&desktop.portal, &session, "next-preset");
     assert_eq!(
         next(&events),
         ShortcutEvent::Activated(ShortcutAction::NextPreset)
     );
-    desktop.press(&desktop.portal, &session, "previous-preset");
+    press(&desktop.portal, &session, "previous-preset");
     assert_eq!(
         next(&events),
         ShortcutEvent::Activated(ShortcutAction::PreviousPreset)
     );
-    desktop.press(&desktop.portal, &session, "toggle");
+    press(&desktop.portal, &session, "toggle");
     assert_eq!(
         next(&events),
         ShortcutEvent::Activated(ShortcutAction::Toggle)
@@ -479,7 +480,7 @@ fn an_assignment_the_user_changes_is_reported() {
     assert_eq!(next(&events), ShortcutEvent::Changed(bound("", "", "")));
     let session = desktop.session();
 
-    desktop.emit(
+    emit(
         &desktop.portal,
         "ShortcutsChanged",
         &(

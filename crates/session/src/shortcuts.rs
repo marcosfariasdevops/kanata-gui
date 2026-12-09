@@ -1,6 +1,6 @@
 //! The shortcuts seam ([ADR 0020](../../../docs/adr/0020-tray-and-desktop-seams.md), #27): the global shortcuts that turn
 //! kanata on or off and switch to the next or previous preset, as a synchronous trait the session drives and the
-//! GlobalShortcuts portal behind it ([`PortalShortcuts`]).
+//! `GlobalShortcuts` portal behind it ([`PortalShortcuts`]).
 //!
 //! Registering can open a dialog of the desktop and answers only when the user does, so [`Shortcuts::bind`] returns at once,
 //! the state is [`ShortcutsState::Pending`] until the answer, and the answer comes on the channel the seam was built with.

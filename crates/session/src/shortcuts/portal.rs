@@ -1,4 +1,4 @@
-//! The GlobalShortcuts portal: `CreateSession`, `BindShortcuts` and `ListShortcuts`, and the signals `Activated` and
+//! The `GlobalShortcuts` portal: `CreateSession`, `BindShortcuts` and `ListShortcuts`, and the signals `Activated` and
 //! `ShortcutsChanged` ([ADR 0020](../../../../docs/adr/0020-tray-and-desktop-seams.md)). The handshake is the portals' own
 //! ([`crate::portal`]).
 //!
@@ -48,7 +48,7 @@ trait GlobalShortcuts {
 
     fn bind_shortcuts(
         &self,
-        session_handle: &zbus::zvariant::ObjectPath<'_>,
+        session_handle: &zbus::ObjectPath<'_>,
         shortcuts: &[(&str, HashMap<&str, Variant<'_>>)],
         parent_window: &str,
         options: HashMap<&str, Variant<'_>>,
@@ -56,7 +56,7 @@ trait GlobalShortcuts {
 
     fn list_shortcuts(
         &self,
-        session_handle: &zbus::zvariant::ObjectPath<'_>,
+        session_handle: &zbus::ObjectPath<'_>,
         options: HashMap<&str, Variant<'_>>,
     ) -> zbus::Result<OwnedObjectPath>;
 }
@@ -408,7 +408,7 @@ async fn run(context: Context) {
     }
 }
 
-/// The global shortcuts through the GlobalShortcuts portal, on the bus at the address it was made with.
+/// The global shortcuts through the `GlobalShortcuts` portal, on the bus at the address it was made with.
 pub struct PortalShortcuts {
     address: BusAddress,
     app_id: String,
