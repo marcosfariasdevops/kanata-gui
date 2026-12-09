@@ -7,7 +7,8 @@
 # MINISIGN_KEY=<key> sh scripts/release/checksums.sh <dir> [<public-key-file>]
 set -eu
 dir=$1 pub=${2:-}
-[ -z "$pub" ] || pub=$(cd "$(dirname "$pub")" && pwd)/$(basename "$pub")
+# why: absolute before the cd below; a key file that is not there (none is committed yet) is no key file
+if [ -n "$pub" ] && [ -f "$pub" ]; then pub=$(cd "$(dirname "$pub")" && pwd)/$(basename "$pub"); else pub=; fi
 cd "$dir"
 rm -f SHA256SUMS SHA256SUMS.sig
 # why: a fixed order, so the same files give the same SHA256SUMS
