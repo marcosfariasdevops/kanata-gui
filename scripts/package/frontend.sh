@@ -6,7 +6,7 @@
 #   part=kde; . packaging/package.env; . scripts/package/frontend.sh
 FRONTENDS=$(printf '%s' "$PACKAGED_FRONTENDS" | xargs)
 [ -n "$FRONTENDS" ] || { echo "packaging/package.env packages no frontend (PACKAGED_FRONTENDS)" >&2; exit 1; }
-FRONTEND=${part:-kde} PACKAGE= APP_ID= SUMMARY=$COMMON_SUMMARY
+FRONTEND=${part:-kde} PACKAGE='' APP_ID='' SUMMARY=$COMMON_SUMMARY
 if [ "$FRONTEND" = common ]; then
   FRONTEND=
 else
