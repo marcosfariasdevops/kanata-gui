@@ -30,7 +30,10 @@ else
 fi
 # why: cargo fmt takes -p but not --workspace; --all is its whole workspace
 if [ -z "$scope" ]; then cargo fmt --all --check; else cargo fmt "$@" --check; fi
-cargo clippy "$@" --all-targets --locked -- -D warnings
+# why: cargo-clippy run directly, not as the cargo subcommand: through `cargo clippy` every unit's fingerprint carries a different rustc hash,
+# so the build scripts and proc macros (CXX-Qt's C++ among them) built once for clippy are built again for cargo test (#151); run
+# directly, both share them
+cargo-clippy clippy "$@" --all-targets --locked -- -D warnings
 # why: NO_TESTS=1 leaves the tests out, for CI's check job, which runs them once under coverage (scripts/check/coverage.sh)
 [ -n "${NO_TESTS:-}" ] || cargo test "$@" --locked
 # why: broken and private intra-doc links are rustdoc warnings, which pass unless they are errors
