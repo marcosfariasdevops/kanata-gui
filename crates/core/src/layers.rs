@@ -146,7 +146,7 @@ impl Preset {
 
 /// Whether the action makes the layer `id` active.
 fn points_at(action: &Action, id: LayerId) -> bool {
-    matches!(action, Action::LayerWhileHeld { layer } | Action::LayerSwitch { layer } if *layer == id)
+    action.target() == Some(id)
 }
 
 #[cfg(test)]

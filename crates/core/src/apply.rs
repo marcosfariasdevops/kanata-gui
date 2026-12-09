@@ -124,7 +124,7 @@ fn reload_is_enough(
 ) -> bool {
     // the app generated the previous config only when it holds the app's own defcfg (kanata allows one); a text
     // preset's is not read
-    let Some(previous) = previous.filter(|p| p.contains(kbd::DEFCFG)) else {
+    let Some(previous) = previous.filter(|p| kbd::is_generated(p)) else {
         return false;
     };
     last_reload.is_none_or(|path| Path::new(path) == active)

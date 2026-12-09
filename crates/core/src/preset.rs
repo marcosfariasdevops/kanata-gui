@@ -7,7 +7,8 @@
 //!
 //! Every type here refuses unknown fields, so a file written by a newer app fails to load instead
 //! of silently losing data. Adding a field to the file format therefore bumps [`SCHEMA`], with a
-//! migration in #52.
+//! migration in #52. A field that the file leaves out while it holds its default (the tap-hold timings, #33) and that an
+//! older app reads the same without it does not bump it.
 
 use crate::layout::LayoutId;
 use serde::{Deserialize, Serialize};
@@ -63,6 +64,97 @@ impl Modifier {
     }
 }
 
+impl Modifier {
+    /// kanata's name of the key that holds the modifier, as an action of its own (a tap-hold's hold).
+    #[must_use]
+    pub fn key_name(self) -> &'static str {
+        match self {
+            Modifier::LeftCtrl => "lctl",
+            Modifier::RightCtrl => "rctl",
+            Modifier::LeftShift => "lsft",
+            Modifier::RightShift => "rsft",
+            Modifier::LeftAlt => "lalt",
+            Modifier::RightAlt => "ralt",
+            Modifier::LeftMeta => "lmet",
+            Modifier::RightMeta => "rmet",
+        }
+    }
+}
+
+/// How a tap-hold decides between its tap and its hold (#33): the variants of kanata's `tap-hold`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TapHoldVariant {
+    /// `tap-hold`: by time alone.
+    TapHold,
+    /// `tap-hold-press`: another key pressed while it is down makes it a hold.
+    TapHoldPress,
+    /// `tap-hold-release`: another key pressed and released while it is down makes it a hold.
+    TapHoldRelease,
+}
+
+impl TapHoldVariant {
+    /// The variants, in the order the panel lists them.
+    pub const ALL: [TapHoldVariant; 3] = [
+        TapHoldVariant::TapHold,
+        TapHoldVariant::TapHoldPress,
+        TapHoldVariant::TapHoldRelease,
+    ];
+
+    /// The action's name in a config.
+    #[must_use]
+    pub const fn kanata_name(self) -> &'static str {
+        match self {
+            TapHoldVariant::TapHold => "tap-hold",
+            TapHoldVariant::TapHoldPress => "tap-hold-press",
+            TapHoldVariant::TapHoldRelease => "tap-hold-release",
+        }
+    }
+
+    /// The variant decides on other keys' presses and releases, which kanata sees only for the keys it processes: a
+    /// config that uses it has `process-unmapped-keys yes`.
+    #[must_use]
+    pub const fn needs_unmapped_keys(self) -> bool {
+        !matches!(self, TapHoldVariant::TapHold)
+    }
+}
+
+/// What a tap-hold does while it is held.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Hold {
+    /// A modifier.
+    Modifier { modifier: Modifier },
+    /// A layer, active while the key is held (`layer-while-held`).
+    Layer { layer: LayerId },
+}
+
+/// The timings of every tap-hold of a preset, in milliseconds, which a key may override (#33). The preset's settings
+/// page (#31) is where the user sets them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TapHoldTimings {
+    /// kanata's `$tap-repress-timeout`: pressed again within it after a tap, the key taps again at once. 0 turns it off.
+    pub tap_timeout: u16,
+    /// kanata's `$hold-timeout`: held this long, the key is a hold. At least 1.
+    pub hold_timeout: u16,
+}
+
+impl Default for TapHoldTimings {
+    fn default() -> Self {
+        Self {
+            tap_timeout: 200,
+            hold_timeout: 200,
+        }
+    }
+}
+
+impl TapHoldTimings {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 /// What a physical key does on a layer.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
@@ -82,6 +174,34 @@ pub enum Action {
     LayerWhileHeld { layer: LayerId },
     /// Switch to a layer until another switch (`layer-switch`).
     LayerSwitch { layer: LayerId },
+    /// Another key when tapped, a modifier or a layer when held (#33). A timeout of `None` is the preset's
+    /// [`TapHoldTimings`].
+    TapHold {
+        variant: TapHoldVariant,
+        /// The key sent when tapped, by evdev code.
+        tap: u16,
+        hold: Hold,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tap_timeout: Option<u16>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hold_timeout: Option<u16>,
+    },
+}
+
+impl Action {
+    /// The layer the action makes active, if it does.
+    #[must_use]
+    pub const fn target(&self) -> Option<LayerId> {
+        match self {
+            Action::LayerWhileHeld { layer }
+            | Action::LayerSwitch { layer }
+            | Action::TapHold {
+                hold: Hold::Layer { layer },
+                ..
+            } => Some(*layer),
+            _ => None,
+        }
+    }
 }
 
 /// One layer: a name to show, and the actions of the keys that are not passthrough.
@@ -107,6 +227,10 @@ pub struct Preset {
     pub layout: LayoutId,
     /// The first layer is the base layer.
     pub layers: Vec<Layer>,
+    /// The timings of the tap-holds; left out of the file while they are the defaults, so a file without a tap-hold
+    /// reads the same in an older app (#33).
+    #[serde(default, skip_serializing_if = "TapHoldTimings::is_default")]
+    pub tap_hold: TapHoldTimings,
 }
 
 impl Preset {
@@ -121,6 +245,7 @@ impl Preset {
                 name: "base".to_owned(),
                 keys: BTreeMap::new(),
             }],
+            tap_hold: TapHoldTimings::default(),
         }
     }
 }
@@ -146,6 +271,53 @@ mod tests {
         assert!(json.starts_with(r#"{"schema":1,"layout":"iso","#), "{json}");
         assert!(json.contains(r#""type":"key_with_mods""#), "{json}");
         assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
+    }
+
+    #[test]
+    fn every_tap_hold_round_trips_through_json() {
+        let mut p = Preset::new(LayoutId::Iso);
+        p.tap_hold = TapHoldTimings {
+            tap_timeout: 150,
+            hold_timeout: 250,
+        };
+        for (n, variant) in (30..).zip(TapHoldVariant::ALL) {
+            p.layers[0].keys.insert(
+                n,
+                Action::TapHold {
+                    variant,
+                    tap: 31,
+                    hold: Hold::Modifier {
+                        modifier: Modifier::LeftCtrl,
+                    },
+                    tap_timeout: None,
+                    hold_timeout: Some(300),
+                },
+            );
+        }
+        p.layers[0].keys.insert(
+            40,
+            Action::TapHold {
+                variant: TapHoldVariant::TapHold,
+                tap: 31,
+                hold: Hold::Layer { layer: LayerId(0) },
+                tap_timeout: Some(0),
+                hold_timeout: None,
+            },
+        );
+        let json = serde_json::to_string(&p).unwrap();
+        assert!(json.contains(r#""variant":"tap_hold_release""#), "{json}");
+        assert!(
+            json.contains(r#""hold":{"type":"layer","layer":0}"#),
+            "{json}"
+        );
+        assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
+        // the default timings and the absent overrides are left out
+        let plain = serde_json::to_string(&Preset::new(LayoutId::Iso)).unwrap();
+        assert!(!plain.contains("tap_hold"), "{plain}");
+        assert_eq!(
+            serde_json::from_str::<Preset>(&plain).unwrap().tap_hold,
+            TapHoldTimings::default()
+        );
     }
 
     #[test]

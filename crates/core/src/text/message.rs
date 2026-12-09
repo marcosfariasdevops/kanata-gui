@@ -454,6 +454,11 @@ pub enum Message {
     ActionLayerSwitch {
         layer: String,
     },
+    /// The action of a key that is one key when tapped and another thing when held: both already in words.
+    ActionTapHold {
+        tap: String,
+        hold: String,
+    },
     /// What a screen reader says of a remapped key: the key and its action, both already in words.
     KeyRemapped {
         key: String,
@@ -529,6 +534,20 @@ pub enum Message {
     ResetBase,
     /// What the reset does on another layer.
     ResetLayer,
+    /// The kind of action that taps one key and holds a modifier or a layer (#33), and the words of its fields.
+    KindTapHold,
+    LabelVariant,
+    VariantTapHold,
+    VariantTapHoldPress,
+    VariantTapHoldRelease,
+    LabelTapKey,
+    LabelHold,
+    HoldModifier,
+    HoldLayer,
+    LabelHoldModifier,
+    LabelTapTimeout,
+    LabelHoldTimeout,
+    ResetTimings,
 }
 
 /// A key that types no text, by what its cap says: the left and right keys of a pair share a cap, and a modifier held
@@ -1398,6 +1417,12 @@ impl Message {
                 "To layer {layer}",
             )
             .with("layer", layer),
+            Self::ActionTapHold { tap, hold } => tr(
+                "@item the action of a key: {tap} when tapped, {hold} when held",
+                "{tap} on tap, {hold} on hold",
+            )
+            .with("tap", tap)
+            .with("hold", hold),
             Self::KeyRemapped { key, action } => tr(
                 "@info what a screen reader says of a remapped key; {key} is the key, {action} its action",
                 "{key}, remapped to {action}",
@@ -1479,6 +1504,19 @@ impl Message {
                 "@info what the reset does on a layer other than the base layer",
                 "The key does what it does on the base layer.",
             ),
+            Self::KindTapHold => tr("@item:inlistbox an action: a key when tapped, another when held", "Tap and hold"),
+            Self::LabelVariant => tr("@label:listbox how a tap-hold decides between its tap and its hold", "Decides by"),
+            Self::VariantTapHold => tr("@item:inlistbox a tap-hold variant: it decides by time alone", "Time alone"),
+            Self::VariantTapHoldPress => tr("@item:inlistbox a tap-hold variant: decides on another key's press", "When another key is pressed"),
+            Self::VariantTapHoldRelease => tr("@item:inlistbox a tap-hold variant: decides on another key's release", "When another key is released"),
+            Self::LabelTapKey => tr("@label the key a tap-hold sends when tapped", "Tap key"),
+            Self::LabelHold => tr("@label:listbox what a tap-hold does when held", "Hold"),
+            Self::HoldModifier => tr("@item:inlistbox what a tap-hold does when held: a modifier", "A modifier"),
+            Self::HoldLayer => tr("@item:inlistbox what a tap-hold does when held: a layer", "A layer"),
+            Self::LabelHoldModifier => tr("@label:listbox the modifier a tap-hold holds", "Modifier"),
+            Self::LabelTapTimeout => tr("@label the tap-hold timeout that repeats a tap, in ms", "Tap repeat timeout (ms)"),
+            Self::LabelHoldTimeout => tr("@label the time after which a tap-hold is a hold, in ms", "Hold timeout (ms)"),
+            Self::ResetTimings => tr("@action:button give the tap-hold the preset's timings", "Use the preset's timings"),
             Self::KeyboardTextPreset => tr(
                 "@info the active preset is a config written as text",
                 "The active preset is a config written as text, so the keyboard shows no actions.",

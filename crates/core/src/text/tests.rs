@@ -494,3 +494,14 @@ fn the_check_script_and_the_role_agree_on_which_tags_take_a_mnemonic() {
         );
     }
 }
+
+#[test]
+fn a_tap_hold_says_its_tap_and_its_hold() {
+    assert_eq!(
+        english(&Message::ActionTapHold {
+            tap: "A".to_owned(),
+            hold: "Ctrl".to_owned(),
+        }),
+        "A on tap, Ctrl on hold"
+    );
+}

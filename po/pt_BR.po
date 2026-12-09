@@ -1635,6 +1635,12 @@ msgstr "Para a camada {layer}"
 
 #: crates/core/src/text/message.rs
 #, rust-format
+msgctxt "@item the action of a key: {tap} when tapped, {hold} when held"
+msgid "{tap} on tap, {hold} on hold"
+msgstr "{tap} no toque, {hold} ao manter pressionada"
+
+#: crates/core/src/text/message.rs
+#, rust-format
 msgctxt ""
 "@info what a screen reader says of a remapped key; {key} is the key, "
 "{action} its action"
@@ -1853,6 +1859,71 @@ msgstr "A tecla faz o que sua capa indica."
 msgctxt "@info what the reset does on a layer other than the base layer"
 msgid "The key does what it does on the base layer."
 msgstr "A tecla faz o que faz na camada base."
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox an action: a key when tapped, another when held"
+msgid "Tap and hold"
+msgstr "Toque e manter pressionada"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox how a tap-hold decides between its tap and its hold"
+msgid "Decides by"
+msgstr "Decide por"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a tap-hold variant: it decides by time alone"
+msgid "Time alone"
+msgstr "Só o tempo"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a tap-hold variant: decides on another key's press"
+msgid "When another key is pressed"
+msgstr "Quando outra tecla é pressionada"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a tap-hold variant: decides on another key's release"
+msgid "When another key is released"
+msgstr "Quando outra tecla é solta"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the key a tap-hold sends when tapped"
+msgid "Tap key"
+msgstr "Tecla do toque"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox what a tap-hold does when held"
+msgid "Hold"
+msgstr "Manter pressionada"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox what a tap-hold does when held: a modifier"
+msgid "A modifier"
+msgstr "Um modificador"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox what a tap-hold does when held: a layer"
+msgid "A layer"
+msgstr "Uma camada"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox the modifier a tap-hold holds"
+msgid "Modifier"
+msgstr "Modificador"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the tap-hold timeout that repeats a tap, in ms"
+msgid "Tap repeat timeout (ms)"
+msgstr "Tempo de repetição do toque (ms)"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the time after which a tap-hold is a hold, in ms"
+msgid "Hold timeout (ms)"
+msgstr "Tempo para manter pressionada (ms)"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button give the tap-hold the preset's timings"
+msgid "Use the preset's timings"
+msgstr "Usar os tempos do preset"
 
 #: crates/core/src/text/message.rs
 msgctxt "@info the active preset is a config written as text"
