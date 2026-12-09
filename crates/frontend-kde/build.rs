@@ -12,6 +12,7 @@ fn main() {
                 "qml/KanataHeader.qml",
                 "qml/ChecksPage.qml",
                 "qml/SettingsPage.qml",
+                "qml/GeometryImportDialog.qml",
                 "qml/CheckState.qml",
                 "qml/KeyboardPage.qml",
                 "qml/KeyboardView.qml",
@@ -24,6 +25,7 @@ fn main() {
     )
     .file("src/kanata.rs")
     .file("src/checks.rs")
+    .file("src/geometry.rs")
     .file("src/settings.rs")
     .file("src/keyboard.rs")
     .file("src/layers.rs")

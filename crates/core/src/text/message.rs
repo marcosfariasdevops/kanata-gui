@@ -151,6 +151,19 @@ pub enum Message {
         name: String,
     },
     ImportButton,
+    /// The import of a keyboard geometry (#46): the button, the dialog and its words.
+    ImportKeyboard,
+    ImportKeyboardTitle,
+    ChooseKeyboardFile,
+    KeyboardFileTitle,
+    FilterKeyboardFile,
+    LabelKeyboardName,
+    LabelKeyboardLayout,
+    KeyboardChooseIntro,
+    KeyboardAssignIntro,
+    NoKeyCode,
+    SaveKeyboard,
+    KeyboardSaved,
     PresetImported {
         name: String,
     },
@@ -170,6 +183,48 @@ pub enum Message {
         name: String,
     },
     ExportInStore,
+    /// Why importing a keyboard geometry (#46) was refused; the values are what the file or the user gave.
+    GeometryUnreadable {
+        reason: String,
+    },
+    GeometryNoKeys,
+    GeometryChooseLayout {
+        available: String,
+    },
+    GeometryNoSuchLayout {
+        name: String,
+        available: String,
+    },
+    GeometryNameEmpty,
+    GeometryUnassigned {
+        keys: String,
+    },
+    GeometryDoubled {
+        keys: String,
+    },
+    GeometryNoName {
+        key: String,
+        code: u32,
+    },
+    GeometryBadSize {
+        key: String,
+    },
+    GeometryOverlap {
+        a: String,
+        b: String,
+    },
+    GeometryInvalid {
+        reason: String,
+    },
+    GeometryUnwritable {
+        reason: String,
+    },
+    GeometryNameTaken {
+        name: String,
+    },
+    GeometryTemplateKeys {
+        keys: String,
+    },
     /// The page of the presets while the store has none.
     PresetsEmpty,
     // The text presets (#29).
@@ -754,6 +809,45 @@ pub enum Message {
     TimingsTitle,
     TimingsIntro,
     NoPresetSettings,
+    /// The other `defcfg` options of the preset settings page (#48).
+    DefcfgTitle,
+    DefcfgIntro,
+    LabelContinueNoDevs,
+    LabelDetectMode,
+    DetectModeDefault,
+    DetectKeyboardOnly,
+    DetectKeyboardMice,
+    DetectAny,
+    LabelBlockUnmapped,
+    LabelRapidEventDelay,
+    LabelHardwareRepeat,
+    LabelX11Repeat,
+    LabelX11Delay,
+    LabelX11Rate,
+    /// The raw list of option and value, and why an entry of it is refused.
+    RawOptionsTitle,
+    RawOptionsIntro,
+    RawOptionsSet,
+    RawOptionsUnset,
+    X11RepeatNote,
+    RawOptionOwned {
+        name: String,
+    },
+    RawOptionDanger {
+        name: String,
+    },
+    RawOptionNamed {
+        name: String,
+    },
+    RawOptionName {
+        name: String,
+    },
+    RawOptionValue {
+        name: String,
+    },
+    RawOptionTwice {
+        name: String,
+    },
     /// The kind of action that taps a list of keys and delays (#35), and the words of its editor.
     KindMacro,
     LabelMacroSteps,
@@ -1014,6 +1108,18 @@ impl Message {
             Self::FilterKbdFile,
             Self::ImportClashTitle,
             Self::ImportButton,
+            Self::ImportKeyboard,
+            Self::ImportKeyboardTitle,
+            Self::ChooseKeyboardFile,
+            Self::KeyboardFileTitle,
+            Self::FilterKeyboardFile,
+            Self::LabelKeyboardName,
+            Self::LabelKeyboardLayout,
+            Self::KeyboardChooseIntro,
+            Self::KeyboardAssignIntro,
+            Self::NoKeyCode,
+            Self::SaveKeyboard,
+            Self::KeyboardSaved,
             Self::Start,
             Self::Restart,
             Self::Stop,
@@ -1340,6 +1446,54 @@ impl Message {
                 "A preset named {name} already exists. Choose another name:",
             )
             .with("name", name),
+            Self::ImportKeyboard => tr(
+                "@action:button choose a keyboard layout file to add to the physical layouts",
+                "Import keyboard…",
+            ),
+            Self::ImportKeyboardTitle => tr(
+                "@title:window the dialog that imports a keyboard geometry",
+                "Import a keyboard",
+            ),
+            Self::ChooseKeyboardFile => tr(
+                "@action:button choose the file to import a keyboard from",
+                "Choose file…",
+            ),
+            Self::KeyboardFileTitle => tr(
+                "@title:window the dialog that picks the keyboard file",
+                "Choose a keyboard layout file",
+            ),
+            Self::FilterKeyboardFile => tr(
+                "@item file filter of the keyboard import dialog",
+                "Keyboard layout (*.json)",
+            ),
+            Self::LabelKeyboardName => tr(
+                "@label:textbox the name of an imported keyboard",
+                "Name",
+            ),
+            Self::LabelKeyboardLayout => tr(
+                "@label:listbox the layout of a QMK file that has several",
+                "Layout in the file",
+            ),
+            Self::KeyboardChooseIntro => tr(
+                "@info the first step of the keyboard import",
+                "Choose a keyboard-layout-editor file or a QMK info.json. It has the keys' positions; the next step gives each key its code.",
+            ),
+            Self::KeyboardAssignIntro => tr(
+                "@info the second step of the keyboard import",
+                "Pick the key code each key sends. Keys whose legend names the key are filled in; check them and pick the rest. Every key needs a different code.",
+            ),
+            Self::NoKeyCode => tr(
+                "@item:inlistbox no key code is picked for a key",
+                "None",
+            ),
+            Self::SaveKeyboard => tr(
+                "@action:button save the imported keyboard",
+                "Save",
+            ),
+            Self::KeyboardSaved => tr(
+                "@info:status the imported keyboard was saved",
+                "Saved. Pick it as the physical layout in the settings.",
+            ),
             Self::ImportButton => tr(
                 "@action:button import the preset under the name typed",
                 "_Import",
@@ -1381,6 +1535,77 @@ impl Message {
                 "@info:status why a preset was not exported",
                 "Choose a place outside the presets folder.",
             ),
+            Self::GeometryUnreadable { reason } => tr(
+                "@info:status why a keyboard geometry was not imported; {reason} says what is wrong with the file",
+                "This is not a keyboard-layout-editor file or a QMK info.json: {reason}.",
+            )
+            .with("reason", reason),
+            Self::GeometryNoKeys => tr(
+                "@info:status why a keyboard geometry was not imported",
+                "The file has no keys.",
+            ),
+            Self::GeometryChooseLayout { available } => tr(
+                "@info:status a QMK file holds several layouts; {available} lists their names",
+                "The file has several layouts: {available}. Pick one.",
+            )
+            .with("available", available),
+            Self::GeometryNoSuchLayout { name, available } => tr(
+                "@info:status a QMK file has no layout of the chosen name; {name} is it, {available} lists the names it has",
+                "The file has no layout called {name}; it has {available}.",
+            )
+            .with("name", name)
+            .with("available", available),
+            Self::GeometryNameEmpty => tr(
+                "@info:status why a keyboard geometry was not saved",
+                "Give the keyboard a name with at least one letter or digit.",
+            ),
+            Self::GeometryUnassigned { keys } => tr(
+                "@info:status why a keyboard geometry was not saved; {keys} lists the keys with no key code, by their place in the file and their legend",
+                "These keys have no key code yet: {keys}.",
+            )
+            .with("keys", keys),
+            Self::GeometryDoubled { keys } => tr(
+                "@info:status why a keyboard geometry was not saved; {keys} lists each kanata key name used twice with the keys that share it",
+                "A key code is on more than one key: {keys}.",
+            )
+            .with("keys", keys),
+            Self::GeometryNoName { key, code } => tr(
+                "@info:status why a keyboard geometry was not saved; {key} is a key, {code} its key code",
+                "{key} has key code {code}, which kanata has no name for.",
+            )
+            .with("key", key)
+            .with("code", code),
+            Self::GeometryBadSize { key } => tr(
+                "@info:status why a keyboard geometry was not saved; {key} is a key",
+                "{key} has no width or no height.",
+            )
+            .with("key", key),
+            Self::GeometryOverlap { a, b } => tr(
+                "@info:status why a keyboard geometry was not saved; {a} and {b} are two keys",
+                "{a} and {b} overlap.",
+            )
+            .with("a", a)
+            .with("b", b),
+            Self::GeometryNameTaken { name } => tr(
+                "@info:status why a keyboard geometry was not saved; {name} is the name given",
+                "A keyboard named {name} is already saved. Give this one another name.",
+            )
+            .with("name", name),
+            Self::GeometryTemplateKeys { keys } => tr(
+                "@info:status why a preset was not made from a template on an imported keyboard; {keys} lists the kanata names of the keys the keyboard lacks",
+                "The template needs keys this keyboard does not have: {keys}.",
+            )
+            .with("keys", keys),
+            Self::GeometryUnwritable { reason } => tr(
+                "@info:status why a keyboard geometry was not saved; {reason} is the system's message",
+                "The keyboard cannot be saved: {reason}.",
+            )
+            .with("reason", reason),
+            Self::GeometryInvalid { reason } => tr(
+                "@info:status why a keyboard geometry was not saved; {reason} is the check's message",
+                "The layout is not valid: {reason}.",
+            )
+            .with("reason", reason),
             Self::PresetsEmpty => tr(
                 "@info the page of the presets while there is none; New preset is the page's button",
                 "No presets yet. The first start of kanata makes the default one, and New preset makes another.",
@@ -2048,7 +2273,7 @@ impl Message {
             Self::GoPresetSettings => tr("@action:inmenu go to the page of the active preset's settings", "Preset settings"),
             Self::PresetSettingsIntro => tr("@info what the page of the preset's settings is for", "These settings belong to the preset and apply with it."),
             Self::ProcessUnmappedKeys => tr("@option:check also process the keys the layout does not have", "Also process keys the layout does not have"),
-            Self::UnmappedKeysNeeded => tr("@info:status why process-unmapped-keys cannot be turned off", "A tap-hold that decides on another key needs it."),
+            Self::UnmappedKeysNeeded => tr("@info:status why process-unmapped-keys cannot be turned off", "A tap-hold that decides on another key, or blocking those keys, needs it."),
             Self::DevicesTitle => tr("@title:group the keyboards kanata leaves alone", "Keyboards to leave alone"),
             Self::DevicesIntro => tr("@info what leaving a keyboard alone does", "kanata ignores the keyboards checked here. A change restarts kanata."),
             Self::DeviceNotConnected => tr("@info:status a keyboard on the list that is not plugged in", "Not connected"),
@@ -2058,6 +2283,31 @@ impl Message {
             Self::RefreshDevices => tr("@action:button read the list of keyboards again", "Read the list again"),
             Self::TimingsTitle => tr("@title:group the tap-hold timings of the preset", "Tap-hold timings"),
             Self::TimingsIntro => tr("@info what the tap-hold timings of the preset are for", "Each tap-hold uses these unless it has timings of its own."),
+            Self::DefcfgTitle => tr("@title:group more options of the config's defcfg", "More options"),
+            Self::DefcfgIntro => tr("@info what the more options do", "kanata reads some of these only when it starts, so a change to them restarts it."),
+            Self::LabelContinueNoDevs => tr("@option:check keep kanata running when it finds no keyboard", "Keep running when no keyboard is found"),
+            Self::LabelDetectMode => tr("@label:listbox which devices kanata grabs when none is named", "Devices to grab"),
+            Self::DetectModeDefault => tr("@item:inlistbox kanata picks the devices to grab by its own rule", "kanata decides"),
+            Self::DetectKeyboardOnly => tr("@item:inlistbox grab keyboards only", "Keyboards only"),
+            Self::DetectKeyboardMice => tr("@item:inlistbox grab keyboards and devices that are both keyboard and mouse", "Keyboards and keyboard-mouse devices"),
+            Self::DetectAny => tr("@item:inlistbox grab every keyboard-like and mouse-like device", "Every keyboard and mouse"),
+            Self::LabelBlockUnmapped => tr("@option:check keys the layout does not have do nothing", "Keys the layout does not have do nothing"),
+            Self::LabelRapidEventDelay => tr("@label the pause after a rapid event, in ms", "Pause after rapid events (ms)"),
+            Self::LabelHardwareRepeat => tr("@option:check pass on the key repeat the keyboard or system makes", "Pass on the keyboard's own key repeat"),
+            Self::LabelX11Repeat => tr("@option:check set the X11 key repeat when kanata starts", "Set the X11 key repeat"),
+            Self::LabelX11Delay => tr("@label the X11 key repeat delay, in ms", "X11 repeat delay (ms)"),
+            Self::LabelX11Rate => tr("@label the X11 key repeat rate, repeats per second", "X11 repeat rate (per second)"),
+            Self::RawOptionsTitle => tr("@title:group any other option of the config's defcfg", "Other options of kanata"),
+            Self::RawOptionsIntro => tr("@info how the other options are written", "One option and its value per line, written as given. kanata checks them when you apply."),
+            Self::RawOptionsSet => tr("@action:button take the options written in the box", "Set the options"),
+            Self::RawOptionsUnset => tr("@info the raw options box holds text that is not set yet", "These lines are not set yet, and Apply leaves them out. Press Set the options first."),
+            Self::X11RepeatNote => tr("@info what the X11 key repeat option needs and does", "Needs xset. Turning this off leaves the X server's key repeat as it was."),
+            Self::RawOptionOwned { name } => tr("@info:status why an option is refused; {name} is its name", "{name} is set by this app and cannot be set here.").with("name", name),
+            Self::RawOptionDanger { name } => tr("@info:status why an option is refused; {name} is its name", "{name} is dangerous and this app does not write it.").with("name", name),
+            Self::RawOptionNamed { name } => tr("@info:status why an option is refused; {name} is its name", "{name} has a setting of its own above.").with("name", name),
+            Self::RawOptionName { name } => tr("@info:status why a line is refused; {name} is what was written", "{name} is not the name of an option.").with("name", name),
+            Self::RawOptionValue { name } => tr("@info:status why an option is refused; {name} is its name", "{name} needs one value: a word, a quoted text or a list in parentheses.").with("name", name),
+            Self::RawOptionTwice { name } => tr("@info:status why an option is refused; {name} is its name", "{name} is listed twice.").with("name", name),
             Self::NoPresetSettings => tr("@info:status why the page of a preset's settings is empty", "A config written as text has no settings here."),
             Self::KindMacro => tr("@item:inlistbox an action: a sequence of keys and delays", "Macro"),
             Self::LabelMacroSteps => tr("@label the steps of a macro", "Steps"),

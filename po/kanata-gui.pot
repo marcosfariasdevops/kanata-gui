@@ -704,6 +704,71 @@ msgid "A preset named {name} already exists. Choose another name:"
 msgstr ""
 
 #: crates/core/src/text/message.rs
+msgctxt ""
+"@action:button choose a keyboard layout file to add to the physical layouts"
+msgid "Import keyboard…"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the dialog that imports a keyboard geometry"
+msgid "Import a keyboard"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button choose the file to import a keyboard from"
+msgid "Choose file…"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the dialog that picks the keyboard file"
+msgid "Choose a keyboard layout file"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item file filter of the keyboard import dialog"
+msgid "Keyboard layout (*.json)"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:textbox the name of an imported keyboard"
+msgid "Name"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox the layout of a QMK file that has several"
+msgid "Layout in the file"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info the first step of the keyboard import"
+msgid ""
+"Choose a keyboard-layout-editor file or a QMK info.json. It has the keys' "
+"positions; the next step gives each key its code."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info the second step of the keyboard import"
+msgid ""
+"Pick the key code each key sends. Keys whose legend names the key are filled "
+"in; check them and pick the rest. Every key needs a different code."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox no key code is picked for a key"
+msgid "None"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button save the imported keyboard"
+msgid "Save"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the imported keyboard was saved"
+msgid "Saved. Pick it as the physical layout in the settings."
+msgstr ""
+
+#: crates/core/src/text/message.rs
 msgctxt "@action:button import the preset under the name typed"
 msgid "_Import"
 msgstr ""
@@ -751,6 +816,107 @@ msgstr ""
 #: crates/core/src/text/message.rs
 msgctxt "@info:status why a preset was not exported"
 msgid "Choose a place outside the presets folder."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a keyboard geometry was not imported; {reason} says what is "
+"wrong with the file"
+msgid "This is not a keyboard-layout-editor file or a QMK info.json: {reason}."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why a keyboard geometry was not imported"
+msgid "The file has no keys."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a QMK file holds several layouts; {available} lists their names"
+msgid "The file has several layouts: {available}. Pick one."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a QMK file has no layout of the chosen name; {name} is it, "
+"{available} lists the names it has"
+msgid "The file has no layout called {name}; it has {available}."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why a keyboard geometry was not saved"
+msgid "Give the keyboard a name with at least one letter or digit."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a keyboard geometry was not saved; {keys} lists the keys "
+"with no key code, by their place in the file and their legend"
+msgid "These keys have no key code yet: {keys}."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a keyboard geometry was not saved; {keys} lists each kanata "
+"key name used twice with the keys that share it"
+msgid "A key code is on more than one key: {keys}."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a keyboard geometry was not saved; {key} is a key, {code} "
+"its key code"
+msgid "{key} has key code {code}, which kanata has no name for."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why a keyboard geometry was not saved; {key} is a key"
+msgid "{key} has no width or no height."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a keyboard geometry was not saved; {a} and {b} are two keys"
+msgid "{a} and {b} overlap."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a keyboard geometry was not saved; {name} is the name given"
+msgid "A keyboard named {name} is already saved. Give this one another name."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a preset was not made from a template on an imported "
+"keyboard; {keys} lists the kanata names of the keys the keyboard lacks"
+msgid "The template needs keys this keyboard does not have: {keys}."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a keyboard geometry was not saved; {reason} is the system's "
+"message"
+msgid "The keyboard cannot be saved: {reason}."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a keyboard geometry was not saved; {reason} is the check's "
+"message"
+msgid "The layout is not valid: {reason}."
 msgstr ""
 
 #: crates/core/src/text/message.rs
@@ -2297,7 +2463,8 @@ msgstr ""
 
 #: crates/core/src/text/message.rs
 msgctxt "@info:status why process-unmapped-keys cannot be turned off"
-msgid "A tap-hold that decides on another key needs it."
+msgid ""
+"A tap-hold that decides on another key, or blocking those keys, needs it."
 msgstr ""
 
 #: crates/core/src/text/message.rs
@@ -2343,6 +2510,145 @@ msgstr ""
 #: crates/core/src/text/message.rs
 msgctxt "@info what the tap-hold timings of the preset are for"
 msgid "Each tap-hold uses these unless it has timings of its own."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:group more options of the config's defcfg"
+msgid "More options"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the more options do"
+msgid ""
+"kanata reads some of these only when it starts, so a change to them restarts "
+"it."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@option:check keep kanata running when it finds no keyboard"
+msgid "Keep running when no keyboard is found"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox which devices kanata grabs when none is named"
+msgid "Devices to grab"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox kanata picks the devices to grab by its own rule"
+msgid "kanata decides"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox grab keyboards only"
+msgid "Keyboards only"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item:inlistbox grab keyboards and devices that are both keyboard and mouse"
+msgid "Keyboards and keyboard-mouse devices"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox grab every keyboard-like and mouse-like device"
+msgid "Every keyboard and mouse"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@option:check keys the layout does not have do nothing"
+msgid "Keys the layout does not have do nothing"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the pause after a rapid event, in ms"
+msgid "Pause after rapid events (ms)"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@option:check pass on the key repeat the keyboard or system makes"
+msgid "Pass on the keyboard's own key repeat"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@option:check set the X11 key repeat when kanata starts"
+msgid "Set the X11 key repeat"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the X11 key repeat delay, in ms"
+msgid "X11 repeat delay (ms)"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the X11 key repeat rate, repeats per second"
+msgid "X11 repeat rate (per second)"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:group any other option of the config's defcfg"
+msgid "Other options of kanata"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info how the other options are written"
+msgid ""
+"One option and its value per line, written as given. kanata checks them when "
+"you apply."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button take the options written in the box"
+msgid "Set the options"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info the raw options box holds text that is not set yet"
+msgid ""
+"These lines are not set yet, and Apply leaves them out. Press Set the "
+"options first."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the X11 key repeat option needs and does"
+msgid ""
+"Needs xset. Turning this off leaves the X server's key repeat as it was."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why an option is refused; {name} is its name"
+msgid "{name} is set by this app and cannot be set here."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why an option is refused; {name} is its name"
+msgid "{name} is dangerous and this app does not write it."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why an option is refused; {name} is its name"
+msgid "{name} has a setting of its own above."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why a line is refused; {name} is what was written"
+msgid "{name} is not the name of an option."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why an option is refused; {name} is its name"
+msgid "{name} needs one value: a word, a quoted text or a list in parentheses."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why an option is refused; {name} is its name"
+msgid "{name} is listed twice."
 msgstr ""
 
 #: crates/core/src/text/message.rs
