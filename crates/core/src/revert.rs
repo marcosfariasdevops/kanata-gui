@@ -197,19 +197,20 @@ fn lock_file(state_dir: &Path) -> Result<File, Error> {
         .map_err(io_at(&path))
 }
 
-/// Tries the lock without waiting for its holder, but rides out a release that is not visible yet: a flock lives as long
-/// as any duplicate of the descriptor, and a process forked by another thread holds one between its fork and its exec
-/// (the descriptor is close-on-exec). A real holder (a revert, an apply) keeps the lock far longer than this wait.
-/// Returns whether the lock was taken.
-fn try_lock_settled(lock: &File) -> io::Result<bool> {
-    let deadline = Instant::now() + Duration::from_millis(250);
-    loop {
-        match lock.try_lock() {
-            Ok(()) => return Ok(true),
-            Err(TryLockError::Error(e)) => return Err(e),
-            Err(TryLockError::WouldBlock) if Instant::now() >= deadline => return Ok(false),
-            Err(TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(5)),
-        }
+/// Takes the lock, waiting for its holder.
+fn take(state_dir: &Path) -> Result<Lock, Error> {
+    let file = lock_file(state_dir)?;
+    file.lock().map_err(io_at(&state_dir.join(LOCK_FILE)))?;
+    Ok(Lock { file })
+}
+
+/// Takes the lock when nobody holds it; `None` when someone does.
+fn try_take(state_dir: &Path) -> Result<Option<Lock>, Error> {
+    let file = lock_file(state_dir)?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(Lock { file })),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(e)) => Err(io_at(&state_dir.join(LOCK_FILE))(e)),
     }
 }
 
@@ -248,10 +249,9 @@ pub fn keep<S: Systemd>(state_dir: &Path, systemd: &S) -> Result<Kept, Error> {
     if read(state_dir)?.is_none() {
         return Ok(Kept::NothingPending);
     }
-    let lock = lock_file(state_dir)?;
-    if !try_lock_settled(&lock).map_err(io_at(&state_dir.join(LOCK_FILE)))? {
+    let Some(_lock) = try_take(state_dir)? else {
         return Ok(Kept::Reverting);
-    }
+    };
     if read(state_dir)?.is_none() {
         return Ok(Kept::NothingPending);
     }
@@ -283,8 +283,19 @@ pub fn remaining<S: Systemd>(systemd: &S, now: Duration) -> Result<Option<Durati
 
 /// The lock Keep and a revert take, held until the value is dropped. An apply holds it from writing the record until
 /// the timer is made, so that no session takes the record for one whose timer was lost meanwhile ([`orphaned`]).
+///
+/// Dropping it unlocks before it closes the file: a flock belongs to the open file description, which a process another
+/// thread forks shares until its exec closes it, so closing alone would leave the lock held for that moment.
+/// The unlock releases it for every copy.
 pub struct Lock {
-    _file: File,
+    file: File,
+}
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        // why: unlocking fails only on a descriptor that is not open, and closing it releases the lock all the same
+        self.file.unlock().ok();
+    }
 }
 
 /// Takes the lock, waiting for a revert that holds it.
@@ -293,9 +304,7 @@ pub struct Lock {
 /// [`Error::Io`] when the lock file cannot be made or locked.
 pub fn lock(state_dir: &Path) -> Result<Lock, Error> {
     fsutil::ensure_private_dir(state_dir).map_err(io_at(state_dir))?;
-    let file = lock_file(state_dir)?;
-    file.lock().map_err(io_at(&state_dir.join(LOCK_FILE)))?;
-    Ok(Lock { _file: file })
+    take(state_dir)
 }
 
 /// Whether a record waits with neither the timer waiting nor its service running: the timer was lost (a logout, a
@@ -308,10 +317,9 @@ pub fn orphaned<S: Systemd>(state_dir: &Path, systemd: &S) -> Result<bool, Error
     if read(state_dir)?.is_none() {
         return Ok(false);
     }
-    let lock = lock_file(state_dir)?;
-    if !try_lock_settled(&lock).map_err(io_at(&state_dir.join(LOCK_FILE)))? {
+    let Some(_lock) = try_take(state_dir)? else {
         return Ok(false);
-    }
+    };
     let timer = systemd.properties(Scope::User, REVERT_TIMER)?;
     let service = systemd.properties(Scope::User, REVERT_SERVICE)?;
     Ok(timer.sub_state != "waiting" && !running(&service.active_state))
@@ -391,8 +399,7 @@ pub fn revert<S: Systemd, L: KanataLink>(
     if read(state_dir)?.is_none() {
         return Ok(Reverted::NothingPending);
     }
-    let lock = lock_file(state_dir)?;
-    lock.lock().map_err(io_at(&state_dir.join(LOCK_FILE)))?;
+    let _lock = take(state_dir)?;
     // a revert that held the lock meanwhile may have done it
     let Some(record) = read(state_dir)? else {
         return Ok(Reverted::NothingPending);
