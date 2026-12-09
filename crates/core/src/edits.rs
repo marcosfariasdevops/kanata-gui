@@ -52,8 +52,14 @@ impl Edits {
     }
 
     /// Sets what the key with evdev `code` does on the layer `layer`; [`Action::Passthrough`] takes the key's entry out,
-    /// as a key with none is passthrough. Whether anything changed: a layer that does not exist changes nothing.
+    /// as a key with none is passthrough. Whether anything changed: a layer that does not exist changes nothing, nor does
+    /// an action that points at a layer the preset does not have, which no config could run.
     pub fn set(&mut self, layer: LayerId, code: u16, action: &Action) -> bool {
+        if let Action::LayerWhileHeld { layer: to } | Action::LayerSwitch { layer: to } = action
+            && self.edited.layer_at(*to).is_none()
+        {
+            return false;
+        }
         let at = self.edited.layer_at(layer);
         let Some(keys) = at
             .and_then(|at| self.edited.layers.get_mut(at))
@@ -142,6 +148,7 @@ mod tests {
         e.set(BASE, KEY_A, &Action::NoOp);
         assert!(!e.set(BASE, KEY_A, &Action::NoOp));
         assert!(!e.set(LayerId(7), KEY_A, &Action::NoOp));
+        assert!(!e.set(BASE, KEY_B, &Action::LayerSwitch { layer: LayerId(7) }));
     }
 
     #[test]

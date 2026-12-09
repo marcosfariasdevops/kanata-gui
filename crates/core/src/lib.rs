@@ -10,6 +10,7 @@ pub mod first_run;
 pub mod fsutil;
 pub mod kanata;
 pub mod kbd;
+pub mod key_edit;
 pub mod keyboard;
 pub mod keys;
 pub mod layers;

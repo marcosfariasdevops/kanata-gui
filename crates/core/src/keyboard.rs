@@ -6,6 +6,7 @@
 //! for an app preset the tabs of its layers (#20), with what each offers. A frontend only draws it: every decision about
 //! what a key or a tab shows is here.
 
+use crate::key_edit::{Choice, Editor, Target};
 use crate::keys;
 use crate::layout::{Layout, Rect};
 use crate::preset::{Action, LayerId, Modifier, Preset};
@@ -43,6 +44,11 @@ pub struct KeyView {
     pub transparent: bool,
     /// What a screen reader calls the key: its label, and its action when remapped.
     pub name: Message,
+    /// kanata's name of the key, as a config names it; its code where kanata has none.
+    pub kanata_name: String,
+    /// The key's own action on the shown layer, as the key edit panel opens on it (#19); the reset to the default for a
+    /// key the layer leaves as it is.
+    pub choice: Choice,
     pub neighbours: Neighbours,
 }
 
@@ -76,6 +82,9 @@ pub struct KeyboardView {
     pub note: Option<Message>,
     /// The tabs of the app preset's layers, in the preset's order; empty without an app preset.
     pub layers: Vec<LayerTab>,
+    /// What the key edit panel offers on the shown layer ([`crate::key_edit`]); `None` without an app preset, whose keys
+    /// cannot be changed.
+    pub editor: Option<Editor>,
     pub keys: Vec<KeyView>,
 }
 
@@ -123,7 +132,15 @@ impl KeyboardView {
                 } else {
                     name
                 };
+                let choice = Choice::of(
+                    shown
+                        .and_then(|(preset, at)| own(preset, at, key.code))
+                        .unwrap_or(&Action::Passthrough),
+                );
                 KeyView {
+                    kanata_name: keys::kanata_name(key.code)
+                        .map_or_else(|| key.code.to_string(), str::to_owned),
+                    choice,
                     code: key.code,
                     rect: key.rect(),
                     extra: key.extra,
@@ -150,6 +167,7 @@ impl KeyboardView {
             layer: shown.map(|(preset, at)| preset.layers[at].name.clone()),
             note: matches!(mappings, Mappings::Text).then_some(Message::KeyboardTextPreset),
             layers: shown.map_or_else(Vec::new, |(preset, at)| tabs(preset, at)),
+            editor: shown.map(|(preset, at)| editor(preset, at)),
             keys,
         }
     }
@@ -188,6 +206,21 @@ fn tabs(preset: &Preset, shown: usize) -> Vec<LayerTab> {
             }
         })
         .collect()
+}
+
+/// What the key edit panel offers on the layer at `shown`: the other layers as targets.
+fn editor(preset: &Preset, shown: usize) -> Editor {
+    let targets = preset
+        .layers
+        .iter()
+        .enumerate()
+        .filter(|(at, _)| *at != shown)
+        .map(|(_, layer)| Target {
+            id: layer.id,
+            name: layer.name.clone(),
+        })
+        .collect();
+    Editor::new(shown == 0, targets)
 }
 
 /// The layer's own action for the key, if it has one other than passthrough.
@@ -265,7 +298,7 @@ fn named(code: u16) -> Option<Cap> {
 }
 
 /// The cap of a modifier held in a chord, which says its side where kanata's prefix does.
-const fn modifier(modifier: Modifier) -> Cap {
+pub(crate) const fn modifier_cap(modifier: Modifier) -> Cap {
     match modifier {
         Modifier::LeftCtrl => Cap::Ctrl,
         Modifier::RightCtrl => Cap::RightCtrl,
@@ -295,7 +328,7 @@ fn describe(action: &Action, labels: &Labels, preset: &Preset) -> Option<Message
             mods.iter()
                 .rev()
                 .fold(cap(labels, *code), |key, held| Message::Chord {
-                    modifier: words(&Message::Key(modifier(*held))),
+                    modifier: words(&Message::Key(modifier_cap(*held))),
                     key: words(&key),
                 })
         }

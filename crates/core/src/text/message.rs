@@ -44,8 +44,6 @@ pub enum Message {
     ChangesReverted,
     /// Keep found a revert under way.
     ChangesReverting,
-    KeyDisable,
-    KeyReset,
     ApplyPending,
     ApplyReverted {
         detail: String,
@@ -415,6 +413,9 @@ pub enum Message {
     RenameLayerTitle,
     /// The field of a layer's name, as a screen reader names it.
     LayerNameField,
+    /// The buttons that confirm the name of a new or renamed layer.
+    AddLayerConfirm,
+    RenameLayerConfirm,
     DeleteLayerTitle,
     /// The button that confirms deleting a layer that keys point at.
     DeleteLayerConfirm,
@@ -430,6 +431,38 @@ pub enum Message {
         layer: String,
         count: u32,
     },
+    // The key edit panel (#19).
+    KeyEditTitle,
+    /// The button that sets the key's action.
+    KeyEditApply,
+    LabelKey,
+    LabelKanataName,
+    LabelAction,
+    LabelOutputKey,
+    LabelModifiers,
+    /// The layer a layer action points at.
+    LabelTargetLayer,
+    /// No output key picked yet.
+    NoOutputKey,
+    /// How the output key is picked.
+    PickOutputKey,
+    /// The button that picks the output key by pressing it.
+    PressIt,
+    /// The panel waits for a key to be pressed.
+    PressItWaiting,
+    /// What a pressed key is while kanata runs.
+    PressItNote,
+    /// The kinds of action the panel offers (#10's words).
+    KindKey,
+    KindKeyWithMods,
+    KindDisable,
+    KindLayerWhileHeld,
+    KindLayerSwitch,
+    KindReset,
+    /// What the reset does on the base layer.
+    ResetBase,
+    /// What the reset does on another layer.
+    ResetLayer,
 }
 
 /// A key that types no text, by what its cap says: the left and right keys of a pair share a cap, and a modifier held
@@ -578,8 +611,6 @@ impl Message {
             Self::EmergencyExit,
             Self::ChangesReverted,
             Self::ChangesReverting,
-            Self::KeyDisable,
-            Self::KeyReset,
             Self::ApplyPending,
             Self::Start,
             Self::Restart,
@@ -614,10 +645,25 @@ impl Message {
             Self::AddLayerTitle,
             Self::RenameLayerTitle,
             Self::LayerNameField,
+            Self::AddLayerConfirm,
+            Self::RenameLayerConfirm,
             Self::DeleteLayerTitle,
             Self::DeleteLayerConfirm,
             Self::LayerNameEmpty,
             Self::LayerNotChanged,
+            Self::KeyEditTitle,
+            Self::KeyEditApply,
+            Self::LabelKey,
+            Self::LabelKanataName,
+            Self::LabelAction,
+            Self::LabelOutputKey,
+            Self::LabelModifiers,
+            Self::LabelTargetLayer,
+            Self::NoOutputKey,
+            Self::PickOutputKey,
+            Self::PressIt,
+            Self::PressItWaiting,
+            Self::PressItNote,
             Self::PageChecks,
             Self::GoChecks,
             Self::ChecksIntro,
@@ -710,8 +756,6 @@ impl Message {
             ),
             Self::ChangesReverted => tr("@info:status the change was taken back", "The changes were reverted."),
             Self::ChangesReverting => tr("@info:status Keep came too late", "The changes are being reverted."),
-            Self::KeyDisable => tr("@action:inmenu make the key do nothing", "_Disable key"),
-            Self::KeyReset => tr("@action:inmenu the key does what its cap says again", "_Reset key"),
             Self::ApplyPending => tr(
                 "@info:status why an apply was refused",
                 "Keep or revert the last changes before applying again.",
@@ -1191,6 +1235,8 @@ impl Message {
             Self::AddLayerTitle => tr("@title:window the dialog that names a new layer", "Add a layer"),
             Self::RenameLayerTitle => tr("@title:window the dialog that renames a layer", "Rename the layer"),
             Self::LayerNameField => tr("@label a layer's name field, as a screen reader names it", "Layer name"),
+            Self::AddLayerConfirm => tr("@action:button add the layer with the name typed", "_Add"),
+            Self::RenameLayerConfirm => tr("@action:button give the layer the name typed", "_Rename"),
             Self::DeleteLayerTitle => tr("@title:window the question before deleting a layer", "Delete the layer?"),
             Self::DeleteLayerConfirm => tr("@action:button delete the layer and reset the keys that point at it", "_Delete and reset the keys"),
             Self::LayerNameEmpty => tr("@info:status a layer was not named", "A layer needs a name."),
@@ -1210,6 +1256,45 @@ impl Message {
                 *count,
             )
             .with("layer", layer),
+            Self::KeyEditTitle => tr("@title:window the panel that sets what a key does", "Change the key"),
+            Self::KeyEditApply => tr("@action:button set the key's action on the shown layer", "_Change"),
+            Self::LabelKey => tr("@label the key being changed", "Key"),
+            Self::LabelKanataName => tr("@label kanata's name of the key, as a config names it", "kanata name"),
+            Self::LabelAction => tr("@label:listbox what the key does", "_Action"),
+            Self::LabelOutputKey => tr("@label the key the changed key sends", "Output key"),
+            Self::LabelModifiers => tr("@label the modifiers held with the output key", "Modifiers"),
+            Self::LabelTargetLayer => tr("@label:listbox the layer a layer action points at", "_Layer"),
+            Self::NoOutputKey => tr("@info no output key is picked yet", "None yet"),
+            Self::PickOutputKey => tr(
+                "@info how the output key is picked",
+                "Pick the output key on the keyboard below, or press it.",
+            ),
+            Self::PressIt => tr("@action:button pick the output key by pressing it", "_Press it"),
+            Self::PressItWaiting => tr("@info:status the panel waits for a key to be pressed", "Press a key…"),
+            Self::PressItNote => tr(
+                "@info what a pressed key is picked as while kanata runs",
+                "While kanata runs it holds the keyboard: a key pressed here is what kanata sends for it, not the physical key.",
+            ),
+            Self::KindKey => tr("@item:inlistbox an action: the key sends another key", "Remap to a key"),
+            Self::KindKeyWithMods => tr(
+                "@item:inlistbox an action: the key sends another key with modifiers held",
+                "Key with modifiers",
+            ),
+            Self::KindDisable => tr("@item:inlistbox an action: the key does nothing", "Disable"),
+            Self::KindLayerWhileHeld => tr(
+                "@item:inlistbox an action: another layer is active while the key is held",
+                "Layer while held",
+            ),
+            Self::KindLayerSwitch => tr(
+                "@item:inlistbox an action: another layer becomes the active one",
+                "Switch to layer",
+            ),
+            Self::KindReset => tr("@item:inlistbox an action: what the key does by default", "Reset to default"),
+            Self::ResetBase => tr("@info what the reset does on the base layer", "The key does what its cap says."),
+            Self::ResetLayer => tr(
+                "@info what the reset does on a layer other than the base layer",
+                "The key does what it does on the base layer.",
+            ),
             Self::KeyboardTextPreset => tr(
                 "@info the active preset is a config written as text",
                 "The active preset is a config written as text, so the keyboard shows no actions.",

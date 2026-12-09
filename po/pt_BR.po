@@ -390,16 +390,6 @@ msgid "The changes are being reverted."
 msgstr "As alterações estão sendo revertidas."
 
 #: crates/core/src/text/message.rs
-msgctxt "@action:inmenu make the key do nothing"
-msgid "_Disable key"
-msgstr "_Desativar tecla"
-
-#: crates/core/src/text/message.rs
-msgctxt "@action:inmenu the key does what its cap says again"
-msgid "_Reset key"
-msgstr "_Restaurar tecla"
-
-#: crates/core/src/text/message.rs
 msgctxt "@info:status why an apply was refused"
 msgid "Keep or revert the last changes before applying again."
 msgstr "Mantenha ou reverta as últimas alterações antes de aplicar de novo."
@@ -1495,6 +1485,16 @@ msgid "Layer name"
 msgstr "Nome da camada"
 
 #: crates/core/src/text/message.rs
+msgctxt "@action:button add the layer with the name typed"
+msgid "_Add"
+msgstr "_Adicionar"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button give the layer the name typed"
+msgid "_Rename"
+msgstr "_Renomear"
+
+#: crates/core/src/text/message.rs
 msgctxt "@title:window the question before deleting a layer"
 msgid "Delete the layer?"
 msgstr "Excluir a camada?"
@@ -1529,6 +1529,115 @@ msgid "{count} key points at {layer}. Deleting the layer resets it."
 msgid_plural "{count} keys point at {layer}. Deleting the layer resets them."
 msgstr[0] "{count} tecla aponta para {layer}. Excluir a camada a redefine."
 msgstr[1] "{count} teclas apontam para {layer}. Excluir a camada as redefine."
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the panel that sets what a key does"
+msgid "Change the key"
+msgstr "Alterar a tecla"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button set the key's action on the shown layer"
+msgid "_Change"
+msgstr "_Alterar"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the key being changed"
+msgid "Key"
+msgstr "Tecla"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label kanata's name of the key, as a config names it"
+msgid "kanata name"
+msgstr "Nome no kanata"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox what the key does"
+msgid "_Action"
+msgstr "_Ação"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the key the changed key sends"
+msgid "Output key"
+msgstr "Tecla de saída"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the modifiers held with the output key"
+msgid "Modifiers"
+msgstr "Modificadores"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox the layer a layer action points at"
+msgid "_Layer"
+msgstr "_Camada"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info no output key is picked yet"
+msgid "None yet"
+msgstr "Nenhuma ainda"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info how the output key is picked"
+msgid "Pick the output key on the keyboard below, or press it."
+msgstr "Escolha a tecla de saída no teclado abaixo, ou pressione-a."
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button pick the output key by pressing it"
+msgid "_Press it"
+msgstr "_Pressionar"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the panel waits for a key to be pressed"
+msgid "Press a key…"
+msgstr "Pressione uma tecla…"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what a pressed key is picked as while kanata runs"
+msgid ""
+"While kanata runs it holds the keyboard: a key pressed here is what kanata "
+"sends for it, not the physical key."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox an action: the key sends another key"
+msgid "Remap to a key"
+msgstr "Remapear para uma tecla"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item:inlistbox an action: the key sends another key with modifiers held"
+msgid "Key with modifiers"
+msgstr "Tecla com modificadores"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox an action: the key does nothing"
+msgid "Disable"
+msgstr "Desativar"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item:inlistbox an action: another layer is active while the key is held"
+msgid "Layer while held"
+msgstr "Camada enquanto pressionada"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox an action: another layer becomes the active one"
+msgid "Switch to layer"
+msgstr "Mudar para a camada"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox an action: what the key does by default"
+msgid "Reset to default"
+msgstr "Restaurar o padrão"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the reset does on the base layer"
+msgid "The key does what its cap says."
+msgstr "A tecla faz o que sua capa indica."
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the reset does on a layer other than the base layer"
+msgid "The key does what it does on the base layer."
+msgstr "A tecla faz o que faz na camada base."
 
 #: crates/core/src/text/message.rs
 msgctxt "@info the active preset is a config written as text"

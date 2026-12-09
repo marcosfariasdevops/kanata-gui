@@ -1,0 +1,197 @@
+use super::*;
+use crate::keyboard::{KeyboardView, Mappings};
+use crate::layout::{Layout, LayoutId};
+use crate::preset::Preset;
+use crate::xkb::{Labels, Names};
+
+fn labels() -> Labels {
+    Labels::compute(&Names::fallback()).unwrap()
+}
+
+const KEY_A: u16 = 30;
+const KEY_B: u16 = 48;
+const KEY_CAPSLOCK: u16 = 58;
+
+/// A preset with the layers base and nav, a key of each set.
+fn preset() -> (Preset, LayerId) {
+    let mut p = Preset::new(LayoutId::Ansi);
+    let nav = p.add_layer("nav").unwrap();
+    p.layers[0]
+        .keys
+        .insert(KEY_CAPSLOCK, Action::LayerWhileHeld { layer: nav });
+    p.layers[1].keys.insert(KEY_A, Action::NoOp);
+    (p, nav)
+}
+
+fn view(preset: &Preset, layer: Option<LayerId>) -> KeyboardView {
+    KeyboardView::new(
+        &Layout::builtin(LayoutId::Ansi),
+        &labels(),
+        Mappings::Preset { preset, layer },
+    )
+}
+
+fn every_action(nav: LayerId) -> Vec<Action> {
+    vec![
+        Action::Key { code: KEY_B },
+        Action::KeyWithMods {
+            mods: [Modifier::LeftCtrl, Modifier::RightAlt].into(),
+            code: KEY_B,
+        },
+        Action::NoOp,
+        Action::LayerWhileHeld { layer: nav },
+        Action::LayerSwitch { layer: nav },
+        Action::Passthrough,
+    ]
+}
+
+#[test]
+fn every_action_survives_the_choice_and_json() {
+    let (_, nav) = preset();
+    for action in every_action(nav) {
+        let choice = Choice::of(&action);
+        assert_eq!(choice.action(), Some(action.clone()), "{action:?}");
+        let json = serde_json::to_string(&choice.action().unwrap()).unwrap();
+        assert_eq!(serde_json::from_str::<Action>(&json).unwrap(), action);
+    }
+}
+
+#[test]
+fn the_panel_opens_on_the_keys_own_action_on_the_shown_layer() {
+    let (p, nav) = preset();
+    let base = view(&p, None);
+    let panel = Panel::open(&base, KEY_CAPSLOCK).unwrap();
+    assert_eq!(panel.kanata_name, "caps");
+    assert_eq!(panel.layer, "base");
+    assert_eq!(panel.choice.kind, Kind::LayerWhileHeld);
+    assert_eq!(panel.editor.reset, Message::ResetBase);
+    assert_eq!(
+        panel.editor.targets,
+        [Target {
+            id: nav,
+            name: "nav".to_owned()
+        }]
+    );
+
+    // on nav, a key the layer leaves transparent opens on the reset, though the base layer remaps it
+    let on_nav = view(&p, Some(nav));
+    let caps = Panel::open(&on_nav, KEY_CAPSLOCK).unwrap();
+    assert_eq!(
+        (caps.choice.kind, caps.layer.as_str()),
+        (Kind::Reset, "nav")
+    );
+    assert_eq!(caps.editor.reset, Message::ResetLayer);
+    assert_eq!(caps.editor.targets[0].name, "base");
+    assert_eq!(
+        Panel::open(&on_nav, KEY_A).unwrap().choice.kind,
+        Kind::Disable
+    );
+    assert!(Panel::open(&on_nav, 999).is_none());
+}
+
+#[test]
+fn layer_actions_are_offered_only_with_another_layer() {
+    let p = Preset::new(LayoutId::Ansi);
+    let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    assert_eq!(
+        panel.editor.kinds,
+        [Kind::Key, Kind::KeyWithMods, Kind::Disable, Kind::Reset]
+    );
+    panel.set_kind(Kind::LayerSwitch);
+    assert_eq!(panel.choice.kind, Kind::Reset);
+    let (p, _) = preset();
+    assert_eq!(
+        Panel::open(&view(&p, None), KEY_A)
+            .unwrap()
+            .editor
+            .kinds
+            .len(),
+        6
+    );
+}
+
+#[test]
+fn a_choice_is_complete_only_with_what_its_kind_needs() {
+    let (p, nav) = preset();
+    let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    assert_eq!(panel.action(), Some(Action::Passthrough));
+    panel.set_kind(Kind::Key);
+    assert_eq!(panel.action(), None, "no output key yet");
+    assert!(!panel.pick(999), "a key kanata has no name for");
+    assert!(panel.pick(KEY_B));
+    assert_eq!(panel.action(), Some(Action::Key { code: KEY_B }));
+    panel.set_kind(Kind::KeyWithMods);
+    assert_eq!(panel.action(), None, "no modifier yet");
+    panel.toggle(Modifier::LeftShift);
+    panel.toggle(Modifier::LeftCtrl);
+    panel.toggle(Modifier::LeftShift);
+    assert_eq!(
+        panel.action(),
+        Some(Action::KeyWithMods {
+            mods: [Modifier::LeftCtrl].into(),
+            code: KEY_B
+        })
+    );
+    // a layer kind points at the first other layer, and only at another layer
+    panel.set_kind(Kind::LayerSwitch);
+    assert_eq!(panel.action(), Some(Action::LayerSwitch { layer: nav }));
+    panel.set_layer(LayerId(0));
+    assert_eq!(
+        panel.choice.layer,
+        Some(nav),
+        "the shown layer is no target"
+    );
+    panel.set_kind(Kind::Disable);
+    assert_eq!(panel.action(), Some(Action::NoOp));
+    // the values of the other kinds stay
+    panel.set_kind(Kind::Key);
+    assert_eq!(panel.action(), Some(Action::Key { code: KEY_B }));
+}
+
+#[test]
+fn a_pressed_key_is_its_xkb_keycode_less_eight() {
+    let p = Preset::new(LayoutId::Ansi);
+    let base = view(&p, None);
+    let mut panel = Panel::open(&base, KEY_A).unwrap();
+    panel.set_kind(Kind::Key);
+    assert!(!panel.press(0), "no keycode, as on a platform without one");
+    assert!(panel.press(u32::from(KEY_B) + 8));
+    assert_eq!(panel.choice.key, Some(KEY_B));
+    assert_eq!(
+        panel.output(&base),
+        Some(
+            base.keys
+                .iter()
+                .find(|k| k.code == KEY_B)
+                .unwrap()
+                .label
+                .clone()
+        )
+    );
+}
+
+#[test]
+fn the_panel_follows_a_new_view_and_closes_when_its_layer_goes() {
+    let (mut p, nav) = preset();
+    let mut panel = Panel::open(&view(&p, Some(nav)), KEY_A).unwrap();
+    panel.set_kind(Kind::LayerSwitch);
+    p.rename_layer(LayerId(0), "main").unwrap();
+    assert!(panel.follow(&view(&p, Some(nav))));
+    assert_eq!(panel.editor.targets[0].name, "main");
+    assert_eq!(panel.choice.kind, Kind::LayerSwitch);
+    assert!(!panel.follow(&view(&p, None)), "another layer is shown");
+    // the last other layer gone: the layer kinds are no longer offered
+    let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    panel.set_kind(Kind::LayerWhileHeld);
+    p.delete_layer(nav).unwrap();
+    assert!(panel.follow(&view(&p, None)));
+    assert_eq!(panel.choice.kind, Kind::Reset);
+}
+
+#[test]
+fn no_panel_without_an_app_preset() {
+    let text = KeyboardView::new(&Layout::builtin(LayoutId::Ansi), &labels(), Mappings::Text);
+    assert!(text.editor.is_none());
+    assert!(Panel::open(&text, KEY_A).is_none());
+    assert_eq!(Panel::modifier_names().len(), MODIFIERS.len());
+}
