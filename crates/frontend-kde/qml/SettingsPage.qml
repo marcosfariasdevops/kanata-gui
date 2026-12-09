@@ -23,6 +23,7 @@ Kirigami.ScrollablePage {
 
         function onShown() {
             portField.text = String(page.settings.port);
+            followLayer.checked = page.settings.followLayer;
         }
     }
 
@@ -51,6 +52,15 @@ Kirigami.ScrollablePage {
                 model: page.checks.layoutNames
                 currentIndex: page.checks.layoutIndex
                 onActivated: index => page.checks.pickLayout(index)
+            }
+
+            Controls.CheckBox {
+                id: followLayer
+
+                objectName: "followLayer"
+                text: Words.followLayer
+                checked: page.settings.followLayer
+                onToggled: page.settings.changeFollowLayer(checked)
             }
 
             Kirigami.Separator {

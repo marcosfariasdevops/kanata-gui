@@ -10,7 +10,7 @@ usbguard-gui made the same mistake with ki18n and had to move it out when a seco
 ## Decision
 
 ### Two files
-- `settings.toml` holds what the user chooses: the kanata TCP port, the kanata binary path, the physical keyboard layout, and the tray options.
+- `settings.toml` holds what the user chooses: the kanata TCP port, the kanata binary path, the physical keyboard layout, whether the keyboard view follows kanata's active layer, and the tray options.
 - `state.toml` holds what the app remembers: the active preset name, and the window state.
 - Settings are things a user can reasonably edit by hand, back up or copy to another machine. State changes without the user asking (a window moved, a preset activated) and is not worth backing up. Splitting them follows the XDG split between config and state, as [ADR 0004](0004-config-ownership.md) does for presets and `active.kbd`.
 - Every key has a default. A file that is missing, or a key that is missing, takes the default. The first run writes nothing it does not need to.
@@ -20,7 +20,7 @@ usbguard-gui made the same mistake with ki18n and had to move it out when a seco
 
 | File | Directory | Holds |
 |---|---|---|
-| `settings.toml` | `$XDG_CONFIG_HOME/kanata-gui/` | port, kanata binary, layout, tray options |
+| `settings.toml` | `$XDG_CONFIG_HOME/kanata-gui/` | port, kanata binary, layout, follow the active layer, tray options |
 | `state.toml` | `$XDG_STATE_HOME/kanata-gui/` | active preset |
 | `state.toml` | `$XDG_STATE_HOME/kanata-gui-kde/` | that frontend's window state |
 

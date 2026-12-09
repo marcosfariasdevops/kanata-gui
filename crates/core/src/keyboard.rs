@@ -54,6 +54,8 @@ pub struct LayerTab {
     pub name: String,
     /// The keys show this layer's actions.
     pub shown: bool,
+    /// kanata's active layer is this one, while the preset shown is what kanata runs; the session sets it (#22).
+    pub active: bool,
     /// The place a move one tab to the left or right takes the layer to; `None` where it cannot move that way (the base
     /// layer stays first).
     pub move_left: Option<usize>,
@@ -178,6 +180,7 @@ fn tabs(preset: &Preset, shown: usize) -> Vec<LayerTab> {
                 id: layer.id,
                 name: layer.name.clone(),
                 shown: at == shown,
+                active: false,
                 move_left: (at > 1).then(|| at - 1),
                 move_right: (at > 0 && at < last).then_some(at + 1),
                 deletable: at > 0,

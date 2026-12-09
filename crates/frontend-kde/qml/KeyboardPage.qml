@@ -129,9 +129,16 @@ Kirigami.ScrollablePage {
                     id: tab
 
                     required property string name
+                    // kanata is on this layer, and the preset shown is what kanata runs
+                    required property bool active
 
                     text: tab.name
                     width: tab.implicitWidth
+                    icon.name: tab.active ? "media-playback-start" : ""
+                    font.bold: tab.active
+                    Accessible.description: tab.active ? Words.layerActive : ""
+                    Controls.ToolTip.visible: tab.active && tab.hovered
+                    Controls.ToolTip.text: Words.layerActive
                 }
             }
         }
