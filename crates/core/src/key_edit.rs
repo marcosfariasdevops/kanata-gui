@@ -316,10 +316,9 @@ pub struct Choice {
 }
 
 impl Choice {
-    /// The choice that gives `action`.
-    #[must_use]
-    pub fn of(action: &Action) -> Self {
-        let mut choice = Self {
+    /// The choice of a key that does what it does by default, with the values of every kind at their start.
+    fn blank() -> Self {
+        Self {
             kind: Kind::Reset,
             key: None,
             mods: BTreeSet::new(),
@@ -344,7 +343,13 @@ impl Choice {
             wheel_distance: None,
             move_interval: None,
             move_distance: None,
-        };
+        }
+    }
+
+    /// The choice that gives `action`.
+    #[must_use]
+    pub fn of(action: &Action) -> Self {
+        let mut choice = Self::blank();
         match action {
             Action::Passthrough => {}
             Action::Key { code } => {
