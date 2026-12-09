@@ -593,8 +593,7 @@ msgstr ""
 
 #: crates/core/src/text/message.rs
 #, rust-format
-msgctxt ""
-"@info:status why the tray cannot run the preset; {name} is its name"
+msgctxt "@info:status why the tray cannot run the preset; {name} is its name"
 msgid "{name} was never kept, so run it from the window first."
 msgstr ""
 
