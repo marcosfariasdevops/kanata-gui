@@ -641,6 +641,26 @@ impl ImportClash {
     }
 }
 
+/// The source of the layer kanata is on, from its own config (#29): what the keyboard page shows of a text preset, as text and
+/// not drawn on keys.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LayerText {
+    /// The layer's name, as the config names it.
+    pub layer: String,
+    /// The `deflayer` text, as kanata read it.
+    pub text: String,
+}
+
+impl LayerText {
+    /// The heading over the text.
+    #[must_use]
+    pub fn message(&self) -> Message {
+        Message::LayerTextTitle {
+            name: self.layer.clone(),
+        }
+    }
+}
+
 /// The text of a text preset, opened in the editor (#29).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TextOpened {
@@ -864,6 +884,9 @@ pub enum Event {
         name: String,
         path: PathBuf,
     },
+    /// The source of the layer kanata is on, while it runs a text preset (`None` when it does not, or the layer is not known):
+    /// sent when it changes, asked for with each change of the layer.
+    LayerText(Option<LayerText>),
     /// The text of a text preset, for the editor ([`crate::Session::open_text`]).
     TextOpened(TextOpened),
     /// What `kanata --check` said of a text ([`crate::Session::check_text`], [`crate::Session::run_text`]); nothing was

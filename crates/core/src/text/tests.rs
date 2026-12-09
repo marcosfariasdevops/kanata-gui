@@ -59,6 +59,7 @@ fn the_presets() -> Vec<Message> {
         },
         Message::PresetNotText { name: s("work") },
         Message::TextTooBig,
+        Message::LayerTextTitle { name: s("nav") },
         Message::PresetCopyName { name: s("work") },
         Message::PresetTooNew,
         Message::PresetUnreadable {

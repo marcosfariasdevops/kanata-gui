@@ -58,8 +58,9 @@ pub use layout::{
 pub use parts::{Connect, Dirs, Parts, version};
 pub use state::{
     Access, Answered, ApplyError, Changes, Checks, Data, Event, ImportClash, KanataState,
-    KanataWords, Link, Notice, Offer, Order, QuitNote, Refused, SelectNote, Severity, StartError,
-    StopError, TextChecked, TextOpened, TextWarned, Undone, Unit, Verdict, danger_message,
+    KanataWords, LayerText, Link, Notice, Offer, Order, QuitNote, Refused, SelectNote, Severity,
+    StartError, StopError, TextChecked, TextOpened, TextWarned, Undone, Unit, Verdict,
+    danger_message,
 };
 use thread::Input;
 

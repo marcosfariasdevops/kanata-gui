@@ -5,7 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -35,8 +35,8 @@ use kanata_gui_core::xkb::Names;
 use crate::layout::{Found, Layout, Source};
 use crate::parts::{Find, Parts};
 use crate::state::{
-    Access, Answered, ApplyError, Changes, Checks, Data, Event, KanataState, Link, Notice, Order,
-    QuitNote, Refused, StartError, StopError, Undone, Unit,
+    Access, Answered, ApplyError, Changes, Checks, Data, Event, KanataState, LayerText, Link,
+    Notice, Order, QuitNote, Refused, StartError, StopError, Undone, Unit,
 };
 
 mod changes;
@@ -220,6 +220,8 @@ enum AfterJob {
 struct LinkHandle {
     generation: u64,
     stop: Arc<AtomicBool>,
+    /// Commands for the link's own thread to send, which owns the link.
+    ask: Sender<tcp::Command>,
 }
 
 impl Drop for LinkHandle {
@@ -255,6 +257,10 @@ struct Runner<S, E> {
     /// The keyboard view sent last, and whether what it is made of changed since.
     keyboard: Option<KeyboardView>,
     keyboard_stale: bool,
+    /// The source text of kanata's active layer, as the link last answered; shown only while kanata runs a text preset.
+    layer_text: Option<LayerText>,
+    /// The layer text sent last.
+    layer_text_sent: Option<LayerText>,
     link: Option<LinkHandle>,
     /// The keyboard access as last read.
     access: Access,
@@ -388,6 +394,8 @@ where
             preset: None,
             keyboard: None,
             keyboard_stale: true,
+            layer_text: None,
+            layer_text_sent: None,
             link: None,
             access,
             kanata_check: KanataCheck::Unusable {
@@ -1313,13 +1321,18 @@ where
     fn adopt(&mut self, link: BoxedLink) {
         self.generation += 1;
         let stop = Arc::new(AtomicBool::new(false));
+        let (ask, asked) = channel();
         self.link = Some(LinkHandle {
             generation: self.generation,
             stop: stop.clone(),
+            ask,
         });
         let (generation, input) = (self.generation, self.input.clone());
         thread::spawn(move || {
             while !stop.load(Ordering::Relaxed) {
+                while let Ok(command) = asked.try_recv() {
+                    link.send(command);
+                }
                 let go_on = match link.events().recv_timeout(LINK_POLL) {
                     Ok(event) => {
                         ask_layer_on_connect(&link, &event);
@@ -1349,21 +1362,58 @@ where
         self.link = None;
         self.state.link = Link::Off;
         self.state.layer = None;
+        self.layer_text = None;
+    }
+
+    /// Asks kanata for the source of its active layer, while it runs a text preset: that is what the keyboard page shows
+    /// of one, since the app does not read a text preset's layers (#29).
+    fn ask_layer_text(&self) {
+        if self.running_kind == Some(Kind::Text)
+            && let Some(link) = &self.link
+        {
+            // why: a failed send means the link's thread ended, and with it the link
+            link.ask.send(tcp::Command::RequestCurrentLayerInfo).ok();
+        }
+    }
+
+    /// Sends the layer's text when it differs from the one sent last; none unless kanata runs a text preset.
+    fn publish_layer_text(&mut self) {
+        let shown = if self.running_kind == Some(Kind::Text) {
+            self.layer_text.clone()
+        } else {
+            None
+        };
+        if shown != self.layer_text_sent {
+            self.layer_text_sent.clone_from(&shown);
+            (self.emit)(Event::LayerText(shown));
+        }
     }
 
     fn hear(&mut self, event: tcp::Event) {
         match event {
-            tcp::Event::Connected { version, .. } => self.state.link = Link::Connected { version },
+            tcp::Event::Connected { version, .. } => {
+                self.state.link = Link::Connected { version };
+                self.ask_layer_text();
+            }
             tcp::Event::Disconnected => {
                 self.state.link = Link::Lost;
                 self.state.layer = None;
+                self.layer_text = None;
             }
             tcp::Event::TooOld { version } => {
                 self.state.link = Link::Foreign { version };
                 self.state.layer = None;
+                self.layer_text = None;
             }
             tcp::Event::LayerChange { name } | tcp::Event::CurrentLayerName { name } => {
                 self.state.layer = Some(name);
+                self.ask_layer_text();
+            }
+            tcp::Event::CurrentLayerInfo { name, cfg_text } => {
+                self.layer_text = Some(LayerText {
+                    layer: name,
+                    text: cfg_text,
+                });
             }
             tcp::Event::ConfigFileReload { path } => {
                 log::info(&format!("kanata reloaded {path}"));
@@ -1375,6 +1425,7 @@ where
 
     /// Sends kanata's state when it changed since it was last sent.
     fn publish(&mut self) {
+        self.publish_layer_text();
         if self.published.as_ref() != Some(&self.state) {
             if self.published.as_ref().map(|p| &p.unit) != Some(&self.state.unit) {
                 log::info(&format!(

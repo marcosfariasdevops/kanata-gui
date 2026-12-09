@@ -769,6 +769,12 @@ msgid "The text is too large for a preset."
 msgstr ""
 
 #: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@title:group the config of the active layer; {name} is its name"
+msgid "Config of layer {name}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
 msgctxt "@item no layer is active"
 msgid "—"
 msgstr ""

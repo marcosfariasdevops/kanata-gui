@@ -786,6 +786,12 @@ msgid "The text is too large for a preset."
 msgstr "O texto é grande demais para uma predefinição."
 
 #: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@title:group the config of the active layer; {name} is its name"
+msgid "Config of layer {name}"
+msgstr "Configuração da camada {name}"
+
+#: crates/core/src/text/message.rs
 msgctxt "@item no layer is active"
 msgid "—"
 msgstr "—"

@@ -169,6 +169,10 @@ pub enum Message {
         name: String,
     },
     TextTooBig,
+    /// The heading over the source of the layer kanata is on, for a text preset.
+    LayerTextTitle {
+        name: String,
+    },
     /// The button that shows the journal's last lines of a failed unit.
     ShowJournal,
     // The pages and the navigation between them.
@@ -1139,6 +1143,8 @@ impl Message {
             Self::PresetNotText { name } => tr("@info:status why a preset has no text; {name} is its name", "{name} is not a text preset.")
                 .with("name", name),
             Self::TextTooBig => tr("@info:status why a text was not opened or saved", "The text is too large for a preset."),
+            Self::LayerTextTitle { name } => tr("@title:group the config of the active layer; {name} is its name", "Config of layer {name}")
+                .with("name", name),
             Self::NoLayer => tr("@item no layer is active", "—"),
             Self::LayerName { name } => tr("@item the active layer, named by the user's config", "{name}").with("name", name),
             Self::CopyDiagnostics => tr("@action:inmenu copy the diagnostic report to the clipboard", "Copy _diagnostics"),

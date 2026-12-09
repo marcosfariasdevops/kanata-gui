@@ -14,8 +14,8 @@ use kanata_gui_core::store::{Kind, Loaded, Store};
 use kanata_gui_core::text_preset;
 use kanata_gui_session::fake::{World, hold};
 use kanata_gui_session::{
-    Answered, Changes, Danger, Event, PresetList, PresetRefusal, Settings, TextChecked, Verdict,
-    danger_message,
+    Answered, Changes, Danger, Event, LayerText, PresetList, PresetRefusal, Settings, TextChecked,
+    Verdict, danger_message,
 };
 
 use crate::common::Frontend;
@@ -391,4 +391,42 @@ fn a_text_is_not_saved_while_a_change_runs_on_trial() {
     );
     app.ui.keep_changes();
     assert_eq!(answered(&mut app), Answered::Kept);
+}
+
+fn layer_text(app: &mut Frontend, what: &str, wanted: impl Fn(Option<&LayerText>) -> bool) {
+    app.until(what, |e| match e {
+        Event::LayerText(text) if wanted(text.as_ref()) => Some(()),
+        _ => None,
+    });
+}
+
+#[test]
+fn the_active_layers_text_is_shown_while_kanata_runs_a_text_preset() {
+    let world = World::new(hold);
+    let mut app = running_text(&world, TEXT);
+
+    // asked of kanata on connect and with each layer: the deflayer source, as read-only text
+    layer_text(&mut app, "the layer's text", |t| {
+        t.is_some_and(|t| t.layer == "base" && t.text == "(deflayer base\n  a\n)")
+    });
+
+    // running an app preset takes it away
+    app.ui.switch_preset("work");
+    assert!(applied(&mut app), "the switch works");
+    layer_text(&mut app, "the text gone", |t| t.is_none());
+}
+
+#[test]
+fn an_app_preset_has_no_layer_text() {
+    let world = World::new(hold);
+    let mut app = running_default(&world, TEXT);
+    // a later command's answer proves the start's events have passed
+    app.ui.open_text("text");
+    assert_eq!(opened(&mut app), TEXT);
+    assert!(
+        !app.ui
+            .seen()
+            .iter()
+            .any(|e| matches!(e, Event::LayerText(_)))
+    );
 }

@@ -114,6 +114,32 @@ Kirigami.ScrollablePage {
             visible: page.keyboard.note !== ""
         }
 
+        // the source of the layer kanata is on, while it runs a text preset: read-only text, not drawn on keys
+        ColumnLayout {
+            Layout.fillWidth: true
+            visible: page.kanata.layerText !== ""
+            spacing: Kirigami.Units.smallSpacing
+
+            Kirigami.Heading {
+                Layout.fillWidth: true
+                level: 4
+                text: page.kanata.layerTextTitle
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+            }
+
+            Controls.TextArea {
+                Layout.fillWidth: true
+                objectName: "layerText"
+                readOnly: true
+                text: page.kanata.layerText
+                textFormat: TextEdit.PlainText
+                wrapMode: TextEdit.NoWrap
+                font: Kirigami.Theme.fixedWidthFont
+                Accessible.name: page.kanata.layerTextTitle
+            }
+        }
+
         // the layers: a tab each, the base layer first. A tab picked by a click or the arrow keys asks the session to show
         // its layer; the session's shown layer is the tab the bar shows.
         Controls.TabBar {
