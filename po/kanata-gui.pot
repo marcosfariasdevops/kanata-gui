@@ -286,6 +286,13 @@ msgid "Main menu"
 msgstr ""
 
 #: crates/core/src/text/message.rs
+msgctxt ""
+"@info:tooltip the button that opens a preset's menu: copy, export, rename, "
+"delete"
+msgid "Preset menu"
+msgstr ""
+
+#: crates/core/src/text/message.rs
 msgctxt "@action:button show the last lines of kanata's journal"
 msgid "Show _journal"
 msgstr ""
