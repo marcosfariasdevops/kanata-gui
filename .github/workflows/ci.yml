@@ -1,8 +1,8 @@
 name: ci
 
 # The gate on GitHub's runners (docs/adr/0018-ci-on-github.md): the jobs of .forgejo/workflows/ci.yml, in the same images, on every push
-# of a branch that Forgejo's push mirror brings here. CI_ON in packaging/package.env says which forge runs the gate
-# (scripts/ci/ci-on.sh); when it names forgejo, this workflow stops after its where job. scripts/ci/status.sh reads a commit's result.
+# of a branch that Forgejo's push mirror brings here. It runs unless the repository variable CI_ON is forgejo, which moves the gate to
+# the local runners. scripts/ci/status.sh reads a commit's result and scripts/ci/merge.sh merges a pull request on it.
 on:
   push:
     # why: dev and master take only pull requests, whose branches were checked on their own push; tags are release.yml's
@@ -20,15 +20,15 @@ env:
   BASE_REF: dev
 
 jobs:
-  # why: whether GitHub runs the gate (CI_ON), and the images' tag, the first 12 hex digits of .forgejo/ci.Containerfile's
-  # sha256 as scripts/ci/image.sh makes it
+  # why: the images' tag, the first 12 hex digits of .forgejo/ci.Containerfile's sha256 as scripts/ci/image.sh makes it. With CI_ON
+  # forgejo this job is skipped, and with it every job that needs it
   where:
+    if: ${{ vars.CI_ON != 'forgejo' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
     outputs:
-      run: ${{ steps.where.outputs.run }}
       tag: ${{ steps.where.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -37,9 +37,6 @@ jobs:
       - name: where
         id: where
         run: |
-          run=$(sh scripts/ci/ci-on.sh github)
-          [ "$run" = true ] || echo "CI_ON in packaging/package.env is not github: .forgejo/workflows/ci.yml runs the gate"
-          echo "run=$run" >> "$GITHUB_OUTPUT"
           echo "tag=$(sha256sum .forgejo/ci.Containerfile | cut -c1-12)" >> "$GITHUB_OUTPUT"
           # why: the images are named after the repository, and an image name must be lowercase
           [ "$GITHUB_REPOSITORY" = "$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')" ] || { echo "ghcr.io needs a lowercase repository name, not $GITHUB_REPOSITORY" >&2; exit 1; }
@@ -48,7 +45,6 @@ jobs:
   # tag (the tag changes with the file), so the jobs below pull them as Forgejo's runner takes its own from the host
   image:
     needs: where
-    if: ${{ needs.where.outputs.run == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -86,8 +82,10 @@ jobs:
         username: ${{ github.actor }}
         password: ${{ github.token }}
     env:
-      # why: GitHub's standard runners have four cores; no incremental build, which a fresh checkout redoes anyway
+      # why: GitHub's standard runners have four cores; no incremental build, which a fresh checkout redoes anyway. Qt wants a UTF-8
+      # locale and warns without one, which the smoke test counts as a failure; the image has C.UTF-8
       CARGO_BUILD_JOBS: '4'
+      LANG: C.UTF-8
       CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -168,6 +166,7 @@ jobs:
         password: ${{ github.token }}
     env:
       CARGO_BUILD_JOBS: '4'
+      LANG: C.UTF-8
       CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

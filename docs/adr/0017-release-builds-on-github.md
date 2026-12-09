@@ -1,6 +1,6 @@
 # 0017: Releases build on GitHub Actions, or on the local runners, by one switch
 
-Status: accepted, 2026-12-09. Amends [ADR 0015](0015-packaging.md) (where a tag's release builds and is published, and the aarch64 packages). Follows usbguard-gui's ADR 0023 (GitHub is the public repository) for the mirror. #195 asked for it. Amended by [ADR 0018](0018-ci-on-github.md): pull requests' gate runs on GitHub too, as `CI_ON` says.
+Status: accepted, 2026-12-09. Amends [ADR 0015](0015-packaging.md) (where a tag's release builds and is published, and the aarch64 packages). Follows usbguard-gui's ADR 0023 (GitHub is the public repository) for the mirror. #195 asked for it. Amended by [ADR 0018](0018-ci-on-github.md): pull requests' gate runs on GitHub, as the repository variable `CI_ON` says.
 
 ## Context
 The machine that hosts Forgejo and its runners is far weaker than GitHub's hosted runners: a release builds every target twice (the second build proves it reproducible, [ADR 0016](0016-reproducible-offline-builds.md)) and compiles Qt bindings and kanata each time, and the runners share the host with the pull requests' CI. GitHub also has native arm64 runners, where an aarch64 package builds without qemu. The Forgejo instance is private; users find the app and its releases on the public GitHub repository, which `VCS_URL` in `packaging/package.env` names. A more powerful machine may host the runners later, so the local release must keep working rather than rot.
