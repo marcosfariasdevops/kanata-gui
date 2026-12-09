@@ -396,6 +396,11 @@ pub struct WordsRust {
 }
 
 impl Default for WordsRust {
+    // why: one field per message without values, generated; splitting the list would only move it
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one field per message without values"
+    )]
     fn default() -> Self {
         Self {
             app_title: say(&Message::AppTitle),

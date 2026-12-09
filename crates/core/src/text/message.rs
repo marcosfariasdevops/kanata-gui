@@ -666,7 +666,7 @@ impl Message {
     /// The messages that carry no value, which a frontend's page names by variant (the KDE frontend's `Words`).
     #[must_use]
     pub fn fixed() -> Vec<Self> {
-        vec![
+        let mut fixed = vec![
             Self::AppTitle,
             Self::QuitUnapplied,
             Self::ChangesUnapplied,
@@ -720,6 +720,14 @@ impl Message {
             Self::Quit,
             Self::CopyDiagnostics,
             Self::DiagnosticsCopied,
+        ];
+        fixed.extend(Self::fixed_from_layers());
+        fixed
+    }
+
+    /// The second part of [`Message::fixed`], from the layers of a preset on, in the same order.
+    fn fixed_from_layers() -> Vec<Self> {
+        vec![
             Self::Layers,
             Self::AddLayer,
             Self::RenameLayer,
