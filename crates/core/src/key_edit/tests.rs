@@ -189,6 +189,8 @@ fn layer_actions_are_offered_only_with_another_layer() {
             Kind::TapHold,
             Kind::Macro,
             Kind::OneShot,
+            Kind::TapDance,
+            Kind::CapsWord,
             Kind::Unicode,
             Kind::MouseButton,
             Kind::MouseWheel,

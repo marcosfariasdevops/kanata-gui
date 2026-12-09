@@ -1211,11 +1211,15 @@ mod tests {
     }
 
     fn tap_hold_with_idle(variant: TapHoldVariant, prior_idle: Option<u16>) -> Preset {
+        tap_hold_on(2, variant, prior_idle)
+    }
+
+    fn tap_hold_on(code: u16, variant: TapHoldVariant, prior_idle: Option<u16>) -> Preset {
         preset(vec![layer(
             0,
             "b",
             &[(
-                2,
+                code,
                 Action::TapHold {
                     variant,
                     tap: 30,
@@ -1283,7 +1287,7 @@ mod tests {
 
     #[test]
     fn the_hands_are_written_once_for_an_opposite_hand_from_the_layouts_halves() {
-        let p = tap_hold_with_idle(TapHoldVariant::TapHoldOppositeHand, None);
+        let p = tap_hold_on(16, TapHoldVariant::TapHoldOppositeHand, None);
         let text = generate_on(&p, &split()).unwrap();
         assert!(
             text.contains(&format!(
