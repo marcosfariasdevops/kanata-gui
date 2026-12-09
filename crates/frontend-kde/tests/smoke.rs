@@ -386,6 +386,26 @@ impl Window {
         self.wait_closed();
     }
 
+    /// Opens the panel on a tap-dance and on a caps-word (#71), whose fields are all named for a screen reader, and leaves
+    /// each with Esc: a tap-dance with no steps cannot be applied.
+    fn look_at_tap_dance_and_caps_word(&mut self) {
+        const KEY_ESCAPE: i32 = 0x0100_0000;
+        self.open_panel();
+        self.press("keyKindTapDance");
+        self.named("the tap-dance panel");
+        assert!(
+            !self.app.trigger("keyEditApply"),
+            "a tap-dance with no step can be applied"
+        );
+        assert!(self.app.press_key(KEY_ESCAPE));
+        self.wait_closed();
+        self.open_panel();
+        self.press("keyKindCapsWord");
+        self.named("the caps-word panel");
+        assert!(self.app.press_key(KEY_ESCAPE));
+        self.wait_closed();
+    }
+
     /// The templates (#36): the dialog the action opens lists each one with its line, and a choice makes the preset, shown on
     /// the list under the template's name.
     fn new_from_template(&mut self) {
@@ -434,6 +454,7 @@ fn changes(window: &mut Window) {
     window.look_at_tap_hold();
     window.look_at_macro();
     window.look_at_one_shot();
+    window.look_at_tap_dance_and_caps_word();
     window.edit_key("Disable");
     window.until("the unapplied change", |e| {
         matches!(e, Event::Changes(c) if c.offers_apply()).then_some(())

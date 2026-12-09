@@ -38,7 +38,10 @@ mod ffi {
         /// timings of its own (`ownTimings`), and the words of its fields (`label*`, `resetTimings`). A one-shot (`oneShot`, #34) uses
         /// `holdNames`, `hold`, `wantsHoldModifier` and `holdModifier` for what it gives the next key, and has its
         /// `oneShotTimeout` in ms.
-        /// For a macro (`macroKind`): `stepNames` the steps in words and their number (`stepCount`), the `delay` the next delay step gets and the longest one (`maxDelay`),
+        /// A tap-hold also has `priorIdle`, the time in ms typing must have paused for it to be a hold (0 is off; #68), and
+        /// `labelPriorIdle`. A tap-dance (`tapDance`, #71) uses the steps of a macro, with no delays (`hasDelays`), and has its
+        /// `danceTimeout` in ms; a caps-word (`capsWord`) has `capsToggle` and its `capsTimeout` in ms.
+        /// For a macro or a tap-dance (`macroKind`): `stepNames` the steps in words and their number (`stepCount`), the `delay` the next delay step gets and the longest one (`maxDelay`),
         /// whether the macro is full (`macroFull`) and a key can be added (`canAddKey`), its limits in words
         /// (`macroLimits`) and the words of its fields.
         #[qobject]
@@ -95,6 +98,17 @@ mod ffi {
         #[qproperty(QString, move_down)]
         #[qproperty(QString, change_step_text)]
         #[qproperty(QString, remove_step_text)]
+        #[qproperty(i32, prior_idle)]
+        #[qproperty(QString, label_prior_idle)]
+        #[qproperty(bool, tap_dance)]
+        #[qproperty(bool, has_delays)]
+        #[qproperty(i32, dance_timeout)]
+        #[qproperty(QString, label_dance_timeout)]
+        #[qproperty(bool, caps_word)]
+        #[qproperty(bool, caps_toggle)]
+        #[qproperty(i32, caps_timeout)]
+        #[qproperty(QString, label_caps_timeout)]
+        #[qproperty(QString, caps_toggle_text)]
         #[qproperty(bool, one_shot)]
         #[qproperty(i32, one_shot_timeout)]
         #[qproperty(QString, label_one_shot_effect)]
@@ -149,7 +163,23 @@ mod ffi {
         #[qinvokable]
         fn set_one_shot_timeout_ms(self: Pin<&mut KeyEditor>, ms: i32);
 
-        /// Give the tap-hold or the one-shot the preset's timings again.
+        /// Wait for typing to pause this many ms before the tap-hold can be a hold; 0 turns it off.
+        #[qinvokable]
+        fn set_prior_idle_ms(self: Pin<&mut KeyEditor>, ms: i32);
+
+        /// Give the tap-dance its own timeout, in ms.
+        #[qinvokable]
+        fn set_dance_timeout_ms(self: Pin<&mut KeyEditor>, ms: i32);
+
+        /// Have pressing the caps-word again end it, or not.
+        #[qinvokable]
+        fn set_caps_toggle_on(self: Pin<&mut KeyEditor>, on: bool);
+
+        /// Give the caps-word its own timeout, in ms.
+        #[qinvokable]
+        fn set_caps_timeout_ms(self: Pin<&mut KeyEditor>, ms: i32);
+
+        /// Give the key the preset's or the default timings again.
         #[qinvokable]
         fn use_preset_timings(self: Pin<&mut KeyEditor>);
 
@@ -252,6 +282,17 @@ pub struct KeyEditorRust {
     move_down: QString,
     change_step_text: QString,
     remove_step_text: QString,
+    prior_idle: i32,
+    label_prior_idle: QString,
+    tap_dance: bool,
+    has_delays: bool,
+    dance_timeout: i32,
+    label_dance_timeout: QString,
+    caps_word: bool,
+    caps_toggle: bool,
+    caps_timeout: i32,
+    label_caps_timeout: QString,
+    caps_toggle_text: QString,
     one_shot: bool,
     one_shot_timeout: i32,
     label_one_shot_effect: QString,
@@ -320,6 +361,17 @@ impl Default for KeyEditorRust {
             move_down: words(&Message::MacroMoveDown),
             change_step_text: words(&Message::MacroChangeStep),
             remove_step_text: words(&Message::MacroRemoveStep),
+            prior_idle: 0,
+            label_prior_idle: words(&Message::LabelPriorIdle),
+            tap_dance: false,
+            has_delays: true,
+            dance_timeout: 1,
+            label_dance_timeout: words(&Message::LabelTapDanceTimeout),
+            caps_word: false,
+            caps_toggle: false,
+            caps_timeout: 1,
+            label_caps_timeout: words(&Message::LabelCapsWordTimeout),
+            caps_toggle_text: words(&Message::CapsWordToggle),
             one_shot: false,
             one_shot_timeout: 1,
             label_one_shot_effect: words(&Message::LabelOneShotEffect),
@@ -342,6 +394,8 @@ const fn key(kind: Kind) -> &'static str {
         Kind::TapHold => "TapHold",
         Kind::Macro => "Macro",
         Kind::OneShot => "OneShot",
+        Kind::TapDance => "TapDance",
+        Kind::CapsWord => "CapsWord",
         Kind::Disable => "Disable",
         Kind::LayerWhileHeld => "LayerWhileHeld",
         Kind::LayerSwitch => "LayerSwitch",
@@ -441,11 +495,30 @@ impl ffi::KeyEditor {
         self.change(|panel| panel.set_one_shot_timeout(u16::try_from(ms).ok()));
     }
 
+    fn set_prior_idle_ms(self: Pin<&mut Self>, ms: i32) {
+        self.change(|panel| panel.set_prior_idle(u16::try_from(ms).unwrap_or(0)));
+    }
+
+    fn set_dance_timeout_ms(self: Pin<&mut Self>, ms: i32) {
+        self.change(|panel| panel.set_dance_timeout(u16::try_from(ms).ok()));
+    }
+
+    fn set_caps_toggle_on(self: Pin<&mut Self>, on: bool) {
+        self.change(|panel| panel.set_caps_toggle(on));
+    }
+
+    fn set_caps_timeout_ms(self: Pin<&mut Self>, ms: i32) {
+        self.change(|panel| panel.set_caps_timeout(u16::try_from(ms).ok()));
+    }
+
     fn use_preset_timings(self: Pin<&mut Self>) {
         self.change(|panel| {
             panel.set_tap_timeout(None);
             panel.set_hold_timeout(None);
+            panel.set_prior_idle(0);
             panel.set_one_shot_timeout(None);
+            panel.set_dance_timeout(None);
+            panel.set_caps_timeout(None);
         });
     }
 
@@ -604,8 +677,23 @@ impl ffi::KeyEditor {
             .view
             .as_ref()
             .map_or_else(Vec::new, |view| panel.steps(view));
+        let kind = panel.choice.kind;
+        let dance = kind == Kind::TapDance;
         self.as_mut()
-            .set_macro_kind(panel.choice.kind == Kind::Macro);
+            .set_macro_kind(matches!(kind, Kind::Macro | Kind::TapDance));
+        self.as_mut().set_tap_dance(dance);
+        self.as_mut().set_has_delays(panel.has_delays());
+        self.as_mut()
+            .set_dance_timeout(i32::from(panel.dance_timeout()));
+        self.as_mut().set_macro_limits(words(&if dance {
+            Panel::tap_dance_limits()
+        } else {
+            Panel::macro_limits()
+        }));
+        self.as_mut().set_caps_word(kind == Kind::CapsWord);
+        self.as_mut().set_caps_toggle(panel.choice.caps_toggle);
+        self.as_mut()
+            .set_caps_timeout(i32::from(panel.caps_timeout()));
         self.as_mut()
             .set_step_count(i32::try_from(steps.len()).unwrap_or(i32::MAX));
         self.as_mut()
@@ -649,6 +737,8 @@ impl ffi::KeyEditor {
             .set_tap_timeout(i32::from(panel.tap_timeout()));
         self.as_mut()
             .set_hold_timeout(i32::from(panel.hold_timeout()));
+        self.as_mut()
+            .set_prior_idle(i32::from(panel.choice.prior_idle.unwrap_or(0)));
         self.as_mut().set_own_timings(panel.has_own_timings());
     }
 
