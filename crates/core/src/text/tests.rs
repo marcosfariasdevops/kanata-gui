@@ -62,6 +62,19 @@ fn the_presets() -> Vec<Message> {
         Message::PresetDeleteLast,
         Message::PresetUnusable { name: s("work") },
         Message::PresetsLocked,
+        Message::ImportClashQuestion { name: s("work") },
+        Message::PresetImported { name: s("work") },
+        Message::PresetExported {
+            name: s("work"),
+            path: s("/home/u/work.json"),
+        },
+        Message::ImportTooBig,
+        Message::ImportTooNew { found: s("99") },
+        Message::ImportInvalid {
+            reason: s("expected value"),
+        },
+        Message::ExportKind { name: s("work") },
+        Message::ExportInStore,
     ]
 }
 

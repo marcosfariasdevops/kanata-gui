@@ -15,6 +15,8 @@ use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::{
     Action, Hold, Layer, LayerId, Modifier, Preset, TapHoldTimings, TapHoldVariant,
 };
+use kanata_gui_core::presets;
+use kanata_gui_core::store::Store;
 use kanata_gui_core::xkb::{Labels, Names};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -421,5 +423,22 @@ fn a_tap_gives_the_tap_action_and_a_hold_the_hold_action_in_kanatas_simulator() 
     assert!(
         held.iter().any(|e| e == "↓‹⎈") && !held.iter().any(|e| e == "↓A"),
         "{held:?}\n{text}"
+    );
+}
+
+#[test]
+fn an_exported_kbd_passes_kanata_check() {
+    let dir = Scratch::new("export");
+    let store = Store::open(&dir.0.join("root")).unwrap();
+    store.save("busy", &busy(LayoutId::Iso)).unwrap();
+    let file = dir.0.join("busy.kbd");
+    presets::export(&store, "busy", &file).unwrap();
+    assert!(
+        matches!(
+            check_file(kanata(), &file).unwrap(),
+            CheckOutcome::Valid { .. }
+        ),
+        "{}",
+        std::fs::read_to_string(&file).unwrap()
     );
 }

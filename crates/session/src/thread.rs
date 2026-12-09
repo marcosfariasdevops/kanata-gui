@@ -137,6 +137,10 @@ pub(crate) enum Input {
     DuplicatePreset(String),
     RenamePreset(String, String),
     DeletePreset(String),
+    /// Make a preset of this JSON file, under this name or, with none, the file's own.
+    ImportPreset(PathBuf, Option<String>),
+    /// Write the preset to this file.
+    ExportPreset(String, PathBuf),
     Apply,
     Discard,
     Keep,
@@ -943,7 +947,9 @@ where
             | Input::CreatePreset
             | Input::DuplicatePreset(_)
             | Input::RenamePreset(..)
-            | Input::DeletePreset(_)) => self.handle_presets(input),
+            | Input::DeletePreset(_)
+            | Input::ImportPreset(..)
+            | Input::ExportPreset(..)) => self.handle_presets(input),
             Input::LinkEnded(generation) => {
                 // the next poll makes a new one if kanata is up
                 if self.is_current(generation) {

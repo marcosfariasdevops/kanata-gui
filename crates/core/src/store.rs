@@ -346,6 +346,12 @@ impl Store {
         self.root.join("presets")
     }
 
+    /// The directory the preset files are in.
+    #[must_use]
+    pub fn presets_dir(&self) -> PathBuf {
+        self.presets()
+    }
+
     fn path(&self, name: &str, kind: Kind) -> PathBuf {
         self.presets().join(format!("{name}.{}", kind.ext()))
     }
