@@ -62,7 +62,7 @@ impl DeviceSource for ProcDevices {
 /// is one whose name is not between quotes.
 #[must_use]
 pub fn parse_proc(text: &str) -> Vec<String> {
-    let mut names = BTreeSet::new();
+    let mut found = BTreeSet::new();
     for block in text.split("\n\n") {
         let (mut ids, mut named, mut handled) = (0, Vec::new(), Vec::new());
         for line in block.lines() {
@@ -84,10 +84,10 @@ pub fn parse_proc(text: &str) -> Vec<String> {
             continue;
         };
         if name != KANATA_OUTPUT_NAME && handlers.split_whitespace().any(|h| h == "kbd") {
-            names.insert(name.to_owned());
+            found.insert(name.to_owned());
         }
     }
-    names.into_iter().collect()
+    found.into_iter().collect()
 }
 
 /// Whether kanata's config can name a device `name` exactly: it is not empty or longer than a name can be, holds no

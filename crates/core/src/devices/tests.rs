@@ -44,13 +44,16 @@ fn the_list_has_the_keyboards_and_leaves_out_kanatas_output_device() {
 fn a_name_that_fakes_more_lines_or_blocks_is_no_device() {
     // a name with a newline: two N lines in the block, or a block that is split in two
     let two_names = "I: Bus=0003\nN: Name=\"a\nN: Name=\"kbd-b\"\"\nH: Handlers=kbd event1\n";
-    assert!(parse_proc(two_names).is_empty());
+    assert_eq!(parse_proc(two_names), Vec::<String>::new());
     let split = "I: Bus=0003\nN: Name=\"a\n\nI: Bus=0003\nN: Name=\"b\"\nH: Handlers=kbd event1\n";
     assert_eq!(parse_proc(split), ["b"]);
     // not between quotes, or no handlers
-    assert!(parse_proc("I: x\nN: Name=plain\nH: Handlers=kbd\n").is_empty());
-    assert!(parse_proc("I: x\nN: Name=\"x\"\n").is_empty());
-    assert!(parse_proc("").is_empty());
+    assert_eq!(
+        parse_proc("I: x\nN: Name=plain\nH: Handlers=kbd\n"),
+        Vec::<String>::new()
+    );
+    assert_eq!(parse_proc("I: x\nN: Name=\"x\"\n"), Vec::<String>::new());
+    assert_eq!(parse_proc(""), Vec::<String>::new());
 }
 
 #[test]
