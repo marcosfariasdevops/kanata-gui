@@ -36,6 +36,8 @@ case $kind in
         qml6-module-qtquick-templates qml6-module-qtquick-window qml6-module-qtqml-workerscript" ;;
       kde-rpm) lines "systemd kf6-kirigami qt6-qtdeclarative" ;;
       kde-arch) lines "systemd kirigami qt6-declarative" ;;
+      # why: the .deb's postinst runs systemd-sysusers for the uinput group (scripts/package/native.sh); one line, so not through lines
+      common-deb) echo 'systemd | systemd-sysusers' ;;
       common-*) ;;
       *) usage ;;
     esac ;;
