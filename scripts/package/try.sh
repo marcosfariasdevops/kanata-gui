@@ -4,7 +4,8 @@
 # directory as 0755, the install leaves the mode of / alone, every file of NAME-common is owned by it alone and the frontend's package
 # holds none in its places (so a second frontend installs beside it), the group uinput of its sysusers entry exists, the bundled kanata runs as an unprivileged user and prints the
 # pinned version (scripts/package/kanata.sh), the frontend's --version locates that kanata, and the frontend starts offscreen and keeps running for a few seconds without reporting
-# a missing QML module or library (an undeclared dependency). On Arch namcap runs over the packages too (scripts/package/namcap.sh).
+# a missing QML module or library (an undeclared dependency); the GNOME frontend, which cannot start with no display, only runs its
+# --version. On Arch namcap runs over the packages too (scripts/package/namcap.sh).
 # The frontend's --version must start with "<package> <APP_VERSION>" (APP_VERSION, else scripts/release/version.sh).
 # sh scripts/package/try.sh <dir> [frontend|common]
 set -eu
@@ -114,6 +115,10 @@ echo "$version"
 app=${APP_VERSION:-$(sh scripts/release/version.sh)}
 [ "$(printf '%s\n' "$version" | head -n 1)" = "$PACKAGE $app" ] || { echo "$PACKAGE --version does not start with '$PACKAGE $app'" >&2; exit 1; }
 printf '%s\n' "$version" | grep -qxF "$want $kanata" || { echo "$PACKAGE --version does not locate the bundled $kanata" >&2; exit 1; }
+# why: GTK has no offscreen platform and the container no display server; the --version run above already loaded every shared library
+# the GNOME frontend links (an undeclared one fails it), and its interface is compiled into the binary (GResource), so nothing is left
+# for a start to find
+[ "$part" != gnome ] || { echo "the app's libraries load"; exit 0; }
 log=$(mktemp)
 code=0
 # why: Qt draws offscreen without a display server. An app whose QML fails to load exits non-zero at once (it must not keep running
