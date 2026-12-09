@@ -229,6 +229,8 @@ fn every_refusal_has_words() {
         Refusal::Unusable("a".into()),
         Refusal::Locked,
         Refusal::Store("disk full".into()),
+        Refusal::NotText("a".into()),
+        Refusal::TextTooBig,
     ] {
         assert_ne!(crate::text::english(&refusal.message()), "");
     }
@@ -434,5 +436,133 @@ fn only_a_preset_the_app_can_read_is_exported() {
     assert_eq!(
         list.may_export("gone"),
         Err(Refusal::NotFound("gone".to_owned()))
+    );
+}
+
+#[test]
+fn a_new_text_preset_starts_with_the_starter_text() {
+    let d = TempDir::new();
+    let s = three(&d);
+    let list = read_list(&s);
+    let name = create_text(&s, &list, "New text preset").unwrap();
+    assert_eq!(name, "New text preset");
+    assert_eq!(
+        s.load(&name).unwrap(),
+        Loaded::Text(text_preset::STARTER.to_owned())
+    );
+    // the name is made unique across kinds, as for any preset
+    let list = read_list(&s);
+    assert_eq!(
+        create_text(&s, &list, "New text preset").unwrap(),
+        "New text preset 2"
+    );
+    assert_eq!(create_text(&s, &list, "text").unwrap(), "text 2");
+    assert_eq!(
+        create_text(&s, &list, "  ").unwrap_err(),
+        Refusal::InvalidName(String::new())
+    );
+}
+
+#[test]
+fn a_text_is_opened_and_saved_as_it_is() {
+    let d = TempDir::new();
+    let s = three(&d);
+    let list = read_list(&s);
+    assert_eq!(
+        open_text(&s, &list, "text").unwrap(),
+        "(defsrc a)\n(deflayer base b)\n"
+    );
+    // a draft that kanata would refuse is kept all the same: the check is not the store's
+    let draft = "(defsrc a\n";
+    save_text(&s, &list, "text", draft).unwrap();
+    assert_eq!(open_text(&s, &read_list(&s), "text").unwrap(), draft);
+    assert_eq!(s.load("text").unwrap(), Loaded::Text(draft.to_owned()));
+}
+
+#[test]
+fn only_a_text_preset_has_text() {
+    let d = TempDir::new();
+    let s = three(&d);
+    let list = read_list(&s);
+    assert_eq!(
+        open_text(&s, &list, "work"),
+        Err(Refusal::NotText("work".to_owned()))
+    );
+    assert_eq!(
+        save_text(&s, &list, "work", "(defsrc a)"),
+        Err(Refusal::NotText("work".to_owned()))
+    );
+    assert_eq!(
+        open_text(&s, &list, "gone"),
+        Err(Refusal::NotFound("gone".to_owned()))
+    );
+    // the app preset stays as it was
+    assert_eq!(s.load("work").unwrap(), Loaded::App(remapped()));
+}
+
+#[test]
+fn a_text_is_not_saved_while_the_list_is_locked() {
+    let d = TempDir::new();
+    let s = three(&d);
+    let locked = List::read(&s, Some("text"), None, true).unwrap();
+    assert_eq!(
+        save_text(&s, &locked, "text", "(defsrc b)"),
+        Err(Refusal::Locked)
+    );
+    assert_eq!(
+        s.load("text").unwrap(),
+        Loaded::Text("(defsrc a)\n(deflayer base b)\n".to_owned())
+    );
+    // reading it is no change
+    assert!(open_text(&s, &locked, "text").is_ok());
+    assert_eq!(locked.may_run_text("text"), Err(Refusal::Locked));
+}
+
+#[test]
+fn a_text_larger_than_a_preset_can_be_is_refused() {
+    let d = TempDir::new();
+    let s = three(&d);
+    let list = read_list(&s);
+    let big = "a".repeat(text_preset::MAX_BYTES + 1);
+    assert_eq!(save_text(&s, &list, "text", &big), Err(Refusal::TextTooBig));
+    s.save_text("text", &big).unwrap();
+    assert_eq!(
+        open_text(&s, &read_list(&s), "text"),
+        Err(Refusal::TextTooBig)
+    );
+    let fits = "a".repeat(text_preset::MAX_BYTES);
+    save_text(&s, &list, "text", &fits).unwrap();
+}
+
+#[test]
+fn only_the_active_text_preset_can_be_run_again() {
+    let d = TempDir::new();
+    let s = three(&d);
+    let list = List::read(&s, Some("text"), None, false).unwrap();
+    assert_eq!(list.may_run_text("text"), Ok(()));
+    assert_eq!(
+        list.may_run_text("work"),
+        Err(Refusal::NotText("work".to_owned()))
+    );
+    let other = List::read(&s, Some("work"), None, false).unwrap();
+    assert_eq!(
+        other.may_run_text("text"),
+        Err(Refusal::NotFound("text".to_owned()))
+    );
+}
+
+#[test]
+fn a_text_that_is_not_utf8_is_unusable() {
+    let d = TempDir::new();
+    let s = three(&d);
+    fs::write(d.path().join("kanata-gui/presets/bin.kbd"), [0xff, 0xfe]).unwrap();
+    let list = read_list(&s);
+    assert_eq!(
+        open_text(&s, &list, "bin"),
+        Err(Refusal::Unusable("bin".to_owned()))
+    );
+    assert_eq!(
+        save_text(&s, &list, "bin", "x"),
+        Err(Refusal::Unusable("bin".to_owned()))
     );
 }

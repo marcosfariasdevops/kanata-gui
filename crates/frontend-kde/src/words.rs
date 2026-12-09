@@ -80,6 +80,19 @@ mod ffi {
         #[qproperty(QString, select_title, cxx_name = "selectTitle", READ, CONSTANT)]
         #[qproperty(QString, select_discard, cxx_name = "selectDiscard", READ, CONSTANT)]
         #[qproperty(QString, presets_empty, cxx_name = "presetsEmpty", READ, CONSTANT)]
+        #[qproperty(QString, new_text_preset, cxx_name = "newTextPreset", READ, CONSTANT)]
+        #[qproperty(QString, edit_text, cxx_name = "editText", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            text_editor_label,
+            cxx_name = "textEditorLabel",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, text_check, cxx_name = "textCheck", READ, CONSTANT)]
+        #[qproperty(QString, text_save, cxx_name = "textSave", READ, CONSTANT)]
+        #[qproperty(QString, text_valid, cxx_name = "textValid", READ, CONSTANT)]
+        #[qproperty(QString, text_invalid, cxx_name = "textInvalid", READ, CONSTANT)]
         #[qproperty(QString, import_preset, cxx_name = "importPreset", READ, CONSTANT)]
         #[qproperty(QString, export_preset, cxx_name = "exportPreset", READ, CONSTANT)]
         #[qproperty(QString, import_title, cxx_name = "importTitle", READ, CONSTANT)]
@@ -335,6 +348,13 @@ pub struct WordsRust {
     select_title: QString,
     select_discard: QString,
     presets_empty: QString,
+    new_text_preset: QString,
+    edit_text: QString,
+    text_editor_label: QString,
+    text_check: QString,
+    text_save: QString,
+    text_valid: QString,
+    text_invalid: QString,
     import_preset: QString,
     export_preset: QString,
     import_title: QString,
@@ -463,6 +483,13 @@ impl Default for WordsRust {
             select_title: say(&Message::SelectTitle),
             select_discard: say(&Message::SelectDiscard),
             presets_empty: say(&Message::PresetsEmpty),
+            new_text_preset: say(&Message::NewTextPreset),
+            edit_text: say(&Message::EditText),
+            text_editor_label: say(&Message::TextEditorLabel),
+            text_check: say(&Message::TextCheck),
+            text_save: say(&Message::TextSave),
+            text_valid: say(&Message::TextValid),
+            text_invalid: say(&Message::TextInvalid),
             import_preset: say(&Message::ImportPreset),
             export_preset: say(&Message::ExportPreset),
             import_title: say(&Message::ImportTitle),

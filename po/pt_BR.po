@@ -707,6 +707,85 @@ msgstr ""
 "padrão, e Nova predefinição cria outra."
 
 #: crates/core/src/text/message.rs
+msgctxt "@action:button make a new preset written as text"
+msgid "New _text preset"
+msgstr "Nova predefinição de _texto"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button edit the text of a text preset"
+msgid "_Edit text…"
+msgstr "_Editar texto…"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:textbox the config of a text preset"
+msgid "Config text"
+msgstr "Texto da configuração"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button check the text with kanata"
+msgid "_Check"
+msgstr "_Verificar"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button save the text of a text preset"
+msgid "_Save"
+msgstr "_Salvar"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the text passed kanata's check"
+msgid "kanata accepts this config."
+msgstr "O kanata aceita esta configuração."
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status kanata refused the text; its words follow"
+msgid "kanata does not accept this config:"
+msgstr "O kanata não aceita esta configuração:"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item the name a new text preset is given"
+msgid "New text preset"
+msgstr "Nova predefinição de texto"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@title:window editing a text preset; {name} is its name"
+msgid "Edit {name}"
+msgstr "Editar {name}"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status a text preset was saved; {name} is its name"
+msgid "Saved {name}."
+msgstr "{name} salvo."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info the text runs programs; {words} is what it uses"
+msgid ""
+"This text uses {words}. The bundled kanata is built without cmd, so it runs "
+"only with a kanata of your own, chosen in the settings."
+msgstr ""
+"Este texto usa {words}. O kanata incluído é compilado sem cmd, então só roda "
+"com um kanata próprio, escolhido nas Configurações."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status kanata could not check; {detail} says why"
+msgid "kanata could not check the text: {detail}"
+msgstr "O kanata não pôde verificar o texto: {detail}"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why a preset has no text; {name} is its name"
+msgid "{name} is not a text preset."
+msgstr "{name} não é uma predefinição de texto."
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why a text was not opened or saved"
+msgid "The text is too large for a preset."
+msgstr "O texto é grande demais para uma predefinição."
+
+#: crates/core/src/text/message.rs
 msgctxt "@item no layer is active"
 msgid "—"
 msgstr "—"
