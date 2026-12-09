@@ -18,7 +18,7 @@ use std::time::Duration;
 use kanata_gui_core::log;
 use zbus::export::futures_core::Stream;
 use zbus::proxy::CacheProperties;
-use zbus::{Connection, OwnedVariant, block_on, proxy};
+use zbus::{Connection, OwnedVariant, Str, block_on, proxy};
 
 use super::{Notification, NotificationId, Notifier, NotifyEvent};
 use crate::layout::follow;
@@ -27,12 +27,18 @@ use crate::tray::{DbusTray, Nudge};
 const SERVER: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
 
-/// The name the server shows, and the icon.
+/// The name the server shows.
 const APP_NAME: &str = "Kanata";
-const ICON: &str = "input-keyboard";
 
-/// The key of the one button, which comes back in `ActionInvoked`.
+/// The key of the one button, which comes back in `ActionInvoked`, and the key a click on the body sends.
 const OPEN: &str = "open";
+const DEFAULT: &str = "default";
+
+/// The reason `NotificationClosed` gives for the user's dismissal.
+const DISMISSED: u32 = 2;
+
+/// The urgency of a failure: critical, which a server may keep on the screen.
+const CRITICAL: u8 = 2;
 
 /// How long a call to the server may take.
 const CALL: Duration = Duration::from_secs(2);
@@ -55,12 +61,16 @@ trait Notifications {
 
     #[zbus(signal)]
     fn notification_closed(&self, id: u32, reason: u32) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    fn activation_token(&self, id: u32, activation_token: String) -> zbus::Result<()>;
 }
 
 /// What the helper heard.
 enum Heard {
     Action(u32, String),
-    Closed(u32),
+    Closed(u32, u32),
+    Token(u32, String),
     /// A wake-up, or a signal that could not be read.
     Nothing,
 }
@@ -74,6 +84,10 @@ pub struct DbusNotifier {
     /// This app owns the background name: only then does it speak.
     owner: Arc<AtomicBool>,
     ours: Ours,
+    /// The app's id: its desktop entry and its icon's name.
+    app_id: String,
+    /// Whether the server has actions, known after its first answer.
+    actions: Mutex<Option<bool>>,
     stop: Arc<AtomicBool>,
     nudge: Nudge,
     /// The helper, joined when the seam is dropped.
@@ -84,7 +98,7 @@ impl DbusNotifier {
     /// Serves on the connection of `tray`, which owns (or queues for) the background name, and starts the helper that
     /// reads the server's signals.
     #[must_use]
-    pub fn start(tray: &DbusTray, events: Sender<NotifyEvent>) -> Self {
+    pub fn start(tray: &DbusTray, events: Sender<NotifyEvent>, app_id: &str) -> Self {
         let (connection, owner) = tray.desktop();
         let ours = Ours::default();
         let stop = Arc::new(AtomicBool::new(false));
@@ -106,6 +120,8 @@ impl DbusNotifier {
             connection,
             owner,
             ours,
+            app_id: app_id.to_owned(),
+            actions: Mutex::new(None),
             stop,
             nudge,
             helper: Mutex::new(Some(helper)),
@@ -116,20 +132,37 @@ impl DbusNotifier {
         self.ours.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Whether the server has actions: asked once, and kept when it answered.
+    async fn has_actions(&self, proxy: &NotificationsProxy<'_>) -> bool {
+        let known = *self.actions.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(known) = known {
+            return known;
+        }
+        let Ok(all) = proxy.get_capabilities().await else {
+            return false;
+        };
+        let has = all.iter().any(|one| one == "actions");
+        *self.actions.lock().unwrap_or_else(PoisonError::into_inner) = Some(has);
+        has
+    }
+
     /// `Notify`, with the button only when the server says it has actions.
     async fn call(&self, notification: &Notification) -> zbus::Result<u32> {
         let proxy = NotificationsProxy::builder(&self.connection)
             .cache_properties(CacheProperties::No)
             .build()
             .await?;
-        let actions_work = proxy
-            .get_capabilities()
-            .await
-            .is_ok_and(|all| all.iter().any(|one| one == "actions"));
+        let actions_work = self.has_actions(&proxy).await;
         let actions: Vec<&str> = match &notification.action {
-            Some(label) if actions_work => vec![OPEN, label.as_str()],
+            Some(label) if actions_work => vec![DEFAULT, label, OPEN, label],
             _ => Vec::new(),
         };
+        let mut hints = HashMap::<String, OwnedVariant>::new();
+        hints.insert(
+            "desktop-entry".to_owned(),
+            OwnedVariant::from(Str::from(self.app_id.clone())),
+        );
+        hints.insert("urgency".to_owned(), OwnedVariant::from(CRITICAL));
         let reply = self
             .connection
             .call_method(
@@ -140,11 +173,11 @@ impl DbusNotifier {
                 &(
                     APP_NAME,
                     notification.replaces.map_or(0, |id| id.0),
-                    ICON,
+                    self.app_id.as_str(),
                     notification.title.as_str(),
                     notification.body.as_str(),
                     actions,
-                    HashMap::<String, OwnedVariant>::new(),
+                    hints,
                     -1_i32,
                 ),
             )
@@ -226,8 +259,14 @@ async fn listen(
         .await?;
     let mut actions = proxy.receive_action_invoked().await?;
     let mut closed = proxy.receive_notification_closed().await?;
+    let mut tokens = proxy.receive_activation_token().await?;
+    // the activation token of a notification comes before the action that uses it
+    let mut waiting: HashMap<u32, String> = HashMap::new();
     while !stop.load(Ordering::Relaxed) {
         let next = poll_fn(|cx| {
+            if let Poll::Ready(signal) = Pin::new(&mut tokens).poll_next(cx) {
+                return Poll::Ready(signal.map(|signal| heard_token(&signal)));
+            }
             if let Poll::Ready(signal) = Pin::new(&mut actions).poll_next(cx) {
                 return Poll::Ready(signal.map(|signal| heard_action(&signal)));
             }
@@ -238,22 +277,42 @@ async fn listen(
                 .poll_next(cx)
                 .map(|woken| woken.map(|()| Heard::Nothing))
         });
-        let event = match follow::within(LOOK, next).await {
+        let heard = match follow::within(LOOK, next).await {
             // the stream ended: the bus went away
             Some(None) => return Ok(()),
-            Some(Some(Heard::Action(id, key))) if key == OPEN && has(ours, id) => {
-                NotifyEvent::Action(NotificationId(id))
-            }
-            Some(Some(Heard::Closed(id))) if forget(ours, id) => {
-                NotifyEvent::Closed(NotificationId(id))
-            }
-            _ => continue,
+            Some(Some(heard)) => heard,
+            None => continue,
+        };
+        let Some(event) = event_for(heard, ours, &mut waiting) else {
+            continue;
         };
         if events.send(event).is_err() {
             return Ok(());
         }
     }
     Ok(())
+}
+
+/// What the user did, from what the server said; `None` for what is not about a notification of ours. A token is kept for
+/// the action that follows it.
+fn event_for(heard: Heard, ours: &Ours, waiting: &mut HashMap<u32, String>) -> Option<NotifyEvent> {
+    match heard {
+        Heard::Token(id, token) if has(ours, id) => {
+            waiting.insert(id, token);
+            None
+        }
+        Heard::Action(id, key) if (key == OPEN || key == DEFAULT) && has(ours, id) => {
+            Some(NotifyEvent::Action {
+                id: NotificationId(id),
+                token: waiting.remove(&id),
+            })
+        }
+        Heard::Closed(id, reason) if forget(ours, id) => {
+            waiting.remove(&id);
+            (reason == DISMISSED).then_some(NotifyEvent::Dismissed(NotificationId(id)))
+        }
+        _ => None,
+    }
 }
 
 fn heard_action(signal: &ActionInvoked) -> Heard {
@@ -266,7 +325,14 @@ fn heard_action(signal: &ActionInvoked) -> Heard {
 fn heard_closed(signal: &NotificationClosed) -> Heard {
     signal
         .args()
-        .map_or(Heard::Nothing, |args| Heard::Closed(args.id))
+        .map_or(Heard::Nothing, |args| Heard::Closed(args.id, args.reason))
+}
+
+fn heard_token(signal: &ActivationToken) -> Heard {
+    signal.args().map_or(Heard::Nothing, |args| {
+        let (id, token) = (args.id, args.activation_token);
+        Heard::Token(id, token)
+    })
 }
 
 fn has(ours: &Ours, id: u32) -> bool {

@@ -14,6 +14,7 @@ use super::{DbusNotifier, Notification, NotificationId, Notifier, NotifyEvent};
 use crate::fake::PrivateBus;
 use crate::tray::{BACKGROUND, DbusTray};
 
+const APP_ID: &str = "dev.marcosfarias.KanataGui.Kde";
 const SLOW: Duration = Duration::from_secs(10);
 const SERVER: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
@@ -21,6 +22,9 @@ const PATH: &str = "/org/freedesktop/Notifications";
 /// What `Notify` was called with.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Call {
+    icon: String,
+    desktop_entry: Option<String>,
+    urgency: Option<u8>,
     replaces: u32,
     summary: String,
     body: String,
@@ -31,6 +35,7 @@ struct Call {
 struct Server {
     calls: Arc<Mutex<Vec<Call>>>,
     closed: Arc<Mutex<Vec<u32>>>,
+    asked: Arc<AtomicU32>,
     next: AtomicU32,
     capabilities: Vec<String>,
 }
@@ -52,11 +57,18 @@ impl Server {
         hints: HashMap<String, OwnedVariant>,
         expire_timeout: i32,
     ) -> u32 {
-        drop((app_name, app_icon, hints, expire_timeout));
+        drop((app_name, expire_timeout));
         self.calls
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(Call {
+                icon: app_icon,
+                desktop_entry: hints
+                    .get("desktop-entry")
+                    .and_then(|hint| String::try_from(hint.clone()).ok()),
+                urgency: hints
+                    .get("urgency")
+                    .and_then(|hint| u8::try_from(hint.clone()).ok()),
                 replaces: replaces_id,
                 summary,
                 body,
@@ -70,6 +82,7 @@ impl Server {
     }
 
     fn get_capabilities(&self) -> Vec<String> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
         self.capabilities.clone()
     }
 
@@ -85,6 +98,7 @@ impl Server {
 struct Desktop {
     calls: Arc<Mutex<Vec<Call>>>,
     closed: Arc<Mutex<Vec<u32>>>,
+    asked: Arc<AtomicU32>,
     connection: Connection,
 }
 
@@ -92,9 +106,11 @@ impl Desktop {
     fn start(bus: &PrivateBus, capabilities: &[&str]) -> Self {
         let calls = Arc::new(Mutex::new(Vec::new()));
         let closed = Arc::new(Mutex::new(Vec::new()));
+        let asked = Arc::new(AtomicU32::new(0));
         let server = Server {
             calls: calls.clone(),
             closed: closed.clone(),
+            asked: asked.clone(),
             next: AtomicU32::new(7),
             capabilities: capabilities.iter().map(|c| (*c).to_owned()).collect(),
         };
@@ -113,6 +129,7 @@ impl Desktop {
         Self {
             calls,
             closed,
+            asked,
             connection,
         }
     }
@@ -155,7 +172,7 @@ fn notifier(bus: &PrivateBus) -> (DbusTray, DbusNotifier, Receiver<NotifyEvent>)
     let (tray_events, _clicks) = channel();
     let tray = DbusTray::start(&bus.bus(), tray_events).expect("the bus answers");
     let (sender, events) = channel();
-    let notifier = DbusNotifier::start(&tray, sender);
+    let notifier = DbusNotifier::start(&tray, sender, APP_ID);
     (tray, notifier, events)
 }
 
@@ -197,15 +214,22 @@ fn a_notification_is_shown_and_the_next_of_the_burst_replaces_it() {
     assert_eq!(
         calls.last(),
         Some(&Call {
+            icon: APP_ID.to_owned(),
+            desktop_entry: Some(APP_ID.to_owned()),
+            urgency: Some(2),
             replaces: 0,
             summary: "kanata failed".to_owned(),
             body: "kanata exited with an error".to_owned(),
-            actions: vec!["open".to_owned(), "Show".to_owned()],
+            actions: ["default", "Show", "open", "Show"]
+                .map(str::to_owned)
+                .to_vec(),
         })
     );
 
     let again = notifier.notify(&notification(Some(id)));
     assert_eq!(again, Some(id));
+    // the capabilities are asked once
+    assert_eq!(desktop.asked.load(Ordering::SeqCst), 1);
     assert_eq!(desktop.calls().last().map(|call| call.replaces), Some(7));
 
     notifier.close(id);
@@ -242,10 +266,35 @@ fn the_button_and_the_end_of_our_notification_come_back_as_events() {
     desktop.signal("NotificationClosed", &(99_u32, 2_u32));
     // nor is another action of ours
     desktop.signal("ActionInvoked", &(id.0, "other"));
+    // the token comes before the action that uses it
+    desktop.signal("ActivationToken", &(id.0, "tok"));
     desktop.signal("ActionInvoked", &(id.0, "open"));
-    assert_eq!(first(&events), NotifyEvent::Action(id));
+    assert_eq!(
+        first(&events),
+        NotifyEvent::Action {
+            id,
+            token: Some("tok".to_owned())
+        }
+    );
+    // a click on the body is the default action, with no token this time
+    desktop.signal("ActionInvoked", &(id.0, "default"));
+    assert_eq!(first(&events), NotifyEvent::Action { id, token: None });
+    // an expiry and our own close are not the user's dismissal
+    desktop.signal("NotificationClosed", &(id.0, 1_u32));
+    assert_eq!(next(&events), None);
+}
+
+#[test]
+fn only_the_users_dismissal_is_an_event() {
+    let bus = PrivateBus::start();
+    let desktop = Desktop::start(&bus, &["actions"]);
+    let (_tray, notifier, events) = notifier(&bus);
+    let id = notify_when_ready(&notifier, None);
+    desktop.signal("NotificationClosed", &(id.0, 3_u32));
+    assert_eq!(next(&events), None);
+    let id = notify_when_ready(&notifier, None);
     desktop.signal("NotificationClosed", &(id.0, 2_u32));
-    assert_eq!(first(&events), NotifyEvent::Closed(id));
+    assert_eq!(first(&events), NotifyEvent::Dismissed(id));
 }
 
 #[test]
@@ -267,7 +316,7 @@ fn a_signal_from_a_process_that_is_not_the_server_is_ignored() {
 
     // the server's own still comes through
     desktop.signal("ActionInvoked", &(id.0, "open"));
-    assert_eq!(first(&events), NotifyEvent::Action(id));
+    assert_eq!(first(&events), NotifyEvent::Action { id, token: None });
 }
 
 #[test]

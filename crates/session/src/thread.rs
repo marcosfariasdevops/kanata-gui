@@ -64,7 +64,7 @@ const HOST_WATCH: Duration = Duration::from_millis(500);
 /// What the notification for a failure told, while the failures that follow it are the same burst.
 struct Burst {
     reason: Message,
-    /// The notification, none when the server showed nothing.
+    /// The notification the server showed.
     id: Option<NotificationId>,
     /// The user dismissed it: the rest of the burst stays quiet.
     dismissed: bool,
@@ -74,7 +74,12 @@ struct Burst {
 struct Failures {
     /// Whether the unit was failed at the last look; none before the first.
     was_failed: Option<bool>,
+    /// The burst, once the server showed its notification: a notification that was not shown leaves none.
     burst: Option<Burst>,
+    /// A notification is on its way to the server, from a thread of its own.
+    pending: bool,
+    /// When a notification that was not shown is tried again, while the unit is still failed.
+    retry_at: Option<Instant>,
     /// Since when the unit has been running with no failure between.
     calm_since: Option<Instant>,
 }
@@ -276,6 +281,8 @@ pub(crate) enum Input {
     Tray(TrayEvent),
     /// The notification server reported what the user did with a notification.
     Notify(NotifyEvent),
+    /// The notification for a failure was sent: the id the server gave it, or none when nothing was shown.
+    Notified(Message, Option<NotificationId>),
     /// Run this preset from the tray: no countdown is left to the user, and only a preset kept before runs.
     SwitchPresetFromTray(String),
     /// Make a preset of this JSON file, under this name or, with none, the file's own.
@@ -558,6 +565,7 @@ where
         monotonic: parts.monotonic,
         journal_lines: parts.journal_lines,
         calm: parts.calm,
+        retry: parts.retry,
         tray: None,
         notifier: None,
         autostart: None,
@@ -728,12 +736,20 @@ where
             self.publish_preset_settings();
             self.publish_changes();
             self.publish_presets();
-            self.publish_tray();
             self.notify_failure();
+            self.publish_tray();
             self.publish_checks();
         }
         if let Some(tray) = &self.tray {
             tray.hide();
+        }
+        // the notification of a failure that is still on the screen goes with the app
+        if let Some(notifier) = &self.notifier
+            && let Some(burst) = self.failures.burst.take()
+            && !burst.dismissed
+            && let Some(id) = burst.id
+        {
+            notifier.close(id);
         }
         // the seams' own helpers end with them
         self.tray = None;
@@ -927,9 +943,10 @@ where
 
     /// Tells the user once when the unit enters `failed`, and not again for the failures of the same burst: the ones
     /// systemd's restarts make, with the same reason or after the user dismissed the notification. A different reason
-    /// replaces the notification. A failure that the first poll finds is not told when the window shows (it shows the failure), but is when the window starts hidden, and a clean stop,
-    /// the emergency exit included, is `Stopped`, which tells nothing and ends the burst. The burst ends too when kanata
-    /// has run on for [`Parts::calm`].
+    /// replaces the notification. A failure that the first poll finds is not told when the window shows (it shows the
+    /// failure), but is when the window starts hidden. A clean stop, the emergency exit included, is `Stopped`, which tells
+    /// nothing and ends the burst; so does kanata running on for [`Parts::calm`]. The call to the server is made by a thread
+    /// of its own, and a notification that was not shown is tried again after [`Parts::retry`] while the unit is failed.
     fn notify_failure(&mut self) {
         let Some(notifier) = self.notifier.clone() else {
             return;
@@ -940,49 +957,73 @@ where
         };
         let before = self.failures.was_failed.replace(reason.is_some());
         match &self.state.unit {
-            Unit::Stopped | Unit::NotInstalled => self.end_burst(&*notifier),
+            Unit::Stopped | Unit::NotInstalled => self.end_burst(&notifier),
             Unit::Running => {
                 let since = *self.failures.calm_since.get_or_insert_with(Instant::now);
                 if since.elapsed() >= self.parts.calm {
-                    self.end_burst(&*notifier);
+                    self.end_burst(&notifier);
                 }
             }
             _ => self.failures.calm_since = None,
         }
         let Some(reason) = reason else {
+            self.failures.retry_at = None;
             return;
         };
         // the first look at a run whose window starts hidden is the only way the user hears of a failure that is already there
         let first_while_hidden = before.is_none() && self.presence != Presence::Shown;
-        if before != Some(false) && !first_while_hidden {
+        let again = self
+            .failures
+            .retry_at
+            .is_some_and(|at| Instant::now() >= at);
+        if before != Some(false) && !first_while_hidden && !again {
             return;
         }
         let replaces = match &self.failures.burst {
+            _ if self.failures.pending => return,
             Some(burst) if burst.dismissed || burst.reason == reason => return,
             Some(burst) => burst.id,
             None => None,
         };
+        self.failures.retry_at = None;
+        self.failures.pending = true;
         let notification = Notification {
             title: text::show(&Message::NotifyFailedTitle).text,
             body: text::show(&reason).text,
             action: Some(text::show(&Message::NotifyShow).text),
             replaces,
         };
-        self.failures.burst = Some(Burst {
-            reason,
-            id: notifier.notify(&notification),
-            dismissed: false,
+        let input = self.input.clone();
+        thread::spawn(move || {
+            let id = notifier.notify(&notification);
+            // why: the session ended, and nobody is left to hear the answer
+            input.send(Input::Notified(reason, id)).ok();
         });
     }
 
-    /// The failures of the burst are over: its notification goes.
-    fn end_burst(&mut self, notifier: &dyn Notifier) {
+    /// The server answered the notification for a failure.
+    fn notified(&mut self, reason: Message, id: Option<NotificationId>) {
+        self.failures.pending = false;
+        if id.is_some() {
+            self.failures.burst = Some(Burst {
+                reason,
+                id,
+                dismissed: false,
+            });
+        } else {
+            self.failures.retry_at = Some(Instant::now() + self.parts.retry);
+        }
+    }
+
+    /// The failures of the burst are over: its notification goes, from a thread of its own.
+    fn end_burst(&mut self, notifier: &Arc<dyn Notifier>) {
         self.failures.calm_since = None;
         if let Some(burst) = self.failures.burst.take()
             && !burst.dismissed
             && let Some(id) = burst.id
         {
-            notifier.close(id);
+            let notifier = notifier.clone();
+            thread::spawn(move || notifier.close(id));
         }
     }
 
@@ -992,10 +1033,8 @@ where
             return;
         };
         match event {
-            NotifyEvent::Action(id) if burst.id == Some(id) => {
-                (self.emit)(Event::Window(Order::Raise(None)));
-            }
-            NotifyEvent::Closed(id) if burst.id == Some(id) => burst.dismissed = true,
+            NotifyEvent::Action { id, token } if burst.id == Some(id) => self.raise_window(token),
+            NotifyEvent::Dismissed(id) if burst.id == Some(id) => burst.dismissed = true,
             _ => {}
         }
     }
@@ -1462,6 +1501,7 @@ where
             Input::Raise(token) => self.raise_window(token),
             Input::Tray(event) => self.tray_event(event),
             Input::Notify(event) => self.notify_event(event),
+            Input::Notified(reason, id) => self.notified(reason, id),
             Input::QuitConfirmed => (self.emit)(Event::Window(Order::Quit { code: 0 })),
             Input::Setup(verb) => self.set_up(verb),
             Input::Undo { delete_data } => self.undo(delete_data),

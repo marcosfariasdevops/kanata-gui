@@ -97,6 +97,7 @@ pub struct FakeNotifier {
     sent: Mutex<Vec<Notification>>,
     closed: Mutex<Vec<NotificationId>>,
     next: AtomicU32,
+    attempts: AtomicU32,
     shown: AtomicBool,
     events: Mutex<Option<Sender<NotifyEvent>>>,
 }
@@ -107,6 +108,7 @@ impl Default for FakeNotifier {
             sent: Mutex::new(Vec::new()),
             closed: Mutex::new(Vec::new()),
             next: AtomicU32::new(1),
+            attempts: AtomicU32::new(0),
             shown: AtomicBool::new(true),
             events: Mutex::new(None),
         }
@@ -121,6 +123,12 @@ impl FakeNotifier {
     #[must_use]
     pub fn sent(&self) -> Vec<Notification> {
         self.sent.lock().unwrap().clone()
+    }
+
+    /// How many times the session tried to show a notification, whether or not the server showed it.
+    #[must_use]
+    pub fn attempts(&self) -> u32 {
+        self.attempts.load(Ordering::Relaxed)
     }
 
     /// Every notification the session closed, in order.
@@ -165,6 +173,7 @@ impl FakeNotifier {
 
 impl Notifier for FakeNotifier {
     fn notify(&self, notification: &Notification) -> Option<NotificationId> {
+        self.attempts.fetch_add(1, Ordering::Relaxed);
         if !self.shown.load(Ordering::Relaxed) {
             return None;
         }
@@ -652,6 +661,7 @@ impl World {
             journal_lines: 10,
             // short, so a test sees the burst end without waiting for a real session's half minute
             calm: Duration::from_millis(200),
+            retry: Duration::from_millis(50),
             tray: Some(self.tray.seam()),
             autostart: Some(self.autostart.seam()),
             notifier: Some(self.notifier.seam()),

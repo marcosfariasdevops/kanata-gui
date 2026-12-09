@@ -114,6 +114,9 @@ fn a_loop_of_restarts_is_one_notification() {
     }
     failed(&world, "exit-code");
     shows(&world, Icon::Failed);
+    until(&world, "the notification", |w| {
+        !w.notifier.sent().is_empty()
+    });
     assert_eq!(world.notifier.sent().len(), 1);
 }
 
@@ -218,16 +221,27 @@ fn the_button_shows_the_window() {
         !w.notifier.sent().is_empty()
     });
 
-    world.notifier.raise(NotifyEvent::Action(NotificationId(1)));
-    let order = app.until("the window raised", |e| match e {
-        Event::Window(order @ Order::Raise(_)) => Some(order.clone()),
-        _ => None,
-    });
-    assert_eq!(order, Order::Raise(None));
+    // the session learns the id of its notification a moment after the server shows it: the press is repeated until heard
+    let end = Instant::now() + WAIT;
+    let order = loop {
+        world.notifier.raise(NotifyEvent::Action {
+            id: NotificationId(1),
+            token: Some("token".to_owned()),
+        });
+        let raised = app.ui.until(Duration::from_millis(100), |e| match e {
+            Event::Window(order @ Order::Raise(_)) => Some(order.clone()),
+            _ => None,
+        });
+        if let Some(order) = raised {
+            break order;
+        }
+        assert!(Instant::now() < end, "no window raised within {WAIT:?}");
+    };
+    assert_eq!(order, Order::Raise(Some("token".to_owned())));
 }
 
 #[test]
-fn a_desktop_with_no_server_is_no_trouble() {
+fn a_notification_the_server_did_not_show_is_tried_again_while_the_unit_is_failed() {
     let world = World::new(hold);
     world.notifier.set_shown(false);
     running(&world);
@@ -235,5 +249,11 @@ fn a_desktop_with_no_server_is_no_trouble() {
     shows(&world, Icon::On);
     failed(&world, "exit-code");
     shows(&world, Icon::Failed);
+    // it was tried, so the silence is not that nothing was asked
+    until(&world, "an attempt", |w| w.notifier.attempts() >= 1);
     assert_eq!(world.notifier.sent(), Vec::new());
+
+    // the server comes back: the next try shows it, once
+    world.notifier.set_shown(true);
+    until(&world, "the notification", |w| w.notifier.sent().len() == 1);
 }

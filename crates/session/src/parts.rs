@@ -160,6 +160,8 @@ pub struct Parts<S> {
     /// How long kanata runs on, after a failure, before the next failure is a new burst and the notification of the last
     /// one goes.
     pub calm: Duration,
+    /// How long after a notification that was not shown the next try is made, while the unit is still failed.
+    pub retry: Duration,
     /// The tray ([ADR 0020](../../../docs/adr/0020-tray-and-desktop-seams.md)) and the channel its clicks come on; `None`
     /// where the desktop serves none (no session bus). The seam shows nothing unless this app owns the background name
     /// ([ADR 0009](../../../docs/adr/0009-frontend-identity.md)).
@@ -187,6 +189,8 @@ pub const WAIT: Duration = Duration::from_secs(15);
 pub const JOURNAL_LINES: usize = 10;
 /// How long a real kanata runs on after a failure before the burst of failures is over.
 pub const CALM: Duration = Duration::from_secs(30);
+/// How long a real session waits before it tries a notification again.
+pub const RETRY: Duration = Duration::from_secs(5);
 
 impl Parts<DbusSystemd> {
     /// The user manager over D-Bus, a real TCP link, the chosen kanata, the bundled one (`BUNDLED_KANATA`) or the one on `PATH` or in `~/.cargo/bin`, the user's XDG directories
@@ -226,7 +230,7 @@ impl Parts<DbusSystemd> {
             app_id,
             remembered,
         );
-        let (tray, notifier) = system_seams(&BusAddress::Session);
+        let (tray, notifier) = system_seams(&BusAddress::Session, app_id);
         Self {
             systemd: DbusSystemd::new(sandbox.clone()),
             sandbox,
@@ -261,6 +265,7 @@ impl Parts<DbusSystemd> {
             monotonic: Arc::new(revert::monotonic_now),
             journal_lines: JOURNAL_LINES,
             calm: CALM,
+            retry: RETRY,
             tray,
             notifier,
             autostart: Some(autostart),

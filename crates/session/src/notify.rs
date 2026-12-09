@@ -31,12 +31,15 @@ pub struct Notification {
 }
 
 /// What the user did with a notification of ours.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NotifyEvent {
-    /// The button was pressed.
-    Action(NotificationId),
-    /// The notification went away: dismissed, expired or closed.
-    Closed(NotificationId),
+    /// The button, or the body, was pressed; `token` is the activation token the server gave for the focus, when it did.
+    Action {
+        id: NotificationId,
+        token: Option<String>,
+    },
+    /// The user dismissed it (not an expiry, and not our own close).
+    Dismissed(NotificationId),
 }
 
 /// The notification server of the desktop. Only the owner of the background name speaks

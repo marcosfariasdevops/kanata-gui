@@ -59,13 +59,16 @@ pub struct TraySeam {
 /// background name ([ADR 0020](../../../docs/adr/0020-tray-and-desktop-seams.md)); `None` for both when the bus cannot be
 /// reached.
 #[must_use]
-pub fn system_seams(address: &BusAddress) -> (Option<TraySeam>, Option<NotifierSeam>) {
+pub fn system_seams(
+    address: &BusAddress,
+    app_id: &str,
+) -> (Option<TraySeam>, Option<NotifierSeam>) {
     let (sender, events) = channel();
     let Some(tray) = DbusTray::start(address, sender) else {
         return (None, None);
     };
     let (notes, notifications) = channel();
-    let notifier = DbusNotifier::start(&tray, notes);
+    let notifier = DbusNotifier::start(&tray, notes, app_id);
     (
         Some(TraySeam {
             tray: Arc::new(tray),
