@@ -298,6 +298,11 @@ jobs:
       - name: rust
         if: ${{ steps.changes.outputs.run == 'true' }}
         run: sh scripts/check/rust.sh gnome
+      # why: the cache is for the dependencies (GTK's and libadwaita's crates are most of the build); the workspace's own crates and the
+      # docs are built again by any change to them, so they are left out of the 10 GB the repository's caches share
+      - name: trim cache
+        if: ${{ steps.changes.outputs.run == 'true' && env.SAVE_CACHE == 'true' && steps.cache.outputs.cache-hit != 'true' }}
+        run: rm -rf target/doc target/debug/deps/*kanata_gui* target/debug/deps/smoke-* target/debug/kanata-gui-* target/debug/.fingerprint/kanata-gui-*
       # why: only when the key missed, as actions/cache does, and only on a push to dev (SAVE_CACHE)
       - name: save cache
         if: ${{ steps.changes.outputs.run == 'true' && env.SAVE_CACHE == 'true' && steps.cache.outputs.cache-hit != 'true' }}
