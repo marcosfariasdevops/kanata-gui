@@ -110,7 +110,9 @@ jobs:
       - name: changes
         id: changes
         run: |
-          if sh scripts/ci/changes.sh shared push "$BASE_REF"; then echo run=true >> "$GITHUB_OUTPUT"; else echo run=false >> "$GITHUB_OUTPUT"; fi
+          # why: only "nothing to build" (1) skips; any other failure fails the job instead of passing it unbuilt
+          code=0; sh scripts/ci/changes.sh shared push "$BASE_REF" || code=$?
+          case $code in 0) echo run=true >> "$GITHUB_OUTPUT" ;; 1) echo run=false >> "$GITHUB_OUTPUT" ;; *) exit "$code" ;; esac
       - name: submodules
         if: ${{ steps.changes.outputs.run == 'true' }}
         run: git submodule update --init --depth 1 third_party/kanata
@@ -178,7 +180,9 @@ jobs:
       - name: changes
         id: changes
         run: |
-          if sh scripts/ci/changes.sh kde push "$BASE_REF"; then echo run=true >> "$GITHUB_OUTPUT"; else echo run=false >> "$GITHUB_OUTPUT"; fi
+          # why: only "nothing to build" (1) skips; any other failure fails the job instead of passing it unbuilt
+          code=0; sh scripts/ci/changes.sh kde push "$BASE_REF" || code=$?
+          case $code in 0) echo run=true >> "$GITHUB_OUTPUT" ;; 1) echo run=false >> "$GITHUB_OUTPUT" ;; *) exit "$code" ;; esac
       - name: cache
         if: ${{ steps.changes.outputs.run == 'true' }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

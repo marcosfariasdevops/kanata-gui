@@ -1,6 +1,7 @@
 #!/bin/sh
 # The result of GitHub's CI (.github/workflows/ci.yml) for a commit, read from GitHub's API (docs/adr/0018-ci-on-github.md). Prints
-# success, failure or pending; on failure also each failed job's name, link and the end of its log. Exits 0 on success, 1 on failure
+# success, failure or pending; on failure also each failed job's name, link and the end of its log. Success needs the run's check and
+# kde jobs to have passed, not only skipped. Exits 0 on success, 1 on failure
 # (a cancelled or timed-out run too), 3 while pending: no run yet (the push mirror has not brought the commit, or GitHub has not
 # started it) or one queued or running. With --wait it asks every minute until the run ends, for at most <minutes> (55 by default),
 # and exits 3 if it has not ended. A request that fails (GitHub's limit, the network) counts as pending, and says so.
@@ -51,20 +52,32 @@ while :; do
     set -- $run
     case $1 in
       completed)
-        if [ "$2" = success ]; then echo success; exit 0; fi
-        echo failure
-        echo "run: https://github.com/$repo/actions/runs/$3 ($2)"
-        jobs=$(api "actions/runs/$3/jobs?per_page=100" 2>/dev/null | python3 -c '
+        if [ "$2" = success ]; then
+          # why: a run whose jobs were all skipped (CI_ON is forgejo) also ends in success, so the gate's two jobs must have
+          gate=$(api "actions/runs/$3/jobs?per_page=100" | python3 -c '
+import json, sys
+done = {j["name"] for j in json.load(sys.stdin)["jobs"] if j["conclusion"] == "success"}
+print("yes" if {"check", "kde"} <= done else "no")') || gate=unknown
+          case $gate in
+            yes) echo success; exit 0 ;;
+            no) echo failure; echo "run: https://github.com/$repo/actions/runs/$3 (its check and kde jobs did not both run and pass)"; exit 1 ;;
+          esac
+          echo "could not read the run's jobs" >&2
+        else
+          echo failure
+          echo "run: https://github.com/$repo/actions/runs/$3 ($2)"
+          jobs=$(api "actions/runs/$3/jobs?per_page=100" 2>/dev/null | python3 -c '
 import json, sys
 for job in json.load(sys.stdin)["jobs"]:
     if job["conclusion"] not in ("success", "skipped"):
         print(job["id"], job["html_url"], job["name"])') || jobs=
-        printf '%s\n' "$jobs" | while read -r id url name; do
-          [ -n "$id" ] || continue
-          echo "--- job $name: $url"
-          if log=$(api "actions/jobs/$id/logs" 2>/dev/null); then printf '%s\n' "$log" | tail -n 100; else echo "(its log needs a login: open the link)"; fi
-        done
-        exit 1
+          printf '%s\n' "$jobs" | while read -r id url name; do
+            [ -n "$id" ] || continue
+            echo "--- job $name: $url"
+            if log=$(api "actions/jobs/$id/logs" 2>/dev/null); then printf '%s\n' "$log" | tail -n 100; else echo "(its log needs a login: open the link)"; fi
+          done
+          exit 1
+        fi
         ;;
     esac
   else

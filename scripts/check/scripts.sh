@@ -315,7 +315,7 @@ expect 'release-on: an unknown RELEASE_ON' fail "is 'gitlab', not github or forg
 expect 'release-on: the tree names a forge' ok '' sh scripts/release/release-on.sh github
 expect 'status: a commit that is not a hash' fail 'usage' sh scripts/ci/status.sh 'HEAD;x'
 # GitHub's answers to scripts/ci/status.sh, from a curl on PATH that prints $FAKE_RUN for the runs (one ci.yml run and a run of
-# another workflow), a failed job for the jobs and a line for a log; GH_TOKEN keeps gh out
+# another workflow), the jobs (check concluding $FAKE_CHECK, failure by default, kde success) and a line for a log; GH_TOKEN keeps gh out
 fake=$tmp/fake-curl
 mkdir -p "$fake"
 cat > "$fake/curl" <<'EOF'
@@ -324,14 +324,15 @@ for url; do :; done
 case $url in
   *head_sha=*) printf '{"workflow_runs":[%s,{"path":".github/workflows/release.yml","status":"completed","conclusion":"success","id":9,"run_number":9,"run_attempt":1}]}' "$FAKE_RUN" ;;
   */logs) echo "the failing line" ;;
-  */jobs\?*) printf '{"jobs":[{"id":5,"html_url":"https://x/job/5","name":"check","conclusion":"failure"},{"id":6,"html_url":"u","name":"kde","conclusion":"success"}]}' ;;
+  */jobs\?*) printf '{"jobs":[{"id":5,"html_url":"https://x/job/5","name":"check","conclusion":"%s"},{"id":6,"html_url":"u","name":"kde","conclusion":"success"}]}' "${FAKE_CHECK:-failure}" ;;
 esac
 EOF
 chmod +x "$fake/curl"
 run() { printf '{"path":".github/workflows/ci.yml","status":"%s","conclusion":%s,"id":7,"run_number":7,"run_attempt":1}' "$1" "$2"; }
 sha=0123456789abcdef0123456789abcdef01234567
-expect 'status: a green run' ok 'success' env PATH="$fake:$PATH" GH_TOKEN=x FAKE_RUN="$(run completed '"success"')" sh scripts/ci/status.sh "$sha"
+expect 'status: a green run' ok 'success' env PATH="$fake:$PATH" GH_TOKEN=x FAKE_CHECK=success FAKE_RUN="$(run completed '"success"')" sh scripts/ci/status.sh "$sha"
 expect 'status: a failed run names the job and its log' fail 'the failing line' env PATH="$fake:$PATH" GH_TOKEN=x FAKE_RUN="$(run completed '"failure"')" sh scripts/ci/status.sh "$sha"
+expect 'status: a green run whose jobs were skipped fails' fail 'did not both run and pass' env PATH="$fake:$PATH" GH_TOKEN=x FAKE_CHECK=skipped FAKE_RUN="$(run completed '"success"')" sh scripts/ci/status.sh "$sha"
 expect 'status: a cancelled run fails' fail 'failure' env PATH="$fake:$PATH" GH_TOKEN=x FAKE_RUN="$(run completed '"cancelled"')" sh scripts/ci/status.sh "$sha"
 expect 'status: a running run is pending' fail 'pending' env PATH="$fake:$PATH" GH_TOKEN=x FAKE_RUN="$(run in_progress null)" sh scripts/ci/status.sh "$sha"
 expect 'status: --wait 0 gives up at once' fail 'pending' env PATH="$fake:$PATH" GH_TOKEN=x FAKE_RUN="$(run queued null)" sh scripts/ci/status.sh --wait 0 "$sha"
@@ -348,7 +349,7 @@ esac
 EOF
 chmod +x "$fake/tea"
 merged=$tmp/merged
-expect 'merge: green on GitHub merges, naming the head' ok "merged #4 at $sha" env PATH="$fake:$PATH" GH_TOKEN=x FAKE_MERGED="$merged" FAKE_RUN="$(run completed '"success"')" sh scripts/ci/merge.sh 4
+expect 'merge: green on GitHub merges, naming the head' ok "merged #4 at $sha" env PATH="$fake:$PATH" GH_TOKEN=x FAKE_CHECK=success FAKE_MERGED="$merged" FAKE_RUN="$(run completed '"success"')" sh scripts/ci/merge.sh 4
 expect 'merge: the merge names the head' ok "\"head_commit_id\":\"$sha\"" cat "$merged"
 rm -f "$merged"
 expect 'merge: red on GitHub refuses' fail 'not merging #4' env PATH="$fake:$PATH" GH_TOKEN=x FAKE_MERGED="$merged" FAKE_RUN="$(run completed '"failure"')" sh scripts/ci/merge.sh 4
