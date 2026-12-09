@@ -3150,6 +3150,12 @@ msgid "Own preset"
 msgstr "Predefinição própria"
 
 #: crates/core/src/text/message.rs
+msgctxt ""
+"@item:inlistbox the kanata of every keyboard without a preset of its own"
+msgid "Every other keyboard"
+msgstr "Todos os outros teclados"
+
+#: crates/core/src/text/message.rs
 msgctxt "@label:listbox the preset a keyboard with a preset of its own runs"
 msgid "Preset"
 msgstr "Predefinição"
@@ -3248,6 +3254,77 @@ msgstr ""
 msgctxt "@info:status the port a keyboard's own kanata listens on"
 msgid "Port {port}"
 msgstr "Porta {port}"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why the window cannot show another keyboard's preset now"
+msgid ""
+"Apply or discard the changes, or keep or revert the change on trial, first."
+msgstr ""
+"Aplique ou descarte as alterações, ou mantenha ou reverta a alteração em "
+"teste, primeiro."
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox which keyboard's preset the window shows"
+msgid "Keyboard"
+msgstr "Teclado"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:intext what stands between the items of a list in a sentence"
+msgid ", "
+msgstr ", "
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:status a change of a keyboard's own preset stopped without an answer"
+msgid "The change of the keyboard's own kanata ended without an answer."
+msgstr "A alteração do kanata próprio do teclado terminou sem resposta."
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button start a keyboard's own kanata again after it failed"
+msgid "Start Again"
+msgstr "Iniciar Novamente"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status a keyboard's own kanata did not start"
+msgid "Its kanata did not start: {detail}"
+msgstr "O kanata dele não iniciou: {detail}"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status no port is free for a keyboard's own kanata; the value is a "
+"port number"
+msgid "No port from {first} to 32767 is free for the keyboard's own kanata."
+msgstr ""
+"Nenhuma porta de {first} a 32767 está livre para o kanata próprio do teclado."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a keyboard's own kanata moved to another port; the values are "
+"its name and the port"
+msgid ""
+"Another program took the port of {name}'s kanata, so it listens on {port} "
+"now."
+msgstr ""
+"Outro programa tomou a porta do kanata de {name}, então ele escuta agora na "
+"{port}."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status the default port cannot be one a keyboard's own kanata has"
+msgid "Port {port} is the port of a keyboard's own kanata."
+msgstr "A porta {port} é a do kanata próprio de um teclado."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a preset another keyboard's kanata runs cannot be deleted; the "
+"value is its name"
+msgid "{name} runs on another keyboard, so it cannot be deleted."
+msgstr "{name} roda em outro teclado, então não pode ser excluída."
 
 #: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
 msgid "Kanata"

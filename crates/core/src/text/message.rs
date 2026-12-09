@@ -2526,7 +2526,7 @@ impl Message {
             Self::NoFreePort { first } => tr("@info:status no port is free for a keyboard's own kanata; the value is a port number", "No port from {first} to 32767 is free for the keyboard's own kanata.").with("first", first),
             Self::PortMoved { name, port } => tr("@info:status a keyboard's own kanata moved to another port; the values are its name and the port", "Another program took the port of {name}'s kanata, so it listens on {port} now.").with("name", name).with("port", port),
             Self::PortClaimed { port } => tr("@info:status the default port cannot be one a keyboard's own kanata has", "Port {port} is the port of a keyboard's own kanata.").with("port", port),
-            Self::PresetRunsOnKeyboard { name } => tr("@info:status a preset a keyboard runs cannot be deleted; the value is its name", "{name} runs on a keyboard with a preset of its own.").with("name", name),
+            Self::PresetRunsOnKeyboard { name } => tr("@info:status a preset another keyboard's kanata runs cannot be deleted; the value is its name", "{name} runs on another keyboard, so it cannot be deleted.").with("name", name),
         }
     }
 }
