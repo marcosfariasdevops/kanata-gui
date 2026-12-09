@@ -10,7 +10,8 @@ use std::cell::RefCell;
 use cxx_qt::{CxxQtThread, Threading};
 use kanata_gui_session::{Event, Parts, Session};
 
-/// A bridge that takes the session's events; false once its object is gone, which drops it.
+/// A bridge that takes the session's events; false once its object is gone, which drops it. It queues the event on its
+/// object and returns: it runs while the hub dispatches, so it calls nothing of the hub's.
 type Listener = Box<dyn Fn(&Event) -> bool>;
 
 #[derive(Default)]
@@ -41,7 +42,8 @@ pub fn start<T: Threading + 'static>(object: CxxQtThread<T>) {
     HUB.with(|hub| hub.borrow_mut().session = Some(session));
 }
 
-/// Runs `command` on the session, once it is started.
+/// Runs `command` on the session, once it is started. A command only sends to the session, and calls nothing of the
+/// hub's.
 pub fn with(command: impl FnOnce(&Session)) {
     HUB.with(|hub| {
         if let Some(session) = &hub.borrow().session {

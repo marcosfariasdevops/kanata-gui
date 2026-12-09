@@ -352,7 +352,8 @@ pub enum Event {
     /// The active keyboard layout and what its keys type: once at start-up, after the settings, and whenever the
     /// source's answer changes. The source is [`crate::Source::Fallback`] when none answered.
     Layout(Box<crate::Layout>),
-    /// What the keyboard view shows: once at start-up, after the layout, and whenever the layout, the active preset, the
-    /// physical layout of the settings or kanata's layer changes it. Sent only when it differs from the one before.
+    /// What the keyboard view shows: once at start-up, after the layout, and when the layout's labels, kanata's layer or
+    /// the settings change it, or a start ran another preset; the active preset is read at those times. Sent only when it
+    /// differs from the one before.
     Keyboard(Box<KeyboardView>),
 }

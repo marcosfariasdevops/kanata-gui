@@ -16,7 +16,7 @@ Item {
     readonly property real unit: keyboard.size.width > 0 ? Math.min(width / keyboard.size.width, Kirigami.Units.gridUnit * 3) : 0
 
     implicitHeight: unit * keyboard.size.height
-    Accessible.role: Accessible.Grouping
+    Accessible.role: Accessible.List
     Accessible.name: Words.pageKeyboard
 
     function focusKey(at: int) {

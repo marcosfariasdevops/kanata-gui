@@ -5,7 +5,7 @@ use core::pin::Pin;
 
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{
-    QByteArray, QHash, QHashPair_i32_QByteArray, QModelIndex, QSizeF, QString, QVariant,
+    QByteArray, QHash, QHashPair_i32_QByteArray, QList, QModelIndex, QSizeF, QString, QVariant,
 };
 use kanata_gui_session::{Event, KeyView, KeyboardView};
 
@@ -49,6 +49,8 @@ mod ffi {
         type QVariant = cxx_qt_lib::QVariant;
         include!("cxx-qt-lib/qhash.h");
         type QHash_i32_QByteArray = cxx_qt_lib::QHash<cxx_qt_lib::QHashPair_i32_QByteArray>;
+        include!("cxx-qt-lib/qlist.h");
+        type QList_i32 = cxx_qt_lib::QList<i32>;
         include!(<QtCore/QAbstractListModel>);
         type QAbstractListModel;
     }
@@ -78,6 +80,18 @@ mod ffi {
 
         #[cxx_override]
         fn role_names(self: &KeyboardModel) -> QHash_i32_QByteArray;
+
+        #[inherit]
+        fn index(self: &KeyboardModel, row: i32, column: i32, parent: &QModelIndex) -> QModelIndex;
+
+        #[inherit]
+        #[qsignal]
+        fn data_changed(
+            self: Pin<&mut KeyboardModel>,
+            top_left: &QModelIndex,
+            bottom_right: &QModelIndex,
+            roles: &QList_i32,
+        );
 
         #[inherit]
         unsafe fn begin_reset_model(self: Pin<&mut KeyboardModel>);
@@ -134,7 +148,10 @@ impl ffi::KeyboardModel {
             7 => real(extra.w),
             8 => real(extra.h),
             9 => text(&key.label),
-            10 => key.action.as_ref().map_or_else(QVariant::default, text),
+            10 => key
+                .action
+                .as_ref()
+                .map_or_else(|| QVariant::from(&QString::default()), text),
             11 => QVariant::from(&key.remapped),
             12 => text(&key.name),
             13 => row(key.neighbours.left),
@@ -162,20 +179,39 @@ impl ffi::KeyboardModel {
         names
     }
 
-    /// Runs on the UI thread: the view the session sent.
+    /// Runs on the UI thread: the view the session sent. The same keys as before (a new layer, new labels) are told as
+    /// changed rows, so the delegates and the key that has focus stay; other keys are a reset.
     fn show(mut self: Pin<&mut Self>, view: KeyboardView) {
         let layer = QString::from(view.layer.as_deref().unwrap_or_default());
         let note = view.note.as_ref().map_or_else(String::new, qt);
-        let size = QSizeF::new(f64::from(view.width), f64::from(view.height));
+        // the size first, so the rows are laid out at the keyboard's new scale
+        self.as_mut()
+            .set_size(QSizeF::new(f64::from(view.width), f64::from(view.height)));
+        self.as_mut().set_shown_layer(layer);
+        self.as_mut().set_note(QString::from(note.as_str()));
+        let same = self.rust().keys().len() == view.keys.len()
+            && self
+                .rust()
+                .keys()
+                .iter()
+                .zip(&view.keys)
+                .all(|(old, new)| old.code == new.code);
+        if same {
+            let last = i32::try_from(view.keys.len()).unwrap_or(i32::MAX) - 1;
+            self.as_mut().rust_mut().view = Some(view);
+            if last >= 0 {
+                let root = QModelIndex::default();
+                let (first, last) = (self.index(0, 0, &root), self.index(last, 0, &root));
+                self.as_mut().data_changed(&first, &last, &QList::default());
+            }
+            return;
+        }
         // SAFETY: called on this model's own QObject from the Qt thread that runs the queued call; the keys are replaced
         // only between `begin_reset_model` and `end_reset_model`, so Qt sees one bracketed change.
         unsafe { self.as_mut().begin_reset_model() };
         self.as_mut().rust_mut().view = Some(view);
         // SAFETY: closes the `begin_reset_model` above on the same QObject and thread.
         unsafe { self.as_mut().end_reset_model() };
-        self.as_mut().set_size(size);
-        self.as_mut().set_shown_layer(layer);
-        self.set_note(QString::from(note.as_str()));
     }
 }
 
