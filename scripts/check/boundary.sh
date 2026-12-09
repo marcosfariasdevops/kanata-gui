@@ -18,7 +18,13 @@ miss() { echo "boundary: $*" >> "$misses"; }
 # a crate's package name, from its manifest
 pkg_name() { sed -n 's/^name *= *"\(.*\)"$/\1/p' "$1/Cargo.toml" | head -n 1; }
 # the crate names in a dependency tree, one per line
-tree() { cargo tree --locked --prefix none --format '{p}' "$@" | sed 's/ .*//' | sort -u; }
+# why: --locked, so the tree read is the lock file's; scripts.sh sets BOUNDARY_UNLOCKED for its copies, whose lock file lacks the crate it adds
+tree() {
+  lock=--locked
+  [ -z "${BOUNDARY_UNLOCKED:-}" ] || lock=
+  # shellcheck disable=SC2086 # why: $lock is one flag or nothing
+  cargo tree $lock --prefix none --format '{p}' "$@" | sed 's/ .*//' | sort -u
+}
 toolkit='^(cxx-qt.*|qt.*|gtk.*|gdk.*|glib.*|gio.*|libadwaita.*|relm4.*)$'
 
 shared=crates/core

@@ -6,7 +6,7 @@ set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-# why: the copies add path crates only, so no registry is needed beyond what the tree's lock file names and the build already fetched
+# why: the copies add path crates only, and cargo tree downloads only the crates of the packages it is asked about, which the build has fetched
 export CARGO_NET_OFFLINE=true
 fails=0
 fail() { echo "FAIL: $1" >&2; fails=$((fails + 1)); }
@@ -32,16 +32,16 @@ fresh() {
 # the copy with <text> appended to <file>
 append() { printf '%s\n' "$2" >> "$ws/$1"; }
 # a crate named <name> in the copy, no code and no dependencies, and a dependency on it in <manifest>: a toolkit crate without the
-# toolkit, so the tree names it with no network; the lock file is brought up to date (offline: it adds the path crate alone)
+# toolkit, so the tree names it with no network; boundary.sh then lets cargo update the copy's lock file (offline: it adds the path crate alone)
 stub() {
   mkdir -p "$ws/stubs/$1/src"
   printf '[package]\nname = "%s"\nversion = "0.0.0"\nedition = "2024"\n' "$1" > "$ws/stubs/$1/Cargo.toml"
   : > "$ws/stubs/$1/src/lib.rs"
   printf '%s = { path = "%s" }\n' "$1" "$ws/stubs/$1" > "$tmp/dep.toml"
   sed -i "/^\[dependencies\]\$/r $tmp/dep.toml" "$ws/$2"
-  (cd "$ws" && cargo metadata --offline --format-version 1 > /dev/null)
 }
-boundary() { sh "$root/scripts/check/boundary.sh" "$ws"; }
+# why: a copy with a crate added has a lock file that needs the crate; cargo adds it offline (the path crate needs no registry)
+boundary() { BOUNDARY_UNLOCKED=1 sh "$root/scripts/check/boundary.sh" "$ws"; }
 
 fresh
 expect 'boundary: the tree holds it' ok '' boundary
@@ -109,7 +109,6 @@ if [ ! -d "$ws/crates/frontend-headless" ]; then
   mkdir -p "$ws/crates/frontend-headless/src"
   printf '[package]\nname = "kanata-gui-headless"\nversion = "0.0.0"\nedition = "2024"\n' > "$ws/crates/frontend-headless/Cargo.toml"
   : > "$ws/crates/frontend-headless/src/lib.rs"
-  (cd "$ws" && cargo metadata --offline --format-version 1 > /dev/null)
 fi
 mkdir -p "$ws/crates/frontend-headless/tests"
 expect 'boundary: a command no headless step takes' fail 'a frontend calls Session::unheard' boundary
