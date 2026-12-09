@@ -87,6 +87,8 @@ deb() {
   # debhelper's dh_installsysusers would; scripts/package/deps.sh makes systemd-sysusers a dependency
   sysusers=$(cd "$1" && find usr/lib/sysusers.d -name '*.conf' 2>/dev/null | sort | xargs -r -n 1 basename)
   if [ -n "$sysusers" ]; then
+    # why: the postinst's own variables, written as they are
+    # shellcheck disable=SC2016
     {
       printf '#!/bin/sh\nset -e\nif [ "$1" = configure ]; then\n'
       for f in $sysusers; do printf '  systemd-sysusers ${DPKG_ROOT:+--root="$DPKG_ROOT"} %s\n' "$f"; done

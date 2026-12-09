@@ -107,9 +107,11 @@ n=0
 while IFS= read -r line || [ -n "$line" ]; do
   n=$((n + 1))
   case $line in '' | '#'*) continue ;; esac
-  # why: the four fields are split on purpose; none holds a space
+  # why: the four fields are split on purpose (none holds a space), with globbing off
+  set -f
   # shellcheck disable=SC2086
-  set -f; set -- $line; set +f
+  set -- $line
+  set +f
   [ $# = 4 ] || { echo "$manifest:$n: four fields wanted (<package> <mode> <installed path> <source>): $line" >&2; exit 1; }
   case $1 in
     frontend) [ -n "$FRONTEND" ] || continue; root=$dest/$PACKAGE ;;
