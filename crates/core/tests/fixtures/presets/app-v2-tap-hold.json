@@ -1,0 +1,27 @@
+{
+  "schema": 2,
+  "layout": "iso",
+  "layers": [
+    {
+      "id": 0,
+      "name": "base",
+      "keys": {
+        "36": {
+          "type": "tap_hold",
+          "variant": "tap_hold_release",
+          "tap": 30,
+          "hold": { "type": "layer", "layer": 1 },
+          "hold_timeout": 300
+        },
+        "37": {
+          "type": "tap_hold",
+          "variant": "tap_hold",
+          "tap": 31,
+          "hold": { "type": "modifier", "modifier": "left_ctrl" }
+        }
+      }
+    },
+    { "id": 1, "name": "nav", "keys": {} }
+  ],
+  "tap_hold": { "tap_timeout": 150, "hold_timeout": 250 }
+}

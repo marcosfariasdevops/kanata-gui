@@ -100,6 +100,7 @@ impl World {
                 answer: Duration::from_secs(1),
             },
             last_reload: last_reload.map(str::to_owned),
+            previous_generated: true,
         };
         let addr = self.tcp.addr;
         apply(
@@ -400,14 +401,30 @@ fn a_changed_device_option_is_a_restart() {
     let generated = kbd::generate(&edited()).unwrap();
     let active = Path::new("/state/active.kbd");
     let with_option = generated.replace("(defcfg", "(defcfg\n  linux-dev (/dev/input/x)");
-    let reload = |new: &str| reload_is_enough(Some(&generated), new, None, active);
+    let reload = |new: &str| reload_is_enough(Some(&generated), true, new, None, active);
     assert!(reload(&generated));
     assert!(!reload(&with_option));
     // an option reload does apply is not one
     assert!(reload(
         &generated.replace("(defcfg", "(defcfg\n  log-layer-changes no")
     ));
-    assert!(!reload_is_enough(None, &generated, None, active));
+    assert!(!reload_is_enough(None, true, &generated, None, active));
+    // generated, but the text it holds has no defcfg block of the app's
+    assert!(!reload_is_enough(
+        Some("(defsrc a)\n(deflayer x a)\n"),
+        true,
+        &generated,
+        None,
+        active
+    ));
+    // text that merely holds the app's defcfg block is not the app's own
+    assert!(!reload_is_enough(
+        Some(&generated),
+        false,
+        &generated,
+        None,
+        active
+    ));
 }
 
 #[test]
@@ -423,4 +440,56 @@ fn a_unit_that_does_not_start_is_reverted_at_once() {
     assert_eq!(w.active(), "old");
     assert_eq!(revert::read(&w.state_dir()).unwrap(), None);
     assert_eq!(w.systemd.timer(REVERT_TIMER), None);
+}
+
+#[test]
+fn the_config_a_kanata_was_started_with_is_read_from_its_command_line() {
+    let of = |args: &[&str]| config_of_cmdline(args.join("\0").as_bytes());
+    let mine = RunningConfig::File(PathBuf::from("/state/active.kbd"));
+    assert_eq!(
+        of(&[
+            "/usr/bin/kanata",
+            "--cfg",
+            "/state/active.kbd",
+            "--port",
+            "127.0.0.1:5"
+        ]),
+        mine
+    );
+    assert_eq!(of(&["kanata", "-c", "/state/active.kbd"]), mine);
+    assert_eq!(of(&["kanata", "-c/state/active.kbd"]), mine);
+    assert_eq!(of(&["kanata", "-c=/state/active.kbd"]), mine);
+    assert_eq!(of(&["kanata", "--cfg=/state/active.kbd"]), mine);
+    // the first config is the one kanata starts on
+    assert_eq!(
+        of(&["kanata", "-c", "/a.kbd", "/b.kbd"]),
+        RunningConfig::File("/a.kbd".into())
+    );
+    // no config named: kanata runs its default one, which is not ours
+    assert_eq!(of(&["kanata", "--port", "5"]), RunningConfig::Default);
+    assert_eq!(of(&["kanata", "--cfg"]), RunningConfig::Default);
+    assert_eq!(config_of_cmdline(b""), RunningConfig::Default);
+    // the program name is not an argument
+    assert_eq!(of(&["--cfg", "/x.kbd"]), RunningConfig::Default);
+}
+
+#[test]
+fn the_running_config_is_read_from_the_process_table() {
+    let dir = TempDir::new();
+    let proc = dir.path().join("proc");
+    fs::create_dir_all(proc.join("42")).unwrap();
+    fs::write(
+        proc.join("42/cmdline"),
+        b"kanata\0--cfg\0/home/u/mine.kbd\0",
+    )
+    .unwrap();
+    assert_eq!(
+        running_config(&proc, 42),
+        RunningConfig::File(PathBuf::from("/home/u/mine.kbd"))
+    );
+    fs::create_dir_all(proc.join("44")).unwrap();
+    fs::write(proc.join("44/cmdline"), b"kanata\0--port\0\x35\0").unwrap();
+    assert_eq!(running_config(&proc, 44), RunningConfig::Default);
+    // a process that cannot be read says nothing
+    assert_eq!(running_config(&proc, 43), RunningConfig::Unknown);
 }

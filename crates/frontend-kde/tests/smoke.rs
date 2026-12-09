@@ -299,9 +299,8 @@ impl Window {
         );
     }
 
-    /// Opens the key edit panel with the keyboard alone: Tab until a key of the keyboard view has the focus, then Enter;
-    /// then chooses the action `kind` (the panel's name of it) and sets it.
-    fn edit_key(&mut self, kind: &str) {
+    /// Opens the key edit panel with the keyboard alone: Tab until a key of the keyboard view has the focus, then Enter.
+    fn open_panel(&mut self) {
         const KEY_TAB: i32 = 0x0100_0001;
         const KEY_RETURN: i32 = 0x0100_0004;
         for _ in 0..200 {
@@ -316,8 +315,33 @@ impl Window {
         self.settle();
         assert!(self.app.shown("keyEditDialog"), "Enter opens no panel");
         self.named("the key edit panel");
+    }
+
+    /// Opens the panel, chooses the action `kind` (the panel's name of it) and sets it.
+    fn edit_key(&mut self, kind: &str) {
+        self.open_panel();
         self.press(&format!("keyKind{kind}"));
         self.press("keyEditApply");
+        self.wait_closed();
+    }
+
+    /// Opens the panel on a tap-hold (#33), whose fields are all named for a screen reader, and leaves it with Esc: with
+    /// no tap key picked there is nothing to apply.
+    fn look_at_tap_hold(&mut self) {
+        const KEY_ESCAPE: i32 = 0x0100_0000;
+        self.open_panel();
+        self.press("keyKindTapHold");
+        self.named("the tap-hold panel");
+        assert!(
+            !self.app.trigger("keyEditApply"),
+            "a tap-hold with no tap key can be applied"
+        );
+        assert!(self.app.press_key(KEY_ESCAPE));
+        self.wait_closed();
+    }
+
+    /// Runs the window until the panel is closed.
+    fn wait_closed(&self) {
         // the panel closes after its exit transition
         let end = Instant::now() + WAIT;
         while self.app.shown("keyEditDialog") {
@@ -340,6 +364,7 @@ impl Window {
 /// then discarded; reset again and left unapplied, which the Quit question then names.
 fn changes(window: &mut Window) {
     // the caps preset that ran is an app preset, so its keys can be changed
+    window.look_at_tap_hold();
     window.edit_key("Disable");
     window.until("the unapplied change", |e| {
         matches!(e, Event::Changes(c) if c.offers_apply()).then_some(())
@@ -412,6 +437,29 @@ fn presets_page(window: &mut Window) {
     window.until("the active preset shown again", |e| {
         matches!(e, Event::Presets(l) if l.selected() == Some(active.as_str())).then_some(())
     });
+    // a preset imported from a file, then the same file again, whose name is taken: the page asks for another
+    let stem = format!("kanata-gui-smoke-import-{}", std::process::id());
+    let file = std::env::temp_dir().join(format!("{stem}.json"));
+    std::fs::write(
+        &file,
+        kanata_gui_core::transfer::to_json(&Preset::new(LayoutId::Ansi)).unwrap(),
+    )
+    .unwrap();
+    let again = file.clone();
+    window.app.session(|session| session.import_preset(again));
+    window.until("the imported preset", |e| {
+        matches!(e, Event::PresetImported(name) if *name == stem).then_some(())
+    });
+    window.until("the imported preset listed", |e| {
+        matches!(e, Event::Presets(l) if l.get(&stem).is_some()).then_some(())
+    });
+    let again = file.clone();
+    window.app.session(|session| session.import_preset(again));
+    window.until("the name clash", |e| {
+        matches!(e, Event::ImportClash(c) if c.suggested == format!("{stem} 2")).then_some(())
+    });
+    window.named("the presets page with an imported preset and the name question");
+    std::fs::remove_file(&file).unwrap();
     window.press("keyboard");
 }
 

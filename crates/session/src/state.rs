@@ -619,6 +619,27 @@ pub struct SelectNote {
     pub name: String,
 }
 
+/// The name an imported file would take is another preset's (#30).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ImportClash {
+    /// The file.
+    pub path: PathBuf,
+    /// The name that is taken.
+    pub name: String,
+    /// The first free name from it, to offer.
+    pub suggested: String,
+}
+
+impl ImportClash {
+    /// What the question says.
+    #[must_use]
+    pub fn message(&self) -> Message {
+        Message::ImportClashQuestion {
+            name: self.name.clone(),
+        }
+    }
+}
+
 impl SelectNote {
     /// What the question says.
     #[must_use]
@@ -748,6 +769,16 @@ pub enum Event {
     ConfirmSelect(SelectNote),
     /// A change of the preset list was refused, and nothing changed.
     PresetRefused(PresetRefusal),
+    /// A file was imported as the preset of this name ([`crate::Session::import_preset`]); [`Event::Presets`] follows.
+    PresetImported(String),
+    /// The name of the file to import is another preset's: ask for another and answer with
+    /// [`crate::Session::import_preset_as`].
+    ImportClash(ImportClash),
+    /// The preset was written to this file ([`crate::Session::export_preset`]).
+    PresetExported {
+        name: String,
+        path: PathBuf,
+    },
     /// The diagnostic report ([`kanata_gui_core::diagnostics`]), asked for by [`crate::Session::diagnostics`]: finished text
     /// the frontend puts on the clipboard.
     Diagnostics(String),

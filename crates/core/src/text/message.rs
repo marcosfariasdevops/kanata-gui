@@ -109,6 +109,35 @@ pub enum Message {
         name: String,
     },
     PresetsLocked,
+    ImportPreset,
+    ExportPreset,
+    ImportTitle,
+    ExportTitle,
+    FilterPresetFile,
+    FilterKbdFile,
+    ImportClashTitle,
+    ImportClashQuestion {
+        name: String,
+    },
+    ImportButton,
+    PresetImported {
+        name: String,
+    },
+    PresetExported {
+        name: String,
+        path: String,
+    },
+    ImportTooBig,
+    ImportTooNew {
+        found: String,
+    },
+    ImportInvalid {
+        reason: String,
+    },
+    ExportKind {
+        name: String,
+    },
+    ExportInStore,
     /// The page of the presets while the store has none.
     PresetsEmpty,
     /// The button that shows the journal's last lines of a failed unit.
@@ -454,6 +483,11 @@ pub enum Message {
     ActionLayerSwitch {
         layer: String,
     },
+    /// The action of a key that is one key when tapped and another thing when held: both already in words.
+    ActionTapHold {
+        tap: String,
+        hold: String,
+    },
     /// What a screen reader says of a remapped key: the key and its action, both already in words.
     KeyRemapped {
         key: String,
@@ -529,6 +563,22 @@ pub enum Message {
     ResetBase,
     /// What the reset does on another layer.
     ResetLayer,
+    /// The kind of action that taps one key and holds a modifier or a layer (#33), and the words of its fields.
+    KindTapHold,
+    LabelVariant,
+    VariantTapHold,
+    VariantTapHoldPress,
+    VariantTapHoldRelease,
+    LabelTapKey,
+    LabelHold,
+    HoldModifier,
+    HoldLayer,
+    LabelHoldModifier,
+    LabelTapTimeout,
+    LabelHoldTimeout,
+    ResetTimings,
+    /// A tap-hold's hold timeout is 0, which kanata does not take (#33).
+    HoldTimeoutZero,
 }
 
 /// A key that types no text, by what its cap says: the left and right keys of a pair share a cap, and a modifier held
@@ -696,6 +746,14 @@ impl Message {
             Self::SelectTitle,
             Self::SelectDiscard,
             Self::PresetsEmpty,
+            Self::ImportPreset,
+            Self::ExportPreset,
+            Self::ImportTitle,
+            Self::ExportTitle,
+            Self::FilterPresetFile,
+            Self::FilterKbdFile,
+            Self::ImportClashTitle,
+            Self::ImportButton,
             Self::Start,
             Self::Restart,
             Self::Stop,
@@ -946,6 +1004,76 @@ impl Message {
             Self::PresetsLocked => tr(
                 "@info:status why the list of presets cannot change now",
                 "Keep or revert the last changes first.",
+            ),
+            Self::ImportPreset => tr(
+                "@action:button choose a file to make a preset of",
+                "_Import…",
+            ),
+            Self::ExportPreset => tr(
+                "@action:button write the preset to a file",
+                "E_xport…",
+            ),
+            Self::ImportTitle => tr(
+                "@title:window the dialog that picks the file to import",
+                "Import preset",
+            ),
+            Self::ExportTitle => tr(
+                "@title:window the dialog that picks where a preset is written",
+                "Export preset",
+            ),
+            Self::FilterPresetFile => tr(
+                "@item file filter of the import and export dialogs: a preset",
+                "Preset (*.json)",
+            ),
+            Self::FilterKbdFile => tr(
+                "@item file filter of the export dialog: kanata's config",
+                "kanata config (*.kbd)",
+            ),
+            Self::ImportClashTitle => tr(
+                "@title:window the name of an imported preset is already used",
+                "Name already used",
+            ),
+            Self::ImportClashQuestion { name } => tr(
+                "@info an imported preset has another's name; {name} is that name",
+                "A preset named {name} already exists. Choose another name:",
+            )
+            .with("name", name),
+            Self::ImportButton => tr(
+                "@action:button import the preset under the name typed",
+                "_Import",
+            ),
+            Self::PresetImported { name } => tr(
+                "@info:status a preset was imported; {name} is its name",
+                "Imported {name}.",
+            )
+            .with("name", name),
+            Self::PresetExported { name, path } => tr(
+                "@info:status preset exported; {name} is its name, {path} the file",
+                "Exported {name} to {path}.",
+            )
+            .with("name", name).with("path", path),
+            Self::ImportTooBig => tr(
+                "@info:status why a file was not imported",
+                "The file is too large to be a preset.",
+            ),
+            Self::ImportTooNew { found } => tr(
+                "@info:status why a file was not imported; {found} is its format",
+                "A newer app made this preset (format {found}); it cannot be imported.",
+            )
+            .with("found", found),
+            Self::ImportInvalid { reason } => tr(
+                "@info:status why a file was not imported; {reason} says why",
+                "The file is not a preset this app can read: {reason}",
+            )
+            .with("reason", reason),
+            Self::ExportKind { name } => tr(
+                "@info:status why a preset was not exported; {name} is its name",
+                "{name} is a text preset: it exports only as a .kbd file.",
+            )
+            .with("name", name),
+            Self::ExportInStore => tr(
+                "@info:status why a preset was not exported",
+                "Choose a place outside the presets folder.",
             ),
             Self::PresetsEmpty => tr(
                 "@info the page of the presets while there is none; New preset is the page's button",
@@ -1398,6 +1526,12 @@ impl Message {
                 "To layer {layer}",
             )
             .with("layer", layer),
+            Self::ActionTapHold { tap, hold } => tr(
+                "@item the action of a key: {tap} when tapped, {hold} when held",
+                "{tap} on tap, {hold} on hold",
+            )
+            .with("tap", tap)
+            .with("hold", hold),
             Self::KeyRemapped { key, action } => tr(
                 "@info what a screen reader says of a remapped key; {key} is the key, {action} its action",
                 "{key}, remapped to {action}",
@@ -1479,6 +1613,20 @@ impl Message {
                 "@info what the reset does on a layer other than the base layer",
                 "The key does what it does on the base layer.",
             ),
+            Self::KindTapHold => tr("@item:inlistbox an action: a key when tapped, another when held", "Tap and hold"),
+            Self::LabelVariant => tr("@label:listbox how a tap-hold decides between its tap and its hold", "Decides by"),
+            Self::VariantTapHold => tr("@item:inlistbox a tap-hold variant: it decides by time alone", "Time alone"),
+            Self::VariantTapHoldPress => tr("@item:inlistbox a tap-hold variant: decides on another key's press", "When another key is pressed"),
+            Self::VariantTapHoldRelease => tr("@item:inlistbox a tap-hold variant: decides on another key's release", "When another key is released"),
+            Self::LabelTapKey => tr("@label the key a tap-hold sends when tapped", "Tap key"),
+            Self::LabelHold => tr("@label:listbox what a tap-hold does when held", "Hold"),
+            Self::HoldModifier => tr("@item:inlistbox what a tap-hold does when held: a modifier", "A modifier"),
+            Self::HoldLayer => tr("@item:inlistbox what a tap-hold does when held: a layer", "A layer"),
+            Self::LabelHoldModifier => tr("@label:listbox the modifier a tap-hold holds", "Modifier"),
+            Self::LabelTapTimeout => tr("@label the tap-hold timeout that repeats a tap, in ms", "Tap repeat timeout (ms)"),
+            Self::LabelHoldTimeout => tr("@label the time after which a tap-hold is a hold, in ms", "Hold timeout (ms)"),
+            Self::ResetTimings => tr("@action:button give the tap-hold the preset's timings", "Use the preset's timings"),
+            Self::HoldTimeoutZero => tr("@info:status why a start failed: a hold timeout is 0", "A tap-hold needs a hold timeout of at least 1 ms."),
             Self::KeyboardTextPreset => tr(
                 "@info the active preset is a config written as text",
                 "The active preset is a config written as text, so the keyboard shows no actions.",

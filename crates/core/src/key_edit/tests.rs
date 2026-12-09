@@ -1,7 +1,7 @@
 use super::*;
 use crate::keyboard::{KeyboardView, Mappings};
 use crate::layout::{Layout, LayoutId};
-use crate::preset::Preset;
+use crate::preset::{Preset, TapHoldTimings, TapHoldVariant};
 use crate::xkb::{Labels, Names};
 
 fn labels() -> Labels {
@@ -41,6 +41,22 @@ fn every_action(nav: LayerId) -> Vec<Action> {
         Action::NoOp,
         Action::LayerWhileHeld { layer: nav },
         Action::LayerSwitch { layer: nav },
+        Action::TapHold {
+            variant: TapHoldVariant::TapHoldPress,
+            tap: KEY_B,
+            hold: Hold::Modifier {
+                modifier: Modifier::RightShift,
+            },
+            tap_timeout: Some(150),
+            hold_timeout: None,
+        },
+        Action::TapHold {
+            variant: TapHoldVariant::TapHoldRelease,
+            tap: KEY_B,
+            hold: Hold::Layer { layer: nav },
+            tap_timeout: None,
+            hold_timeout: Some(300),
+        },
         Action::Passthrough,
     ]
 }
@@ -95,7 +111,13 @@ fn layer_actions_are_offered_only_with_another_layer() {
     let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
     assert_eq!(
         panel.editor.kinds,
-        [Kind::Key, Kind::KeyWithMods, Kind::Disable, Kind::Reset]
+        [
+            Kind::Key,
+            Kind::KeyWithMods,
+            Kind::TapHold,
+            Kind::Disable,
+            Kind::Reset
+        ]
     );
     panel.set_kind(Kind::LayerSwitch);
     assert_eq!(panel.choice.kind, Kind::Reset);
@@ -106,7 +128,7 @@ fn layer_actions_are_offered_only_with_another_layer() {
             .editor
             .kinds
             .len(),
-        6
+        7
     );
 }
 
@@ -204,4 +226,83 @@ fn no_panel_without_an_app_preset() {
     assert!(text.editor.is_none());
     assert!(Panel::open(&text, KEY_A).is_none());
     assert_eq!(Panel::modifier_names().len(), MODIFIERS.len());
+}
+
+#[test]
+fn a_tap_hold_needs_a_tap_key_and_what_it_holds() {
+    let (p, nav) = preset();
+    let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    panel.set_kind(Kind::TapHold);
+    assert_eq!(panel.action(), None, "no tap key yet");
+    assert!(panel.pick(KEY_B));
+    // the first modifier, with the variant of kanata's plain tap-hold and the preset's timings
+    assert_eq!(
+        panel.action(),
+        Some(Action::TapHold {
+            variant: TapHoldVariant::TapHold,
+            tap: KEY_B,
+            hold: Hold::Modifier {
+                modifier: Modifier::LeftCtrl
+            },
+            tap_timeout: None,
+            hold_timeout: None,
+        })
+    );
+    assert!(!panel.wants_layer());
+    panel.set_variant(TapHoldVariant::TapHoldRelease);
+    panel.set_hold_modifier(Modifier::RightAlt);
+    panel.set_tap_timeout(Some(0));
+    panel.set_hold_timeout(Some(0));
+    assert_eq!(panel.hold_timeout(), 1, "kanata takes no hold timeout of 0");
+    assert_eq!(panel.tap_timeout(), 0);
+    // a hold of a layer points at the first other layer
+    panel.set_hold(HoldChoice::Layer);
+    assert!(panel.wants_layer());
+    assert_eq!(
+        panel.action(),
+        Some(Action::TapHold {
+            variant: TapHoldVariant::TapHoldRelease,
+            tap: KEY_B,
+            hold: Hold::Layer { layer: nav },
+            tap_timeout: Some(0),
+            hold_timeout: Some(1),
+        })
+    );
+    // the timings go back to the preset's
+    panel.set_tap_timeout(None);
+    panel.set_hold_timeout(None);
+    assert_eq!(
+        (panel.tap_timeout(), panel.hold_timeout()),
+        (200, 200),
+        "the defaults of a preset that sets none"
+    );
+    // the edit of an existing tap-hold opens on it
+    let mut p = p;
+    let action = panel.action().unwrap();
+    p.layers[0].keys.insert(KEY_A, action.clone());
+    let opened = Panel::open(&view(&p, None), KEY_A).unwrap();
+    assert_eq!(opened.choice.kind, Kind::TapHold);
+    assert_eq!(opened.action(), Some(action));
+}
+
+#[test]
+fn a_tap_hold_cannot_hold_a_layer_there_is_none_to_point_at() {
+    let p = Preset::new(LayoutId::Ansi);
+    let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    assert_eq!(panel.editor.holds, [HoldChoice::Modifier]);
+    panel.set_kind(Kind::TapHold);
+    panel.set_hold(HoldChoice::Layer);
+    assert_eq!(panel.choice.hold, HoldChoice::Modifier);
+    assert!(!panel.wants_layer());
+}
+
+#[test]
+fn the_panel_shows_the_timings_of_the_preset() {
+    let mut p = Preset::new(LayoutId::Ansi);
+    p.tap_hold = TapHoldTimings {
+        tap_timeout: 120,
+        hold_timeout: 180,
+    };
+    let panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    assert_eq!((panel.tap_timeout(), panel.hold_timeout()), (120, 180));
 }

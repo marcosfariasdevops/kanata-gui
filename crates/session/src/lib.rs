@@ -30,6 +30,7 @@ mod state;
 mod tests;
 mod thread;
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Sender, channel};
@@ -55,9 +56,9 @@ pub use layout::{
 };
 pub use parts::{Connect, Dirs, Parts, version};
 pub use state::{
-    Access, Answered, ApplyError, Changes, Checks, Data, Event, KanataState, KanataWords, Link,
-    Notice, Offer, Order, QuitNote, Refused, SelectNote, Severity, StartError, StopError, Undone,
-    Unit,
+    Access, Answered, ApplyError, Changes, Checks, Data, Event, ImportClash, KanataState,
+    KanataWords, Link, Notice, Offer, Order, QuitNote, Refused, SelectNote, Severity, StartError,
+    StopError, Undone, Unit,
 };
 use thread::Input;
 
@@ -314,6 +315,26 @@ impl Session {
     /// [`Event::Presets`] or [`Event::PresetRefused`].
     pub fn delete_preset(&self, name: String) {
         self.send(Input::DeletePreset(name));
+    }
+
+    /// Make a preset of the JSON file at `path` (#30), named after the file. The file is checked (a size limit, the format
+    /// and its schema, a layout the app has): refused with [`Event::PresetRefused`] when it is not a preset. When another
+    /// preset has the file's name nothing is saved and [`Event::ImportClash`] asks for another name. Ends with
+    /// [`Event::PresetImported`] and [`Event::Presets`].
+    pub fn import_preset(&self, path: PathBuf) {
+        self.send(Input::ImportPreset(path, None));
+    }
+
+    /// Import the file as the preset `name`, which no other preset has: the answer to [`Event::ImportClash`].
+    pub fn import_preset_as(&self, path: PathBuf, name: String) {
+        self.send(Input::ImportPreset(path, Some(name)));
+    }
+
+    /// Write the stored preset `name` to `path`: the destination's extension tells the format, `.kbd` the config kanata
+    /// reads (an app preset's generated one, a text preset's own text), anything else JSON, which a text preset has not.
+    /// Ends with [`Event::PresetExported`] or [`Event::PresetRefused`].
+    pub fn export_preset(&self, name: String, path: PathBuf) {
+        self.send(Input::ExportPreset(name, path));
     }
 
     /// The user closed the window.

@@ -191,9 +191,19 @@ impl Fail {
 /// sets `schema`), or the reason it cannot.
 pub type Step = fn(Value) -> Result<Value, String>;
 
-/// The steps from schema N to N+1, at index N-1. Empty while `SCHEMA` is 1. Changing the model
-/// in a way an old reader cannot read bumps `SCHEMA` and appends a step here, in the same change.
-const STEPS: &[Step] = &[];
+/// The steps from schema N to N+1, at index N-1. Changing the model in a way an old reader cannot read bumps `SCHEMA`
+/// and appends a step here, in the same change.
+const STEPS: &[Step] = &[v1_to_v2];
+
+/// Schema 2 added the tap-hold action and the tap-hold timings (#33), which a document of schema 1 does not have and
+/// needs nothing for: the bump only makes an older app call a file with a tap-hold too new.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "a migration step returns a result"
+)]
+fn v1_to_v2(v: Value) -> Result<Value, String> {
+    Ok(v)
+}
 
 /// Unicode format (Cf) characters, as of Unicode 16, by hand: the standard library has no
 /// category lookup and the project takes no new crates.
@@ -334,6 +344,12 @@ impl Store {
 
     fn presets(&self) -> PathBuf {
         self.root.join("presets")
+    }
+
+    /// The directory the preset files are in.
+    #[must_use]
+    pub fn presets_dir(&self) -> PathBuf {
+        self.presets()
     }
 
     fn path(&self, name: &str, kind: Kind) -> PathBuf {
@@ -929,7 +945,7 @@ mod tests {
         let s = open(&d);
         let name = "é".repeat(100);
         s.save(&name, &sample()).unwrap();
-        s.guard_existing(&name, 2, false).unwrap(); // writes the longest, the .json.bak
+        s.guard_existing(&name, 3, false).unwrap(); // a file of an older schema: writes the longest, the .json.bak
         let bak = s.presets().join(format!("{name}.json.bak"));
         assert!(bak.exists());
         assert_eq!(s.load(&name).unwrap(), Loaded::App(sample()));
@@ -1061,6 +1077,48 @@ mod tests {
         assert_eq!(STEPS.len() + 1, SCHEMA as usize);
     }
 
+    /// A preset of schema 1 (before the tap-hold) migrates to the current schema with everything it had, and one of
+    /// schema 2 with tap-holds reads as it is; a schema this app does not know is too new, never invalid.
+    #[test]
+    fn real_presets_of_each_schema_read_and_a_newer_one_is_too_new() {
+        let v1 = parse_app(
+            "v1",
+            include_bytes!("../tests/fixtures/presets/app-v1.json"),
+        )
+        .unwrap();
+        assert_eq!(v1.schema, SCHEMA);
+        assert_eq!(v1.layers[0].keys[&30], Action::Key { code: 31 });
+        assert_eq!(v1.layers[1].keys[&36], Action::NoOp);
+        assert_eq!(v1.tap_hold, crate::preset::TapHoldTimings::default());
+
+        let v2 = parse_app(
+            "v2",
+            include_bytes!("../tests/fixtures/presets/app-v2-tap-hold.json"),
+        )
+        .unwrap();
+        assert_eq!(v2.schema, SCHEMA);
+        assert!(matches!(
+            v2.layers[0].keys[&36],
+            Action::TapHold {
+                hold_timeout: Some(300),
+                ..
+            }
+        ));
+        assert_eq!(v2.tap_hold.hold_timeout, 250);
+        // what the app writes is what it reads
+        assert_eq!(
+            parse_app("again", serde_json::to_string(&v2).unwrap().as_bytes()).unwrap(),
+            v2
+        );
+
+        let newer = include_str!("../tests/fixtures/presets/app-v2-tap-hold.json")
+            .replace("\"schema\": 2", "\"schema\": 3");
+        assert!(matches!(
+            parse_app("v3", newer.as_bytes()),
+            Err(Error::TooNew { found: 3, .. })
+        ));
+    }
+
     #[test]
     fn load_and_save_through_a_migration_keep_one_backup() {
         let d = TempDir::new();
@@ -1093,8 +1151,10 @@ mod tests {
         assert_eq!(s.load_with("m", steps, 2).unwrap(), Loaded::App(again));
 
         // a preset at the wrong schema is refused
+        let mut old = sample();
+        old.schema = 1;
         assert!(matches!(
-            s.save_with("m", &sample(), 2, false),
+            s.save_with("m", &old, 2, false),
             Err(Error::Invalid { .. })
         ));
     }

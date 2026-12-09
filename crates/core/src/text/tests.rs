@@ -62,6 +62,19 @@ fn the_presets() -> Vec<Message> {
         Message::PresetDeleteLast,
         Message::PresetUnusable { name: s("work") },
         Message::PresetsLocked,
+        Message::ImportClashQuestion { name: s("work") },
+        Message::PresetImported { name: s("work") },
+        Message::PresetExported {
+            name: s("work"),
+            path: s("/home/u/work.json"),
+        },
+        Message::ImportTooBig,
+        Message::ImportTooNew { found: s("99") },
+        Message::ImportInvalid {
+            reason: s("expected value"),
+        },
+        Message::ExportKind { name: s("work") },
+        Message::ExportInStore,
     ]
 }
 
@@ -493,4 +506,15 @@ fn the_check_script_and_the_role_agree_on_which_tags_take_a_mnemonic() {
             "{tag}"
         );
     }
+}
+
+#[test]
+fn a_tap_hold_says_its_tap_and_its_hold() {
+    assert_eq!(
+        english(&Message::ActionTapHold {
+            tap: "A".to_owned(),
+            hold: "Ctrl".to_owned(),
+        }),
+        "A on tap, Ctrl on hold"
+    );
 }

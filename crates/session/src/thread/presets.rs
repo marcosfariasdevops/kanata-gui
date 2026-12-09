@@ -1,14 +1,16 @@
 //! The preset list (#23): showing another preset than the active one, and making, copying, renaming and deleting
 //! presets. The rules are core's ([`kanata_gui_core::presets`]); this runs them on the store and keeps the marks.
 
+use std::path::Path;
+
 use kanata_gui_core::log;
-use kanata_gui_core::presets::{self, List, Refusal};
+use kanata_gui_core::presets::{self, Imported, List, Refusal};
 use kanata_gui_core::service::Systemd;
 use kanata_gui_core::store::Store;
 use kanata_gui_core::text::{self, Message};
 
 use super::{Input, Runner};
-use crate::state::{Event, SelectNote};
+use crate::state::{Event, ImportClash, SelectNote};
 
 impl<S, E> Runner<S, E>
 where
@@ -23,6 +25,8 @@ where
             Input::DuplicatePreset(name) => self.duplicate(&name),
             Input::RenamePreset(from, to) => self.rename(&from, to),
             Input::DeletePreset(name) => self.delete(&name),
+            Input::ImportPreset(path, name) => self.import(&path, name.as_deref()),
+            Input::ExportPreset(name, path) => self.export(&name, &path),
             _ => Ok(()),
         };
         if let Err(refusal) = result {
@@ -147,6 +151,38 @@ where
             edits.rename(to);
         }
         self.read_preset();
+        Ok(())
+    }
+
+    /// Makes a preset of the file; a name another preset has is asked about, not taken.
+    fn import(&mut self, path: &Path, name: Option<&str>) -> Result<(), Refusal> {
+        let fallback = text::show(&Message::PresetNewName).text;
+        let done =
+            self.on_store(|store, list| presets::import(store, list, path, name, &fallback))?;
+        match done {
+            Imported::Done(name) => {
+                log::info(&format!("imported {} as the preset {name}", path.display()));
+                (self.emit)(Event::PresetImported(name));
+            }
+            Imported::Clash { name, suggested } => (self.emit)(Event::ImportClash(ImportClash {
+                path: path.to_owned(),
+                name,
+                suggested,
+            })),
+        }
+        Ok(())
+    }
+
+    /// Writes the stored preset to the file; the list does not change.
+    fn export(&mut self, name: &str, path: &Path) -> Result<(), Refusal> {
+        let store =
+            Store::open(&self.parts.dirs.config).map_err(|e| Refusal::Store(e.to_string()))?;
+        presets::export(&store, name, path)?;
+        log::info(&format!("exported the preset {name} to {}", path.display()));
+        (self.emit)(Event::PresetExported {
+            name: name.to_owned(),
+            path: path.to_owned(),
+        });
         Ok(())
     }
 

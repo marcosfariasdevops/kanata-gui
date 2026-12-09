@@ -16,6 +16,7 @@ gettext-rs = { version = "0.9", features = ["gettext-system"] }
 xkbcommon = { version = "0.9", default-features = false }
 # why: the setup helper's path, verbs and exit codes (ADR 0014), defined once where the helper is; the crate has no dependencies
 kanata-gui-setup = { path = "../setup" }
+libc.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
