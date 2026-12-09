@@ -490,6 +490,10 @@ pub enum Message {
         tap: String,
         hold: String,
     },
+    /// The action of a key that taps a list of keys and waits: the number of its steps.
+    ActionMacro {
+        count: u32,
+    },
     /// The action of a key that gives the next key press a modifier or a layer (#34): what it gives, already in words.
     ActionOneShot {
         effect: String,
@@ -603,6 +607,27 @@ pub enum Message {
     TimingsTitle,
     TimingsIntro,
     NoPresetSettings,
+    /// The kind of action that taps a list of keys and delays (#35), and the words of its editor.
+    KindMacro,
+    LabelMacroSteps,
+    MacroNoSteps,
+    /// A step that waits `ms` milliseconds.
+    MacroDelayStep {
+        ms: u16,
+    },
+    MacroAddKey,
+    MacroAddDelay,
+    LabelMacroDelay,
+    MacroMoveUp,
+    MacroMoveDown,
+    MacroChangeStep,
+    MacroRemoveStep,
+    /// What a macro is limited to: `steps` at most, a delay of 1 to `delay` ms; also why a start failed with a macro
+    /// outside them.
+    MacroLimits {
+        steps: u32,
+        delay: u16,
+    },
     /// The kind of action that applies a modifier or a layer to the next key press only (#34), and the words of its fields.
     KindOneShot,
     LabelOneShotEffect,
@@ -1564,6 +1589,12 @@ impl Message {
             )
             .with("tap", tap)
             .with("hold", hold),
+            Self::ActionMacro { count } => trn(
+                "@item the action of a key: a macro; {count} is its steps",
+                "Macro of {count} step",
+                "Macro of {count} steps",
+                *count,
+            ),
             Self::ActionOneShot { effect } => tr(
                 "@item the action of a key: {effect} for the next key",
                 "{effect} on the next key",
@@ -1679,6 +1710,23 @@ impl Message {
             Self::TimingsTitle => tr("@title:group the tap-hold timings of the preset", "Tap-hold timings"),
             Self::TimingsIntro => tr("@info what the tap-hold timings of the preset are for", "Each tap-hold uses these unless it has timings of its own."),
             Self::NoPresetSettings => tr("@info:status why the page of a preset's settings is empty", "A config written as text has no settings here."),
+            Self::KindMacro => tr("@item:inlistbox an action: a sequence of keys and delays", "Macro"),
+            Self::LabelMacroSteps => tr("@label the steps of a macro", "Steps"),
+            Self::MacroNoSteps => tr("@info a macro with no step yet", "No steps yet"),
+            Self::MacroDelayStep { ms } => tr("@item a macro step that waits; {ms} is in milliseconds", "Wait {ms} ms").with("ms", ms),
+            Self::MacroAddKey => tr("@action:button add the output key to the macro as a step", "Add the key as a step"),
+            Self::MacroAddDelay => tr("@action:button add the delay to the macro as a step", "Add the delay as a step"),
+            Self::LabelMacroDelay => tr("@label the wait of a macro step, in ms", "Delay (ms)"),
+            Self::MacroMoveUp => tr("@action:button move a macro step earlier", "Move up"),
+            Self::MacroMoveDown => tr("@action:button move a macro step later", "Move down"),
+            Self::MacroChangeStep => tr("@action:button put the key or delay set above in a step", "Change"),
+            Self::MacroRemoveStep => tr("@action:button take a step out of the macro", "Remove"),
+            Self::MacroLimits { steps, delay } => tr(
+                "@info macro limits; {steps} and {delay} are numbers",
+                "A macro has 1 to {steps} steps; a delay is 1 to {delay} ms.",
+            )
+            .with("steps", steps)
+            .with("delay", delay),
             Self::KindOneShot => tr("@item:inlistbox an action: for the next key press only", "Next key only"),
             Self::LabelOneShotEffect => tr("@label:listbox what a one-shot gives the next key", "Next key gets"),
             Self::LabelOneShotTimeout => tr("@label the time a one-shot waits for the next key, in ms", "Waits for next key (ms)"),

@@ -158,9 +158,21 @@ fn the_extension_is_added_unless_it_is_there() {
     assert_eq!(ext("/x/a.json", true), PathBuf::from("/x/a.json.kbd"));
 }
 
-/// A file of schema 2 (with tap-holds) imports as it is, and one of schema 1, written before them, migrates.
+/// A file of schema 4 (with a macro) imports as it is, and older ones (tap-holds, schema 2) and 1, written before it,
+/// migrate.
 #[test]
-fn a_file_of_schema_2_with_tap_holds_imports_and_one_of_schema_1_migrates() {
+fn a_file_of_schema_4_with_a_macro_imports_and_older_ones_migrate() {
+    let v4 = parse(include_bytes!(
+        "../../tests/fixtures/presets/app-v4-macro.json"
+    ))
+    .unwrap();
+    assert!(
+        v4.layers[0]
+            .keys
+            .values()
+            .any(|action| matches!(action, Action::Macro { .. }))
+    );
+    assert_eq!(parse(&to_json(&v4).unwrap()).unwrap(), v4);
     let v2 = parse(include_bytes!(
         "../../tests/fixtures/presets/app-v2-tap-hold.json"
     ))
