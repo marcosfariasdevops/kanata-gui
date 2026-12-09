@@ -16,6 +16,13 @@
 # - anywhere else, a string literal that reads like words: a word of two letters or more, a space, another word. Keys,
 #   icon names, separators and markup ("emblem-success", " · ", "<span>") have no such run and pass.
 # There is no allowlist for the QML: a word a frontend shows is a message in the text module.
+#
+# The Blueprint files of the GNOME frontend (ADR 0031: they hold no words; the Rust sets each label from the shared code's messages)
+# fail, line by line, a comment left out, on:
+# - a translation call: _("..."), C_("...", "...");
+# - a string literal in a user-visible property (bprops below), the empty string aside;
+# - anywhere else, a string literal that reads like words, as in the QML. Widget names, icon names, action names, style classes and
+#   breakpoint conditions have no such run and pass.
 # Prints one line per miss and exits 1 if there is any. Run it in the dev box: sh scripts/dev/box sh scripts/check/i18n.sh
 set -eu
 cd "$(dirname "$0")/../.."
@@ -74,6 +81,35 @@ find crates -name '*.qml' -not -path '*/target/*' | LC_ALL=C sort | while IFS= r
         }
     ' "$file"
 done > "$misses"
+
+# why: the properties of GTK and libadwaita widgets that show text; bprops goes in through the environment as props does
+bprops='label|title|subtitle|description|text|tooltip-text|tooltip-markup|placeholder-text|heading|body|button-label|label-markup|secondary-text|primary-text|title-markup|subtitle-markup|summary|accessible-label|website-label|comments|application-name|developer-name|translator-credits|copyright|release-notes'
+find crates -name '*.blp' -not -path '*/target/*' | LC_ALL=C sort | while IFS= read -r file; do
+    PROPS="$bprops" awk '
+        /^[ \t]*\/\// { next }
+        {
+            code = $0
+            sub(/[ \t]+\/\/.*$/, "", code)
+            if (code ~ /(^|[^A-Za-z0-9_])C?_[ \t]*\(/) {
+                print FILENAME ":" FNR ": a translation call in Blueprint; the words are a message of the shared code: " $0
+                next
+            }
+            if (code ~ "(^|[ \t{;])(" ENVIRON["PROPS"] ")[ \t]*:[ \t]*\"[^\"]") {
+                print FILENAME ":" FNR ": a string in a user-visible property; set a message of the shared code from the Rust: " $0
+                next
+            }
+            line = code
+            while (match(line, /"([^"\\]|\\.)*"|\x27([^\x27\\]|\\.)*\x27/)) {
+                s = substr(line, RSTART + 1, RLENGTH - 2)
+                line = substr(line, RSTART + RLENGTH)
+                if (s ~ /[A-Za-z][a-z]+[ \t]+[A-Za-z][a-z]*/) {
+                    print FILENAME ":" FNR ": a string that reads like words; show a message of the shared code: " $0
+                    next
+                }
+            }
+        }
+    ' "$file"
+done >> "$misses"
 
 # Rust text: a string literal outside crates/core/src/text that starts with a capital, has three words or more and is
 # not in a log, panic, assert or Display line (nor the macro call such a line opens) reads like words for the user, which
