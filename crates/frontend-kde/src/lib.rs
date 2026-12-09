@@ -17,6 +17,7 @@ mod kanata;
 mod keyboard;
 mod platform;
 mod text;
+mod undo;
 mod words;
 
 /// The KDE frontend's app id: its desktop file, metainfo and icon (ADR 0009).

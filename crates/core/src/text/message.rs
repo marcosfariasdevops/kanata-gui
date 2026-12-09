@@ -201,6 +201,9 @@ pub enum Message {
     SetupOnHost {
         commands: String,
     },
+    SetupRemovalOnHost {
+        commands: String,
+    },
     // The keyboard access (ADR 0014): what the setup asks for, and how a run of the helper ended.
     /// The account is not in the groups: what the setup does, said plainly.
     AccessNeeded,
@@ -208,6 +211,20 @@ pub enum Message {
     AccessNeedsRelogin,
     SetupAdded,
     SetupRemoved,
+    // Undoing the setup (#63): the page, its question and what each step did.
+    PageSetup,
+    GoSetup,
+    UndoButton,
+    UndoTitle,
+    UndoQuestion,
+    UndoConfirm,
+    UndoDeleteData,
+    UndoUnitRemoved,
+    UndoDataKept,
+    UndoDataDeleted,
+    UndoDataFailed {
+        detail: String,
+    },
     SetupDismissed,
     SetupNotAuthorized,
     SetupNotInstalled,
@@ -462,8 +479,15 @@ impl Message {
             Self::ShowJournal,
             Self::PageKeyboard,
             Self::PageAbout,
+            Self::PageSetup,
             Self::GoKeyboard,
             Self::GoAbout,
+            Self::GoSetup,
+            Self::UndoButton,
+            Self::UndoTitle,
+            Self::UndoQuestion,
+            Self::UndoConfirm,
+            Self::UndoDeleteData,
             Self::Quit,
             Self::CopyDiagnostics,
             Self::DiagnosticsCopied,
@@ -764,6 +788,29 @@ impl Message {
                 "@info:status the setup added the user to the groups",
                 "Your account is in the input and uinput groups now. Log out and back in, then start kanata",
             ),
+            Self::PageSetup => tr("@title the page that undoes the keyboard access", "Setup"),
+            Self::GoSetup => tr("@action:inmenu go to the page that undoes the keyboard access", "_Setup"),
+            Self::UndoButton => tr("@action:button open the question before undoing the setup", "_Undo the setup…"),
+            Self::UndoTitle => tr("@title:window the question before undoing the setup", "Undo the setup?"),
+            Self::UndoQuestion => tr(
+                "@info what undoing the setup does, in the question before it",
+                "This stops kanata and removes its service from your account, then takes your account out of the input and uinput groups, which asks for an administrator's password. The groups apply until you log out, so log out and back in afterwards. The program files, the udev rule and the uinput group belong to the package kanata-gui-common, and uninstalling it removes them. Your presets and settings are kept unless you choose to delete them.",
+            ),
+            Self::UndoConfirm => tr("@action:button confirm undoing the setup", "_Undo the setup"),
+            Self::UndoDeleteData => tr("@option:check also delete the user's presets and settings when undoing the setup", "Also delete my presets and settings"),
+            Self::UndoUnitRemoved => tr("@info:status the setup's undo removed kanata's service", "kanata's service is removed from your account"),
+            Self::UndoDataKept => tr("@info:status the setup's undo kept the presets and settings", "Your presets and settings are kept"),
+            Self::UndoDataDeleted => tr("@info:status the setup's undo deleted the presets and settings", "Your presets and settings are deleted"),
+            Self::UndoDataFailed { detail } => tr(
+                "@info:status deleting the presets and settings failed; {detail} is the system's reason, in English",
+                "Your presets and settings could not be deleted: {detail}",
+            )
+            .with("detail", detail),
+            Self::SetupRemovalOnHost { commands } => tr(
+                "@info:status a Flatpak cannot take the keyboard access back; {commands} are shell commands, one per line",
+                "A Flatpak cannot take the keyboard access back. Run these commands on the host, then log out and back in:\n{commands}",
+            )
+            .with("commands", commands),
             Self::SetupRemoved => tr(
                 "@info:status the setup took the user out of the groups",
                 "Your account is out of the input and uinput groups. This session keeps them until you log out",

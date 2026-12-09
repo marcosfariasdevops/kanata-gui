@@ -339,6 +339,58 @@ impl Access {
     }
 }
 
+/// What happened to the user's presets and settings when the setup was undone.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Data {
+    /// They stay, as the user chose.
+    Kept,
+    Deleted,
+    /// They could not all be deleted; the system's reason.
+    Failed(String),
+}
+
+/// How undoing the setup ended, step by step ([ADR 0014](../../../docs/adr/0014-privileged-setup.md)): every step runs
+/// whatever the one before it did, and each says how it ended.
+#[derive(Clone, Debug)]
+pub struct Undone {
+    /// Our unit stopped, disabled and deleted.
+    pub unit: Result<(), Arc<ServiceError>>,
+    pub data: Data,
+    /// The helper's run that took the user out of the groups, or in a Flatpak the commands for the host.
+    pub access: Outcome,
+}
+
+impl Undone {
+    /// Whether every step did what it was asked: the commands of a Flatpak are for the user to run, so they count.
+    #[must_use]
+    pub fn worked(&self) -> bool {
+        self.unit.is_ok()
+            && !matches!(self.data, Data::Failed(_))
+            && matches!(
+                self.access,
+                Outcome::Done(Verb::Remove) | Outcome::OnHostRemoval(_)
+            )
+    }
+
+    /// What the user reads, a line for each step.
+    #[must_use]
+    pub fn messages(&self) -> Vec<Message> {
+        vec![
+            self.unit
+                .as_ref()
+                .map_or_else(|e| e.message(), |()| Message::UndoUnitRemoved),
+            match &self.data {
+                Data::Kept => Message::UndoDataKept,
+                Data::Deleted => Message::UndoDataDeleted,
+                Data::Failed(detail) => Message::UndoDataFailed {
+                    detail: detail.clone(),
+                },
+            },
+            self.access.message(),
+        ]
+    }
+}
+
 /// The first-run checks (#15): what kanata needs before it can remap the keyboard, each a typed value the page draws.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Checks {
@@ -544,6 +596,8 @@ pub enum Event {
         verb: Verb,
         outcome: Outcome,
     },
+    /// Undoing the setup ended, after the [`Event::Access`] that follows it ([`crate::Session::undo_setup`]).
+    Undone(Undone),
     /// What the keyboard view shows: once at start-up, after the layout, and when the layout's labels, kanata's layer or
     /// the settings change it, or a start ran another preset; the active preset is read at those times. Sent only when it
     /// differs from the one before.

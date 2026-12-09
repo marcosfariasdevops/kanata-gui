@@ -318,6 +318,17 @@ impl Systemd for FakeSystemd {
             return Err(SystemdError("Failed to reload daemon".into()));
         }
         if let (Scope::User, Some(dir)) = (scope, inner.unit_dir.clone()) {
+            // a unit loaded from a file whose file is gone is unloaded, as systemd does at a reload
+            let gone: Vec<String> = inner
+                .loaded_text
+                .keys()
+                .filter(|name| !dir.join(name).exists())
+                .cloned()
+                .collect();
+            for name in gone {
+                inner.loaded_text.remove(&name);
+                inner.units.remove(&(Scope::User, name));
+            }
             for entry in fs::read_dir(dir)
                 .map_err(|e| SystemdError(e.to_string()))?
                 .flatten()

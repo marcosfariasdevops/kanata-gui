@@ -1,5 +1,7 @@
 //! The session thread and the threads it starts.
 
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,7 +32,8 @@ use kanata_gui_core::xkb::Names;
 use crate::layout::{Found, Layout, Source};
 use crate::parts::{Find, Parts};
 use crate::state::{
-    Access, Checks, Event, KanataState, Link, Notice, Order, QuitNote, StartError, StopError, Unit,
+    Access, Checks, Data, Event, KanataState, Link, Notice, Order, QuitNote, StartError, StopError,
+    Undone, Unit,
 };
 
 /// What the search for the kanata program found, in words for the diagnostic report.
@@ -67,6 +70,10 @@ pub(crate) enum Input {
     Raise(Option<String>),
     /// Run the setup helper with this verb.
     Setup(Verb),
+    /// Undo the setup: the unit, the data when asked, and the groups.
+    Undo {
+        delete_data: bool,
+    },
     /// Assemble the diagnostic report.
     Diagnostics,
     /// Run the first-run checks again.
@@ -87,6 +94,8 @@ pub(crate) enum Input {
     Stopped(Result<(), StopError>),
     /// A run of the setup helper ended.
     SetupEnded(Verb, Outcome),
+    /// Undoing the setup ended.
+    UndoEnded(Undone),
     /// An event of the link with this generation.
     Link(u64, tcp::Event),
     /// The link with this generation closed its events.
@@ -648,6 +657,8 @@ where
             Input::Raise(token) => (self.emit)(Event::Window(Order::Raise(token))),
             Input::QuitConfirmed => (self.emit)(Event::Window(Order::Quit { code: 0 })),
             Input::Setup(verb) => self.set_up(verb),
+            Input::Undo { delete_data } => self.undo(delete_data),
+            Input::UndoEnded(undone) => self.undone(undone),
             Input::Diagnostics => (self.emit)(Event::Diagnostics(self.diagnostics())),
             Input::CheckAgain => {
                 self.stop_failed = None;
@@ -663,14 +674,7 @@ where
             }),
             Input::StopOther(unit) => self.stop_other(unit),
             Input::Looked(generation, found) => self.looked(generation, found),
-            Input::OtherStopped(unit, result) => {
-                self.stopping = false;
-                self.stop_failed = result.err().map(|e| Message::CheckStopFailed {
-                    unit,
-                    detail: e.to_string(),
-                });
-                self.look_again();
-            }
+            Input::OtherStopped(unit, result) => self.other_stopped(unit, result),
             Input::SetupEnded(verb, outcome) => {
                 self.access.busy = false;
                 self.read_access();
@@ -753,7 +757,10 @@ where
             return;
         }
         if let UinputSetup::HostCommands(commands) = &self.access.setup {
-            let outcome = Outcome::OnHost(commands.clone());
+            let outcome = match (verb, self.parts.sandbox.uinput_removal_on_host()) {
+                (Verb::Remove, Some(removal)) => Outcome::OnHostRemoval(removal),
+                _ => Outcome::OnHost(commands.clone()),
+            };
             (self.emit)(Event::SetupEnded { verb, outcome });
             return;
         }
@@ -768,6 +775,76 @@ where
             )),
         };
         thread::spawn(move || answer.send(Input::SetupEnded(verb, setup(verb))));
+    }
+
+    /// Takes the end of the stop of another kanata's unit: why it failed, if it did, and the checks run again.
+    fn other_stopped(&mut self, unit: String, result: Result<(), SystemdError>) {
+        self.stopping = false;
+        self.stop_failed = result.err().map(|e| Message::CheckStopFailed {
+            unit,
+            detail: e.to_string(),
+        });
+        self.look_again();
+    }
+
+    /// Takes the end of an undo: what it left is read again, and the frontend is told.
+    fn undone(&mut self, undone: Undone) {
+        self.state.busy = false;
+        self.access.busy = false;
+        self.poll();
+        self.publish();
+        if undone.data == Data::Deleted {
+            // why: reading the store would make its directory again
+            self.preset = None;
+            self.keyboard_stale = true;
+        } else {
+            self.read_preset();
+        }
+        self.publish_keyboard();
+        self.read_access();
+        (self.emit)(Event::Undone(undone));
+    }
+
+    /// Undoes the setup on its own thread: the unit, then the presets and settings when asked, then the groups, whose
+    /// helper waits for the user's password. Each step runs whatever the one before it did.
+    fn undo(&mut self, delete_data: bool) {
+        if self.access.busy || self.state.busy {
+            return;
+        }
+        self.access.busy = true;
+        self.state.busy = true;
+        self.journal_stale = true;
+        self.drop_link();
+        self.publish();
+        (self.emit)(Event::Access(self.access.clone()));
+        let service = self.service();
+        let setup = self.parts.setup.clone();
+        let on_host = self.parts.sandbox.uinput_removal_on_host();
+        let dirs = [
+            Some(self.parts.dirs.config.clone()),
+            Some(self.parts.dirs.state.clone()),
+            self.parts.dirs.window.clone(),
+        ];
+        let answer = Answer {
+            input: self.input.clone(),
+            fallback: Some(Input::UndoEnded(Undone {
+                unit: Err(Arc::new(ServiceError::Io(io::Error::other(
+                    "the undo's thread ended without an answer",
+                )))),
+                data: Data::Kept,
+                access: Outcome::Failed("the undo's thread ended without an answer".to_owned()),
+            })),
+        };
+        thread::spawn(move || {
+            let unit = service.uninstall().map_err(Arc::new);
+            let data = if delete_data {
+                delete_all(dirs.into_iter().flatten())
+            } else {
+                Data::Kept
+            };
+            let access = on_host.map_or_else(|| setup(Verb::Remove), Outcome::OnHostRemoval);
+            answer.send(Input::UndoEnded(Undone { unit, data, access }));
+        });
     }
 
     /// Quits at once when kanata surely does not run, and asks first otherwise.
@@ -978,6 +1055,22 @@ where
             (self.emit)(Event::Kanata(self.state.clone()));
         }
     }
+}
+
+/// Deletes the directories, each with what is in it; one that is not there is already gone. Every one is tried, and the
+/// first failure is reported.
+fn delete_all(dirs: impl Iterator<Item = PathBuf>) -> Data {
+    let mut failed = None;
+    for dir in dirs {
+        match fs::remove_dir_all(&dir) {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => {
+                failed.get_or_insert_with(|| format!("{}: {e}", dir.display()));
+            }
+        }
+    }
+    failed.map_or(Data::Deleted, Data::Failed)
 }
 
 /// Looks for the kanata a start would run (`chosen` is the one the settings name) and for other kanata. Both block: the

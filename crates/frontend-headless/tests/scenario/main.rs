@@ -13,4 +13,5 @@ mod instance;
 mod kanata;
 mod keyboard;
 mod settings;
+mod undo;
 mod window;
