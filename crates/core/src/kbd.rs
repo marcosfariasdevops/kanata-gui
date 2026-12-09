@@ -24,7 +24,10 @@
 use crate::devices;
 use crate::keys;
 use crate::layout::Layout;
-use crate::preset::{Action, Hold, LayerId, MacroStep, Preset, SCHEMA, macro_fits};
+use crate::preset::{
+    Action, CAPS_WORD_TIMEOUT, Hold, LayerId, MacroStep, Preset, SCHEMA, TAP_DANCE_TIMEOUT,
+    dance_fits, macro_fits,
+};
 use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 
@@ -108,6 +111,11 @@ pub enum GenerateError {
     InvalidMacro { layer: LayerId, code: u16 },
     /// A one-shot's timeout is 0, its own or the preset's (#34).
     InvalidOneShotTimeout { layer: LayerId, code: u16 },
+    /// A tap-dance has fewer than [`crate::preset::TAP_DANCE_MIN_STEPS`] steps, more than
+    /// [`crate::preset::TAP_DANCE_MAX_STEPS`], a delay among them, or a timeout of 0 (#71).
+    InvalidTapDance { layer: LayerId, code: u16 },
+    /// A caps-word's timeout is 0 (#71).
+    InvalidCapsWordTimeout { layer: LayerId, code: u16 },
 }
 
 impl fmt::Display for GenerateError {
@@ -152,6 +160,16 @@ impl fmt::Display for GenerateError {
                 "the one-shot on key {code} of layer {} has a timeout of 0",
                 layer.0
             ),
+            GenerateError::InvalidTapDance { layer, code } => write!(
+                f,
+                "the tap-dance on key {code} of layer {} has too few or too many steps, a delay, or a timeout of 0",
+                layer.0
+            ),
+            GenerateError::InvalidCapsWordTimeout { layer, code } => write!(
+                f,
+                "the caps-word on key {code} of layer {} has a timeout of 0",
+                layer.0
+            ),
         }
     }
 }
@@ -167,6 +185,10 @@ impl GenerateError {
                 GenerateError::InvalidOneShotTimeout { layer, code }
             }
             GenerateError::InvalidMacro { .. } => GenerateError::InvalidMacro { layer, code },
+            GenerateError::InvalidTapDance { .. } => GenerateError::InvalidTapDance { layer, code },
+            GenerateError::InvalidCapsWordTimeout { .. } => {
+                GenerateError::InvalidCapsWordTimeout { layer, code }
+            }
             other => other,
         }
     }
@@ -326,6 +348,10 @@ pub fn generate_on(preset: &Preset, layout: &Layout) -> Result<String, GenerateE
         preset.processes_unmapped_keys(),
         &preset.excluded_devices,
     )?);
+    if preset.needs_hands() {
+        out.push('\n');
+        out.push_str(&defhands(layout));
+    }
     out.push_str("\n(defsrc\n");
     out.push_str(&block(&columns[0]));
     out.push_str(")\n");
@@ -370,11 +396,13 @@ fn action_text(
             hold,
             tap_timeout,
             hold_timeout,
+            prior_idle,
         } => {
             let hold = match hold {
                 Hold::Modifier { modifier } => modifier.key_name().to_owned(),
                 Hold::Layer { layer: id } => format!("(layer-while-held {})", layer(id)?),
             };
+            let tap_timeout = tap_timeout.unwrap_or(timings.tap_timeout);
             let hold_timeout = hold_timeout.unwrap_or(timings.hold_timeout);
             if hold_timeout == 0 {
                 // the caller says where
@@ -383,12 +411,72 @@ fn action_text(
                     code: *tap,
                 });
             }
-            format!(
-                "({} {} {hold_timeout} {} {hold})",
-                variant.kanata_name(),
-                tap_timeout.unwrap_or(timings.tap_timeout),
-                key(*tap)?,
-            )
+            let idle =
+                prior_idle.map_or_else(String::new, |ms| format!(" (require-prior-idle {ms})"));
+            if variant.needs_hands() {
+                // the opposite-hand variants take the hold timeout as their one number and the tap repeat as an option
+                // (kanata's default for it is 0, as when it is left out)
+                let repress = if tap_timeout == 0 {
+                    String::new()
+                } else {
+                    format!(" (tap-repress-timeout {tap_timeout})")
+                };
+                format!(
+                    "({} {hold_timeout} {} {hold}{repress}{idle})",
+                    variant.kanata_name(),
+                    key(*tap)?,
+                )
+            } else {
+                format!(
+                    "({} {tap_timeout} {hold_timeout} {} {hold}{idle})",
+                    variant.kanata_name(),
+                    key(*tap)?,
+                )
+            }
+        }
+        Action::TapDance { steps, timeout } => {
+            let timeout = timeout.unwrap_or(TAP_DANCE_TIMEOUT);
+            if timeout == 0 || !dance_fits(steps) {
+                // the caller says where
+                return Err(GenerateError::InvalidTapDance {
+                    layer: LayerId(0),
+                    code: 0,
+                });
+            }
+            let mut words = Vec::with_capacity(steps.len());
+            for step in steps {
+                words.push(match step {
+                    MacroStep::Key { code } => key(*code)?.to_owned(),
+                    MacroStep::KeyWithMods { mods, code } => {
+                        let prefix: String = mods.iter().map(|m| m.prefix()).collect();
+                        format!("{prefix}{}", key(*code)?)
+                    }
+                    // `dance_fits` has refused a delay
+                    MacroStep::Delay { .. } => {
+                        return Err(GenerateError::InvalidTapDance {
+                            layer: LayerId(0),
+                            code: 0,
+                        });
+                    }
+                });
+            }
+            format!("(tap-dance {timeout} ({}))", words.join(" "))
+        }
+        Action::CapsWord { toggle, timeout } => {
+            let timeout = timeout.unwrap_or(CAPS_WORD_TIMEOUT);
+            if timeout == 0 {
+                // the caller says where
+                return Err(GenerateError::InvalidCapsWordTimeout {
+                    layer: LayerId(0),
+                    code: 0,
+                });
+            }
+            let name = if *toggle {
+                "caps-word-toggle"
+            } else {
+                "caps-word"
+            };
+            format!("({name} {timeout})")
         }
         Action::OneShot { effect, timeout } => {
             let effect = match effect {
@@ -406,6 +494,53 @@ fn action_text(
             format!("(one-shot-press {timeout} {effect})")
         }
     })
+}
+
+/// The `defhands` of a layout (#68): the keys left of the line between G and H, as touch typing splits them, are the left
+/// hand's, the keys right of it the right hand's. A key across the line (the space bar) belongs to neither, so
+/// kanata ignores it while a tap-hold waits. Without a G and an H on the layout, the line is its middle. Only the layout
+/// decides, so the same layout always gives the same text.
+fn defhands(layout: &Layout) -> String {
+    const KEY_G: u16 = 34;
+    const KEY_H: u16 = 35;
+    let centre = |code: u16| {
+        layout
+            .keys
+            .iter()
+            .find(|key| key.code == code)
+            .map(|key| key.x + key.w / 2.0)
+    };
+    let line = match (centre(KEY_G), centre(KEY_H)) {
+        (Some(g), Some(h)) => f32::midpoint(g, h),
+        _ => {
+            let (low, high) = layout
+                .keys
+                .iter()
+                .fold((f32::MAX, f32::MIN), |(low, high), key| {
+                    (low.min(key.x), high.max(key.x + key.w))
+                });
+            f32::midpoint(low, high)
+        }
+    };
+    // keys that touch the line are the side they sit on, not across it
+    const EPS: f32 = 1e-3;
+    let mut left = Vec::new();
+    let mut right = Vec::new();
+    for key in &layout.keys {
+        let Some(name) = key.kanata_name() else {
+            continue;
+        };
+        if key.x + key.w <= line + EPS {
+            left.push(name);
+        } else if key.x >= line - EPS {
+            right.push(name);
+        }
+    }
+    format!(
+        "(defhands\n  (left {})\n  (right {}))\n",
+        left.join(" "),
+        right.join(" ")
+    )
 }
 
 /// The `macro` action of `steps`: each step by kanata's name, a delay as its milliseconds.
@@ -549,6 +684,7 @@ mod tests {
             hold,
             tap_timeout,
             hold_timeout,
+            prior_idle: None,
         }
     }
 
@@ -704,6 +840,7 @@ mod tests {
                     },
                     tap_timeout: None,
                     hold_timeout: None,
+                    prior_idle: None,
                 },
             )],
         )]);
@@ -811,6 +948,173 @@ mod tests {
         }
         assert!(is_generated(&plain));
         assert!(!is_generated("(defcfg process-unmapped-keys yes)"));
+    }
+
+    fn tap_hold_with_idle(variant: TapHoldVariant, prior_idle: Option<u16>) -> Preset {
+        preset(vec![layer(
+            0,
+            "b",
+            &[(
+                2,
+                Action::TapHold {
+                    variant,
+                    tap: 30,
+                    hold: Hold::Modifier {
+                        modifier: Modifier::LeftShift,
+                    },
+                    tap_timeout: None,
+                    hold_timeout: Some(180),
+                    prior_idle,
+                },
+            )],
+        )])
+    }
+
+    #[test]
+    fn a_prior_idle_is_the_trailing_option_of_every_variant() {
+        for variant in TapHoldVariant::ALL {
+            let text = tap_hold_text(&tap_hold_with_idle(variant, Some(150)));
+            assert!(
+                text.contains(" (require-prior-idle 150))"),
+                "{variant:?}: {text}"
+            );
+            let none = tap_hold_text(&tap_hold_with_idle(variant, None));
+            assert!(!none.contains("require-prior-idle"), "{none}");
+        }
+    }
+
+    #[test]
+    fn an_opposite_hand_takes_its_hold_timeout_first_and_its_tap_repeat_as_an_option() {
+        let text = tap_hold_text(&tap_hold_with_idle(
+            TapHoldVariant::TapHoldOppositeHand,
+            Some(120),
+        ));
+        assert!(
+            text.contains(
+                "(tap-hold-opposite-hand 180 a lsft (tap-repress-timeout 200) (require-prior-idle 120))"
+            ),
+            "{text}"
+        );
+        let mut p = tap_hold_with_idle(TapHoldVariant::TapHoldOppositeHandRelease, None);
+        p.tap_hold.tap_timeout = 0;
+        let text = tap_hold_text(&p);
+        assert!(
+            text.contains("(tap-hold-opposite-hand-release 180 a lsft)"),
+            "{text}"
+        );
+        assert!(text.contains(DEFCFG_PRESS), "{text}");
+    }
+
+    /// Q G H P on one row, the space bar under them across the line between G and H.
+    fn split() -> Layout {
+        let mut space = key(57, 0.5, 1.0);
+        space.w = 2.5;
+        Layout {
+            name: "split".to_owned(),
+            keys: vec![
+                key(16, 0.0, 0.0),
+                key(34, 1.0, 0.0),
+                key(35, 2.0, 0.0),
+                key(25, 3.0, 0.0),
+                space,
+            ],
+        }
+    }
+
+    #[test]
+    fn the_hands_are_written_once_for_an_opposite_hand_from_the_layouts_halves() {
+        let p = tap_hold_with_idle(TapHoldVariant::TapHoldOppositeHand, None);
+        let text = generate_on(&p, &split()).unwrap();
+        assert!(
+            text.contains(&format!(
+                "{DEFCFG_PRESS}\n(defhands\n  (left q g)\n  (right h p))\n\n(defsrc\n"
+            )),
+            "{text}"
+        );
+        assert_eq!(text.matches("(defhands").count(), 1, "{text}");
+        // the same text each time, and none where no key needs it
+        assert_eq!(generate_on(&p, &split()).unwrap(), text);
+        let plain = tap_hold_with_idle(TapHoldVariant::TapHoldRelease, Some(100));
+        assert!(!tap_hold_text(&plain).contains("defhands"));
+    }
+
+    #[test]
+    fn a_layout_without_g_and_h_is_split_in_the_middle() {
+        let p = tap_hold_with_idle(TapHoldVariant::TapHoldOppositeHand, None);
+        let text = generate_on(&p, &tiny()).unwrap();
+        assert!(
+            text.contains("(defhands\n  (left esc a)\n  (right 2))\n"),
+            "{text}"
+        );
+    }
+
+    fn dance(steps: Vec<MacroStep>, timeout: Option<u16>) -> Preset {
+        preset(vec![layer(
+            0,
+            "b",
+            &[(2, Action::TapDance { steps, timeout })],
+        )])
+    }
+
+    #[test]
+    fn a_tap_dance_writes_a_key_for_each_count_of_taps() {
+        let steps = vec![
+            MacroStep::Key { code: 30 },
+            MacroStep::KeyWithMods {
+                mods: [Modifier::LeftCtrl].into(),
+                code: 46,
+            },
+            MacroStep::Key { code: 2 },
+        ];
+        let text = generate_on(&dance(steps.clone(), None), &tiny()).unwrap();
+        assert!(text.contains("(tap-dance 200 (a C-c 1))"), "{text}");
+        let text = generate_on(&dance(steps, Some(350)), &tiny()).unwrap();
+        assert!(text.contains("(tap-dance 350 (a C-c 1))"), "{text}");
+        assert!(text.contains(DEFCFG) && !text.contains(DEFCFG_PRESS));
+    }
+
+    #[test]
+    fn a_tap_dance_outside_its_limits_is_refused_where_it_is() {
+        let key = MacroStep::Key { code: 30 };
+        let refused = GenerateError::InvalidTapDance {
+            layer: LayerId(0),
+            code: 2,
+        };
+        for bad in [
+            dance(vec![key.clone()], None),
+            dance(std::iter::repeat_n(key.clone(), 9).collect(), None),
+            dance(vec![key.clone(), MacroStep::Delay { ms: 5 }], None),
+            dance(vec![key.clone(), key.clone()], Some(0)),
+        ] {
+            assert_eq!(generate_on(&bad, &tiny()).unwrap_err(), refused);
+        }
+    }
+
+    #[test]
+    fn a_caps_word_writes_its_timeout_and_its_toggle() {
+        let with = |toggle, timeout| {
+            generate_on(
+                &preset(vec![layer(
+                    0,
+                    "b",
+                    &[(2, Action::CapsWord { toggle, timeout })],
+                )]),
+                &tiny(),
+            )
+        };
+        assert!(with(false, None).unwrap().contains("(caps-word 2000)"));
+        assert!(
+            with(true, Some(900))
+                .unwrap()
+                .contains("(caps-word-toggle 900)")
+        );
+        assert_eq!(
+            with(false, Some(0)).unwrap_err(),
+            GenerateError::InvalidCapsWordTimeout {
+                layer: LayerId(0),
+                code: 2
+            }
+        );
     }
 
     fn macro_of(steps: Vec<MacroStep>) -> Preset {

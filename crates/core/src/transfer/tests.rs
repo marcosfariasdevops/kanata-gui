@@ -205,6 +205,28 @@ fn a_file_of_schema_3_with_one_shots_imports() {
     assert_eq!(parse(&to_json(&v3).unwrap()).unwrap(), v3);
 }
 
+/// A file of schema 6 with the tap variants imports as it is, and what the app exports reads back.
+#[test]
+fn a_file_of_schema_6_with_tap_dances_and_caps_words_imports() {
+    let v6 = parse(include_bytes!(
+        "../../tests/fixtures/presets/app-v6-tap-variants.json"
+    ))
+    .unwrap();
+    assert!(
+        v6.layers[0]
+            .keys
+            .values()
+            .any(|action| matches!(action, Action::TapDance { .. }))
+    );
+    assert!(
+        v6.layers[0]
+            .keys
+            .values()
+            .any(|action| matches!(action, Action::CapsWord { .. }))
+    );
+    assert_eq!(parse(&to_json(&v6).unwrap()).unwrap(), v6);
+}
+
 #[test]
 fn a_kbd_is_text_unless_it_includes_a_file() {
     let plain = "(defsrc caps)\n(deflayer base esc)\n";
