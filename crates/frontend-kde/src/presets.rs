@@ -226,10 +226,9 @@ impl ffi::PresetsModel {
             2 => QVariant::from(&item.selected),
             3 => QVariant::from(&item.note().map_or_else(QString::default, |m| words(&m))),
             4 => QVariant::from(&list.may_select(name).is_ok()),
-            5 => QVariant::from(&list.may_duplicate(name).is_ok()),
+            5 | 8 => QVariant::from(&list.may_duplicate(name).is_ok()),
             6 => QVariant::from(&list.may_rename(name).is_ok()),
             7 => QVariant::from(&list.may_delete(name).is_ok()),
-            8 => QVariant::from(&list.may_duplicate(name).is_ok()),
             9 => QVariant::from(&(item.kind == Kind::App && list.may_duplicate(name).is_ok())),
             _ => QVariant::default(),
         }
@@ -269,13 +268,13 @@ impl ffi::PresetsModel {
             }
             Event::PresetRefused(refusal) => self.refused(&words(&refusal.message())),
             Event::PresetImported(name) => {
-                self.transferred(&words(&Message::PresetImported { name }))
+                self.transferred(&words(&Message::PresetImported { name }));
             }
             Event::PresetExported { name, path } => {
                 self.transferred(&words(&Message::PresetExported {
                     name,
                     path: path.display().to_string(),
-                }))
+                }));
             }
             Event::ImportClash(clash) => self.import_clash(
                 &QString::from(clash.path.to_string_lossy().as_ref()),
