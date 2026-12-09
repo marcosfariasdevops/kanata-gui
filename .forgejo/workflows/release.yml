@@ -17,7 +17,7 @@ jobs:
     timeout-minutes: 30
     container:
       # why: ci.yml's check job's image (scripts/ci/image.sh --pin keeps the tag in step)
-      image: localhost/kanata-gui-ci-base:962c166288c7
+      image: localhost/kanata-gui-ci-base:eed5e873e6df
     env:
       CARGO_HOME: /ci-cache/cargo-home
       # why: a release does not share the pull requests' target dir, so it does not race a run that holds it. Under another name, as the
@@ -63,7 +63,7 @@ jobs:
     timeout-minutes: 30
     container:
       # why: ci.yml's kde job's image (scripts/ci/image.sh --pin keeps the tag in step)
-      image: localhost/kanata-gui-ci-kde:962c166288c7
+      image: localhost/kanata-gui-ci-kde:eed5e873e6df
     env:
       CARGO_HOME: /ci-cache/cargo-home
       JOB_TARGET_DIR: /ci-cache/target/kanata-gui-release
@@ -98,7 +98,7 @@ jobs:
     timeout-minutes: 15
     container:
       # why: ci.yml's check job's image (scripts/ci/image.sh --pin keeps the tag in step)
-      image: localhost/kanata-gui-ci-base:962c166288c7
+      image: localhost/kanata-gui-ci-base:eed5e873e6df
     env:
       CARGO_HOME: /ci-cache/cargo-home
       SBOM_DIR: /ci-cache/package/${{ github.event.repository.name }}/sbom/dist
