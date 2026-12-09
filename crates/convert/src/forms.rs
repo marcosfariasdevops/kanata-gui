@@ -101,6 +101,9 @@ fn options(pairs: &[SExpr], held: &mut DefcfgOptions, reasons: &mut Vec<Reason>)
             reasons.push(Reason::Option(option.name.clone()));
         }
     }
+    // a refused option is already a reason: kept, the generator's own check would refuse it again in other words
+    held.raw
+        .retain(|option| !reasons.contains(&Reason::Option(option.name.clone())));
 }
 
 /// Sets the field of `held` that has a control of its own for the option `name`, when `value` is one it can hold.
