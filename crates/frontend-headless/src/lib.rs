@@ -8,7 +8,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use kanata_gui_session::{
-    Event, Instance, Job, LayoutId, Order, Parts, Session, Settings, WindowState,
+    Action, Event, Instance, Job, LayoutId, Order, Parts, Session, Settings, WindowState,
 };
 
 /// What the window is, as the orders of the session left it.
@@ -180,6 +180,31 @@ impl Headless {
     /// The window's size, reported before it closes or Quit is chosen.
     pub fn report_window(&self, state: WindowState) {
         self.session.window_state(state);
+    }
+
+    /// The user set what a key of the base layer does.
+    pub fn set_key(&self, code: u16, action: Action) {
+        self.session.set_key(code, action);
+    }
+
+    /// The user chose Apply.
+    pub fn apply_changes(&self) {
+        self.session.apply_changes();
+    }
+
+    /// The user chose Discard.
+    pub fn discard_changes(&self) {
+        self.session.discard_changes();
+    }
+
+    /// The user chose Keep.
+    pub fn keep_changes(&self) {
+        self.session.keep_changes();
+    }
+
+    /// The user chose Revert.
+    pub fn revert_changes(&self) {
+        self.session.revert_changes();
     }
 
     /// The user closed the window.

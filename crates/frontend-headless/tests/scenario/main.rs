@@ -2,6 +2,7 @@
 //! scenario here before a frontend shows it ([docs/testing.md](../../../../docs/testing.md)).
 
 mod access;
+mod changes;
 mod checks;
 mod common;
 mod diagnostics;

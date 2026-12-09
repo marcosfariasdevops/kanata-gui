@@ -258,6 +258,10 @@ where
         if held {
             self.state.busy = false;
         }
+        if matches!(answered, Answered::Kept | Answered::Reverted) {
+            // this answer is the one told, not a revert the countdown would find
+            self.changes.revert_in = None;
+        }
         match &answered {
             Answered::Kept => {
                 if let Some(edits) = &mut self.edits {
