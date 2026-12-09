@@ -83,6 +83,19 @@ deb() {
     echo "Priority: optional"
     echo "Description: $summary"
   } > "$work/root/DEBIAN/control"
+  # why: dpkg has no hook for sysusers.d (rpm and pacman do), so the package creates its entries' groups itself once configured, as
+  # debhelper's dh_installsysusers would; scripts/package/deps.sh makes systemd-sysusers a dependency
+  sysusers=$(cd "$1" && find usr/lib/sysusers.d -name '*.conf' 2>/dev/null | sort | xargs -r -n 1 basename)
+  if [ -n "$sysusers" ]; then
+    # why: the postinst's own variables, written as they are
+    # shellcheck disable=SC2016
+    {
+      printf '#!/bin/sh\nset -e\nif [ "$1" = configure ]; then\n'
+      for f in $sysusers; do printf '  systemd-sysusers ${DPKG_ROOT:+--root="$DPKG_ROOT"} %s\n' "$f"; done
+      printf 'fi\n'
+    } > "$work/root/DEBIAN/postinst"
+    chmod 755 "$work/root/DEBIAN/postinst"
+  fi
   # why: Debian and Ubuntu builds share dist/ and a release's assets, so the file name carries the distro. os-release is read in a shell of
   # its own: its NAME would otherwise shadow package.env's NAME in the subshell
   distro=$(env -i sh -c ". /etc/os-release && echo \"\$ID\$VERSION_ID\"")

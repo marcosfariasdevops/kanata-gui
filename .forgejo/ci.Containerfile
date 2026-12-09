@@ -26,6 +26,10 @@ RUN dnf install -y --setopt=install_weak_deps=False gettext python3 perl-interpr
 # why: the key labels (ADR 0005, #56): core's xkbcommon crate links libxkbcommon through pkg-config and compiles keymaps from
 # xkeyboard-config's data, so the base image, where core is built and tested, has both
 RUN dnf install -y --setopt=install_weak_deps=False libxkbcommon-devel xkeyboard-config && dnf clean all
+# why: the lints of the install layout (scripts/check/install.sh, #58): desktop-file-validate, appstreamcli, and udevadm verify and
+# systemd-sysusers for the udev rule and the sysusers entry of ADR 0014 (systemd-udev brings systemd, which replaces the image's
+# standalone sysusers)
+RUN dnf install -y --setopt=install_weak_deps=False desktop-file-utils appstream systemd-udev && dnf clean all
 
 FROM base AS kde
 # standard:begin rust-kirigami
