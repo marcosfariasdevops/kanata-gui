@@ -65,6 +65,7 @@ fn run(text: &str, layout_id: LayoutId) -> Result<Preset, Refusal> {
         }
     };
     let mut preset = Preset::new(layout_id);
+    preset.defcfg = scan.defcfg;
     settings(&cfg, &mut preset, &mut reasons);
     actions::read(&cfg, &Layout::builtin(layout_id), &mut preset, &mut reasons);
     if let Err(e) = kbd::generate(&preset) {
@@ -89,7 +90,8 @@ fn message_of(report: &miette::Report) -> String {
         .to_owned()
 }
 
-/// The `defcfg` options the model holds: `process-unmapped-keys` and the keyboards to leave alone.
+/// The `defcfg` options read from the compiled config: `process-unmapped-keys` and the keyboards to leave alone (the others
+/// come from the text, `forms`).
 /// (`delegate-to-first-layer` is the generator's own; `actions` reads it for the transparent keys.)
 fn settings(cfg: &Cfg, preset: &mut Preset, reasons: &mut Vec<Reason>) {
     let options = &cfg.options;

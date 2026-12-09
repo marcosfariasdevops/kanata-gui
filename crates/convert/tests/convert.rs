@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use kanata_gui_convert::{Reason, convert};
 use kanata_gui_core::check::{CheckOutcome, check_text};
+use kanata_gui_core::defcfg_options::RawOption;
 use kanata_gui_core::kbd::generate;
 use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::{Action, Hold, LayerId, MacroStep, Modifier, TapHoldVariant};
@@ -257,8 +258,41 @@ fn a_timing_that_is_not_the_default_stays_on_the_key() {
     );
 }
 
+const WITH_OPTIONS: &str = "(defcfg rapid-event-delay 10 allow-hardware-repeat no linux-continue-if-no-devs-found yes sequence-timeout 500)\n(defsrc a s)\n(deflayer base s a)\n";
+
 #[test]
-fn an_option_set_to_kanatas_default_does_not_refuse() {
+fn the_options_the_model_holds_become_the_presets_defcfg() {
+    let preset = convert(WITH_OPTIONS, LayoutId::Iso).unwrap();
+    assert_eq!(preset.defcfg.rapid_event_delay, 10);
+    assert!(preset.defcfg.drop_hardware_repeat);
+    assert!(preset.defcfg.continue_if_no_devs_found);
+    assert_eq!(
+        preset.defcfg.raw,
+        vec![RawOption {
+            name: "sequence-timeout".to_owned(),
+            value: "500".to_owned(),
+        }]
+    );
+    assert!(preset.defcfg.check().is_ok());
+}
+
+#[test]
+fn a_text_with_options_passes_check_and_behaves_the_same_in_the_simulator() {
+    let preset = convert(WITH_OPTIONS, LayoutId::Iso).unwrap();
+    let generated = generate(&preset).unwrap();
+    match check_text(Path::new(KANATA), &generated).unwrap() {
+        CheckOutcome::Valid { .. } => {}
+        other @ CheckOutcome::Invalid { .. } => panic!("{other:?}\n{generated}"),
+    }
+    let script = "d:a t:20 u:a t:20 d:s t:20 u:s t:100";
+    let before = simulate("opts-text", WITH_OPTIONS, script);
+    let after = simulate("opts-app", &generated, script);
+    assert_eq!(before, after, "{generated}");
+    assert!(!before.is_empty());
+}
+
+#[test]
+fn an_option_set_to_kanatas_default_converts() {
     let text = "(defcfg sequence-timeout 1000)\n(defsrc a)\n(deflayer base b)\n";
     assert!(convert(text, LayoutId::Iso).is_ok());
 }
@@ -291,12 +325,18 @@ fn a_form_the_model_lacks_is_refused_by_name() {
 }
 
 #[test]
-fn an_option_set_to_other_than_the_default_is_refused_by_name() {
+fn an_option_the_generator_owns_or_that_is_dangerous_is_refused_by_name() {
     let text =
-        "(defcfg sequence-timeout 500 log-layer-changes no)\n(defsrc a)\n(deflayer base a)\n";
+        "(defcfg danger-enable-cmd yes concurrent-tap-hold yes)\n(defsrc a)\n(deflayer base a)\n";
     let reasons = refused(text);
-    assert!(reasons.contains(&Reason::Option("sequence-timeout".to_owned())));
-    assert!(reasons.contains(&Reason::Option("log-layer-changes".to_owned())));
+    assert!(reasons.contains(&Reason::Option("danger-enable-cmd".to_owned())));
+    assert!(reasons.contains(&Reason::Option("concurrent-tap-hold".to_owned())));
+}
+
+#[test]
+fn a_named_option_with_a_value_the_model_cannot_hold_is_refused() {
+    let text = "(defcfg linux-device-detect-mode sometimes)\n(defsrc a)\n(deflayer base a)\n";
+    assert!(refused(text).contains(&Reason::Option("linux-device-detect-mode".to_owned())));
 }
 
 #[test]
@@ -333,9 +373,9 @@ fn an_action_the_model_lacks_is_refused_with_its_layer_and_key() {
 
 #[test]
 fn every_construct_that_blocks_is_named_not_only_the_first() {
-    let text = "(defcfg sequence-timeout 500)\n(defsrc a s d)\n(deflayer base (tap-dance 200 (a b)) (fork a b (lsft rsft)) d)\n(defoverrides (a) (b))\n";
+    let text = "(defcfg danger-enable-cmd yes)\n(defsrc a s d)\n(deflayer base (tap-dance 200 (a b)) (fork a b (lsft rsft)) d)\n(defoverrides (a) (b))\n";
     let reasons = refused(text);
-    assert!(reasons.contains(&Reason::Option("sequence-timeout".to_owned())));
+    assert!(reasons.contains(&Reason::Option("danger-enable-cmd".to_owned())));
     assert!(reasons.contains(&Reason::Form("defoverrides".to_owned())));
     assert!(action_reason(&reasons, "base", "a").is_some());
     assert!(action_reason(&reasons, "base", "s").is_some());
