@@ -121,7 +121,7 @@ impl Parts<Systemctl> {
             }),
             uinput: Arc::new(system_uinput),
             dirs,
-            // why: the D-Bus sources of ADR 0013 are not written yet (#123), so the labels follow core's fallback
+            // why: the D-Bus sources of ADR 0013 are not written yet (#126), so the labels follow core's fallback
             layout: Arc::new(Chain(Vec::new())),
             default_port: default_port(uid(&proc_status)),
             tick: TICK,
