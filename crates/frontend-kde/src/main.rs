@@ -5,6 +5,7 @@ use cxx_qt_lib_extras::QApplication;
 use kanata_gui_core::about;
 use kanata_gui_core::text::Message;
 
+mod checks;
 mod hub;
 mod identity;
 mod kanata;

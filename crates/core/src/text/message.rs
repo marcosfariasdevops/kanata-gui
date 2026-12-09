@@ -181,7 +181,7 @@ pub enum Message {
     StopAndDisable,
     UseThisLayout,
     CheckAgain,
-    Continue,
+    ChecksContinue,
     CheckKanataReady {
         version: String,
     },
@@ -415,7 +415,7 @@ impl Message {
             Self::StopAndDisable,
             Self::UseThisLayout,
             Self::CheckAgain,
-            Self::Continue,
+            Self::ChecksContinue,
             Self::CheckAccessReady,
             Self::CheckNoOthers,
             Self::CheckLayoutGuessed,
@@ -703,7 +703,7 @@ impl Message {
             ),
             Self::UseThisLayout => tr("@action:button keep the physical layout that was guessed", "_Use this layout"),
             Self::CheckAgain => tr("@action:button run the checks again", "Check _again"),
-            Self::Continue => tr("@action:button go on to the main page; the checks passed", "_Continue"),
+            Self::ChecksContinue => tr("@action:button go on to the main page; the checks passed", "_Continue"),
             Self::CheckKanataReady { version } => tr(
                 "@info:status kanata can run; {version} is its version",
                 "kanata {version} is ready",
