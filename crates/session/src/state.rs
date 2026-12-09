@@ -570,4 +570,7 @@ pub enum Event {
     /// the settings change it, or a start ran another preset; the active preset is read at those times. Sent only when it
     /// differs from the one before.
     Keyboard(Box<KeyboardView>),
+    /// The diagnostic report ([`kanata_gui_core::diagnostics`]), asked for by [`crate::Session::diagnostics`]: finished text
+    /// the frontend puts on the clipboard.
+    Diagnostics(String),
 }

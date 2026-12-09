@@ -98,6 +98,12 @@ Kirigami.ApplicationWindow {
         }
         onShowWindow: root.raiseWindow()
         onFinished: error => header.lastError = error
+        onDiagnosticsReady: report => {
+            clipboard.text = report;
+            clipboard.selectAll();
+            clipboard.copy();
+            root.showPassiveNotification(Words.diagnosticsCopied);
+        }
         onConfirmQuit: note => {
             root.quitText = note;
             root.raiseWindow();
@@ -188,6 +194,12 @@ Kirigami.ApplicationWindow {
                 }
             },
             Kirigami.Action {
+                objectName: "copyDiagnostics"
+                text: Words.copyDiagnostics
+                icon.name: "edit-copy"
+                onTriggered: kanata.copyDiagnostics()
+            },
+            Kirigami.Action {
                 objectName: "quit"
                 text: Words.quit
                 icon.name: "application-exit"
@@ -198,6 +210,13 @@ Kirigami.ApplicationWindow {
                 }
             }
         ]
+    }
+
+    // Qt Quick has no clipboard of its own: a text edit that copies its text is the way to put the report on it
+    TextEdit {
+        id: clipboard
+
+        visible: false
     }
 
     KirigamiDialogs.PromptDialog {

@@ -1,14 +1,13 @@
 //! The smoke test of the KDE frontend: the window's QML, run offscreen on the session's fakes through what a user meets
 //! (kanata not there, the notice of a kanata used in place of the bundled one, the first-run checks with the layout picked
-//! there, every physical layout drawn, kanata
-//! running and stopped, a start that fails and a unit that failed with its journal, the settings page with a port set,
-//! put back and refused, the About page, the Quit question),
-//! logs no warning but the ones on [`KNOWN`]. The logic is the session's and the headless scenario's (docs/testing.md);
-//! this proves that the QML loads and binds.
+//! there, every physical layout drawn, kanata running and stopped, a start that fails and a unit that failed with its
+//! journal, the settings page with a port set, put back and refused, the About page, the Quit question), logs no warning
+//! but the ones on [`KNOWN`], and quits through [`App::exec`] as `main` does, with exit code 0. The logic is the
+//! session's and the headless scenario's (docs/testing.md); this proves that the QML loads and binds.
 //!
-//! It starts itself again as a child with `QT_QPA_PLATFORM=offscreen`, which runs the window on its main thread and
-//! presses the window's actions by their `objectName`; then it reads what Qt logged on the child's stderr, each message
-//! headed by [`MARK`] (`QT_MESSAGE_PATTERN`).
+//! It starts itself again as a child with `QT_QPA_PLATFORM=offscreen` and a desktop's threaded render loop, which runs
+//! the window on its main thread and presses the window's actions by their `objectName`; then it reads what Qt logged on
+//! the child's stderr, each message headed by [`MARK`] (`QT_MESSAGE_PATTERN`).
 
 use std::cell::RefCell;
 use std::io::Read as _;
@@ -115,6 +114,9 @@ fn parent() -> ExitCode {
     let mut child = Command::new(exe)
         .env(CHILD, "1")
         .env("QT_QPA_PLATFORM", "offscreen")
+        // why: the render loop of a desktop session, whose thread outlives an exit that leaves the window alive (#158);
+        // offscreen picks the basic loop, which has none
+        .env("QSG_RENDER_LOOP", "threaded")
         // why: without it Qt logs to the journal, not stderr, when stderr is not a terminal
         .env("QT_FORCE_STDERR_LOGGING", "1")
         .env(
@@ -174,7 +176,12 @@ fn parent() -> ExitCode {
 /// does not start with [`MARK`] goes on the message before it, or is a message of its own (output that is not Qt's).
 fn unexpected(stderr: &str) -> Vec<String> {
     let mut messages: Vec<String> = Vec::new();
-    for line in stderr.lines() {
+    // the app's own log (kanata_gui_core::log) shares stderr: a line of its levels is no message of Qt's
+    let own = ["ERROR ", "WARN ", "INFO ", "DEBUG "];
+    for line in stderr
+        .lines()
+        .filter(|line| !own.iter().any(|level| line.starts_with(level)))
+    {
         match messages.last_mut() {
             Some(last) if !line.starts_with(MARK) => {
                 last.push('\n');
@@ -281,6 +288,30 @@ impl Window {
     }
 }
 
+/// The settings page: a port set and back to the default, then one another program listens on, refused.
+fn settings_page(window: &mut Window) {
+    window.press("settings");
+    let free = TcpListener::bind("127.0.0.1:0")
+        .and_then(|l| l.local_addr())
+        .expect("a free port")
+        .port();
+    window.app.session(|session| session.set_port(Some(free)));
+    window.until("the port set", |e| {
+        matches!(e, Event::Settings(s) if s.port == Some(free)).then_some(())
+    });
+    window.press("useDefaultPort");
+    window.until("the default port", |e| {
+        matches!(e, Event::Settings(s) if s.port.is_none()).then_some(())
+    });
+    let taken = TcpListener::bind("127.0.0.1:0").expect("a port to hold");
+    let port = taken.local_addr().expect("its address").port();
+    window.app.session(|session| session.set_port(Some(port)));
+    window.until("the refusal", |e| {
+        matches!(e, Event::SettingsRefused(_)).then_some(())
+    });
+    drop(taken);
+}
+
 /// The window's run: each step waits for the session's event that the QML then shows.
 fn child() -> ! {
     // a panic on any thread, the session's included, ends the run, so the parent sees it fail
@@ -363,27 +394,15 @@ fn child() -> ! {
     window.state("kanata failed", |s| matches!(s.unit, Unit::Failed { .. }));
     window.press("showJournal");
 
-    // the settings page: a port set and back to the default, then one another program listens on, refused
-    window.press("settings");
-    let free = TcpListener::bind("127.0.0.1:0")
-        .and_then(|l| l.local_addr())
-        .expect("a free port")
-        .port();
-    window.app.session(|session| session.set_port(Some(free)));
-    window.until("the port set", |e| {
-        matches!(e, Event::Settings(s) if s.port == Some(free)).then_some(())
+    // the report of a failed kanata, put on the clipboard
+    window.press("copyDiagnostics");
+    let report = window.until("the diagnostic report", |e| match e {
+        Event::Diagnostics(text) => Some(text.clone()),
+        _ => None,
     });
-    window.press("useDefaultPort");
-    window.until("the default port", |e| {
-        matches!(e, Event::Settings(s) if s.port.is_none()).then_some(())
-    });
-    let taken = TcpListener::bind("127.0.0.1:0").expect("a port to hold");
-    let port = taken.local_addr().expect("its address").port();
-    window.app.session(|session| session.set_port(Some(port)));
-    window.until("the refusal", |e| {
-        matches!(e, Event::SettingsRefused(_)).then_some(())
-    });
-    drop(taken);
+    assert!(report.contains("Unit: Failed"), "{report}");
+
+    settings_page(&mut window);
 
     // the pages of the drawer
     window.press("about");
@@ -398,11 +417,17 @@ fn child() -> ! {
     window.until("the Quit question", |e| {
         matches!(e, Event::Window(Order::ConfirmQuit(_))).then_some(())
     });
-    window.press("quitConfirmed");
-    window.until("the order to quit", |e| {
-        matches!(e, Event::Window(Order::Quit { .. })).then_some(())
-    });
-    // why: the window and the application go before the process ends; exiting with them alive crashes in Qt's teardown
-    drop(window);
-    std::process::exit(0)
+    assert!(
+        window.app.trigger("quitConfirmed"),
+        "the window has no enabled action quitConfirmed"
+    );
+    let Window { app, seen, next } = window;
+    let code = app.exec();
+    assert!(
+        seen.borrow()[next..]
+            .iter()
+            .any(|e| matches!(e, Event::Window(Order::Quit { code: 0 }))),
+        "the event loop ended without the order to quit"
+    );
+    std::process::exit(code)
 }

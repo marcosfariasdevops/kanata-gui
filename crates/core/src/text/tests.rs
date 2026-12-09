@@ -3,10 +3,51 @@
 
 use super::*;
 
+/// The messages of the diagnostic report.
+fn diagnostic() -> Vec<Message> {
+    let s = |text: &str| text.to_owned();
+    vec![
+        Message::DiagTitle,
+        Message::DiagApp {
+            version: s("1.0.0"),
+        },
+        Message::DiagFlatpak,
+        Message::DiagNoSandbox,
+        Message::DiagKanata { state: s("ok") },
+        Message::DiagKanataFound {
+            path: s("/k"),
+            version: s("1.12.0"),
+        },
+        Message::DiagKanataSearching,
+        Message::DiagUnit {
+            state: s("Running"),
+        },
+        Message::DiagFailure { reason: s("exit") },
+        Message::DiagLink { state: s("Lost") },
+        Message::DiagLayer { layer: s("base") },
+        Message::DiagAccess { state: s("ready") },
+        Message::DiagAccessReady,
+        Message::DiagPreset { name: s("main") },
+        Message::DiagNone,
+        Message::DiagDefault,
+        Message::DiagSettings {
+            port: s("5829"),
+            kanata: s("/k"),
+            layout: s("ansi"),
+        },
+        Message::DiagLayoutSource { source: s("KDE") },
+        Message::DiagSourceKde,
+        Message::DiagSourceGnome,
+        Message::DiagSourceSystem,
+        Message::DiagSourceFallback,
+    ]
+}
+
 /// Every message the app has, one of each variant, with values that exercise its placeholders.
 fn every() -> Vec<Message> {
     let s = |text: &str| text.to_owned();
     let mut all = Message::fixed();
+    all.extend(diagnostic());
     all.extend([
         Message::JournalTitle { count: 1 },
         Message::JournalTitle { count: 7 },
