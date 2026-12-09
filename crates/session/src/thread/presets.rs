@@ -137,13 +137,16 @@ where
             .load(&name)
             .map_err(|e| Refusal::Store(e.to_string()))?;
         log::info(&format!("switching from the preset {previous:?} to {name}"));
-        self.switching_from = Some(SwitchFrom(previous.clone()));
+        self.switching_from = Some(SwitchFrom {
+            previous: previous.clone(),
+            keep_at_once: false,
+        });
         self.start_apply(name, loaded, previous);
         Ok(())
     }
 
-    /// Runs `name` as [`Runner::switch`] does, for the tray: only a preset that was kept before, which the user has seen
-    /// work, since nobody answers a countdown there; Keep follows the apply at once ([`Runner::auto_keep`]).
+    /// Runs `name` as `Runner::switch` does, for the tray: only a preset that was kept before, which the user has seen
+    /// work, since nobody answers a countdown there; Keep follows the apply at once (`SwitchFrom::keep_at_once`).
     fn switch_from_tray(&mut self, name: String) -> Result<(), Refusal> {
         let list = self.list();
         let offered = list.active() == Some(name.as_str())
@@ -158,7 +161,9 @@ where
             return Err(Refusal::Unusable(name));
         }
         self.switch(name)?;
-        self.auto_keep = self.switching_from.is_some();
+        if let Some(from) = &mut self.switching_from {
+            from.keep_at_once = true;
+        }
         Ok(())
     }
 

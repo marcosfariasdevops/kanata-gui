@@ -39,11 +39,25 @@ use crate::state::{
     Access, Answered, ApplyError, Changes, Checks, Data, Event, KanataState, Link, Notice, Order,
     QuitNote, Refused, StartError, StopError, Undone, Unit,
 };
-use crate::tray::{Tray, TrayEvent};
+use crate::tray::{Tray, TrayEvent, TraySeam};
 
 mod changes;
 mod live;
 mod presets;
+
+/// Hands the tray's clicks, which come on a channel of the seam's own, to the session thread's inputs; the tray.
+fn forward_tray(seam: TraySeam, input: &Sender<Input>) -> Arc<dyn Tray> {
+    let to = input.clone();
+    let events = seam.events;
+    thread::spawn(move || {
+        while let Ok(event) = events.recv() {
+            if to.send(Input::Tray(event)).is_err() {
+                break;
+            }
+        }
+    });
+    seam.tray
+}
 
 /// kanata pushes its layer on connect, but a reconnect may follow a restart: asks, so the answer is the layer now.
 fn ask_layer_on_connect(link: &BoxedLink, event: &tcp::Event) {
@@ -159,7 +173,11 @@ pub(crate) enum Input {
 }
 
 /// The preset that was active before a switch, which is none when there was none.
-struct SwitchFrom(Option<String>);
+struct SwitchFrom {
+    previous: Option<String>,
+    /// The switch came from the tray: Keep follows the apply at once, so no question is left to the user.
+    keep_at_once: bool,
+}
 
 /// Sends its answer to the session thread, or `fallback` when dropped without one: the thread that holds it
 /// panicked, and the session must not stay busy.
@@ -333,8 +351,6 @@ struct Runner<S, E> {
     /// The tray, when the desktop serves one, and the state it was shown last.
     tray: Option<Arc<dyn Tray>>,
     tray_sent: Option<kanata_gui_core::tray::State>,
-    /// The switch under way came from the tray: Keep follows the apply at once, so no question is left to the user.
-    auto_keep: bool,
 }
 
 pub(crate) fn spawn<S, E>(
@@ -370,19 +386,7 @@ where
         journal_lines: parts.journal_lines,
         tray: None,
     };
-    // why: the tray's clicks come on a channel of the seam's own; this thread hands them to the session thread's inputs
-    let tray = seam.map(|seam| {
-        let events = seam.events;
-        let to = input.clone();
-        thread::spawn(move || {
-            while let Ok(event) = events.recv() {
-                if to.send(Input::Tray(event)).is_err() {
-                    break;
-                }
-            }
-        });
-        seam.tray
-    });
+    let tray = seam.map(|seam| forward_tray(seam, &input));
     thread::spawn(move || {
         let settings = Slot::<Settings>::open(&parts.dirs.config);
         let remembered = Slot::open(&parts.dirs.state);
@@ -446,7 +450,6 @@ where
             after_job: AfterJob::Nothing,
             tray,
             tray_sent: None,
-            auto_keep: false,
             notice: None,
             found: None,
             settings,

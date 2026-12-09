@@ -35,7 +35,7 @@ pub enum TrayEvent {
 /// The status icon of the desktop, which only the owner of the background name shows
 /// ([ADR 0009](../../../docs/adr/0009-frontend-identity.md)).
 pub trait Tray: Send + Sync {
-    /// Whether the item can be seen: this app owns the background name, a StatusNotifierWatcher is on the bus and a host
+    /// Whether the item can be seen: this app owns the background name, a `StatusNotifierWatcher` is on the bus and a host
     /// is registered with it. #26 reads it to decide what closing the window does.
     fn available(&self) -> bool;
 

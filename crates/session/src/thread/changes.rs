@@ -240,6 +240,10 @@ where
         self.state.busy = false;
         self.changes.busy = false;
         let worked = result.is_ok();
+        let at_once = self
+            .switching_from
+            .as_ref()
+            .is_some_and(|from| from.keep_at_once);
         let result = result.map(|(activated, link)| {
             log::info(&format!("applied preset {} on trial", activated.preset));
             self.running_preset = Some(activated.preset.clone());
@@ -269,7 +273,7 @@ where
         self.publish();
         (self.emit)(Event::Applied(result));
         // a switch from the tray has no question to leave to the user: the countdown only guarded the apply
-        if std::mem::take(&mut self.auto_keep) && worked {
+        if at_once && worked {
             self.keep();
         }
     }
@@ -424,7 +428,7 @@ where
             self.running_kind = kind;
         }
         if let Some(previous) = self.switching_from.take() {
-            self.set_active(previous.0);
+            self.set_active(previous.previous);
             self.read_preset();
         }
     }

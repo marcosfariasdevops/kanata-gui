@@ -1,4 +1,4 @@
-//! The tray against a private bus: a fake StatusNotifierWatcher registers the item, and the tests read and click what the
+//! The tray against a private bus: a fake `StatusNotifierWatcher` registers the item, and the tests read and click what the
 //! item and its menu serve ([ADR 0020](../../../../docs/adr/0020-tray-and-desktop-seams.md)). Needs `dbus-daemon`, which the
 //! CI image has.
 
@@ -54,6 +54,7 @@ struct FakeWatcher {
     host: Arc<AtomicBool>,
 }
 
+#[expect(clippy::unused_self, reason = "an interface's property takes `&self`")]
 #[interface(name = "org.kde.StatusNotifierWatcher")]
 impl FakeWatcher {
     fn register_status_notifier_item(&self, service: String) {
@@ -170,6 +171,9 @@ impl Client {
     }
 }
 
+/// What `GetLayout` answers: the revision, then the root's id, properties and children.
+type Layout = (u32, (i32, HashMap<String, OwnedVariant>, Vec<OwnedVariant>));
+
 const ITEM: &str = "/StatusNotifierItem";
 const MENU: &str = "/MenuBar";
 
@@ -180,7 +184,7 @@ fn the_item_registers_with_the_watcher_and_serves_what_is_shown() {
     let (tray, _events) = tray(&bus);
     until("an available tray", || tray.available());
     // nothing is registered before something is shown
-    assert!(desktop.registered().is_empty());
+    assert_eq!(desktop.registered(), Vec::<String>::new());
 
     tray.show(&state());
     until("the registration", || !desktop.registered().is_empty());
@@ -227,10 +231,7 @@ fn the_menu_serves_the_lines_and_a_click_is_an_event() {
     let client = Client::new(&bus);
     let menu = "com.canonical.dbusmenu";
 
-    let (revision, (root, _, children)): (
-        u32,
-        (i32, HashMap<String, OwnedVariant>, Vec<OwnedVariant>),
-    ) = client.call(
+    let (revision, (root, _, children)): Layout = client.call(
         &name,
         MENU,
         menu,
@@ -309,7 +310,7 @@ fn without_a_host_the_tray_is_not_available_until_one_registers() {
     tray.show(&state());
     std::thread::sleep(Duration::from_millis(800));
     assert!(!tray.available());
-    assert!(desktop.registered().is_empty());
+    assert_eq!(desktop.registered(), Vec::<String>::new());
 
     desktop.host.store(true, Ordering::SeqCst);
     until("an available tray", || tray.available());
@@ -346,7 +347,7 @@ fn a_signal_from_a_process_that_is_not_the_watcher_is_ignored() {
     .expect("the signal is sent");
     std::thread::sleep(Duration::from_millis(800));
     assert!(!tray.available());
-    assert!(desktop.registered().is_empty());
+    assert_eq!(desktop.registered(), Vec::<String>::new());
 }
 
 #[test]

@@ -185,9 +185,19 @@ impl Shared {
     }
 }
 
+/// The tooltip's icon name, its pixmaps, its title and its description.
+type ToolTip = (String, Vec<(i32, i32, Vec<u8>)>, String, String);
+
 /// The item the desktop shows.
 struct Item(Arc<Shared>);
 
+// why: the interface macro writes each method as a call on the object, which the desktop's methods and properties
+// have to take as `&self` and, for the arguments they ignore, as names the specification gives
+#[expect(
+    clippy::unused_self,
+    clippy::used_underscore_binding,
+    reason = "the bodies of an interface's methods need no state, and the macro uses the names of the arguments"
+)]
 #[interface(name = "org.kde.StatusNotifierItem")]
 impl Item {
     #[zbus(property)]
@@ -206,8 +216,7 @@ impl Item {
             .inner()
             .shown
             .as_ref()
-            .map(|shown| shown.title.clone())
-            .unwrap_or_default()
+            .map_or_default(|shown| shown.title.clone())
     }
 
     #[zbus(property)]
@@ -246,7 +255,7 @@ impl Item {
     }
 
     #[zbus(property)]
-    fn tool_tip(&self) -> (String, Vec<(i32, i32, Vec<u8>)>, String, String) {
+    fn tool_tip(&self) -> ToolTip {
         let (title, description) = self.0.inner().shown.as_ref().map_or_else(
             || (String::new(), String::new()),
             |shown| (shown.title.clone(), shown.description.clone()),
@@ -283,8 +292,7 @@ impl Item {
             .inner()
             .shown
             .as_ref()
-            .map(|shown| shown.icon.to_owned())
-            .unwrap_or_default()
+            .map_or_default(|shown| shown.icon.to_owned())
     }
 }
 
@@ -331,6 +339,11 @@ struct Menu(Arc<Shared>);
 
 type Layout = (i32, HashMap<String, OwnedVariant>, Vec<OwnedVariant>);
 
+#[expect(
+    clippy::unused_self,
+    clippy::used_underscore_binding,
+    reason = "the bodies of an interface's methods need no state, and the macro uses the names of the arguments"
+)]
 #[interface(name = "com.canonical.dbusmenu")]
 impl Menu {
     #[zbus(property)]
@@ -361,11 +374,7 @@ impl Menu {
     ) -> (u32, Layout) {
         drop(property_names);
         let inner = self.0.inner();
-        let lines: &[Line] = inner
-            .shown
-            .as_ref()
-            .map(|s| s.lines.as_slice())
-            .unwrap_or_default();
+        let lines: &[Line] = inner.shown.as_ref().map_or_default(|s| s.lines.as_slice());
         let layout = if parent_id == 0 {
             let children = if recursion_depth == 0 {
                 Vec::new()
@@ -382,8 +391,7 @@ impl Menu {
             let own = usize::try_from(parent_id)
                 .ok()
                 .and_then(|id| lines.get(id.wrapping_sub(1)))
-                .map(properties)
-                .unwrap_or_default();
+                .map_or_default(properties);
             (parent_id, own, Vec::new())
         };
         (inner.revision, layout)
@@ -612,14 +620,16 @@ async fn follow_desktop(connection: &Connection, shared: &Shared) -> zbus::Resul
                 .await
                 .unwrap_or(false);
         shared.available.store(present, Ordering::Relaxed);
+        let shown = shared.inner().shown.is_some();
         if !present {
             registered = false;
-        } else if !registered && shared.inner().shown.is_some() {
-            if let Some(me) = &me {
-                match watcher.register_status_notifier_item(me).await {
-                    Ok(()) => registered = true,
-                    Err(e) => log::warn(&format!("the tray could not register its item: {e}")),
-                }
+        } else if !registered
+            && shown
+            && let Some(me) = &me
+        {
+            match watcher.register_status_notifier_item(me).await {
+                Ok(()) => registered = true,
+                Err(e) => log::warn(&format!("the tray could not register its item: {e}")),
             }
         }
         // a stream that ended is a bus that went away
