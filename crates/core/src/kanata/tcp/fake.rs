@@ -30,6 +30,7 @@ fixtures!(
     "layer_change_nav",
     "layer_names",
     "current_layer_name",
+    "current_layer_info",
     "config_file_reload",
     "error",
     "hello_ok",
@@ -45,6 +46,7 @@ fixtures!(
     "client_hello",
     "client_request_layer_names",
     "client_request_current_layer_name",
+    "client_request_current_layer_info",
     "client_change_layer",
     "client_reload",
 );

@@ -48,6 +48,22 @@ fn the_presets() -> Vec<Message> {
     let s = |text: &str| text.to_owned();
     vec![
         Message::PresetNewName,
+        Message::TextPresetNewName,
+        Message::TextEditorTitle { name: s("work") },
+        Message::TextSaved { name: s("work") },
+        Message::TextDanger {
+            words: s("danger-enable-cmd, cmd"),
+        },
+        Message::TextUnchecked {
+            detail: s("no kanata"),
+        },
+        Message::PresetNotText { name: s("work") },
+        Message::TextTooBig,
+        Message::LayerTextTitle { name: s("nav") },
+        Message::TextDangerQuestion {
+            name: s("text"),
+            words: s("cmd"),
+        },
         Message::TemplateCapsEscCtrl,
         Message::TemplateCapsEscCtrlAbout,
         Message::TemplateHomeRowMods,

@@ -310,6 +310,42 @@ impl Headless {
         self.session.export_preset(name.to_owned(), path.to_owned());
     }
 
+    /// The user asked for a new text preset.
+    pub fn create_text_preset(&self) {
+        self.session.create_text_preset();
+    }
+
+    /// The user opened the text of the text preset `name` in the editor.
+    pub fn open_text(&self, name: &str) {
+        self.session.open_text(name.to_owned());
+    }
+
+    /// The user asked for the check of `text`, the draft of the preset `name`.
+    pub fn check_text(&self, name: &str, text: &str) {
+        self.session.check_text(name.to_owned(), text.to_owned());
+    }
+
+    /// The user saved `text` as the text of the preset `name`.
+    pub fn save_text(&self, name: &str, text: &str) {
+        self.session.save_text(name.to_owned(), text.to_owned());
+    }
+
+    /// The user asked to run `text` as the text of the active text preset `name`.
+    pub fn run_text(&self, name: &str, text: &str) {
+        self.session.run_text(name.to_owned(), text.to_owned());
+    }
+
+    /// The user confirmed the question before a text that uses `cmd` runs: run the preset `name`.
+    pub fn switch_preset_confirmed(&self, name: &str) {
+        self.session.switch_preset_confirmed(name.to_owned());
+    }
+
+    /// The same, for the draft `text` of the active text preset `name`.
+    pub fn run_text_confirmed(&self, name: &str, text: &str) {
+        self.session
+            .run_text_confirmed(name.to_owned(), text.to_owned());
+    }
+
     /// The user closed the window.
     pub fn close_window(&self) {
         self.session.window_closed();

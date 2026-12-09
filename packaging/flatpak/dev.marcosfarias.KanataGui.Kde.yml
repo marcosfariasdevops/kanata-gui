@@ -52,7 +52,7 @@ modules:
       # why: kanata is a workspace of its own and builds against its own lock, with its default features (tcp_server in, cmd out:
       # docs/adr/0015-packaging.md)
       - export CARGO_BUILD_JOBS="$(cat input/jobs)" SOURCE_DATE_EPOCH="$(cat input/epoch)" && cd third_party/kanata && cargo build --release --locked --offline --bin kanata --target-dir /run/build/kanata-gui/kanata-target
-      # the compiler the build ran, which is the extension's (docs/adr/0023-flatpak-toolchain.md); scripts/package/flatpak.sh publishes it in the build record
+      # the compiler the build ran, which is the extension's (docs/adr/0024-flatpak-toolchain.md); scripts/package/flatpak.sh publishes it in the build record
       - install -d /app/share/doc/dev.marcosfarias.KanataGui.Kde && { rustc --version; cargo --version; } > /app/share/doc/dev.marcosfarias.KanataGui.Kde/build-info
       - install -Dm755 target/release/kanata-gui-kde /app/bin/kanata-gui-kde
       - install -Dm755 target/release/kanata-gui-ctl /app/libexec/kanata-gui/kanata-gui-ctl
