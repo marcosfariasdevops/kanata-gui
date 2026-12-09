@@ -340,7 +340,9 @@ impl ServiceError {
             Self::Io(e) => Message::UnitFileNotWritten {
                 detail: e.to_string(),
             },
-            Self::Systemd(e) => Message::Verbatim { text: e.0.clone() },
+            Self::Systemd(e) => Message::SystemdFailed {
+                detail: e.0.clone(),
+            },
             Self::LogOutAndBackIn { group } => Message::LogOutAndBackIn {
                 group: group.clone(),
             },

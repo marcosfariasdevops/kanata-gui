@@ -87,6 +87,12 @@ msgid "—"
 msgstr ""
 
 #: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@item the active layer, named by the user's config"
+msgid "{name}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
 msgctxt "@info:status kanata's unit is not known yet"
 msgid "Checking…"
 msgstr ""
@@ -228,8 +234,43 @@ msgid ""
 msgstr ""
 
 #: crates/core/src/text/message.rs
-msgctxt "@info:status why a start failed"
-msgid "kanata did not answer on its port"
+#, rust-format
+msgctxt ""
+"@info:status why a start failed; {status} is the state of kanata's unit"
+msgid "kanata did not answer on its port (unit: {status})"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why a start failed; {detail} is the system's own message"
+msgid "The presets cannot be used: {detail}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a start failed; {detail} says what in the preset is wrong"
+msgid "The preset cannot be turned into a config: {detail}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why a start failed; {detail} is the system's own message"
+msgid "A file or a program failed: {detail}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a start or a stop failed; {detail} is systemd's own message"
+msgid "systemd failed: {detail}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status systemd does not answer; {detail} is the system's own message"
+msgid "systemd cannot be reached: {detail}"
 msgstr ""
 
 #: crates/core/src/text/message.rs
@@ -333,18 +374,6 @@ msgstr ""
 
 #: crates/core/src/text/message.rs
 #, rust-format
-msgctxt "@info:status text of the system, shown as it is"
-msgid "{text}"
-msgstr ""
-
-#: crates/core/src/text/message.rs
-#, rust-format
 msgctxt "@item a form label followed by its mark"
 msgid "{label}:"
-msgstr ""
-
-#: crates/core/src/text/message.rs
-#, rust-format
-msgctxt "@item an action that asks for more, followed by its mark"
-msgid "{label}…"
 msgstr ""

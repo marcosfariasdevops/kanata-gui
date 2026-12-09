@@ -21,10 +21,10 @@ To see on screen what comes from the catalog, run the app in a pseudo-language, 
 
 ```sh
 sh scripts/dev/box sh scripts/i18n/pseudo.sh
-LANGUAGE=qps KANATA_GUI_LOCALEDIR=$PWD/target/pseudo-locale sh scripts/dev/box cargo run -p kanata-gui-kde
+sh scripts/dev/box env LANGUAGE=qps KANATA_GUI_LOCALEDIR=$PWD/target/pseudo-locale cargo run -p kanata-gui-kde
 ```
 
-The app reads `<lang>/LC_MESSAGES/kanata-gui.mo` under `$KANATA_GUI_LOCALEDIR`, or under `/usr/share/kanata-gui/locale` where the package installs it (packaging is #101). `LANGUAGE=pt_BR` shows Portuguese once `po/pt_BR.po` is compiled to a directory in the same layout (`msgfmt -o <dir>/pt_BR/LC_MESSAGES/kanata-gui.mo po/pt_BR.po`) and the host has the locale.
+The toolbox passes none of the host's variables on, so `LANGUAGE` and `KANATA_GUI_LOCALEDIR` go through `env` inside it; glibc ignores `LANGUAGE` while the locale is `C` or `POSIX`. The app reads `<lang>/LC_MESSAGES/kanata-gui.mo` under `$KANATA_GUI_LOCALEDIR`, or under `/usr/share/kanata-gui/locale` where the package installs it (packaging is #101). `LANGUAGE=pt_BR` (through `env` too) shows Portuguese once `po/pt_BR.po` is compiled to a directory in the same layout (`msgfmt -o <dir>/pt_BR/LC_MESSAGES/kanata-gui.mo po/pt_BR.po`) and the host has the locale.
 
 ## Scenarios
 Every feature adds its scenario to `crates/frontend-headless/tests/scenario` before a frontend shows it: one test binary (`main.rs` and a module per area) in which the headless frontend, with no toolkit, drives the session from start-up to quit. Assert on typed values, never on string keys. A frontend that cannot do what a scenario does shows the session's contract is incomplete; fix the session.

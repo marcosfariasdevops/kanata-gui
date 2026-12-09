@@ -23,4 +23,5 @@ msgfilter --keep-header --no-wrap --input="$po.en" --output-file="$po" perl -Mut
 mkdir -p "$dir/qps/LC_MESSAGES"
 msgfmt --output-file="$dir/qps/LC_MESSAGES/$name.mo" "$po"
 echo "pseudo-translation: $dir/qps/LC_MESSAGES/$name.mo"
-echo "run: LANGUAGE=qps KANATA_GUI_LOCALEDIR=$(cd "$dir" && pwd) sh scripts/dev/box cargo run -p kanata-gui-kde"
+echo "run: sh scripts/dev/box env LANGUAGE=qps KANATA_GUI_LOCALEDIR=$(cd "$dir" && pwd) cargo run -p kanata-gui-kde"
+echo "(the toolbox passes no variable of the host on, so they go through env inside it; glibc ignores LANGUAGE while the locale is C or POSIX)"

@@ -191,6 +191,15 @@ i18n_fresh
 change "$message" 's/"No preset can be read"/"No PRESET can be read"/'
 expect 'i18n: a glossary term spelled otherwise' fail 'is spelled "Preset"' i18n
 i18n_fresh
+change po/pt_BR.po 's/^msgid "Never started"/msgid "Never began"/'
+expect 'i18n: a translation of a message the template lacks' fail 'this message is used but not defined' i18n
+i18n_fresh
+printf '\n#~ msgid "Gone"\n#~ msgstr "Foi"\n' >> "$ws/po/pt_BR.po"
+expect 'i18n: an obsolete entry' fail 'obsolete entries' i18n
+i18n_fresh
+change po/pt_BR.po 's/^"Language: pt_BR/"Language: pt/'
+expect 'i18n: a header whose Language is not the file' fail 'the header'"'"'s Language is not pt_BR' i18n
+i18n_fresh
 change "$message" 's/tr("@title:window the name of the app", "Kanata")/tr("", "Kanata")/'
 expect 'i18n: a message without a context' fail 'a message without a context' i18n
 i18n_fresh

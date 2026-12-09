@@ -16,6 +16,8 @@ The words the UI uses, spelled as this table spells them: in a message ([ADR 001
 | **Transparent** | A key of a layer that does nothing there, so the key of the layer below acts. | Empty, Blank, Passthrough, Inherit | transparente |
 | **Apply** | Make kanata run a preset: write its config, check it and start or restart kanata. | Activate, Load, Deploy, Switch to | aplicar |
 | **Revert** | Go back to the preset that ran before an Apply, which the app does by itself when the user does not confirm the new one in time. | Undo, Rollback, Cancel (a cancel stops a dialog) | reverter |
+| **Journal** | What systemd's journal holds of kanata: the last lines of its output, which the window shows when the unit fails. The lines are shown as they are. | Log, Output, Console | diário |
+| **Unit** | The systemd user unit that runs kanata, which the app writes, starts and stops. | Service (a unit is one kind), Daemon, Job | unidade |
 | **Connection** | The app's link to kanata's TCP server, which says which layer is active. | Link (in the UI), Socket, Session | conexão |
 
 ## Kanata's own words

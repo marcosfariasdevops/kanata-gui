@@ -24,6 +24,10 @@ pub enum Message {
     QuitMayKeepRunning,
     /// What shows for the active layer while there is none.
     NoLayer,
+    /// The active layer, by the name the user's config gives it.
+    LayerName {
+        name: String,
+    },
     // The state of kanata's unit.
     UnitUnknown,
     UnitUnreachable,
@@ -65,7 +69,24 @@ pub enum Message {
         version: String,
     },
     TooOldUnknown,
-    NoAnswer,
+    NoAnswer {
+        status: String,
+    },
+    StoreFailed {
+        detail: String,
+    },
+    GenerateFailed {
+        detail: String,
+    },
+    IoFailed {
+        detail: String,
+    },
+    SystemdFailed {
+        detail: String,
+    },
+    SystemdUnreachable {
+        detail: String,
+    },
     UnitFileNotWritten {
         detail: String,
     },
@@ -107,17 +128,8 @@ pub enum Message {
     ConflictProcessOtherUser {
         pid: u32,
     },
-    /// Text that is not the app's: what the system, systemd or kanata said, shown as it is.
-    Verbatim {
-        text: String,
-    },
     /// A form label with the colon after it, which an adapter adds where its guidelines put one.
     Colon {
-        label: String,
-    },
-    /// An action that asks for more before it acts, with the ellipsis after it, which an adapter adds where its
-    /// guidelines put one.
-    Ellipsis {
         label: String,
     },
 }
@@ -172,6 +184,7 @@ impl Message {
                 "kanata may keep remapping the keyboard after the app quits.",
             ),
             Self::NoLayer => tr("@item no layer is active", "—"),
+            Self::LayerName { name } => tr("@item the active layer, named by the user's config", "{name}").with("name", name),
             Self::UnitUnknown => tr("@info:status kanata's unit is not known yet", "Checking…"),
             Self::UnitUnreachable => tr("@info:status systemd does not answer", "systemd cannot be reached"),
             Self::UnitNotInstalled => tr("@info:status kanata's unit does not exist yet", "Never started"),
@@ -227,7 +240,36 @@ impl Message {
                 "@info:status why a start failed",
                 "What listens on kanata's port is not a supported kanata; kanata was stopped",
             ),
-            Self::NoAnswer => tr("@info:status why a start failed", "kanata did not answer on its port"),
+            Self::NoAnswer { status } => tr(
+                "@info:status why a start failed; {status} is the state of kanata's unit",
+                "kanata did not answer on its port (unit: {status})",
+            )
+            .with("status", status),
+            Self::StoreFailed { detail } => tr(
+                "@info:status why a start failed; {detail} is the system's own message",
+                "The presets cannot be used: {detail}",
+            )
+            .with("detail", detail),
+            Self::GenerateFailed { detail } => tr(
+                "@info:status why a start failed; {detail} says what in the preset is wrong",
+                "The preset cannot be turned into a config: {detail}",
+            )
+            .with("detail", detail),
+            Self::IoFailed { detail } => tr(
+                "@info:status why a start failed; {detail} is the system's own message",
+                "A file or a program failed: {detail}",
+            )
+            .with("detail", detail),
+            Self::SystemdFailed { detail } => tr(
+                "@info:status why a start or a stop failed; {detail} is systemd's own message",
+                "systemd failed: {detail}",
+            )
+            .with("detail", detail),
+            Self::SystemdUnreachable { detail } => tr(
+                "@info:status systemd does not answer; {detail} is the system's own message",
+                "systemd cannot be reached: {detail}",
+            )
+            .with("detail", detail),
             Self::UnitFileNotWritten { detail } => tr(
                 "@info:status why a start failed; {detail} is the system's own message",
                 "The unit file cannot be written: {detail}",
@@ -299,10 +341,7 @@ impl Message {
                 "A kanata (process {pid}) runs as another user. Ending it needs root, and this app never runs as root: run the command in a terminal.",
             )
             .with("pid", pid),
-            Self::Verbatim { text } => tr("@info:status text of the system, shown as it is", "{text}").with("text", text),
             Self::Colon { label } => tr("@item a form label followed by its mark", "{label}:").with("label", label),
-            Self::Ellipsis { label } => tr("@item an action that asks for more, followed by its mark", "{label}…")
-                .with("label", label),
         }
     }
 }

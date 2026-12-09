@@ -6,7 +6,7 @@ use core::pin::Pin;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
 use kanata_gui_core::text::Message;
-use kanata_gui_session::{Event, KanataState, Order, Parts, Session, Unit};
+use kanata_gui_session::{Event, KanataState, Order, Parts, Session};
 
 use crate::text::qt;
 
@@ -116,25 +116,16 @@ impl ffi::Kanata {
     }
 
     fn show(mut self: Pin<&mut Self>, state: &KanataState) {
-        let (failure, lines) = match &state.unit {
-            Unit::Failed {
-                reason, journal, ..
-            } => (qt(&reason.message()), journal.clone()),
-            Unit::Unreachable(e) => (e.to_string(), Vec::new()),
-            _ => (String::new(), Vec::new()),
-        };
-        let count = u32::try_from(lines.len()).unwrap_or(u32::MAX);
-        let layer = state.layer.clone().unwrap_or_else(|| qt(&Message::NoLayer));
+        let words = state.words();
+        let text = |message: &Message| QString::from(qt(message).as_str());
+        self.as_mut().set_unit_text(text(&words.unit));
+        self.as_mut().set_link_text(text(&words.link));
         self.as_mut()
-            .set_unit_text(QString::from(qt(&state.unit.message()).as_str()));
+            .set_failure(words.failure.as_ref().map_or_else(QString::default, text));
+        self.as_mut().set_journal_title(text(&words.journal_title));
         self.as_mut()
-            .set_link_text(QString::from(qt(&state.link.message()).as_str()));
-        self.as_mut().set_failure(QString::from(failure.as_str()));
-        self.as_mut()
-            .set_journal_title(QString::from(qt(&Message::JournalTitle { count }).as_str()));
-        self.as_mut()
-            .set_journal(QString::from(lines.join("\n").as_str()));
-        self.as_mut().set_layer(QString::from(layer.as_str()));
+            .set_journal(QString::from(words.journal.join("\n").as_str()));
+        self.as_mut().set_layer(text(&words.layer));
         let offer = state.offer();
         self.as_mut().set_can_start(offer.start);
         self.as_mut().set_can_stop(offer.stop);

@@ -24,7 +24,7 @@ fn portuguese() {
             .status()
             .expect("msgfmt runs");
         assert!(status.success(), "msgfmt failed on po/pt_BR.po");
-        text::init(Some(&dir));
+        text::init(&dir);
         // SAFETY: the Once runs it before any test of this binary reads a message, and the others wait for it
         let set = unsafe { setlocale(LocaleCategory::LcMessages, "pt_BR.UTF-8") };
         assert!(set.is_some(), "the locale pt_BR.UTF-8 is not installed");
@@ -44,7 +44,7 @@ fn a_placeholder_is_filled_after_translation() {
     portuguese();
     assert_eq!(
         text::show(&Message::PortTaken { port: 5829 }).text,
-        "Outro programa escuta a porta 5829; escolha outra porta"
+        "Outro programa escuta na porta 5829; escolha outra porta"
     );
     assert_eq!(
         text::show(&Message::LinkConnected {

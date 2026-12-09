@@ -168,6 +168,53 @@ impl KanataState {
     }
 }
 
+/// What the frontend says of kanata's state, finished by its messages, so every frontend says the same.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KanataWords {
+    pub unit: Message,
+    pub link: Message,
+    /// Why the unit failed or cannot be reached, when it did.
+    pub failure: Option<Message>,
+    /// The heading over the journal's lines.
+    pub journal_title: Message,
+    /// The last journal lines, read when the unit failed: what the system wrote, shown as it is.
+    pub journal: Vec<String>,
+    /// The active layer's name, or the words for there being none.
+    pub layer: Message,
+}
+
+impl KanataState {
+    /// The words for this state.
+    #[must_use]
+    pub fn words(&self) -> KanataWords {
+        let (failure, journal) = match &self.unit {
+            Unit::Failed {
+                reason, journal, ..
+            } => (Some(reason.message()), journal.clone()),
+            Unit::Unreachable(e) => (
+                Some(Message::SystemdUnreachable {
+                    detail: e.to_string(),
+                }),
+                Vec::new(),
+            ),
+            _ => (None, Vec::new()),
+        };
+        KanataWords {
+            unit: self.unit.message(),
+            link: self.link.message(),
+            failure,
+            journal_title: Message::JournalTitle {
+                count: u32::try_from(journal.len()).unwrap_or(u32::MAX),
+            },
+            journal,
+            layer: self
+                .layer
+                .clone()
+                .map_or(Message::NoLayer, |name| Message::LayerName { name }),
+        }
+    }
+}
+
 impl Default for KanataState {
     fn default() -> Self {
         Self {

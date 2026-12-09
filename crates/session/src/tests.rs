@@ -346,3 +346,31 @@ fn the_offer_follows_the_state() {
         offer(false, true, false)
     );
 }
+
+#[test]
+fn the_words_of_a_state_are_messages_the_headless_frontend_gets_too() {
+    use crate::state::KanataState;
+    use kanata_gui_core::service::SystemdError;
+    use kanata_gui_core::text::Message;
+
+    let state = KanataState {
+        unit: Unit::Unreachable(SystemdError("systemctl: not found".into())),
+        layer: Some("base".into()),
+        ..KanataState::default()
+    };
+    let words = state.words();
+    assert_eq!(
+        words.failure,
+        Some(Message::SystemdUnreachable {
+            detail: "systemctl: not found".into()
+        })
+    );
+    assert_eq!(
+        words.layer,
+        Message::LayerName {
+            name: "base".into()
+        }
+    );
+    assert_eq!(KanataState::default().words().layer, Message::NoLayer);
+    assert_eq!(words.journal_title, Message::JournalTitle { count: 0 });
+}

@@ -52,7 +52,7 @@ msgstr "Camada"
 #: crates/core/src/text/message.rs
 msgctxt "@label:state a start or stop is under way"
 msgid "Working"
-msgstr "Trabalhando"
+msgstr "Em andamento"
 
 #: crates/core/src/text/message.rs
 #, rust-format
@@ -86,6 +86,12 @@ msgstr ""
 msgctxt "@item no layer is active"
 msgid "—"
 msgstr "—"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@item the active layer, named by the user's config"
+msgid "{name}"
+msgstr "{name}"
 
 #: crates/core/src/text/message.rs
 msgctxt "@info:status kanata's unit is not known yet"
@@ -216,7 +222,7 @@ msgstr ""
 #, rust-format
 msgctxt "@info:status why a start failed; {port} is a TCP port"
 msgid "Another program listens on port {port}; choose another port"
-msgstr "Outro programa escuta a porta {port}; escolha outra porta"
+msgstr "Outro programa escuta na porta {port}; escolha outra porta"
 
 #: crates/core/src/text/message.rs
 #, rust-format
@@ -233,9 +239,44 @@ msgstr ""
 "parado"
 
 #: crates/core/src/text/message.rs
-msgctxt "@info:status why a start failed"
-msgid "kanata did not answer on its port"
-msgstr "O kanata não respondeu na sua porta"
+#, rust-format
+msgctxt ""
+"@info:status why a start failed; {status} is the state of kanata's unit"
+msgid "kanata did not answer on its port (unit: {status})"
+msgstr "O kanata não respondeu na sua porta (unidade: {status})"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why a start failed; {detail} is the system's own message"
+msgid "The presets cannot be used: {detail}"
+msgstr "As predefinições não podem ser usadas: {detail}"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a start failed; {detail} says what in the preset is wrong"
+msgid "The preset cannot be turned into a config: {detail}"
+msgstr "A predefinição não pode virar uma configuração: {detail}"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why a start failed; {detail} is the system's own message"
+msgid "A file or a program failed: {detail}"
+msgstr "Um arquivo ou um programa falhou: {detail}"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a start or a stop failed; {detail} is systemd's own message"
+msgid "systemd failed: {detail}"
+msgstr "O systemd falhou: {detail}"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status systemd does not answer; {detail} is the system's own message"
+msgid "systemd cannot be reached: {detail}"
+msgstr "Não foi possível acessar o systemd: {detail}"
 
 #: crates/core/src/text/message.rs
 #, rust-format
@@ -277,7 +318,7 @@ msgctxt ""
 msgid "{path} is kanata {version}; the app needs {minimum} or newer"
 msgstr ""
 "{path} é o kanata {version}; o aplicativo precisa da versão {minimum} ou "
-"mais nova"
+"mais recente"
 
 #: crates/core/src/text/message.rs
 #, rust-format
@@ -290,7 +331,7 @@ msgstr "{path} não executa: {reason}"
 #: crates/core/src/text/message.rs
 msgctxt "@info:status why a start failed"
 msgid "The start ended without an answer; look at kanata's state"
-msgstr "O início terminou sem resposta; veja o estado do kanata"
+msgstr "A inicialização terminou sem resposta; veja o estado do kanata"
 
 #: crates/core/src/text/message.rs
 msgctxt "@info:status why a stop failed"
@@ -305,7 +346,9 @@ msgctxt ""
 msgid ""
 "The service {unit} has kanata in its name but its command could not be read, "
 "so it may run another kanata. Check it with {command}."
-msgstr "O serviço {unit} tem kanata no nome, mas não foi possível ler o seu comando, então ele pode executar outro kanata. Verifique com {command}."
+msgstr ""
+"O serviço {unit} tem kanata no nome, mas não foi possível ler o seu comando, "
+"então ele pode executar outro kanata. Verifique com {command}."
 
 #: crates/core/src/text/message.rs
 #, rust-format
@@ -313,7 +356,10 @@ msgctxt "@info:status another kanata runs; {unit} is a systemd unit"
 msgid ""
 "The system service {unit} runs another kanata. Stopping a system service "
 "needs root, and this app never runs as root: run the command in a terminal."
-msgstr "O serviço do sistema {unit} executa outro kanata. Parar um serviço do sistema exige root, e este aplicativo nunca roda como root: execute o comando em um terminal."
+msgstr ""
+"O serviço do sistema {unit} executa outro kanata. Parar um serviço do "
+"sistema exige root, e este aplicativo nunca roda como root: execute o "
+"comando em um terminal."
 
 #: crates/core/src/text/message.rs
 #, rust-format
@@ -321,7 +367,9 @@ msgctxt "@info:status another kanata runs; {pid} is a process id"
 msgid ""
 "A kanata (process {pid}) runs under your user outside systemd. Close it "
 "where it was started, or end it with this command."
-msgstr "Um kanata (processo {pid}) roda sob o seu usuário fora do systemd. Feche-o onde foi iniciado ou encerre-o com este comando."
+msgstr ""
+"Um kanata (processo {pid}) roda sob o seu usuário fora do systemd. Feche-o "
+"onde foi iniciado ou encerre-o com este comando."
 
 #: crates/core/src/text/message.rs
 #, rust-format
@@ -329,7 +377,9 @@ msgctxt "@info:status another kanata runs as root; {pid} is a process id"
 msgid ""
 "A kanata (process {pid}) runs as root. Ending it needs root, and this app "
 "never runs as root: run the command in a terminal."
-msgstr "Um kanata (processo {pid}) roda como root. Encerrá-lo exige root, e este aplicativo nunca roda como root: execute o comando em um terminal."
+msgstr ""
+"Um kanata (processo {pid}) roda como root. Encerrá-lo exige root, e este "
+"aplicativo nunca roda como root: execute o comando em um terminal."
 
 #: crates/core/src/text/message.rs
 #, rust-format
@@ -338,22 +388,12 @@ msgctxt ""
 msgid ""
 "A kanata (process {pid}) runs as another user. Ending it needs root, and "
 "this app never runs as root: run the command in a terminal."
-msgstr "Um kanata (processo {pid}) roda como outro usuário. Encerrá-lo exige root, e este aplicativo nunca roda como root: execute o comando em um terminal."
-
-#: crates/core/src/text/message.rs
-#, rust-format
-msgctxt "@info:status text of the system, shown as it is"
-msgid "{text}"
-msgstr "{text}"
+msgstr ""
+"Um kanata (processo {pid}) roda como outro usuário. Encerrá-lo exige root, e "
+"este aplicativo nunca roda como root: execute o comando em um terminal."
 
 #: crates/core/src/text/message.rs
 #, rust-format
 msgctxt "@item a form label followed by its mark"
 msgid "{label}:"
 msgstr "{label}:"
-
-#: crates/core/src/text/message.rs
-#, rust-format
-msgctxt "@item an action that asks for more, followed by its mark"
-msgid "{label}…"
-msgstr "{label}…"

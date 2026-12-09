@@ -181,12 +181,15 @@ def names(text):
 def mnemonic(text):
     return re.search(r"_\w", text.replace("__", "")) is not None
 
-# The roles that take a mnemonic, as Role::takes_mnemonic in crates/core/src/text/mod.rs has them (a test there holds the
-# two together): a button, a menu item, a form label, an option.
+# The tags of the roles that take a mnemonic and of those that take none, as Role::takes_mnemonic in
+# crates/core/src/text/mod.rs has them (the test the_check_script_and_the_role_agree_on_which_tags_take_a_mnemonic reads
+# these two lines); every `@label:` with a cue is a form label.
+MNEMONIC_TAGS = ("@action", "@action:button", "@action:inmenu", "@option:check", "@option:switch", "@option:radio", "@label:state")
+NO_MNEMONIC_TAGS = ("@title", "@title:window", "@title:group", "@title:notification", "@info", "@info:status", "@info:tooltip", "@info:placeholder", "@item", "@label")
+
 def takes_mnemonic(ctx):
     tag = (ctx or "").split(" ")[0]
-    kind, _, cue = tag.partition(":")
-    return (kind == "@action" and cue in ("", "button", "inmenu")) or (kind == "@label" and cue != "") or (kind == "@option" and cue in ("check", "switch", "radio"))
+    return tag in MNEMONIC_TAGS or tag.startswith("@label:")
 
 import pathlib
 

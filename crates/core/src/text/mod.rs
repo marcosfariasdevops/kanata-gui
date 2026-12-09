@@ -86,9 +86,6 @@ pub struct Shown {
     /// Whether a catalog gave it; untranslated, it is the English it is written in, the only text the adapter may
     /// change the capitalization of.
     pub translated: bool,
-    /// Whether it names an action that asks for more before it acts, which an adapter marks with the language's
-    /// ellipsis ([`Message::Ellipsis`]) where its guidelines put one.
-    pub asks: bool,
     /// Where, in characters of `text`, the values that filled its placeholders are (a name, a count, a path): not the
     /// message's own words, so [`Shown::title_case`] leaves them as they are.
     pub filled: Vec<Range<usize>>,
@@ -112,8 +109,6 @@ pub struct Entry {
     pub plural: Option<(&'static str, u32)>,
     /// The values of the placeholders, by name; each is inserted as it is.
     pub values: Vec<(&'static str, String)>,
-    /// Whether it names an action that asks for more before it acts ([`Entry::asks`]).
-    pub asks: bool,
 }
 
 /// A message without a plural. The context is the role and what the words stand for.
@@ -124,7 +119,6 @@ pub const fn tr(context: &'static str, id: &'static str) -> Entry {
         id,
         plural: None,
         values: Vec::new(),
-        asks: false,
     }
 }
 
@@ -141,7 +135,6 @@ pub fn trn(
         id: singular,
         plural: Some((plural, count)),
         values: vec![("count", count.to_string())],
-        asks: false,
     }
 }
 
@@ -290,7 +283,6 @@ pub fn show(message: &Message) -> Shown {
         role,
         mnemonic,
         translated: translation.is_some(),
-        asks: entry.asks,
         filled,
     }
 }

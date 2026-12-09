@@ -47,7 +47,25 @@ fn every() -> Vec<Message> {
             version: s("1.9.0"),
         },
         Message::TooOldUnknown,
-        Message::NoAnswer,
+        Message::NoAnswer {
+            status: s("Stopped"),
+        },
+        Message::StoreFailed {
+            detail: s("denied"),
+        },
+        Message::GenerateFailed {
+            detail: s("no layers"),
+        },
+        Message::IoFailed {
+            detail: s("denied"),
+        },
+        Message::SystemdFailed {
+            detail: s("denied"),
+        },
+        Message::SystemdUnreachable {
+            detail: s("systemctl: No such file or directory (os error 2)"),
+        },
+        Message::LayerName { name: s("base") },
         Message::UnitFileNotWritten {
             detail: s("denied"),
         },
@@ -80,11 +98,7 @@ fn every() -> Vec<Message> {
         Message::ConflictProcessOwn { pid: 7 },
         Message::ConflictProcessRoot { pid: 7 },
         Message::ConflictProcessOtherUser { pid: 7 },
-        Message::Verbatim {
-            text: s("as the system said"),
-        },
         Message::Colon { label: s("Layer") },
-        Message::Ellipsis { label: s("Open") },
     ]);
     all
 }
@@ -153,10 +167,10 @@ fn english_picks_the_plural_form() {
 
 #[test]
 fn a_value_is_inserted_as_it_is_and_never_read_again() {
-    let shown = english(&Message::Verbatim {
-        text: "{text} {{x}} _a".into(),
+    let shown = english(&Message::LayerName {
+        name: "{name} {{x}} _a".into(),
     });
-    assert_eq!(shown, "{text} {{x}} _a");
+    assert_eq!(shown, "{name} {{x}} _a");
     let shown = show(&Message::CheckRefused {
         diagnostics: "{diagnostics}".into(),
     });
@@ -206,7 +220,6 @@ fn title_case_leaves_minor_words_and_filled_values() {
         role: Role::Button,
         mnemonic: None,
         translated: false,
-        asks: false,
         filled: std::iter::once(5..8).collect(),
     };
     assert_eq!(shown.title_case(), "Open nav");
@@ -246,4 +259,37 @@ fn a_display_of_an_error_is_its_english() {
         .to_string(),
         "kanata refused the config:\nbad"
     );
+}
+
+/// The tags the check script's Python holds as taking a mnemonic and as taking none (`scripts/check/i18n.sh`): the same
+/// judgment as `Role::takes_mnemonic`.
+#[test]
+fn the_check_script_and_the_role_agree_on_which_tags_take_a_mnemonic() {
+    let script = include_str!("../../../../scripts/check/i18n.sh");
+    let tags = |name: &str| -> Vec<String> {
+        let line = script
+            .lines()
+            .find(|l| l.starts_with(name))
+            .unwrap_or_else(|| panic!("{name} is not in i18n.sh"));
+        line.split('"')
+            .skip(1)
+            .step_by(2)
+            .map(str::to_owned)
+            .collect()
+    };
+    let with = tags("MNEMONIC_TAGS");
+    let without = tags("NO_MNEMONIC_TAGS");
+    assert!(with.len() > 3 && without.len() > 3);
+    for tag in with {
+        assert!(
+            Role::of_context(&tag).is_some_and(Role::takes_mnemonic),
+            "{tag}"
+        );
+    }
+    for tag in without {
+        assert!(
+            Role::of_context(&tag).is_some_and(|r| !r.takes_mnemonic()),
+            "{tag}"
+        );
+    }
 }

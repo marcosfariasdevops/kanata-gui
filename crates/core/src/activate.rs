@@ -103,17 +103,20 @@ pub enum Error {
 }
 
 impl Error {
-    /// What the user reads (ADR 0011); the variants that wrap another error show that error's own text.
+    /// What the user reads (ADR 0011); a variant that wraps another error carries its text as the detail.
     #[must_use]
     pub fn message(&self) -> Message {
-        let verbatim = |e: &dyn fmt::Display| Message::Verbatim {
-            text: e.to_string(),
-        };
         match self {
-            Self::Store(e) => verbatim(e),
+            Self::Store(e) => Message::StoreFailed {
+                detail: e.to_string(),
+            },
             Self::NoPreset => Message::NoPreset,
-            Self::Generate(e) => verbatim(e),
-            Self::Io(e) => verbatim(e),
+            Self::Generate(e) => Message::GenerateFailed {
+                detail: e.to_string(),
+            },
+            Self::Io(e) => Message::IoFailed {
+                detail: e.to_string(),
+            },
             Self::Check { diagnostics } => Message::CheckRefused {
                 diagnostics: diagnostics.clone(),
             },
@@ -121,7 +124,9 @@ impl Error {
             Self::Service(e) => e.message(),
             Self::TooOld { version: Some(v) } => Message::TooOld { version: v.clone() },
             Self::TooOld { version: None } => Message::TooOldUnknown,
-            Self::NoAnswer { .. } => Message::NoAnswer,
+            Self::NoAnswer { status, .. } => Message::NoAnswer {
+                status: format!("{status:?}"),
+            },
         }
     }
 }

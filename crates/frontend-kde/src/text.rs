@@ -1,6 +1,6 @@
 //! KDE's form of the shared code's words (ADR 0011): the adapter. A message comes finished and with its role; this puts on it
 //! what KDE's guidelines ask of the role and nothing else decides it: the mnemonic (`&`), title capitalization of the
-//! English, the colon after a form label and the ellipsis after an action that asks for more.
+//! English, and the colon after a form label.
 
 use kanata_gui_core::text::{self, Message, Role};
 
@@ -27,11 +27,6 @@ pub fn qt(message: &Message) -> String {
         }
         marked.push(c);
     }
-    let marked = if shown.asks {
-        text::show(&Message::Ellipsis { label: marked }).text
-    } else {
-        marked
-    };
     if shown.role == Role::FormLabel {
         text::show(&Message::Colon { label: marked }).text
     } else {
@@ -69,8 +64,8 @@ mod tests {
     fn an_ampersand_in_a_value_is_escaped_for_a_button_only() {
         // a value reaches a sentence as it is; only the mnemonic mark is Qt's
         assert_eq!(
-            qt(&Message::Verbatim {
-                text: "a & b".into()
+            qt(&Message::LayerName {
+                name: "a & b".into()
             }),
             "a & b"
         );
