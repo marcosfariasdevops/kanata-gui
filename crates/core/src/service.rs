@@ -9,6 +9,8 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::text::{self, Message};
+
 pub mod systemctl;
 pub mod uinput;
 pub mod unit;
@@ -235,8 +237,8 @@ pub enum Status {
     Stopped,
     /// The unit is in the `failed` state.
     Failed {
-        /// A sentence for the user.
-        reason: String,
+        /// Why, from systemd's `Result`.
+        reason: FailReason,
         /// systemd stopped retrying: the start limit was hit.
         start_limit_hit: bool,
     },
@@ -268,16 +270,47 @@ impl Status {
     }
 }
 
-fn failure_reason(result: &str) -> String {
-    match result {
-        "start-limit-hit" => "kanata failed repeatedly and systemd stopped restarting it",
-        "exit-code" => "kanata exited with an error",
-        "signal" | "core-dump" => "kanata was killed by a signal",
-        "timeout" => "kanata did not become ready in time",
-        "resources" => "systemd could not start kanata (resources)",
-        _ => "kanata failed",
+/// Why a unit failed, from systemd's `Result`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FailReason {
+    /// `start-limit-hit`: systemd stopped restarting it.
+    StartLimit,
+    /// `exit-code`.
+    Exit,
+    /// `signal` or `core-dump`.
+    Signal,
+    /// `timeout`.
+    Timeout,
+    /// `resources`.
+    Resources,
+    /// Any other result.
+    Other,
+}
+
+impl FailReason {
+    /// What the user reads.
+    #[must_use]
+    pub const fn message(self) -> Message {
+        match self {
+            Self::StartLimit => Message::FailStartLimit,
+            Self::Exit => Message::FailExit,
+            Self::Signal => Message::FailSignal,
+            Self::Timeout => Message::FailTimeout,
+            Self::Resources => Message::FailResources,
+            Self::Other => Message::FailOther,
+        }
     }
-    .to_owned()
+}
+
+fn failure_reason(result: &str) -> FailReason {
+    match result {
+        "start-limit-hit" => FailReason::StartLimit,
+        "exit-code" => FailReason::Exit,
+        "signal" | "core-dump" => FailReason::Signal,
+        "timeout" => FailReason::Timeout,
+        "resources" => FailReason::Resources,
+        _ => FailReason::Other,
+    }
 }
 
 /// Why a unit operation failed.
@@ -299,17 +332,29 @@ pub enum ServiceError {
     },
 }
 
+impl ServiceError {
+    /// What the user reads.
+    #[must_use]
+    pub fn message(&self) -> Message {
+        match self {
+            Self::Io(e) => Message::UnitFileNotWritten {
+                detail: e.to_string(),
+            },
+            Self::Systemd(e) => Message::Verbatim { text: e.0.clone() },
+            Self::LogOutAndBackIn { group } => Message::LogOutAndBackIn {
+                group: group.clone(),
+            },
+            Self::StartFailed { message, .. } => Message::StartFailed {
+                message: message.clone(),
+            },
+        }
+    }
+}
+
+// why: for a log; what the user reads is `ServiceError::message`
 impl fmt::Display for ServiceError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Io(e) => write!(f, "cannot write the unit file: {e}"),
-            Self::Systemd(e) => e.fmt(f),
-            Self::LogOutAndBackIn { group } => write!(
-                f,
-                "you were added to the {group} group, but this session started before that: log out and back in, then start kanata"
-            ),
-            Self::StartFailed { message, .. } => write!(f, "kanata did not start: {message}"),
-        }
+        f.write_str(&text::english(&self.message()))
     }
 }
 
@@ -585,7 +630,7 @@ mod tests {
         assert_eq!(
             s(p("loaded", "failed", "exit-code")),
             Status::Failed {
-                reason: "kanata exited with an error".into(),
+                reason: FailReason::Exit,
                 start_limit_hit: false
             }
         );

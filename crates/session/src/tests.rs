@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 
 use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::Preset;
-use kanata_gui_core::service::ServiceError;
 use kanata_gui_core::service::fake::FakeSystemd;
+use kanata_gui_core::service::{FailReason, ServiceError};
 use kanata_gui_core::store::Store;
 
 use crate::fake::{World, hold};
@@ -243,7 +243,7 @@ fn a_unit_that_fails_is_reported_with_its_journal() {
     assert_eq!(
         failed.unit,
         Unit::Failed {
-            reason: "kanata failed repeatedly and systemd stopped restarting it".into(),
+            reason: FailReason::StartLimit,
             start_limit_hit: true,
             journal: vec!["kanata[1]: error in config".into()],
         }

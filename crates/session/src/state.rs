@@ -4,8 +4,9 @@ use std::sync::Arc;
 
 use kanata_gui_core::activate::{self, Activated};
 use kanata_gui_core::kanata::locate::Located;
-use kanata_gui_core::service::{ServiceError, Status, SystemdError};
+use kanata_gui_core::service::{FailReason, ServiceError, Status, SystemdError};
 use kanata_gui_core::settings::{Problem, Settings};
+use kanata_gui_core::text::{self, Message};
 
 /// kanata's unit, as the last poll found it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,8 +29,8 @@ pub enum Unit {
     Stopped,
     /// The unit failed.
     Failed {
-        /// Why, from systemd's `Result`. A sentence until the text moves to the catalog (#18).
-        reason: String,
+        /// Why, from systemd's `Result`.
+        reason: FailReason,
         /// systemd stopped retrying.
         start_limit_hit: bool,
         /// The last journal lines, read when the unit failed.
@@ -57,6 +58,22 @@ impl Unit {
         }
     }
 
+    /// What the user reads of the unit's state.
+    #[must_use]
+    pub const fn message(&self) -> Message {
+        match self {
+            Self::Unknown => Message::UnitUnknown,
+            Self::Unreachable(_) => Message::UnitUnreachable,
+            Self::NotInstalled => Message::UnitNotInstalled,
+            Self::Broken { .. } => Message::UnitBroken,
+            Self::Starting => Message::UnitStarting,
+            Self::Running => Message::UnitRunning,
+            Self::Stopping => Message::UnitStopping,
+            Self::Stopped => Message::UnitStopped,
+            Self::Failed { .. } => Message::UnitFailed,
+        }
+    }
+
     /// kanata runs or is about to: a link to it is worth making, and quitting leaves it running.
     #[must_use]
     pub const fn is_up(&self) -> bool {
@@ -80,6 +97,27 @@ pub enum Link {
         /// The version it reported, if it reported one.
         version: Option<String>,
     },
+}
+
+impl Link {
+    /// What the user reads of the link.
+    #[must_use]
+    pub fn message(&self) -> Message {
+        match self {
+            Self::Off => Message::LinkOff,
+            Self::Connecting => Message::LinkConnecting,
+            Self::Connected { version } => Message::LinkConnected {
+                version: version.clone(),
+            },
+            Self::Lost => Message::LinkLost,
+            Self::Foreign {
+                version: Some(version),
+            } => Message::LinkTooOld {
+                version: version.clone(),
+            },
+            Self::Foreign { version: None } => Message::LinkForeign,
+        }
+    }
 }
 
 /// kanata's state: the unit and the link as one, so a frontend never combines them itself.
@@ -152,35 +190,38 @@ pub enum StartError {
     Interrupted,
 }
 
-impl std::fmt::Display for StartError {
-    // why: the sentences move to the catalog with #18; until then the frontends show these
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl StartError {
+    /// What the user reads.
+    #[must_use]
+    pub fn message(&self) -> Message {
         match self {
-            Self::NoKanata(Located::NotFound { .. }) => {
-                f.write_str("kanata was not found on PATH or in ~/.cargo/bin")
-            }
-            Self::NoKanata(Located::Found { path, .. }) => write!(
-                f,
-                "{} was built without its TCP server, which the app needs",
-                path.display()
-            ),
+            Self::NoKanata(Located::NotFound { .. }) => Message::KanataNotFound,
+            Self::NoKanata(Located::Found { path, .. }) => Message::KanataNoTcpServer {
+                path: path.display().to_string(),
+            },
             Self::NoKanata(Located::TooOld {
                 path,
                 version,
                 minimum,
-            }) => write!(
-                f,
-                "{} is kanata {version}; the app needs {minimum} or newer",
-                path.display()
-            ),
-            Self::NoKanata(Located::Broken { path, reason }) => {
-                write!(f, "{} does not run: {reason}", path.display())
-            }
-            Self::Activate(e) => e.fmt(f),
-            Self::Interrupted => {
-                f.write_str("the start ended without an answer; look at kanata's state")
-            }
+            }) => Message::KanataTooOld {
+                path: path.display().to_string(),
+                version: version.to_string(),
+                minimum: minimum.to_string(),
+            },
+            Self::NoKanata(Located::Broken { path, reason }) => Message::KanataBroken {
+                path: path.display().to_string(),
+                reason: reason.clone(),
+            },
+            Self::Activate(e) => e.message(),
+            Self::Interrupted => Message::StartInterrupted,
         }
+    }
+}
+
+// why: for a log; what the user reads is `StartError::message`
+impl std::fmt::Display for StartError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&text::english(&self.message()))
     }
 }
 
@@ -192,15 +233,21 @@ pub enum StopError {
     Interrupted,
 }
 
-impl std::fmt::Display for StopError {
-    // why: as for StartError
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl StopError {
+    /// What the user reads.
+    #[must_use]
+    pub fn message(&self) -> Message {
         match self {
-            Self::Service(e) => e.fmt(f),
-            Self::Interrupted => {
-                f.write_str("the stop ended without an answer; look at kanata's state")
-            }
+            Self::Service(e) => e.message(),
+            Self::Interrupted => Message::StopInterrupted,
         }
+    }
+}
+
+// why: as for StartError
+impl std::fmt::Display for StopError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&text::english(&self.message()))
     }
 }
 
@@ -223,6 +270,17 @@ pub enum QuitNote {
     KanataKeepsRunning,
     /// A start or stop runs, or kanata's state is not known: it may keep running after the app quits.
     KanataMayKeepRunning,
+}
+
+impl QuitNote {
+    /// What the Quit question says.
+    #[must_use]
+    pub const fn message(self) -> Message {
+        match self {
+            Self::KanataKeepsRunning => Message::QuitKeepsRunning,
+            Self::KanataMayKeepRunning => Message::QuitMayKeepRunning,
+        }
+    }
 }
 
 /// What the session tells the frontend.
