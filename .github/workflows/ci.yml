@@ -22,7 +22,7 @@ env:
   # master, where those steps have nothing to compare and the whole build runs
   BASE_REF: ${{ github.base_ref }}
   # why: GitHub keeps 10 GB of caches per repository and evicts the least recently used past it; a pull request's caches are read by no
-  # other ref, and each one's copy of the builds evicted dev's (ADR 0020). Only a push to dev writes them; a pull request reads dev's
+  # other ref, and each one's copy of the builds evicted dev's (ADR 0021). Only a push to dev writes them; a pull request reads dev's
   SAVE_CACHE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' }}
 
 jobs:
@@ -198,7 +198,7 @@ jobs:
       LANG: C.UTF-8
       CARGO_INCREMENTAL: '0'
       # why: cxx-qt's build script compiles the bridge's C++ again in each of clippy, test and doc (a checkout's new mtimes rerun it);
-      # ccache, kept in the job's cache with the build, serves the objects whose inputs did not change (ADR 0020)
+      # ccache, kept in the job's cache with the build, serves the objects whose inputs did not change (ADR 0021)
       CC: ccache gcc
       CXX: ccache g++
       CCACHE_DIR: /github/home/ccache

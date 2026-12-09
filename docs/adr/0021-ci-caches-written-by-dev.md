@@ -1,4 +1,4 @@
-# 0020: CI caches are written by dev; the bridge's C++ is cached
+# 0021: CI caches are written by dev; the bridge's C++ is cached
 
 Status: accepted, 2026-12-09. Amends [ADR 0018](0018-ci-on-github.md) (the crates and the build are cached per job, image and lockfile, now written by `dev` alone). #221 asked for it, after usbguard-gui made the same change.
 
@@ -13,5 +13,5 @@ GitHub keeps 10 GB of Actions caches per repository and evicts the least recentl
 ## Consequences
 - The caches hold one set per image and `Cargo.lock` from `dev`, well under the limit, so pull requests find them.
 - A pull request that changes `Cargo.lock` or the Containerfile builds from the nearest older cache, and so does every later push of it: nothing it builds is kept until it reaches `dev`.
-- A push to `master` finds no cache of its own and builds from the restore key's nearest match or from nothing (it happens at a release).
+- `master` gets no cache: GitHub lets a ref read only its own, its base branch's and the default branch's (`master`) caches, so a push to `master` and a pull request into it (a release) build from nothing.
 - A wrong object from ccache would be a ccache bug; it hashes the compiler, its arguments and every header it reads.

@@ -49,7 +49,7 @@ ENV LLVM_COV=/usr/bin/llvm-cov LLVM_PROFDATA=/usr/bin/llvm-profdata
 RUN dnf install -y --setopt=install_weak_deps=False cargo-cyclonedx && dnf clean all
 
 FROM base AS kde
-# why: ccache keeps the C++ objects of cxx-qt's build script between CI runs (the kde job's CC/CXX, ADR 0020)
+# why: ccache keeps the C++ objects of cxx-qt's build script between CI runs (the kde job's CC/CXX, ADR 0021)
 RUN dnf install -y --setopt=install_weak_deps=False gcc-c++ ccache \
       qt6-qtbase-devel qt6-qtdeclarative-devel kf6-kirigami-devel kf6-qqc2-desktop-style mesa-dri-drivers \
  && dnf clean all
