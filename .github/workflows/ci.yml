@@ -1,29 +1,30 @@
 name: ci
 
-# The gate on GitHub's runners (docs/adr/0018-ci-on-github.md): the jobs of .forgejo/workflows/ci.yml, in the same images, on every push
-# of a branch that Forgejo's push mirror brings here. It runs unless the repository variable CI_ON is forgejo, which moves the gate to
-# the local runners. scripts/ci/status.sh reads a commit's result and scripts/ci/merge.sh merges a pull request on it.
+# The gate (docs/adr/0019-github-only.md): the check and kde jobs, which branch protection requires on dev and master, in the stages of
+# containers/ci.Containerfile, on every pull request into dev or master. A push to dev or master (a merge) runs it again on the
+# result and fills the cache that pull requests start from: GitHub lets a pull request read its base branch's cache, not another pull
+# request's.
 on:
+  pull_request:
+    branches: [dev, master]
   push:
-    # why: dev and master take only pull requests, whose branches were checked on their own push; tags are release.yml's
-    branches-ignore: [dev, master]
+    branches: [dev, master]
 
 permissions: {}
 
-# why: a newer push of a branch makes the running run's result stale
+# why: a newer push of a pull request makes its running run's result stale
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 env:
-  # why: the branch a pull request merges into, which the commits, secrets and changes steps compare with
-  BASE_REF: dev
+  # why: the branch a pull request merges into, which the commits, secrets and changes steps compare with; empty on a push to dev or
+  # master, where those steps have nothing to compare and the whole build runs
+  BASE_REF: ${{ github.base_ref }}
 
 jobs:
-  # why: the images' tag, the first 12 hex digits of .forgejo/ci.Containerfile's sha256 as scripts/ci/image.sh makes it. With CI_ON
-  # forgejo this job is skipped, and with it every job that needs it
+  # why: the images' tag, the first 12 hex digits of containers/ci.Containerfile's sha256 as scripts/ci/image.sh makes it
   where:
-    if: ${{ vars.CI_ON != 'forgejo' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -37,12 +38,12 @@ jobs:
       - name: where
         id: where
         run: |
-          echo "tag=$(sha256sum .forgejo/ci.Containerfile | cut -c1-12)" >> "$GITHUB_OUTPUT"
+          echo "tag=$(sha256sum containers/ci.Containerfile | cut -c1-12)" >> "$GITHUB_OUTPUT"
           # why: the images are named after the repository, and an image name must be lowercase
           [ "$GITHUB_REPOSITORY" = "$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')" ] || { echo "ghcr.io needs a lowercase repository name, not $GITHUB_REPOSITORY" >&2; exit 1; }
 
-  # why: the base and kde stages of .forgejo/ci.Containerfile as ghcr.io/<repository>/ci-<stage>:<tag>, built here and pushed once per
-  # tag (the tag changes with the file), so the jobs below pull them as Forgejo's runner takes its own from the host
+  # why: the base and kde stages of containers/ci.Containerfile as ghcr.io/<repository>/ci-<stage>:<tag>, built here and pushed once per
+  # tag (the tag changes with the file), so the jobs below pull them instead of building them
   image:
     needs: where
     runs-on: ubuntu-24.04
@@ -63,12 +64,13 @@ jobs:
           for stage in base kde; do
             image=ghcr.io/$GITHUB_REPOSITORY/ci-$stage:$TAG
             if docker manifest inspect "$image" >/dev/null 2>&1; then echo "$image is there"; continue; fi
-            docker build --target "$stage" -t "$image" -f .forgejo/ci.Containerfile .forgejo
+            docker build --target "$stage" -t "$image" -f containers/ci.Containerfile containers
             docker push "$image"
           done
           docker logout ghcr.io
 
-  # why: the shared crates and every check that needs no toolkit, in the base image, as the check job of .forgejo/workflows/ci.yml
+  # why: the shared crates and every check that needs no toolkit, in the base stage: no Qt, no KDE, no GTK, so a shared crate that
+  # started to need a toolkit fails to build here (ADR 0008)
   check:
     needs: [where, image]
     runs-on: ubuntu-24.04
@@ -90,15 +92,19 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          # why: the commits, secrets and changes steps compare the branch with origin/dev
+          # why: the commits, secrets and changes steps compare the pull request with its base branch. A pull request checks out
+          # GitHub's merge of it into that branch, so the gate judges what the merge would give
           fetch-depth: 0
           persist-credentials: false
       # why: the job container runs as root over a workspace the runner made, which git refuses as another user's without this
       - name: safe
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      # why: a push to dev or master brings commits that their pull request's run already checked
       - name: commits
+        if: ${{ github.event_name == 'pull_request' }}
         run: sh scripts/check/commits.sh "origin/$BASE_REF..HEAD"
       - name: secrets
+        if: ${{ github.event_name == 'pull_request' }}
         run: gitleaks git --no-banner --redact --log-opts="origin/$BASE_REF..HEAD" .
       - name: lint
         run: sh scripts/check/lint.sh
@@ -106,12 +112,12 @@ jobs:
         run: sh scripts/check/docs.sh
       - name: reuse
         run: sh scripts/check/reuse.sh
-      # why: as on Forgejo, a change to the documentation alone builds nothing (scripts/ci/changes.sh), here against origin/dev
+      # why: a pull request that changes the documentation alone builds nothing (scripts/ci/changes.sh); the job still reports
       - name: changes
         id: changes
         run: |
           # why: only "nothing to build" (1) skips; any other failure fails the job instead of passing it unbuilt
-          code=0; sh scripts/ci/changes.sh shared push "$BASE_REF" || code=$?
+          code=0; sh scripts/ci/changes.sh shared "$GITHUB_EVENT_NAME" "$BASE_REF" || code=$?
           case $code in 0) echo run=true >> "$GITHUB_OUTPUT" ;; 1) echo run=false >> "$GITHUB_OUTPUT" ;; *) exit "$code" ;; esac
       - name: submodules
         if: ${{ steps.changes.outputs.run == 'true' }}
@@ -153,7 +159,8 @@ jobs:
         if: ${{ steps.changes.outputs.run == 'true' }}
         run: cargo deny --locked check
 
-  # why: the KDE frontend in the kde image, as the kde job of .forgejo/workflows/ci.yml
+  # why: the KDE frontend in the kde stage (the base with Qt and Kirigami): its fmt, clippy, tests, smoke test and qmllint. A pull
+  # request that changes only documentation or another frontend's crate skips its steps (scripts/ci/changes.sh); the job still reports
   kde:
     needs: [where, image]
     runs-on: ubuntu-24.04
@@ -181,7 +188,7 @@ jobs:
         id: changes
         run: |
           # why: only "nothing to build" (1) skips; any other failure fails the job instead of passing it unbuilt
-          code=0; sh scripts/ci/changes.sh kde push "$BASE_REF" || code=$?
+          code=0; sh scripts/ci/changes.sh kde "$GITHUB_EVENT_NAME" "$BASE_REF" || code=$?
           case $code in 0) echo run=true >> "$GITHUB_OUTPUT" ;; 1) echo run=false >> "$GITHUB_OUTPUT" ;; *) exit "$code" ;; esac
       - name: cache
         if: ${{ steps.changes.outputs.run == 'true' }}

@@ -1,7 +1,7 @@
 #!/bin/sh
 # On the host: builds the native packages of a part, a frontend (default kde) with NAME-common or common alone, for one distro and
 # architecture, into dist/, offline (docs/adr/0016-reproducible-offline-builds.md), in three steps:
-#   1. the image: the target's pinned base with the build dependencies (.forgejo/package-build.Containerfile), rebuilt only when
+#   1. the image: the target's pinned base with the build dependencies (containers/package-build.Containerfile), rebuilt only when
 #      the files it is made from change;
 #   2. the fetch, the one step with the network: scripts/package/vendor.sh vendors the crates of both lockfiles into the cache;
 #   3. the build, with the network off: scripts/package/build.sh.
@@ -32,7 +32,7 @@ mkdir -p "$ctx/packaging" "$ctx/scripts/package"
 cp packaging/package.env "$ctx/packaging/"
 cp scripts/package/family.sh scripts/package/deps.sh scripts/package/setup.sh "$ctx/scripts/package/"
 podman build -q --platform "$platform" --build-arg BASE="$base" --build-arg PART="$part" -t "$image" \
-  -f .forgejo/package-build.Containerfile "$ctx" >/dev/null
+  -f containers/package-build.Containerfile "$ctx" >/dev/null
 # why: epoch.sh and kanata.sh read git, and a worktree's .git is a file pointing at the main repository's .git, which has to be there at
 # the same path
 common=$(git rev-parse --path-format=absolute --git-common-dir)

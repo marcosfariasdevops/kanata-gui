@@ -2,7 +2,7 @@
 # Inside a container of the target distro, with the network: installs what scripts/package/deps.sh lists for building a part (a
 # frontend, default kde, or common) and, on Debian and Ubuntu, RUST_TOOLCHAIN through rustup, then records the list in
 # /usr/local/share/NAME/build-deps so scripts/package/build.sh can tell an image made from another list. It is the fetch step's
-# system half (docs/adr/0016-reproducible-offline-builds.md): .forgejo/package-build.Containerfile runs it once per image, and
+# system half (docs/adr/0016-reproducible-offline-builds.md): containers/package-build.Containerfile runs it once per image, and
 # build.sh runs it itself in a bare image (a release job).
 # sh scripts/package/setup.sh [frontend|common]
 set -eu

@@ -1,19 +1,17 @@
 #!/bin/sh
-# Whether a pull request's change, or a pushed branch's against the base it merges into, concerns a CI job's build. Exits 0 when
-# the job should build, 1 when it has nothing to build (and says so). Any other event, or a push without a base, builds.
+# Whether a pull request's change against the base it merges into concerns a CI job's build. Exits 0 when the job should build, 1
+# when it has nothing to build (and says so). Any other event (a push to dev or master) builds.
 #   shared      the shared crates' build and tests (the check job): build unless every changed file is documentation
 #   <frontend>  the frontend's own checks (its job): build unless every changed file is documentation or in another frontend's crate
 #               (crates/frontend-headless is one too); a change to the shared crates builds it, since the frontend is built on them
 # Documentation is docs/ and every Markdown file; no build reads them (scripts/check/docs.sh and i18n.sh,
 # which do, run on every change).
-#   sh scripts/ci/changes.sh shared|<frontend> pull_request|push|<event> [<base ref>]
+#   sh scripts/ci/changes.sh shared|<frontend> pull_request|<event> [<base ref>]
 set -eu
 [ $# -ge 2 ] || { echo "usage: sh scripts/ci/changes.sh shared|<frontend> <event> [<base ref>]" >&2; exit 2; }
 part=$1 event=$2 base=${3:-}
 case $event in
-  pull_request) ;;
-  # why: GitHub's CI runs on the push of a branch (.github/workflows/ci.yml), which has no pull request to name the base
-  push) [ -n "$base" ] || exit 0 ;;
+  pull_request) [ -n "$base" ] || { echo "a pull request needs its base ref" >&2; exit 2; } ;;
   *) exit 0 ;;
 esac
 changed=$(git diff --name-only "origin/$base...HEAD")

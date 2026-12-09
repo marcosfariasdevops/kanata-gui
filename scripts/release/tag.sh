@@ -1,7 +1,7 @@
 #!/bin/sh
 # Tags the next release from the Conventional Commits since the last tags, on master, as an annotated tag whose message
-# holds the release notes (scripts/release/upload.sh makes them the Forgejo release's text). Pushing the tag runs
-# .forgejo/workflows/release.yml.
+# holds the release notes (scripts/release/github.sh makes them the GitHub release's text). Pushing the tag runs
+# .github/workflows/release.yml.
 #   sh scripts/release/tag.sh [--dry-run] [--push] [--channel alpha|beta|stable]
 # The version: feat bumps the minor, fix and perf the patch, a breaking change the major (the minor while below 1.0),
 # from the last stable tag; alpha and beta add -<channel>.N, counting up from the tags of that version. With no new commit,

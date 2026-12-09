@@ -1,16 +1,14 @@
 #!/bin/sh
 # Runs every cargo-fuzz target (fuzz/fuzz_targets) for a bounded time, from the versioned seed corpus in fuzz/corpus. cargo-fuzz needs a
 # nightly toolchain, which the dev box's image does not carry: the script installs rustup, the nightly toolchain and cargo-fuzz under
-# FUZZ_HOME (default /ci-cache/fuzz in CI, a directory in the user's cache elsewhere), once, and reuses them after that.
+# FUZZ_HOME (default a directory in the user's cache; CI sets it to the directory its cache keeps), once, and reuses them after that.
 #   sh scripts/dev/box sh scripts/fuzz/run.sh [seconds per target, default 60] [target ...]
 # A crash leaves its input in fuzz/artifacts/<target>/ (not versioned): copy it into a regression test in crates/core.
 set -eu
 cd "$(dirname "$0")/../.."
 seconds=${1:-60}
 [ $# -gt 0 ] && shift
-if [ -z "${FUZZ_HOME:-}" ]; then
-  if [ -d /ci-cache ]; then FUZZ_HOME=/ci-cache/fuzz; else FUZZ_HOME=${XDG_CACHE_HOME:-$HOME/.cache}/kanata-gui-fuzz; fi
-fi
+FUZZ_HOME=${FUZZ_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/kanata-gui-fuzz}
 export RUSTUP_HOME="$FUZZ_HOME/rustup" CARGO_HOME="$FUZZ_HOME/cargo"
 export PATH="$CARGO_HOME/bin:$PATH"
 if ! command -v rustup >/dev/null 2>&1; then

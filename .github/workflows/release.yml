@@ -1,14 +1,13 @@
 name: release
 
-# Builds a release on GitHub's runners (docs/adr/0017-release-builds-on-github.md). Forgejo's push mirror brings the v* tags here; a tag
-# builds when RELEASE_ON in packaging/package.env is github, else .forgejo/workflows/release.yml builds it on the local runners and this
-# workflow stops after its plan job. Both run the same scripts: per entry of the matrix, scripts/package/run.sh builds the packages
+# Builds and publishes a release on a pushed v* tag (docs/adr/0017-release-builds-on-github.md, docs/adr/0019-github-only.md): per
+# entry of the matrix, scripts/package/run.sh builds the packages
 # (the pinned distro image, the network off, as on a developer's machine), smoke.sh tries them in a bare container of the distro, and
 # a second build from a clone at another path is compared with the first (compare.sh); the SBOMs (sbom.sh); then SHA256SUMS over
 # every file, signed with RELEASE_SIGNING_KEY and checked against packaging/release/minisign.pub, and the tag's GitHub release is
 # made and filled (github.sh). Nothing is published unless every job passed.
-# A dispatch (workflow_dispatch) is the dry run of all that on the dispatched branch, whatever RELEASE_ON says: the files and the
-# signed SHA256SUMS are made and listed, and nothing is published.
+# A dispatch (workflow_dispatch) is the dry run of all that on the dispatched branch: the files and the signed SHA256SUMS are made
+# and listed, and nothing is published.
 on:
   push:
     tags: ['v*']
@@ -26,18 +25,16 @@ env:
   CI_COMMIT_TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
   # why: the <target>-<arch>-<frontend> artifacts a release publishes, one per entry of the build matrix below
   RELEASE_TARGETS: >-
-    fedora-45-x86_64-kde debian-13-x86_64-kde ubuntu-26.04-x86_64-kde
+    fedora-45-x86_64-kde debian-13-x86_64-kde ubuntu-26.04-x86_64-kde arch-x86_64-kde
     fedora-45-aarch64-kde debian-13-aarch64-kde ubuntu-26.04-aarch64-kde
 
 jobs:
-  # why: whether this forge builds the tag (RELEASE_ON), and that the tag may release at all, before any build starts
+  # why: that the tag may release at all, before any build starts
   plan:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
-    outputs:
-      build: ${{ steps.where.outputs.build }}
     steps:
       # why: the tag name goes into package files (one is sourced as shell), and a git tag name may hold $(...), quotes or ;. Only
       # 1.2.3, 1.2.3-alpha.1 and 1.2.3-beta.1 release (scripts/release/version.sh checks it again)
@@ -55,28 +52,22 @@ jobs:
       - name: tag-on-master
         if: ${{ github.event_name == 'push' }}
         run: git merge-base --is-ancestor "$GITHUB_SHA" origin/master || { echo "release tags must point at a commit on master" >&2; exit 1; }
-      - name: where
-        id: where
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then build=true; else build=$(sh scripts/release/release-on.sh github); fi
-          [ "$build" = true ] || echo "RELEASE_ON in packaging/package.env is not github: .forgejo/workflows/release.yml builds this tag"
-          echo "build=$build" >> "$GITHUB_OUTPUT"
 
   # why: build and try per entry; the packages go on as an artifact named after the entry, which the reproduce and publish jobs read
   build:
     needs: plan
-    if: ${{ needs.plan.outputs.build == 'true' }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         # why: one entry per target, architecture and frontend, each on a runner of its architecture (no qemu), the same in the build and
-        # reproduce jobs, and its name in RELEASE_TARGETS above; the targets are those of .forgejo/workflows/release.yml, which the
-        # Forgejo path builds (docs/adr/0017-release-builds-on-github.md)
+        # reproduce jobs, and its name in RELEASE_TARGETS above. Arch is x86_64 only: its official image has no aarch64,
+        # and Arch Linux ARM's is not built on every tag (#102)
         include:
           - { target: fedora-45, arch: x86_64, frontend: kde, runner: ubuntu-24.04 }
           - { target: debian-13, arch: x86_64, frontend: kde, runner: ubuntu-24.04 }
           - { target: ubuntu-26.04, arch: x86_64, frontend: kde, runner: ubuntu-24.04 }
+          - { target: arch, arch: x86_64, frontend: kde, runner: ubuntu-24.04 }
           - { target: fedora-45, arch: aarch64, frontend: kde, runner: ubuntu-24.04-arm }
           - { target: debian-13, arch: aarch64, frontend: kde, runner: ubuntu-24.04-arm }
           - { target: ubuntu-26.04, arch: aarch64, frontend: kde, runner: ubuntu-24.04-arm }
@@ -109,8 +100,8 @@ jobs:
       # forgets to declare is missing there (docs/adr/0015-packaging.md)
       - name: try
         run: sh scripts/package/smoke.sh "$TARGET" "$ARCH" "$FRONTEND"
-      # why: a .deb is linted with lintian in a container of its distro, with the network, as the Forgejo build job does; a warning fails
-      # the job, and the other formats have no step here
+      # why: a .deb is linted with lintian in a container of its distro, with the network; a warning fails the job. An Arch package is
+      # linted with namcap by the try step (scripts/package/try.sh), and an RPM has no step here
       - name: lint
         run: |
           case $TARGET in
@@ -138,12 +129,13 @@ jobs:
       fail-fast: false
       matrix:
         # why: one entry per target, architecture and frontend, each on a runner of its architecture (no qemu), the same in the build and
-        # reproduce jobs, and its name in RELEASE_TARGETS above; the targets are those of .forgejo/workflows/release.yml, which the
-        # Forgejo path builds (docs/adr/0017-release-builds-on-github.md)
+        # reproduce jobs, and its name in RELEASE_TARGETS above. Arch is x86_64 only: its official image has no aarch64,
+        # and Arch Linux ARM's is not built on every tag (#102)
         include:
           - { target: fedora-45, arch: x86_64, frontend: kde, runner: ubuntu-24.04 }
           - { target: debian-13, arch: x86_64, frontend: kde, runner: ubuntu-24.04 }
           - { target: ubuntu-26.04, arch: x86_64, frontend: kde, runner: ubuntu-24.04 }
+          - { target: arch, arch: x86_64, frontend: kde, runner: ubuntu-24.04 }
           - { target: fedora-45, arch: aarch64, frontend: kde, runner: ubuntu-24.04-arm }
           - { target: debian-13, arch: aarch64, frontend: kde, runner: ubuntu-24.04-arm }
           - { target: ubuntu-26.04, arch: aarch64, frontend: kde, runner: ubuntu-24.04-arm }
@@ -184,10 +176,9 @@ jobs:
       - name: compare
         run: sh scripts/package/compare.sh "$RUNNER_TEMP/first/dist" "$RUNNER_TEMP/again/dist"
 
-  # why: the SBOMs need cargo-cyclonedx, which Fedora packages (as the CI base image has it, .forgejo/ci.Containerfile)
+  # why: the SBOMs need cargo-cyclonedx, which Fedora packages (as the CI base image has it, containers/ci.Containerfile)
   sbom:
     needs: plan
-    if: ${{ needs.plan.outputs.build == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
