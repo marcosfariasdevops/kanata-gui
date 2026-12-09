@@ -69,8 +69,8 @@ build() {
     cd "$build"
     # why: a build names its package (ADR 0009), so a distro build of one frontend never needs another toolkit
     [ -z "$FRONTEND" ] || cargo "$@" build --release --locked --offline -p "$PACKAGE"
-    # why: the setup helper (ADR 0014) is NAME-common's, built whichever part is staged
-    cargo "$@" build --release --locked --offline -p "$NAME-setup"
+    # why: the revert program (ADR 0012) and the setup helper (ADR 0014) are NAME-common's, built whichever part is staged
+    cargo "$@" build --release --locked --offline -p "$NAME-ctl" -p "$NAME-setup"
     # why: kanata is a workspace of its own and builds against its own lock, with its default features (tcp_server in, cmd out:
     # docs/adr/0015-packaging.md)
     cd "$KANATA_DIR" && cargo "$@" build --release --locked --offline --bin kanata --target-dir "$CARGO_TARGET_DIR/kanata"
