@@ -33,6 +33,7 @@ struct World {
     dir: TempDir,
     systemd: FakeSystemd,
     tcp: Fake,
+    port: u16,
 }
 
 impl World {
@@ -52,7 +53,12 @@ impl World {
             conn.handshake();
             conn.hold();
         });
-        Self { dir, systemd, tcp }
+        Self {
+            dir,
+            systemd,
+            tcp,
+            port: Fake::unused_addr().port(),
+        }
     }
 
     fn state_dir(&self) -> PathBuf {
@@ -81,7 +87,7 @@ impl World {
         let setup = Setup {
             kanata: self.dir.path().join("kanata"),
             state_dir: self.state_dir(),
-            port: Fake::unused_addr().port(),
+            port: self.port,
             layout: LayoutId::Ansi,
             wait,
         };
@@ -332,6 +338,22 @@ fn a_kanata_that_dies_after_the_reload_is_reverted_at_once() {
     assert_eq!(w.active(), kbd::generate(&edited()).unwrap());
     assert_eq!(revert::read(&w.state_dir()).unwrap(), None);
     assert_eq!(w.systemd.timer(REVERT_TIMER), None);
+}
+
+#[test]
+fn a_changed_port_is_a_restart_that_rewrites_the_unit() {
+    let w = running("reload_result_ok", false);
+    let w = World {
+        port: Fake::unused_addr().port(),
+        ..w
+    };
+
+    w.apply(&other(), WAIT).unwrap();
+
+    let record = revert::read(&w.state_dir()).unwrap().unwrap();
+    assert_eq!(record.class, Class::Restart);
+    assert!(record.unit.is_some());
+    assert_eq!(reloads(&w), 0);
 }
 
 #[test]

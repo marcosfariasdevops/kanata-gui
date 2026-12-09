@@ -32,7 +32,7 @@ use crate::kanata::tcp::{Command, Event, KanataLink, ReloadOutcome};
 use crate::kbd;
 use crate::preset::Preset;
 use crate::revert::{self, Class, RECORD_FILE, Record, UnitBackup, Waits};
-use crate::service::{Service, Status, Systemd, UinputAccess, UnitSpec};
+use crate::service::{Service, Status, Systemd, UinputAccess, UnitSpec, unit_text};
 use crate::text::{self, Message};
 
 /// The countdown the user is shown before an unanswered change is reverted.
@@ -193,7 +193,12 @@ pub fn apply<S: Systemd, T: Systemd, L: KanataLink>(
             countdown.last_reload.as_deref(),
             &target,
         );
-    let (class, unit) = backup(service, by_reload)?;
+    let spec = UnitSpec {
+        binary: setup.kanata.clone(),
+        config: target.clone(),
+        port: setup.port,
+    };
+    let (class, unit) = classify(service, &spec, by_reload)?;
     let record = Record {
         active: target.clone(),
         previous_text,
@@ -214,11 +219,6 @@ pub fn apply<S: Systemd, T: Systemd, L: KanataLink>(
         return Err(e.into());
     }
     drop(lock);
-    let spec = UnitSpec {
-        binary: setup.kanata.clone(),
-        config: target,
-        port: setup.port,
-    };
     let live = match class {
         Class::Reload => {
             let link = connect(setup.port);
@@ -254,17 +254,21 @@ pub fn apply<S: Systemd, T: Systemd, L: KanataLink>(
     }
 }
 
-/// The class of the change and what it backs up: a reload leaves the unit file alone, a restart may rewrite it.
-fn backup<S: Systemd>(
+/// The class of the change and what it backs up. A reload needs `reload_ok` and a unit file that already says what
+/// `spec` would write: a changed port or binary rewrites the unit and restarts (ADR 0003). A reload leaves the unit file
+/// alone, a restart may rewrite it.
+fn classify<S: Systemd>(
     service: &Service<S>,
-    reload: bool,
+    spec: &UnitSpec,
+    reload_ok: bool,
 ) -> Result<(Class, Option<UnitBackup>), activate::Error> {
-    if reload {
+    let path = service.unit_path();
+    let current = previous(&path)?;
+    if reload_ok && current.is_some() && current == unit_text(spec).ok() {
         return Ok((Class::Reload, None));
     }
-    let path = service.unit_path();
     let unit = UnitBackup {
-        previous_text: previous(&path)?,
+        previous_text: current,
         path,
     };
     Ok((Class::Restart, Some(unit)))
