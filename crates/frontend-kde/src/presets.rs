@@ -14,7 +14,7 @@ use core::pin::Pin;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QByteArray, QHash, QHashPair_i32_QByteArray, QModelIndex, QString, QVariant};
 use kanata_gui_core::text::Message;
-use kanata_gui_session::{Event, PresetList, Session};
+use kanata_gui_session::{Event, PresetList, PresetRefusal, Session};
 
 use crate::hub;
 use crate::text::qt;
@@ -23,7 +23,7 @@ use crate::text::qt;
 const USER_ROLE: i32 = 0x0100;
 
 /// The role names the QML delegate reads, in role order.
-const ROLES: [&str; 9] = [
+const ROLES: [&str; 10] = [
     "name",
     "active",
     "selected",
@@ -33,6 +33,7 @@ const ROLES: [&str; 9] = [
     "canRename",
     "canDelete",
     "canApply",
+    "applyWhy",
 ];
 
 #[cxx_qt::bridge]
@@ -195,6 +196,13 @@ impl ffi::PresetsModel {
             6 => QVariant::from(&list.may_rename(name).is_ok()),
             7 => QVariant::from(&list.may_delete(name).is_ok()),
             8 => QVariant::from(&(!item.active && list.may_switch(name).is_ok())),
+            // why the preset cannot be applied now; none for the active one and for one the app cannot read, whose note
+            // says why
+            9 => QVariant::from(&match list.may_switch(name) {
+                Err(PresetRefusal::Unusable(_)) | Ok(()) => QString::default(),
+                Err(_) if item.active => QString::default(),
+                Err(refusal) => words(&refusal.message()),
+            }),
             _ => QVariant::default(),
         }
     }

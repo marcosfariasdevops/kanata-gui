@@ -7,6 +7,7 @@ use kanata_gui_core::activate::ACTIVE_FILE;
 use kanata_gui_core::kbd;
 use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::{Action, Preset};
+use kanata_gui_core::revert::{self, Class};
 use kanata_gui_core::store::{Loaded, Store};
 use kanata_gui_session::fake::{World, hold};
 use kanata_gui_session::{
@@ -89,7 +90,7 @@ fn the_selected_preset_is_shown_and_the_active_one_stays() {
 
     // the keyboard view, the changes and the list come in that order
     app.ui.select_preset("work");
-    // the view shows work's remapped key; it is not run, so its keys are not changed here (#24 switches)
+    // the view shows work's remapped key; it is not run, so its keys are not changed here (switching runs it)
     app.until("work's keyboard", |e| match e {
         Event::Keyboard(view) => view
             .keys
@@ -349,4 +350,69 @@ fn switching_to_the_active_preset_does_nothing() {
     list(&mut app, "work selected", |l| l.selected() == Some("work"));
     assert_eq!(active_kbd(&world), before);
     assert!(!app.ui.seen().iter().any(|e| matches!(e, Event::Applied(_))));
+}
+
+#[test]
+fn a_reverted_switch_leaves_what_kanata_ran_so_the_next_one_restarts() {
+    let world = World::new(hold);
+    let s = store(&world);
+    // a text preset that holds the app's own defcfg block: only its kind says that the app did not write it
+    let text = format!("{}\n(defsrc a)\n(deflayer base a)\n", kbd::DEFCFG);
+    s.save_text("text", &text).unwrap();
+    s.save("work", &Preset::new(LayoutId::Ansi)).unwrap();
+    fs::create_dir_all(world.dirs().state).unwrap();
+    fs::write(
+        world.dirs().state.join("state.toml"),
+        "version = 1\nactive_preset = \"text\"\n",
+    )
+    .unwrap();
+    let mut app = Frontend::start(&world);
+    app.ui.change_settings(Settings {
+        layout: Some(LayoutId::Ansi),
+        ..Settings::default()
+    });
+    app.ui.start_kanata();
+    let started = app.until("the start", |e| match e {
+        Event::Started(r) => Some(r.is_ok()),
+        _ => None,
+    });
+    assert!(started, "kanata starts");
+
+    app.ui.switch_preset("work");
+    assert!(applied(&mut app), "the switch works");
+    changes(&mut app, "the countdown", Changes::offers_keep);
+    app.ui.revert_changes();
+    assert_eq!(answered(&mut app), Answered::Reverted);
+    list(&mut app, "text active again", |l| {
+        l.active() == Some("text") && !l.locked
+    });
+
+    app.ui.switch_preset("work");
+    assert!(applied(&mut app), "the second switch works");
+    // kanata still runs the text preset's kind of config: a restart, never a reload
+    let record = revert::read(&world.dirs().state).unwrap().unwrap();
+    assert_eq!(record.class, Class::Restart);
+}
+
+#[test]
+fn a_switch_whose_countdown_expires_is_taken_back() {
+    let world = World::new(hold);
+    two(&world);
+    let mut app = running(&world);
+    let before = active_kbd(&world);
+
+    app.ui.switch_preset("work");
+    assert!(applied(&mut app), "the switch works");
+    changes(&mut app, "the countdown", Changes::offers_keep);
+    list(&mut app, "work active", |l| l.active() == Some("work"));
+
+    // the user manager fires the timer, and the session finds the record gone
+    assert!(world.fire_revert());
+    assert_eq!(answered(&mut app), Answered::Reverted);
+    list(&mut app, "default active again", |l| {
+        l.active() == Some("default") && !l.locked
+    });
+    assert_eq!(active_kbd(&world), before);
+    assert!(remembered(&world).contains("default"));
+    assert_eq!(revert::read(&world.dirs().state).unwrap(), None);
 }

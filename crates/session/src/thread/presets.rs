@@ -67,6 +67,7 @@ where
         }
         let mut list = self.listed.clone().unwrap_or_default();
         list.locked = locked;
+        list.unapplied = self.edits.as_ref().is_some_and(Edits::is_dirty);
         list
     }
 
@@ -112,31 +113,27 @@ where
         Ok(())
     }
 
-    /// Runs `name` in place of the active preset, on trial (#24). Not while the shown preset has changes that are not
-    /// applied, which a switch would lose without the question #23 asks.
+    /// Runs `name` in place of the active preset, on trial. Not while the shown preset has changes that are not
+    /// applied, which a switch would lose without the question selecting asks. With no active preset (a first run, or
+    /// an active.kbd the app did not write) the switch runs all the same.
     fn switch(&mut self, name: String) -> Result<(), Refusal> {
         let list = self.list();
         list.may_switch(&name)?;
-        let Some(previous) = list.active().map(str::to_owned) else {
-            return Ok(());
-        };
-        if previous == name {
+        let previous = list.active().map(str::to_owned);
+        if previous.as_deref() == Some(name.as_str()) {
             return Ok(());
         }
         if self.state.busy || self.changes.busy {
             return Err(Refusal::Locked);
-        }
-        if self.edits.as_ref().is_some_and(Edits::is_dirty) {
-            return Err(Refusal::Unapplied);
         }
         let store =
             Store::open(&self.parts.dirs.config).map_err(|e| Refusal::Store(e.to_string()))?;
         let loaded = store
             .load(&name)
             .map_err(|e| Refusal::Store(e.to_string()))?;
-        log::info(&format!("switching from the preset {previous} to {name}"));
+        log::info(&format!("switching from the preset {previous:?} to {name}"));
         self.switching_from = Some(previous.clone());
-        self.start_apply(name, loaded, Some(previous));
+        self.start_apply(name, loaded, previous);
         Ok(())
     }
 

@@ -110,7 +110,7 @@ where
         &mut self,
         change: impl FnOnce(&mut Preset) -> Result<T, LayerError>,
     ) -> Option<Result<T, LayerError>> {
-        // another preset shown is not run until it is switched to (#24), so its layers stay as they are
+        // another preset shown is not run until it is switched to, so its layers stay as they are
         if self.changes.busy || self.changes.revert_in.is_some() || !self.shows_active() {
             return None;
         }
@@ -142,7 +142,7 @@ where
         let Some(edits) = &self.edits else {
             return;
         };
-        // another preset shown is not run until it is switched to (#24)
+        // another preset shown is not run until it is switched to
         if !self.changes.offers_apply() || self.state.busy || !self.shows_active() {
             return;
         }
@@ -157,6 +157,7 @@ where
         self.changes.busy = true;
         self.state.busy = true;
         self.journal_stale = true;
+        self.before_trial = Some((self.running_preset.clone(), self.running_kind));
         self.trial_kind = Some(match &loaded {
             Loaded::App(_) => Kind::App,
             Loaded::Text(_) => Kind::Text,
@@ -260,6 +261,7 @@ where
         if let Err(e) = &result {
             log::error(&format!("apply failed: {}", e.0));
             self.switching_from = None;
+            self.before_trial = None;
         }
         self.follow_countdown();
         self.poll();
@@ -376,8 +378,11 @@ where
             self.changes.revert_in = None;
         }
         match &answered {
-            Answered::Kept | Answered::KeptUnsaved(_) => self.switching_from = None,
-            Answered::Reverted => self.switch_reverted(),
+            Answered::Kept | Answered::KeptUnsaved(_) => {
+                self.switching_from = None;
+                self.before_trial = None;
+            }
+            Answered::Reverted => self.trial_reverted(),
             _ => {}
         }
         match &answered {
@@ -402,10 +407,15 @@ where
         (self.emit)(Event::Answered(answered));
     }
 
-    /// A switch of the active preset was reverted: the preset that was active is the active one again.
-    fn switch_reverted(&mut self) {
+    /// A change on trial was reverted, by Revert, by the timer or because its record vanished: what kanata runs is what
+    /// it ran before, and after a switch the preset that was active is the active one again.
+    fn trial_reverted(&mut self) {
+        if let Some((preset, kind)) = self.before_trial.take() {
+            self.running_preset = preset;
+            self.running_kind = kind;
+        }
         if let Some(previous) = self.switching_from.take() {
-            self.remember(&previous);
+            self.set_active(previous);
             self.read_preset();
         }
     }
@@ -427,7 +437,7 @@ where
         };
         if record.is_none() {
             if self.changes.revert_in.take().is_some() {
-                self.switch_reverted();
+                self.trial_reverted();
                 (self.emit)(Event::Answered(Answered::Reverted));
             }
             return;

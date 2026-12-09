@@ -295,9 +295,11 @@ struct Runner<S, E> {
     presets_sent: Option<kanata_gui_core::presets::List>,
     /// The preset the last start or apply ran, when this session ran one; else the remembered one is what runs.
     running_preset: Option<String>,
-    /// While a switch of the active preset (#24) is on trial: the preset that was active, which a revert puts back and
-    /// Keep has nothing to save for.
-    switching_from: Option<String>,
+    /// While a switch of the active preset is on trial: the preset that was active (none when there was none), which a
+    /// revert puts back and Keep has nothing to save for.
+    switching_from: Option<Option<String>>,
+    /// While a change is on trial: what `running_preset` and `running_kind` were before it, which a revert puts back.
+    before_trial: Option<(Option<String>, Option<Kind>)>,
     /// The kind of that preset, when this session ran it: what wrote active.kbd. None while kanata runs what an earlier
     /// run of the app started.
     running_kind: Option<Kind>,
@@ -400,6 +402,7 @@ where
             presets_sent: None,
             running_preset: None,
             switching_from: None,
+            before_trial: None,
             running_kind: None,
             trial_kind: None,
             last_active: None,
@@ -805,9 +808,12 @@ where
 
     /// Remembers the preset a start ran.
     fn remember(&mut self, preset: &str) {
-        let state = State {
-            active_preset: Some(preset.to_owned()),
-        };
+        self.set_active(Some(preset.to_owned()));
+    }
+
+    /// Remembers the active preset, or that there is none.
+    fn set_active(&mut self, active_preset: Option<String>) {
+        let state = State { active_preset };
         if let Err(problem) = self.remembered.set(state) {
             self.settings_problem(problem);
         }

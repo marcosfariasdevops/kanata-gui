@@ -3,7 +3,7 @@
 //!
 //! The **active** preset is the one kanata runs, the name the app's state holds ([`Store::resolve_active`]); the
 //! **selected** one is the one the window shows, which the session keeps and which is the active one until the user picks
-//! another. Selecting does not change what kanata runs; switching is #24. Names are unique across kinds (the store's
+//! another. Selecting does not change what kanata runs; switching runs it on trial. Names are unique across kinds (the store's
 //! rule). A new preset is a copy of the default identity preset; the active preset and the last preset cannot be deleted.
 //! While a change runs on trial (ADR 0012) the list is `locked`: nothing is selected, renamed or deleted, since Keep
 //! saves the preset the change was made in and a revert puts the active one back by name.
@@ -58,7 +58,7 @@ pub enum Refusal {
     Unusable(String),
     /// A change runs on trial: Keep or Revert first.
     Locked,
-    /// The shown preset has changes that are not applied: apply or discard them before another preset is run (#24).
+    /// The shown preset has changes that are not applied: apply or discard them before another preset is run.
     Unapplied,
     /// The store failed; the system's own message.
     Store(String),
@@ -102,6 +102,8 @@ pub struct List {
     pub items: Vec<Item>,
     /// A change runs on trial: the list can grow, but nothing is selected, renamed or deleted.
     pub locked: bool,
+    /// The shown preset has changes that are not applied, which running another preset would lose.
+    pub unapplied: bool,
 }
 
 impl List {
@@ -137,7 +139,11 @@ impl List {
                 status: e.status,
             })
             .collect();
-        Ok(Self { items, locked })
+        Ok(Self {
+            items,
+            locked,
+            unapplied: false,
+        })
     }
 
     /// The preset named `name`.
@@ -190,13 +196,19 @@ impl List {
         }
     }
 
-    /// Whether `name` can be run in place of the active preset: it is there, the app can read it and the list is not
-    /// locked. The active preset is not refused: running it again is a no-op the caller skips.
+    /// Whether `name` can be run in place of the active preset: it is there, the app can read it, the list is not
+    /// locked and the shown preset has no changes that are not applied. The active preset is not refused: running it
+    /// again is a no-op the caller skips.
     ///
     /// # Errors
     /// The rule it breaks.
     pub fn may_switch(&self, name: &str) -> Result<(), Refusal> {
-        self.may_select(name)
+        self.may_select(name)?;
+        if self.unapplied {
+            Err(Refusal::Unapplied)
+        } else {
+            Ok(())
+        }
     }
 
     /// Whether `name` can be renamed: it is there and the list is not locked.

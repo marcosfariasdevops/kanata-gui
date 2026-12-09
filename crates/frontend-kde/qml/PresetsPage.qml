@@ -69,6 +69,7 @@ Kirigami.ScrollablePage {
             required property bool canRename
             required property bool canDelete
             required property bool canApply
+            required property string applyWhy
 
             width: ListView.view.width
             highlighted: row.selected
@@ -129,10 +130,15 @@ Kirigami.ScrollablePage {
 
                 Controls.Button {
                     objectName: "applyPreset"
-                    visible: row.canApply
+                    // offered on every preset kanata does not run; while it cannot be applied, the tooltip says why
+                    visible: row.canApply || row.applyWhy !== ""
+                    enabled: row.canApply
                     text: Words.applyPreset
                     icon.name: "media-playback-start"
                     onClicked: page.presets.applyTo(row.name)
+                    Controls.ToolTip.text: row.applyWhy
+                    Controls.ToolTip.visible: hovered && row.applyWhy !== ""
+                    Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 }
 
                 Controls.ToolButton {

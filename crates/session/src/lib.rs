@@ -280,7 +280,7 @@ impl Session {
         self.send(Input::Revert);
     }
 
-    /// Show the preset `name` in the keyboard view; kanata keeps running the active one (#23). When the shown preset has
+    /// Show the preset `name` in the keyboard view; kanata keeps running the active one. When the shown preset has
     /// changes that are not applied, the session asks first with [`Event::ConfirmSelect`]. Refused with
     /// [`Event::PresetRefused`] while a change runs on trial, and for a preset the app cannot read. Ends with
     /// [`Event::Presets`] and the keyboard view.
@@ -293,7 +293,7 @@ impl Session {
         self.send(Input::SelectPreset(name, true));
     }
 
-    /// Make the preset `name` the one kanata runs (#24): its config is checked, written as active.kbd and run by a reload,
+    /// Make the preset `name` the one kanata runs: its config is checked, written as active.kbd and run by a reload,
     /// or by a restart when a device option differs or either side is a text preset, and a stopped unit is started. It
     /// runs on trial behind the revert countdown like an apply: answer with [`Session::keep_changes`] or
     /// [`Session::revert_changes`]. The active preset moves when the preset runs, and goes back on a revert. Ends with

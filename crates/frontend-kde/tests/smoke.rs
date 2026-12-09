@@ -412,7 +412,7 @@ fn presets_page(window: &mut Window) {
     window.until("the active preset shown again", |e| {
         matches!(e, Event::Presets(l) if l.selected() == Some(active.as_str())).then_some(())
     });
-    // the new preset run on trial and kept, then the first one again (#24)
+    // the new preset run on trial and kept, then the first one again
     for name in ["New preset", active.as_str()] {
         window
             .app

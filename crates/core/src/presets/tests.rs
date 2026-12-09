@@ -53,6 +53,11 @@ fn another_preset_can_be_switched_to_unless_unreadable_or_locked() {
     );
     let locked = List::read(&s, Some("work"), None, true).unwrap();
     assert_eq!(locked.may_switch("default"), Err(Refusal::Locked));
+    let unapplied = List {
+        unapplied: true,
+        ..list
+    };
+    assert_eq!(unapplied.may_switch("default"), Err(Refusal::Unapplied));
 }
 
 #[test]

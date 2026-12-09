@@ -213,7 +213,7 @@ pub fn apply<S: Systemd, T: Systemd, L: KanataLink>(
     )
 }
 
-/// Runs the stored preset `loaded`, named `name`, with a revert countdown: the switch of #24. An app preset is
+/// Runs the stored preset `loaded`, named `name`, with a revert countdown: the switch of the active preset. An app preset is
 /// generated as [`apply`] does; a text preset's text is run as it is and is always a restart, since its `defcfg` is
 /// not read (ADR 0003).
 ///
@@ -284,7 +284,7 @@ fn apply_config<S: Systemd, T: Systemd, L: KanataLink>(
         return Err(activate::Error::Check { diagnostics }.into());
     }
     let previous_text = previous(&target)?;
-    // a text preset's defcfg is not read either: switching to one restarts (#24)
+    // a text preset's defcfg is not read either: switching to one restarts
     let by_reload = running
         && generated
         && reload_is_enough(
