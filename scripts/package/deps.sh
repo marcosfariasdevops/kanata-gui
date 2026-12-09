@@ -46,9 +46,11 @@ case $kind in
       kde-rpm) lines "systemd kf6-kirigami qt6-qtdeclarative" ;;
       # why: the app's icon is in the hicolor theme, whose directories namcap asks the package to depend on
       kde-arch) lines "systemd kirigami qt6-declarative hicolor-icon-theme" ;;
-      # why: GTK 4 and libadwaita are shared libraries, found from the binary; the unit is systemd's
-      gnome-deb | gnome-rpm) lines systemd ;;
-      gnome-arch) lines "systemd hicolor-icon-theme" ;;
+      # why: GTK 4 and libadwaita are shared libraries, found from the binary; the unit is systemd's. What they load at run time is not
+      # linked: the symbolic icons the window draws (the Adwaita icon theme) and the SVG loader of gdk-pixbuf for the app's own icon
+      gnome-deb) lines "systemd adwaita-icon-theme librsvg2-common" ;;
+      gnome-rpm) lines "systemd adwaita-icon-theme librsvg2" ;;
+      gnome-arch) lines "systemd hicolor-icon-theme adwaita-icon-theme librsvg" ;;
       # why: the .deb's postinst runs systemd-sysusers for the uinput group (scripts/package/native.sh), an alternative on one line, so not
       # through lines; the setup helper (ADR 0014) runs under pkexec and calls gpasswd
       common-deb) printf '%s\n' 'systemd | systemd-sysusers' pkexec passwd ;;
