@@ -1,4 +1,5 @@
-//! Qt calls with no cxx-qt-lib binding: the choice of the `QtQuick` Controls style, the fallback icon theme, and triggering an action by its name.
+//! Qt calls with no cxx-qt-lib binding: the choice of the `QtQuick` Controls style, the fallback icon theme, triggering an action by its name and
+//! finding the controls a screen reader would not name.
 
 use cxx_qt_lib::{QQmlApplicationEngine, QString};
 
@@ -15,6 +16,7 @@ mod ffi {
         fn choose_icon_theme();
         fn trigger(engine: &QQmlApplicationEngine, name: &QString) -> bool;
         fn loaded(engine: &QQmlApplicationEngine) -> bool;
+        fn unnamed_controls(engine: &QQmlApplicationEngine) -> QString;
         fn set_activation_token(token: &QString);
     }
 }
@@ -37,6 +39,11 @@ pub fn set_activation_token(token: &str) {
 /// Whether the engine made a window: false when its QML failed to load.
 pub fn loaded(engine: &QQmlApplicationEngine) -> bool {
     ffi::loaded(engine)
+}
+
+/// The visible controls of the engine's windows a screen reader would find without a name, one line each; empty for none.
+pub fn unnamed_controls(engine: &QQmlApplicationEngine) -> String {
+    ffi::unnamed_controls(engine).to_string()
 }
 
 /// Triggers the action whose `objectName` is `name` in the engine's windows; false when there is none or it is disabled.

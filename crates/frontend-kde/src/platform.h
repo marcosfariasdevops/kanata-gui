@@ -14,6 +14,11 @@ void choose_icon_theme();
 // false when there is none or it is disabled.
 bool trigger(const QQmlApplicationEngine& engine, const QString& name);
 
+// The visible controls of the engine's windows (buttons, fields, boxes, list items...) that a screen reader would find
+// without a name, neither their own nor a label's, one per line: their class, objectName and role; empty when there is none.
+// It makes accessibility active first, as a screen reader does.
+QString unnamed_controls(const QQmlApplicationEngine& engine);
+
 // Hands the activation token of a second launch to Qt, which a Wayland compositor asks for before it lets a window take the
 // focus; call it just before the window is raised.
 void set_activation_token(const QString& token);

@@ -285,6 +285,15 @@ impl Window {
         }
     }
 
+    /// Fails on a visible control of the window that a screen reader would find without a name (#39).
+    fn named(&self, at: &str) {
+        let unnamed = self.app.unnamed_controls();
+        assert!(
+            unnamed.is_empty(),
+            "on {at}, controls without a name: {unnamed:#?}"
+        );
+    }
+
     /// Triggers the window's action named `name`, as a click does, and lets the window run.
     fn press(&self, name: &str) {
         assert!(
@@ -306,6 +315,7 @@ fn settings_page(window: &mut Window) {
     window.until("the port set", |e| {
         matches!(e, Event::Settings(s) if s.port == Some(free)).then_some(())
     });
+    window.named("the settings page");
     window.press("useDefaultPort");
     window.until("the default port", |e| {
         matches!(e, Event::Settings(s) if s.port.is_none()).then_some(())
@@ -322,7 +332,9 @@ fn settings_page(window: &mut Window) {
 /// The Setup page: the undo's question, confirmed with the presets kept; our unit and the groups go.
 fn undo_the_setup(window: &mut Window) {
     window.press("setup");
+    window.named("the Setup page");
     window.press("undoSetup");
+    window.named("the undo question");
     window.press("undoConfirmed");
     // the unit's state is told before the end of the undo
     window.state("kanata gone with its unit", |s| {
@@ -333,6 +345,24 @@ fn undo_the_setup(window: &mut Window) {
         _ => None,
     });
     assert!(undone.worked(), "the undo ended with {undone:?}");
+}
+
+/// Every physical layout drawn, the one picked on the checks (ANSI, from the fallback layout) last again.
+fn every_layout(window: &mut Window) {
+    for layout in LayoutId::ALL.into_iter().skip(1).chain([LayoutId::Ansi]) {
+        window.app.session(|session| {
+            session.change_settings(Settings {
+                layout: Some(layout),
+                ..Settings::default()
+            });
+        });
+        window.until("the settings", |e| {
+            matches!(e, Event::Settings(s) if s.layout == Some(layout)).then_some(())
+        });
+        window.until("the keyboard", |e| {
+            matches!(e, Event::Keyboard(_)).then_some(())
+        });
+    }
 }
 
 /// The window's run: each step waits for the session's event that the QML then shows.
@@ -357,6 +387,7 @@ fn child() -> ! {
     });
 
     // the checks: run again, the guessed layout kept, then on to the keyboard page
+    window.named("the checks page");
     window.press("checkAgain");
     window.until("the checks running again", |e| {
         matches!(e, Event::Checks(c) if c.busy).then_some(())
@@ -370,21 +401,7 @@ fn child() -> ! {
     });
     window.press("checksContinue");
 
-    // every physical layout drawn, the one picked on the checks (ANSI, from the fallback layout) last again
-    for layout in LayoutId::ALL.into_iter().skip(1).chain([LayoutId::Ansi]) {
-        window.app.session(|session| {
-            session.change_settings(Settings {
-                layout: Some(layout),
-                ..Settings::default()
-            });
-        });
-        window.until("the settings", |e| {
-            matches!(e, Event::Settings(s) if s.layout == Some(layout)).then_some(())
-        });
-        window.until("the keyboard", |e| {
-            matches!(e, Event::Keyboard(_)).then_some(())
-        });
-    }
+    every_layout(&mut window);
 
     // a preset that remaps a key, running: the remapped key drawn as such
     let mut preset = Preset::new(LayoutId::Iso);
@@ -401,6 +418,7 @@ fn child() -> ! {
     window.until("the preset's keyboard", |e| {
         matches!(e, Event::Keyboard(view) if view.layer.is_some()).then_some(())
     });
+    window.named("the keyboard page");
 
     window.press("stop");
     window.state("kanata stopped", |s| s.unit == Unit::Stopped);
@@ -416,6 +434,7 @@ fn child() -> ! {
     }
     window.state("kanata failed", |s| matches!(s.unit, Unit::Failed { .. }));
     window.press("showJournal");
+    window.named("the journal");
 
     // the report of a failed kanata, put on the clipboard
     window.press("copyDiagnostics");
@@ -443,6 +462,7 @@ fn child() -> ! {
     window.until("the Quit question", |e| {
         matches!(e, Event::Window(Order::ConfirmQuit(_))).then_some(())
     });
+    window.named("the Quit question");
     assert!(
         window.app.trigger("quitConfirmed"),
         "the window has no enabled action quitConfirmed"

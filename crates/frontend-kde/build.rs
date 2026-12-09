@@ -29,6 +29,7 @@ fn main() {
     .file("src/platform.rs")
     .cpp_file("src/platform.cpp")
     .qt_module("Widgets")
+    .qt_module("Quick")
     .qt_module("QuickControls2")
     .build();
 }
