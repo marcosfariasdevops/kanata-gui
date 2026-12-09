@@ -12,7 +12,7 @@ use kanata_gui_session::{Event, Job, Order, Parts, Session};
 /// What the window is, as the orders of the session left it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Window {
-    /// Shown: the last order was to show it or to ask the Quit question.
+    /// Has been shown: true once a `Show` or `ConfirmQuit` order came (no order hides it yet).
     pub shown: bool,
     /// The exit code of the order to quit, once it came.
     pub exit: Option<i32>,
@@ -80,7 +80,8 @@ impl Headless {
     }
 
     /// Runs the UI thread until an event `wanted` takes arrives, looking first at the events after the one the last
-    /// call found. `None` after `timeout`.
+    /// call found; an event before that match is not looked at again. The session's events come in one deterministic
+    /// order, so that order is part of what a scenario asserts. `None` after `timeout`.
     pub fn until<T>(
         &mut self,
         timeout: Duration,

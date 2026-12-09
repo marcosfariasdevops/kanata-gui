@@ -36,7 +36,7 @@ impl TempDir {
     fn new() -> Self {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let path = std::env::temp_dir().join(format!(
-            "kanata-gui-session-{}-{}",
+            "kanata-gui-fake-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
@@ -92,7 +92,7 @@ impl World {
     /// The parts for a session on this world.
     ///
     /// # Panics
-    /// Never in practice: the version it parses is a constant.
+    /// When the constant kanata version does not parse.
     #[must_use]
     pub fn parts(&self) -> Parts<Arc<FakeSystemd>> {
         let addr = self.tcp.addr;

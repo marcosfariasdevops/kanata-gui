@@ -12,7 +12,6 @@ kanata-gui-session = { path = "../session" }
 
 [dev-dependencies]
 # why: the scenario drives the session against the fake systemd and the fake kanata; no release build enables the feature
-kanata-gui-core = { path = "../core", features = ["fake"] }
 kanata-gui-session = { path = "../session", features = ["fake"] }
 
 [lints]
