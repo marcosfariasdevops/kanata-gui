@@ -38,8 +38,8 @@ package() {
   name=$1 root=$2 part=${1#"$NAME"-}
   license=$LICENSE
   case $part in
-    common) summary=$COMMON_SUMMARY license=$COMMON_LICENSE ;;
-    *) . scripts/package/frontend.sh; summary=$SUMMARY ;;
+    common) summary=$COMMON_SUMMARY license=$COMMON_LICENSE description=$COMMON_DESCRIPTION ;;
+    *) . scripts/package/frontend.sh; summary=$SUMMARY description="$SUMMARY. Kanata GUI manages keyboard remapping configs and the kanata service." ;;
   esac
   # why: the staged files carry the time the build ran; the archive of each format keeps them
   find "$root" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
@@ -90,7 +90,36 @@ deb() {
     echo "Section: utils"
     echo "Priority: optional"
     echo "Description: $summary"
+    printf '%s\n' "$description" | fold -s -w 76 | sed 's/ *$//; s/^/ /'
   } > "$work/root/DEBIAN/control"
+  doc=$work/root/usr/share/doc/$name
+  mkdir -p "$doc"
+  # why: lintian wants a changelog and a machine-readable copyright in every package, a native one's changelog being the build's single
+  # entry; dated by SOURCE_DATE_EPOCH so the package stays reproducible, and gzip -n keeps the name and time out of the archive
+  {
+    printf '%s (%s) unstable; urgency=medium\n\n  * Release %s.\n\n' "$name" "$pkgver" "$version"
+    printf ' -- %s  %s\n' "$MAINTAINER" "$(LC_ALL=C date -u -d "@$SOURCE_DATE_EPOCH" '+%a, %d %b %Y %H:%M:%S +0000')"
+  } | gzip -9n > "$doc/changelog.gz"
+  {
+    printf 'Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/\nUpstream-Name: %s\n\n' "$NAME"
+    printf 'Files: *\nCopyright: %s Marcos Farias\nLicense: GPL-3+\n' "$(LC_ALL=C date -u -d "@$SOURCE_DATE_EPOCH" +%Y)"
+    if [ "$part" = common ]; then
+      printf '\nFiles: usr/libexec/%s/kanata\nCopyright: the kanata authors, %s\nLicense: LGPL-3\n' "$NAME" "$KANATA_URL"
+    fi
+    printf '\nLicense: GPL-3+\n The full text is in /usr/share/common-licenses/GPL-3.\n'
+    if [ "$part" = common ]; then printf '\nLicense: LGPL-3\n The full text is in /usr/share/common-licenses/LGPL-3.\n'; fi
+  } > "$doc/copyright"
+  # why: a GUI program with no options but --version and --help has nothing a manual page would hold
+  if [ "$part" != common ]; then
+    mkdir -p "$work/root/usr/share/lintian/overrides"
+    printf '# a graphical program whose only options are --version and --help: no manual page\n%s: no-manual-page [usr/bin/%s]\n' "$name" "$name" > "$work/root/usr/share/lintian/overrides/$name"
+  fi
+  # why: lintian's unstripped-binary-or-object; --strip-unneeded is deterministic, and the mtime is set again after it
+  for elf in $elves; do strip --strip-unneeded "$work/root/$elf"; done
+  # why: the size of what is installed, measured after the strip and with the docs in place
+  size=$(cd "$work/root" && du -sk --exclude=DEBIAN . | cut -f1)
+  sed -i "s/^Installed-Size: .*/Installed-Size: $size/" "$work/root/DEBIAN/control"
+  find "$work/root" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
   # why: dpkg has no hook for sysusers.d (rpm and pacman do), so the package creates its entries' groups itself once configured, as
   # debhelper's dh_installsysusers would; scripts/package/deps.sh makes systemd-sysusers a dependency
   sysusers=$(cd "$1" && find usr/lib/sysusers.d -name '*.conf' 2>/dev/null | sort | xargs -r -n 1 basename)

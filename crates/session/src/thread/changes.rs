@@ -168,6 +168,8 @@ where
         let countdown = Countdown {
             ctl: self.parts.ctl.clone(),
             length: apply::COUNTDOWN,
+            waits: Waits::default(),
+            last_reload: self.last_reload.clone(),
         };
         let active = self.remembered.value().active_preset.clone();
         let answer = Answer {
@@ -223,6 +225,8 @@ where
         let result = result.map(|(activated, link)| {
             log::info(&format!("applied preset {} on trial", activated.preset));
             self.running_preset = Some(activated.preset.clone());
+            // kanata now runs active.kbd, whatever it was reloaded from before
+            self.last_reload = None;
             self.adopt(link);
             self.state.link = Link::Connected {
                 version: activated.version.clone(),
