@@ -1,0 +1,3 @@
+# kanata injects keystrokes through /dev/uinput: the uinput group may open it (docs/adr/0014-privileged-setup.md). Upstream's rule.
+# The package gives the group, not a user, access; kanata-gui-setup adds a user to it.
+KERNEL=="uinput", MODE="0660", GROUP="uinput", OPTIONS+="static_node=uinput"

@@ -203,7 +203,7 @@ mod tests {
         fs::remove_dir_all(&dir).unwrap();
     }
 
-    /// `systemd-analyze verify` on the generated text, when the tool is installed (the dev box does not have it).
+    /// `systemd-analyze verify` on the generated text, when the tool is installed (the images have it).
     #[test]
     fn systemd_analyze_accepts_the_unit() {
         let dir =
@@ -221,7 +221,9 @@ mod tests {
             &unit_text(&spec).unwrap(),
         )
         .unwrap();
+        // why: --user looks up the user manager's runtime directory, which a CI container has no session to set
         let out = std::process::Command::new("systemd-analyze")
+            .env("XDG_RUNTIME_DIR", &dir)
             .arg("--user")
             .arg("verify")
             .arg(dir.join("kanata-gui-kanata.service"))

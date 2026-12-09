@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>Kanata</title>
+  <rect x="8" y="40" width="112" height="68" rx="8" fill="#232629" opacity="0.25"/>
+  <rect x="8" y="36" width="112" height="68" rx="8" fill="#eff0f1"/>
+  <rect x="8" y="36" width="112" height="68" rx="8" fill="none" stroke="#bdc3c7" stroke-width="2"/>
+  <g>
+    <rect x="20" y="52" width="8" height="12" rx="2" fill="#7f8c8d"/>
+    <rect x="30" y="52" width="8" height="12" rx="2" fill="#7f8c8d"/>
+    <rect x="40" y="52" width="8" height="12" rx="2" fill="#7f8c8d"/>
+    <rect x="50" y="52" width="8" height="12" rx="2" fill="#7f8c8d"/>
+    <rect x="60" y="52" width="8" height="12" rx="2" fill="#7f8c8d"/>
+    <rect x="70" y="52" width="8" height="12" rx="2" fill="#7f8c8d"/>
+    <rect x="80" y="52" width="8" height="12" rx="2" fill="#3daee9"/>
+    <rect x="90" y="52" width="8" height="12" rx="2" fill="#7f8c8d"/>
+    <rect x="100" y="52" width="8" height="12" rx="2" fill="#7f8c8d"/>
+    <rect x="20" y="68" width="8" height="12" rx="2" fill="#7f8c8d"/>
+    <rect x="30" y="68" width="8" height="12" rx="2" fill="#7f8c8d"/>
+    <rect x="40" y="68" width="8" height="12" rx="2" fill="#7f8c8d"/>
+    <rect x="50" y="68" width="8" height="12" rx="2" fill="#7f8c8d"/>
+    <rect x="60" y="68" width="8" height="12" rx="2" fill="#7f8c8d"/>
+    <rect x="70" y="68" width="8" height="12" rx="2" fill="#7f8c8d"/>
+    <rect x="80" y="68" width="8" height="12" rx="2" fill="#7f8c8d"/>
+    <rect x="90" y="68" width="8" height="12" rx="2" fill="#7f8c8d"/>
+    <rect x="100" y="68" width="8" height="12" rx="2" fill="#7f8c8d"/>
+    <rect x="20" y="84" width="8" height="12" rx="2" fill="#7f8c8d"/>
+    <rect x="30" y="84" width="8" height="12" rx="2" fill="#7f8c8d"/>
+    <rect x="90" y="84" width="8" height="12" rx="2" fill="#7f8c8d"/>
+    <rect x="100" y="84" width="8" height="12" rx="2" fill="#7f8c8d"/>
+    <rect x="40" y="84" width="48" height="12" rx="2" fill="#7f8c8d"/>
+  </g>
+  <path d="M25 46 C 25 14, 85 14, 85 40" fill="none" stroke="#3daee9" stroke-width="6" stroke-linecap="round"/>
+  <path d="M75 34 L 85 46 L 95 34 Z" fill="#3daee9" stroke="#3daee9" stroke-width="4" stroke-linejoin="round"/>
+</svg>
