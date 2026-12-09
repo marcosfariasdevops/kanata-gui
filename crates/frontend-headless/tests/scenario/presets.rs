@@ -264,7 +264,7 @@ fn switching_runs_the_preset_on_trial_and_keep_makes_it_the_active_one() {
 
     app.ui.switch_preset("work");
     assert!(applied(&mut app), "the switch works");
-    changes(&mut app, "the countdown", |c| c.offers_keep());
+    changes(&mut app, "the countdown", Changes::offers_keep);
     let l = list(&mut app, "work active", |l| l.active() == Some("work"));
     assert_eq!(l.selected(), Some("work"));
     assert_eq!(active_kbd(&world), kbd::generate(&work).unwrap());
@@ -289,7 +289,7 @@ fn reverting_a_switch_makes_the_previous_preset_the_active_one_again() {
 
     app.ui.switch_preset("work");
     assert!(applied(&mut app), "the switch works");
-    changes(&mut app, "the countdown", |c| c.offers_keep());
+    changes(&mut app, "the countdown", Changes::offers_keep);
     list(&mut app, "work active", |l| l.active() == Some("work"));
     app.ui.revert_changes();
     assert_eq!(answered(&mut app), Answered::Reverted);
@@ -312,7 +312,7 @@ fn a_text_preset_is_switched_to_as_it_is() {
 
     app.ui.switch_preset("text");
     assert!(applied(&mut app), "the switch works");
-    changes(&mut app, "the countdown", |c| c.offers_keep());
+    changes(&mut app, "the countdown", Changes::offers_keep);
     list(&mut app, "text active", |l| l.active() == Some("text"));
     assert_eq!(active_kbd(&world), text);
 
