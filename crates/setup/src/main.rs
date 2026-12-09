@@ -4,6 +4,7 @@
 
 use std::env;
 use std::fs;
+use std::io::{self, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::process::{Command, ExitCode, Stdio};
 
@@ -19,6 +20,13 @@ fn read(path: &str) -> Result<String, Refused> {
         refusal: Refusal::Unreadable,
         detail: format!("cannot read {path}: {e}"),
     })
+}
+
+/// Prints a line of the report. println! would panic on a closed pipe after the groups changed, and the exit code
+/// would then say the run failed.
+fn say(line: &str) {
+    // why: the change is made whether or not anyone reads the report; the exit code is what the app reads
+    writeln!(io::stdout(), "{line}").ok();
 }
 
 fn run() -> Result<(), Refused> {
@@ -60,10 +68,10 @@ fn run() -> Result<(), Refused> {
             }
             changed = true;
         }
-        println!("{}", report(verb, &caller.name, step));
+        say(&report(verb, &caller.name, step));
     }
     if changed {
-        println!("{RELOGIN}");
+        say(RELOGIN);
     }
     Ok(())
 }

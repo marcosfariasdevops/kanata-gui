@@ -61,7 +61,7 @@ refused 4 'a uid of no account' env -i PKEXEC_UID=4243 "$helper" add
 mkdir -p "$tmp/bin"
 printf '#!/bin/sh\ntouch %s/ran\n' "$tmp" > "$tmp/bin/gpasswd"
 chmod 755 "$tmp/bin/gpasswd"
-(cd "$tmp" && run 0 'add' env -i PATH="$tmp/bin" PKEXEC_UID=$uid "$helper" add)
+run 0 'add' env -i -C "$tmp" PATH="$tmp/bin" PKEXEC_UID=$uid "$helper" add
 [ ! -e "$tmp/ran" ] || fail 'add ran the gpasswd on PATH'
 member_of input || fail "add: $user is not in input"
 member_of uinput || fail "add: $user is not in uinput"

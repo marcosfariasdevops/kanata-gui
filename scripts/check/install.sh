@@ -85,12 +85,18 @@ for f in "$common"/usr/share/polkit-1/actions/*.policy; do
   while [ "$i" -le "$n" ]; do
     a="//action[$i]"
     id=$(xpath "$f" "string($a/@id)")
+    # why: polkit lets a later element of the same name override an earlier one, so each must be there once for the value read to be
+    # the one polkit uses
+    [ "$(xpath "$f" "count($a/defaults)")" = 1 ] || fail "$name: the action $id has not exactly one defaults"
     for d in allow_any allow_inactive allow_active; do
+      [ "$(xpath "$f" "count($a/defaults/$d)")" = 1 ] || fail "$name: the action $id has not exactly one $d"
       v=$(xpath "$f" "normalize-space($a/defaults/$d)")
       [ "$v" = auth_admin ] || fail "$name: the action $id has $d '$v'; ADR 0014 asks for auth_admin, every time"
     done
     [ -n "$(xpath "$f" "normalize-space($a/description)")" ] || fail "$name: the action $id has no description"
     [ -n "$(xpath "$f" "normalize-space($a/message)")" ] || fail "$name: the action $id has no message"
+    [ "$(xpath "$f" "count($a/annotate[@key='org.freedesktop.policykit.exec.path'])")" = 1 ] ||
+      fail "$name: the action $id has not exactly one org.freedesktop.policykit.exec.path"
     exec=$(xpath "$f" "normalize-space($a/annotate[@key='org.freedesktop.policykit.exec.path'])")
     case $exec in
       /*) [ -f "$common$exec" ] || fail "$name: the action $id runs $exec, which $NAME-common does not install" ;;
@@ -99,7 +105,13 @@ for f in "$common"/usr/share/polkit-1/actions/*.policy; do
     i=$((i + 1))
   done
 done
-[ "$(xpath "$common/usr/share/polkit-1/actions/dev.marcosfarias.KanataGui.policy" "count(//action[@id='dev.marcosfarias.KanataGui.setup'])")" = 1 ] ||
+policy=$common/usr/share/polkit-1/actions/dev.marcosfarias.KanataGui.policy
+[ "$(xpath "$policy" "count(//action[@id='dev.marcosfarias.KanataGui.setup'])")" = 1 ] ||
   fail "the policy holds no action dev.marcosfarias.KanataGui.setup, which the app asks pkexec for"
+setup=$(xpath "$policy" "normalize-space(//action[@id='dev.marcosfarias.KanataGui.setup']/annotate[@key='org.freedesktop.policykit.exec.path'])")
+[ "$setup" = "/usr/libexec/$NAME/$NAME-setup" ] || fail "the action dev.marcosfarias.KanataGui.setup runs $setup, not /usr/libexec/$NAME/$NAME-setup"
+# why: a helper root runs that its group or others could write would be a way to root
+[ ! -f "$common/usr/libexec/$NAME/$NAME-setup" ] || [ "$(stat -c %a "$common/usr/libexec/$NAME/$NAME-setup")" = 755 ] ||
+  fail "$NAME-common installs /usr/libexec/$NAME/$NAME-setup with mode $(stat -c %a "$common/usr/libexec/$NAME/$NAME-setup"), not 755"
 [ "$fails" = 0 ] || { echo "$fails failure(s)" >&2; exit 1; }
 echo "the install layout is clean"

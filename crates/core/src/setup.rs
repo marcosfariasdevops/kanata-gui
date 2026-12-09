@@ -2,6 +2,8 @@
 //! `kanata-gui-setup`, run through pkexec. The helper and this side share the path, the verbs and the exit codes
 //! (the `kanata-gui-setup` crate). Whether the account is in the groups is [`crate::service::uinput_access`]'s.
 
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
@@ -12,7 +14,7 @@ use crate::text::Message;
 /// pkexec, by its absolute path.
 pub const PKEXEC: &str = "/usr/bin/pkexec";
 
-/// pkexec's own exit code when the user dismissed its prompt.
+/// pkexec's own exit code when the user dismissed its prompt, and also when it could not run the program.
 const DISMISSED: i32 = 126;
 /// pkexec's own exit code when the caller is not authorized, or the prompt could not be shown.
 const NOT_AUTHORIZED: i32 = 127;
@@ -68,7 +70,8 @@ pub fn outcome(verb: Verb, code: Option<i32>, stderr: &str) -> Outcome {
     };
     match code {
         Some(0) => Outcome::Done(verb),
-        Some(DISMISSED) => Outcome::Dismissed,
+        // why: pkexec says which in its message ("Request dismissed"); a 126 without it is a program it could not run
+        Some(DISMISSED) if stderr.contains("dismissed") => Outcome::Dismissed,
         Some(NOT_AUTHORIZED) => Outcome::NotAuthorized,
         Some(code) => match Refusal::from_code(code) {
             Some(Refusal::NoGroup) => Outcome::NoGroup,
@@ -83,7 +86,11 @@ pub fn outcome(verb: Verb, code: Option<i32>, stderr: &str) -> Outcome {
 /// this blocks for as long as the user takes. Call it off the UI thread.
 #[must_use]
 pub fn run(verb: Verb) -> Outcome {
-    if !Path::new(PKEXEC).is_file() || !Path::new(HELPER).is_file() {
+    let runnable = |path: &str| {
+        fs::metadata(Path::new(path))
+            .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    };
+    if !runnable(PKEXEC) || !runnable(HELPER) {
         return Outcome::NotInstalled;
     }
     match Command::new(PKEXEC)
@@ -150,6 +157,19 @@ mod tests {
             outcome(Verb::Add, None, ""),
             Outcome::Failed("ended by a signal: ".into())
         );
+    }
+
+    #[test]
+    fn a_126_that_is_no_dismissed_prompt_is_a_failure() {
+        // pkexec could not run the helper
+        assert!(matches!(
+            outcome(
+                Verb::Add,
+                Some(126),
+                "Error executing command as another user: cannot run program"
+            ),
+            Outcome::Failed(_)
+        ));
     }
 
     #[test]

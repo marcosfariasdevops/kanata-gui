@@ -104,6 +104,12 @@ fn refused_for_a_pkexec_uid_that_is_not_one_account() {
         refusal(caller(Some(0), Some(b"1002"), PASSWD)),
         Refusal::Caller
     );
+    // the caller's name is another account's first: gpasswd, which looks the name up, would change that one
+    let shadowed = format!("alice:x:999:999::/home/a:/bin/sh\n{PASSWD}");
+    assert_eq!(
+        refusal(caller(Some(0), Some(b"1000"), &shadowed)),
+        Refusal::Caller
+    );
     // two accounts with the id: which one is meant cannot be told
     let twice = format!("{PASSWD}mallory:x:1000:1000::/home/m:/bin/sh\n");
     assert_eq!(
@@ -236,7 +242,7 @@ fn every_refusal_has_its_own_code_and_none_is_pkexecs() {
     codes.sort_unstable();
     codes.dedup();
     assert_eq!(codes.len(), Refusal::ALL.len());
-    assert!(codes.iter().all(|c| ![0, 1, 126, 127].contains(c)));
+    assert!(codes.iter().all(|c| ![0, 1, 101, 126, 127].contains(c)));
     assert_eq!(Refusal::from_code(0), None);
     assert_eq!(Refusal::from_code(126), None);
 }

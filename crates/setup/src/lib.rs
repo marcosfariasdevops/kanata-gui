@@ -86,7 +86,8 @@ impl Refusal {
         Self::Gpasswd,
     ];
 
-    /// The helper's exit code. 1 is left out (a panic's), and so are 126 and 127, which pkexec uses for itself.
+    /// The helper's exit code. 0 and 1 are left out (success and a generic failure), 101 (a Rust panic's), and 126 and
+    /// 127, which pkexec uses for itself.
     #[must_use]
     pub const fn code(self) -> u8 {
         match self {
@@ -231,6 +232,18 @@ pub fn caller(
             ));
         }
     };
+    // why: gpasswd finds the account by its name, and getpwnam takes the first line with it: a second line of the same
+    // name with another uid would make gpasswd change an account other than the caller's
+    let first_uid = etc_passwd.lines().find_map(|line| {
+        let mut f = line.split(':');
+        (f.next()? == name).then(|| f.nth(1))?
+    });
+    if first_uid != Some(uid.to_string().as_str()) {
+        return Err(Refused::new(
+            Refusal::Caller,
+            format!("the name of user id {uid} belongs to another account first in /etc/passwd"),
+        ));
+    }
     if !safe_name(name) {
         return Err(Refused::new(
             Refusal::Caller,

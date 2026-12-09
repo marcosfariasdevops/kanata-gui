@@ -263,6 +263,14 @@ install_with "$layout_policy" 's|<allow_active>auth_admin<|<allow_active>yes<|'
 expect 'install: a polkit action the active session runs without a password' fail "allow_active 'yes'" layout
 install_with "$layout_policy" 's|<allow_inactive>auth_admin<|<allow_inactive>auth_admin_keep<|'
 expect 'install: a polkit action that keeps the authentication' fail "allow_inactive 'auth_admin_keep'" layout
+install_with "$layout_policy" 's|</defaults>|</defaults><defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>yes</allow_active></defaults>|'
+expect 'install: a polkit action with a second defaults that overrides the first' fail 'not exactly one defaults' layout
+install_with "$layout_policy" 's|</action>|<annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/kanata-gui/kanata</annotate></action>|'
+expect 'install: a polkit action with a second program to run' fail 'not exactly one org.freedesktop.policykit.exec.path' layout
+install_with "$layout_policy" 's|kanata-gui-setup</annotate>|kanata</annotate>|'
+expect 'install: the setup action bound to another program the package installs' fail 'not /usr/libexec/kanata-gui/kanata-gui-setup' layout
+sed 's|^common   755 \(/usr/libexec/{NAME}/{NAME}-setup\)|common   775 \1|' packaging/install.manifest > "$PACKAGE_MANIFEST"
+expect 'install: a setup helper its group may write' fail 'not 755' layout
 install_with "$layout_policy" 's|<message>.*</message>|<message> </message>|'
 expect 'install: a polkit action without a message' fail 'has no message' layout
 install_with "$layout_policy" 's|kanata-gui-setup</annotate>|kanata-gui-helper</annotate>|'
