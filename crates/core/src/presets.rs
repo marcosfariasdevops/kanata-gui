@@ -14,7 +14,7 @@ use std::path::Path;
 
 use crate::fsutil;
 use crate::kbd;
-use crate::layout::LayoutId;
+use crate::layout::{Layout, LayoutId};
 use crate::preset::Preset;
 use crate::store::{self, Kind, Loaded, MAX_NAME_BYTES, Status, Store};
 use crate::templates::Template;
@@ -415,6 +415,29 @@ pub fn create_from_template(
     store
         .save(&name, &template.preset(layout))
         .map_err(Refusal::of)?;
+    Ok(name)
+}
+
+/// Creates a preset named after `base` ([`List::unique`]) on an imported keyboard geometry (#46): the identity preset, or
+/// `template`'s keys, with `geometry` in the preset. Returns its name.
+///
+/// # Errors
+/// `InvalidName`, `Store`, or `Store` with the reason when the template needs a key the geometry does not have.
+pub fn create_on_geometry(
+    store: &Store,
+    list: &List,
+    base: &str,
+    geometry: &Layout,
+    template: Option<Template>,
+) -> Result<String, Refusal> {
+    let name = list.unique(base);
+    let mut preset = template.map_or_else(
+        || Preset::new(LayoutId::Ansi),
+        |t| t.preset(LayoutId::Ansi),
+    );
+    preset.custom_layout = Some(geometry.clone());
+    kbd::generate(&preset).map_err(|e| Refusal::Store(e.to_string()))?;
+    store.save(&name, &preset).map_err(Refusal::of)?;
     Ok(name)
 }
 

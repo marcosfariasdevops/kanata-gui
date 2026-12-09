@@ -175,7 +175,9 @@ impl DraftKey {
         std::iter::once(self.rect).chain(self.extra)
     }
 
-    fn describe(&self, index: usize) -> String {
+    /// The key's place in the file and its legend, as the refusals name it: `#7 "Q"`.
+    #[must_use]
+    pub fn describe(&self, index: usize) -> String {
         if self.legend.is_empty() {
             format!("#{}", index + 1)
         } else {
@@ -319,10 +321,6 @@ impl Draft {
 
 /// The evdev code a legend most likely means, or `None`.
 fn guess_code(legend: &str) -> Option<u16> {
-    let text = legend.trim().to_lowercase();
-    if text.is_empty() {
-        return None;
-    }
     // why: names a person writes on a keycap that are not kanata's; the sided keys (Shift, Ctrl, Alt, Gui) are left out on purpose, since the legend does not say which side
     const NAMES: &[(&str, u16)] = &[
         ("escape", 1),
@@ -351,6 +349,10 @@ fn guess_code(legend: &str) -> Option<u16> {
         ("left", 105),
         ("right", 106),
     ];
+    let text = legend.trim().to_lowercase();
+    if text.is_empty() {
+        return None;
+    }
     if let Some(&(_, code)) = NAMES.iter().find(|(n, _)| *n == text) {
         return Some(code);
     }

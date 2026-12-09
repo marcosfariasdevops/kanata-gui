@@ -397,6 +397,32 @@ impl Undone {
     }
 }
 
+/// An imported keyboard geometry in the library (#46).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CustomLayout {
+    /// What the layout is stored and picked by.
+    pub id: String,
+    /// What the picker shows.
+    pub name: String,
+}
+
+/// One key of an imported file, for the step that assigns its code (#46).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GeometryRow {
+    /// Where the key is in the file and what it says: `#7 "Q"`.
+    pub label: String,
+    /// The code the legend suggests, if it names the key.
+    pub suggested: Option<u16>,
+}
+
+/// An imported file waiting for its keys' codes (#46): see [`crate::Session::import_geometry`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GeometryDraft {
+    /// The name the file gives the board.
+    pub name: String,
+    pub keys: Vec<GeometryRow>,
+}
+
 /// The first-run checks (#15): what kanata needs before it can remap the keyboard, each a typed value the page draws.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Checks {
@@ -408,6 +434,10 @@ pub struct Checks {
     /// Why the last stop of another kanata's unit failed, until the next one.
     pub stop_failed: Option<Message>,
     pub layout: LayoutCheck,
+    /// The imported keyboard geometries (#46), by name, which the picker lists after the built-in layouts.
+    pub custom_layouts: Vec<CustomLayout>,
+    /// The id of the imported geometry in use, in place of `layout`'s.
+    pub custom_chosen: Option<String>,
     /// A config of kanata's own, which the page notices.
     pub config: Option<PathBuf>,
     /// The checks run again: the values are the last run's until it ends.
@@ -925,6 +955,14 @@ pub enum Event {
     ConfirmSelect(SelectNote),
     /// A change of the preset list was refused, and nothing changed.
     PresetRefused(PresetRefusal),
+    /// A file was read as a keyboard geometry (#46, [`crate::Session::import_geometry`]): the keys that need a code.
+    GeometryDraft(Box<GeometryDraft>),
+    /// The file holds several layouts (QMK); ask which and import again with its name.
+    GeometryChoose(Vec<String>),
+    /// An import or a save of a keyboard geometry was refused, and nothing changed.
+    GeometryRefused(Message),
+    /// The geometry was saved under this id and name ([`crate::Session::save_geometry`]); it is in the picker.
+    GeometrySaved(CustomLayout),
     /// A file was imported as the preset of this name ([`crate::Session::import_preset`]); [`Event::Presets`] follows.
     PresetImported(String),
     /// The name of the file to import is another preset's: ask for another and answer with

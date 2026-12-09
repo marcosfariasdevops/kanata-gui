@@ -196,6 +196,9 @@ pub enum Message {
     GeometryInvalid {
         reason: String,
     },
+    GeometryUnwritable {
+        reason: String,
+    },
     /// The page of the presets while the store has none.
     PresetsEmpty,
     // The text presets (#29).
@@ -1409,6 +1412,11 @@ impl Message {
             )
             .with("a", a)
             .with("b", b),
+            Self::GeometryUnwritable { reason } => tr(
+                "@info:status why a keyboard geometry was not saved; {reason} is the system's message",
+                "The keyboard cannot be saved: {reason}.",
+            )
+            .with("reason", reason),
             Self::GeometryInvalid { reason } => tr(
                 "@info:status why a keyboard geometry was not saved; {reason} is the check's message",
                 "The layout is not valid: {reason}.",

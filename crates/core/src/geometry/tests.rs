@@ -273,7 +273,7 @@ fn kle_metadata_names_the_board_and_a_move_makes_negative_positions_start_at_zer
 
 #[test]
 fn a_file_that_is_neither_is_refused() {
-    for json in ["not json", "42", r#"{"keys":[]}"#, r#"[[1]]"#, r#"["Q",1]"#] {
+    for json in ["not json", "42", r#"{"keys":[]}"#, "[[1]]", r#"["Q",1]"#] {
         assert!(
             matches!(import(json, None), Err(Refusal::Unreadable(_))),
             "{json}"
@@ -318,7 +318,7 @@ fn qmk_sizes_default_to_one_and_labels_are_optional() {
 fn the_library_saves_lists_gets_and_removes() {
     let dir = TempDir::new();
     let lib = Library::new(dir.path());
-    assert!(lib.list().is_empty());
+    assert_eq!(lib.list(), Vec::<Stored>::new());
     let draft = import(CORNE_QMK, None).unwrap();
     let layout = draft.build("My Corne!", &assigned(&draft)).unwrap();
     let id = lib.save(&layout).unwrap();
@@ -337,7 +337,7 @@ fn the_library_saves_lists_gets_and_removes() {
     assert_eq!(lib.list().len(), 1);
     lib.remove(&id).unwrap();
     lib.remove(&id).unwrap();
-    assert!(lib.list().is_empty());
+    assert_eq!(lib.list(), Vec::<Stored>::new());
 }
 
 #[test]

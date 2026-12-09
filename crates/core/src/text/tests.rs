@@ -127,6 +127,7 @@ fn the_presets() -> Vec<Message> {
             b: s("#2"),
         },
         Message::GeometryInvalid { reason: s("x") },
+        Message::GeometryUnwritable { reason: s("denied") },
     ]
 }
 
