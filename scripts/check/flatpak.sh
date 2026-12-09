@@ -26,7 +26,7 @@ for part in $(printf '%s' "$PACKAGED_FRONTENDS" | xargs); do
   allowed="--share=ipc --socket=wayland --socket=fallback-x11 --device=dri --share=network
 --talk-name=org.freedesktop.systemd1 --filesystem=xdg-config/systemd:create --talk-name=org.kde.keyboard --filesystem=xdg-config/kxkbrc:ro
 --filesystem=xdg-config/kanata-gui:create --filesystem=~/.local/state/kanata-gui:create --own-name=$SHARED_ID.Background
---env=KANATA_GUI_LOCALEDIR=/app/share/locale"
+--env=KANATA_GUI_LOCALEDIR=/app/share/locale --talk-name=org.freedesktop.Notifications"
   args=$(awk '/^finish-args:/ { on = 1; next } on && /^[^ ]/ { on = 0 } on && /^  - / { sub(/^  - /, ""); print }' "$m")
   for arg in $args; do
     case " $(printf '%s' "$allowed" | tr '\n' ' ') " in
