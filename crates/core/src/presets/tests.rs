@@ -141,6 +141,36 @@ fn create_makes_a_copy_of_the_default_identity_preset() {
 }
 
 #[test]
+fn create_from_a_template_stores_the_template_on_the_layout() {
+    let d = TempDir::new();
+    let s = three(&d);
+    let list = List::read(&s, None, None, false).unwrap();
+    let name = create_from_template(
+        &s,
+        &list,
+        "Home row",
+        LayoutId::Abnt2,
+        Template::HomeRowMods,
+    )
+    .unwrap();
+    assert_eq!(name, "Home row");
+    assert_eq!(
+        s.load(&name).unwrap(),
+        Loaded::App(Template::HomeRowMods.preset(LayoutId::Abnt2))
+    );
+    // a name that is taken gets a number, and a name that is no name is refused
+    let list = List::read(&s, None, None, false).unwrap();
+    assert_eq!(
+        create_from_template(&s, &list, "work", LayoutId::Ansi, Template::CapsEscCtrl).unwrap(),
+        "work 2"
+    );
+    assert_eq!(
+        create_from_template(&s, &list, "a/b", LayoutId::Ansi, Template::CapsEscCtrl),
+        Err(Refusal::InvalidName("a/b".into()))
+    );
+}
+
+#[test]
 fn duplicate_copies_either_kind_as_stored() {
     let d = TempDir::new();
     let s = three(&d);

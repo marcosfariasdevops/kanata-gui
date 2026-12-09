@@ -29,6 +29,7 @@ use kanata_gui_core::service::{
 use kanata_gui_core::settings::{Problem, Settings, Slot, State, WindowState};
 use kanata_gui_core::setup::{Outcome, Verb};
 use kanata_gui_core::store::{Kind, Loaded, Store};
+use kanata_gui_core::templates::Template;
 use kanata_gui_core::text::{self, Message};
 use kanata_gui_core::xkb::Names;
 
@@ -134,6 +135,8 @@ pub(crate) enum Input {
     /// Show this preset; true once the user confirmed that the changes go.
     SelectPreset(String, bool),
     CreatePreset,
+    /// Make a preset from this template.
+    CreateFromTemplate(Template),
     DuplicatePreset(String),
     RenamePreset(String, String),
     DeletePreset(String),
@@ -963,6 +966,7 @@ where
             | Input::Answered(..)) => self.handle_changes(input),
             input @ (Input::SelectPreset(..)
             | Input::CreatePreset
+            | Input::CreateFromTemplate(_)
             | Input::DuplicatePreset(_)
             | Input::RenamePreset(..)
             | Input::DeletePreset(_)
