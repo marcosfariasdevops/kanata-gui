@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tests of the checks in scripts/check that CI runs without a build: boundary.sh and i18n.sh pass on the tree, and fails, with the right
+# Tests of the checks in scripts/check that CI runs without a build: boundary.sh, i18n.sh and install.sh pass on the tree, and fails, with the right
 # message, on a copy of the tree with one breach injected, one kind at a time; and scripts/release/foreign-matrix.test.sh. Run it in the dev box:
 # sh scripts/dev/box sh scripts/check/scripts.sh
 set -eu
@@ -205,6 +205,46 @@ expect 'i18n: a message without a context' fail 'a message without a context' i1
 i18n_fresh
 change "$message" 's/tr("@action:button start kanata", "_Start")/tr(CONTEXT, "_Start")/'
 expect 'i18n: a message whose context is not a literal' fail 'takes its context and words as literals' i18n
+
+# install.sh: the layout of packaging/install.manifest as it is, then a copy of the manifest with one breach, whose source may be a broken
+# copy of a file in $tmp/files (stage.sh takes the copy from PACKAGE_MANIFEST)
+install() { sh scripts/check/install.sh; }
+expect 'install: the tree passes' ok 'the install layout is clean' install
+mkdir -p "$tmp/files"
+export PACKAGE_MANIFEST="$tmp/install.manifest"
+# install_with <file> <sed script> [<the file's source as the manifest writes it>]: the copy of the manifest whose line installs the file
+# from a copy of it that the sed script broke
+install_with() {
+  cp "$1" "$tmp/files/$(basename "$1")"
+  sed -i "$2" "$tmp/files/$(basename "$1")"
+  sed "s| ${3:-$1}$| $tmp/files/$(basename "$1")|" packaging/install.manifest > "$PACKAGE_MANIFEST"
+  grep -q "$tmp/files/" "$PACKAGE_MANIFEST" || fail "install: no manifest line installs ${3:-$1}"
+}
+desktop=packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
+desktop_src='packaging/{FRONTEND}/{APP_ID}.desktop'
+metainfo=packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
+metainfo_src='packaging/{FRONTEND}/{APP_ID}.metainfo.xml'
+sed 's/^common   644 \([^ ]*kanata-SOURCE\).*/common 644 \1/' packaging/install.manifest > "$PACKAGE_MANIFEST"
+expect 'install: a manifest line without its source' fail 'four fields wanted' install
+sed 's|packaging/common/uinput.rules|packaging/common/gone.rules|' packaging/install.manifest > "$PACKAGE_MANIFEST"
+expect 'install: a source that is not there' fail 'no file packaging/common/gone.rules' install
+sed 's|^common   644 /usr/lib/sysusers.d/{NAME}.conf|common 644 usr/lib/sysusers.d/{NAME}.conf|' packaging/install.manifest > "$PACKAGE_MANIFEST"
+expect 'install: an installed path that is not absolute' fail 'is not an absolute path' install
+install_with "$desktop" 's/^Type=Application$/Type=Program/' "$desktop_src"
+expect 'install: a desktop file desktop-file-validate refuses' fail 'desktop-file-validate' install
+install_with "$desktop" 's/^Icon=.*/Icon=kanata/' "$desktop_src"
+expect 'install: a desktop file that names another icon' fail 'does not name the icon' install
+install_with "$metainfo" 's|<id>.*</id>|<id>dev.marcosfarias.KanataGui.Other</id>|' "$metainfo_src"
+expect 'install: a metainfo with another id' fail 'appstreamcli validate-tree' install
+install_with "$metainfo" '/<url type="homepage">/d' "$metainfo_src"
+expect 'install: a metainfo appstreamcli warns on' fail 'url-homepage-missing' install
+install_with packaging/common/uinput.rules 's/", GROUP=/" GROUP=/'
+expect 'install: a udev rule udevadm verify refuses' fail 'udevadm verify' install
+install_with packaging/common/sysusers.conf 's/^g uinput - -$/g uinput name/'
+expect 'install: a sysusers entry systemd-sysusers refuses' fail 'systemd-sysusers' install
+install_with packaging/common/modules-load.conf 's/^uinput$/uinput evdev/'
+expect 'install: a modules-load line that is not a module name' fail 'not a module name' install
+unset PACKAGE_MANIFEST
 
 expect 'release: the foreign-architecture matrix' ok '' sh scripts/release/foreign-matrix.test.sh
 
