@@ -342,6 +342,16 @@ impl Window {
         self.wait_closed();
     }
 
+    /// Opens the panel on a one-shot (#34), whose fields are all named for a screen reader, and leaves it with Esc.
+    fn look_at_one_shot(&mut self) {
+        const KEY_ESCAPE: i32 = 0x0100_0000;
+        self.open_panel();
+        self.press("keyKindOneShot");
+        self.named("the one-shot panel");
+        assert!(self.app.press_key(KEY_ESCAPE));
+        self.wait_closed();
+    }
+
     /// Runs the window until the panel is closed.
     fn wait_closed(&self) {
         // the panel closes after its exit transition
@@ -367,6 +377,7 @@ impl Window {
 fn changes(window: &mut Window) {
     // the caps preset that ran is an app preset, so its keys can be changed
     window.look_at_tap_hold();
+    window.look_at_one_shot();
     window.edit_key("Disable");
     window.until("the unapplied change", |e| {
         matches!(e, Event::Changes(c) if c.offers_apply()).then_some(())

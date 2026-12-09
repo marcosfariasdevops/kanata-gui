@@ -223,7 +223,12 @@ fn editor(preset: &Preset, shown: usize) -> Editor {
             name: layer.name.clone(),
         })
         .collect();
-    Editor::new(shown == 0, targets, preset.tap_hold)
+    Editor::new(
+        shown == 0,
+        targets,
+        preset.tap_hold,
+        preset.one_shot_timeout,
+    )
 }
 
 /// The layer's own action for the key, if it has one other than passthrough.
@@ -323,6 +328,10 @@ fn describe(action: &Action, labels: &Labels, preset: &Preset) -> Option<Message
             .find(|layer| layer.id == id)
             .map_or_else(|| id.0.to_string(), |layer| layer.name.clone())
     };
+    let held = |hold: &Hold| match hold {
+        Hold::Modifier { modifier } => words(&Message::Key(modifier_cap(*modifier))),
+        Hold::Layer { layer: id } => words(&Message::ActionLayerWhileHeld { layer: layer(*id) }),
+    };
     Some(match action {
         Action::Passthrough => return None,
         Action::Key { code } => cap(labels, *code),
@@ -338,14 +347,12 @@ fn describe(action: &Action, labels: &Labels, preset: &Preset) -> Option<Message
         Action::NoOp => Message::ActionNothing,
         Action::LayerWhileHeld { layer: id } => Message::ActionLayerWhileHeld { layer: layer(*id) },
         Action::LayerSwitch { layer: id } => Message::ActionLayerSwitch { layer: layer(*id) },
+        Action::OneShot { effect, .. } => Message::ActionOneShot {
+            effect: held(effect),
+        },
         Action::TapHold { tap, hold, .. } => Message::ActionTapHold {
             tap: words(&cap(labels, *tap)),
-            hold: match hold {
-                Hold::Modifier { modifier } => words(&Message::Key(modifier_cap(*modifier))),
-                Hold::Layer { layer: id } => {
-                    words(&Message::ActionLayerWhileHeld { layer: layer(*id) })
-                }
-            },
+            hold: held(hold),
         },
     })
 }

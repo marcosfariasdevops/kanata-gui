@@ -1843,6 +1843,12 @@ msgstr "{tap} no toque, {hold} ao manter pressionada"
 
 #: crates/core/src/text/message.rs
 #, rust-format
+msgctxt "@item the action of a key: {effect} for the next key"
+msgid "{effect} on the next key"
+msgstr "{effect} na próxima tecla"
+
+#: crates/core/src/text/message.rs
+#, rust-format
 msgctxt ""
 "@info what a screen reader says of a remapped key; {key} is the key, "
 "{action} its action"
@@ -2131,6 +2137,26 @@ msgstr "Usar os tempos do preset"
 msgctxt "@info:status why a start failed: a hold timeout is 0"
 msgid "A tap-hold needs a hold timeout of at least 1 ms."
 msgstr "O tempo de manter pressionada deve ser de pelo menos 1 ms."
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox an action: for the next key press only"
+msgid "Next key only"
+msgstr "Só na próxima tecla"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox what a one-shot gives the next key"
+msgid "Next key gets"
+msgstr "A próxima tecla recebe"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the time a one-shot waits for the next key, in ms"
+msgid "Waits for next key (ms)"
+msgstr "Espera a próxima tecla (ms)"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why a start failed: a one-shot timeout is 0"
+msgid "A one-shot needs a timeout of at least 1 ms."
+msgstr "O tempo de espera deve ser de pelo menos 1 ms."
 
 #: crates/core/src/text/message.rs
 msgctxt "@info the active preset is a config written as text"
