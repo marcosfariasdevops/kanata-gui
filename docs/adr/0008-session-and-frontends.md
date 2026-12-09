@@ -61,6 +61,9 @@ std threads and blocking sockets, as in [ADR 0003](0003-drive-kanata.md). No asy
 
 Spike, whether it is available at our version: `cxx-qt-lib-extras` 0.10.0 (published 2026-08-24, not yanked, Rust 1.85, same minor as the `cxx-qt` 0.10 in the workspace) provides `QApplication`. The UI still draws no widgets of its own: it is Kirigami and QtQuick Controls. Qt Widgets becomes a build and a runtime dependency of the KDE frontend's packages ([ADR 0015](0015-packaging.md)).
 
+### Icons outside Plasma
+The KDE HIG asks a Qt app to call `KIconTheme::initTheme()`, which needs KF6IconThemes. The frontend does not link it: `platform.cpp` sets Breeze as Qt's fallback icon theme (`QIcon::setFallbackThemeName`), so an icon the current theme (Adwaita under GNOME) lacks is taken from Breeze, which the package depends on and the Flatpak runtime ships. The fallback has no effect where Breeze is missing, and a dependency stays out of [ADR 0015](0015-packaging.md)'s list. #133 decided it.
+
 ## Consequences
 - The scaffold's crates/app is renamed and split by #97, then #98 (the session), #99 (the headless frontend) and #100 (the boundary check). Until the session exists, nothing new is put in the bridges beyond conversion.
 - A new frontend is a crate, an entry in the packaging and CI lists, and an implementation of the UI-thread closure. What it finds missing in the session is a gap in the shared crates, added there and to the headless scenario.
