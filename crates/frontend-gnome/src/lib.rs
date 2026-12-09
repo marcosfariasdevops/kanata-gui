@@ -7,6 +7,7 @@ use gtk::{gio, glib};
 use kanata_gui_core::service::Systemd;
 use kanata_gui_session::{Event, Parts};
 
+mod board;
 mod checks;
 mod hub;
 mod key_edit;
