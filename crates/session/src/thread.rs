@@ -40,6 +40,8 @@ pub(crate) enum Input {
     /// The window was closed or Quit was chosen.
     Quit,
     QuitConfirmed,
+    /// A second launch asked for the window, with its activation token if it had one.
+    Raise(Option<String>),
     /// Run the setup helper with this verb.
     Setup(Verb),
     /// The session was dropped.
@@ -447,6 +449,7 @@ where
             Input::WindowState(state) => self.remember_window(state),
             Input::Halt => {}
             Input::Quit => self.quit(),
+            Input::Raise(token) => (self.emit)(Event::Window(Order::Raise(token))),
             Input::QuitConfirmed => (self.emit)(Event::Window(Order::Quit { code: 0 })),
             Input::Setup(verb) => self.set_up(verb),
             Input::SetupEnded(verb, outcome) => {

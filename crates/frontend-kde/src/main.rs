@@ -1,7 +1,8 @@
 use std::path::PathBuf;
 
-use kanata_gui_kde::App;
-use kanata_gui_session::Parts;
+use kanata_gui_core::about;
+use kanata_gui_kde::{APP_ID, App, keep_instance};
+use kanata_gui_session::{Claim, Parts, claim_session};
 
 #[cfg(test)]
 mod words_bridge;
@@ -18,6 +19,12 @@ fn locale_dir() -> PathBuf {
 }
 
 fn main() {
+    // why: before anything else starts, so a second launch exits at once; the session serves the name for the first (ADR 0009)
+    match claim_session(APP_ID) {
+        Claim::First(instance) => keep_instance(instance),
+        Claim::Second => return,
+        Claim::Alone(why) => eprintln!("{} {why}", about::NAME),
+    }
     // why: before the first message is shown; the language is the process's and does not change while it runs
     kanata_gui_core::text::init(&locale_dir());
     let mut app = App::new(Parts::system(env!("CARGO_PKG_NAME")));

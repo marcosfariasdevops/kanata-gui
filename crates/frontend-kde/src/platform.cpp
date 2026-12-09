@@ -1,6 +1,7 @@
 #include "src/platform.h"
 
 #include <QtCore/QDir>
+#include <QtCore/QtGlobal>
 #include <QtCore/QMetaObject>
 #include <QtCore/QObject>
 #include <QtCore/QString>
@@ -32,6 +33,12 @@ bool trigger(const QQmlApplicationEngine& engine, const QString& name)
         }
     }
     return false;
+}
+
+void set_activation_token(const QString& token)
+{
+    // why: Qt's Wayland integration takes the token of an activation from this variable (xdg-activation-v1)
+    qputenv("XDG_ACTIVATION_TOKEN", token.toUtf8());
 }
 
 bool loaded(const QQmlApplicationEngine& engine)

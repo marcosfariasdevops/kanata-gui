@@ -95,3 +95,9 @@ impl App {
         hub::listen(listener);
     }
 }
+
+/// Keeps the single-instance name this launch claimed ([`kanata_gui_session::claim_session`]) until the session starts, which
+/// serves it. Call before [`App::new`].
+pub fn keep_instance(instance: kanata_gui_session::Instance) {
+    hub::keep(instance);
+}
