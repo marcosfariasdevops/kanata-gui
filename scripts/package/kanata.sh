@@ -4,8 +4,9 @@
 #   version   the version of the pinned release (its Cargo.toml)
 #   tag       its tag, v<version>
 #   commit    the commit the superproject pins; fails when the submodule's checkout is another (a build must be the pinned source)
-#   offer     the source offer the common package installs beside kanata's licence (docs/adr/0015-packaging.md, LGPL-3.0 obligations)
-# sh scripts/package/kanata.sh version|tag|commit|offer
+#   offer     the source offer the common package installs beside kanata's licence (docs/adr/0015-packaging.md, LGPL-3.0 obligations);
+#             with a directory, as the Flatpak does (/app/libexec/NAME), where the program is installed in place of /usr/libexec/NAME
+# sh scripts/package/kanata.sh version|tag|commit|offer [dir]
 set -eu
 cd "$(dirname "$0")/../.."
 . packaging/package.env
@@ -23,11 +24,11 @@ case ${1:-} in
   tag) echo "v$(version)" ;;
   commit) commit ;;
   offer)
-    v=$(version) c=$(commit)
+    v=$(version) c=$(commit) dir=${2:-/usr/libexec/$NAME}
     cat <<EOF
-Source offer for /usr/libexec/$NAME/kanata
+Source offer for $dir/kanata
 
-The program /usr/libexec/$NAME/kanata is kanata $v, built from unmodified upstream source. It is licensed under the
+The program $dir/kanata is kanata $v, built from unmodified upstream source. It is licensed under the
 GNU Lesser General Public License version 3 (kanata-LICENSE in this directory), which builds on the GNU General Public
 License version 3 (LICENSE in this directory).
 

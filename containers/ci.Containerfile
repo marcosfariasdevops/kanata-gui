@@ -47,6 +47,13 @@ RUN dnf install -y --setopt=install_weak_deps=False llvm \
 ENV LLVM_COV=/usr/bin/llvm-cov LLVM_PROFDATA=/usr/bin/llvm-profdata
 # why: the SBOMs of a release (scripts/release/sbom.sh, run by .forgejo/workflows/release.yml's sbom job in this image)
 RUN dnf install -y --setopt=install_weak_deps=False cargo-cyclonedx && dnf clean all
+# why: the Flatpak's cargo-sources.json is made from the two lockfiles by flatpak-cargo-generator (scripts/package/cargo-sources.sh) and
+# checked against them (scripts/check/flatpak.sh, ADR 0016); not packaged, so a pinned flatpak-builder-tools commit, checked against its hash
+RUN dnf install -y --setopt=install_weak_deps=False python3-aiohttp python3-tomlkit \
+ && curl -fsSL -o /usr/local/bin/flatpak-cargo-generator \
+      https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/9d86d336a39b9af38b86f114b6ce5820fe260f91/cargo/flatpak-cargo-generator.py \
+ && echo '0a2db6be87d75910facef28ab46d4d6460802e8419ab850d0caa6a364d26b380  /usr/local/bin/flatpak-cargo-generator' | sha256sum -c - \
+ && chmod +x /usr/local/bin/flatpak-cargo-generator && dnf clean all
 
 FROM base AS kde
 # why: ccache keeps the C++ objects of cxx-qt's build script between CI runs (the kde job's CC/CXX, ADR 0021)
