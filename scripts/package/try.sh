@@ -42,7 +42,8 @@ case $format in
         exit 1
       }
     done
-    apt-get update -qq
+    # why: a mirror mid-sync serves an index of the wrong size for a moment (apt: "Mirror sync in progress?"), so the update is retried
+    for try in 1 2 3; do apt-get update -qq && break; [ "$try" = 3 ] && exit 1; sleep 30; done
     DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends $pkgs >/dev/null ;;
   rpm) dnf install -y -q --setopt=install_weak_deps=False $pkgs ;;
   # why: a mirror that stalls for 10 s otherwise aborts the whole transaction
