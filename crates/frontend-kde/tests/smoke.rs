@@ -442,6 +442,28 @@ impl Window {
         }
     }
 
+    /// The keyboard import (#46): the settings page has the layout picker and the button that opens the import dialog,
+    /// which Escape closes.
+    fn keyboard_import(&mut self) {
+        const KEY_ESCAPE: i32 = 0x0100_0000;
+        assert!(
+            self.app.shown("layoutPicker"),
+            "the settings page has no layout picker"
+        );
+        self.press("importKeyboard");
+        assert!(
+            self.app.shown("geometryImportDialog"),
+            "the button opens no dialog"
+        );
+        self.named("the keyboard import dialog");
+        assert!(self.app.press_key(KEY_ESCAPE));
+        let end = Instant::now() + WAIT;
+        while self.app.shown("geometryImportDialog") {
+            assert!(Instant::now() < end, "the dialog stays open");
+            self.settle();
+        }
+    }
+
     /// Runs the window until the panel is closed.
     fn wait_closed(&self) {
         // the panel closes after its exit transition
@@ -790,6 +812,7 @@ fn settings_page(window: &mut Window, world: &World) {
         matches!(e, Event::Settings(s) if s.follow_layer).then_some(())
     });
     window.named("the settings page with the follow setting on");
+    window.keyboard_import();
     let taken = TcpListener::bind("127.0.0.1:0").expect("a port to hold");
     let port = taken.local_addr().expect("its address").port();
     window.app.session(|session| session.set_port(Some(port)));

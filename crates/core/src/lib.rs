@@ -11,6 +11,7 @@ pub mod diagnostics;
 pub mod edits;
 pub mod first_run;
 pub mod fsutil;
+pub mod geometry;
 pub mod kanata;
 pub mod kbd;
 pub mod key_edit;

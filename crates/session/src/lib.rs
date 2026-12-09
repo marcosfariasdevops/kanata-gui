@@ -72,10 +72,10 @@ pub use shortcuts::{
     PortalShortcuts, ShortcutAction, ShortcutEvent, Shortcuts, ShortcutsSeam, ShortcutsState,
 };
 pub use state::{
-    Access, Answered, ApplyError, Changes, Checks, DangerAsk, Data, Event, ImportClash,
-    KanataState, KanataWords, LayerText, Link, LoginUnit, Notice, Offer, Order, QuitNote, Refused,
-    SelectNote, Severity, StartError, StopError, TextChecked, TextOpened, TextWarned, Undone, Unit,
-    Verdict, danger_message,
+    Access, Answered, ApplyError, Changes, Checks, CustomLayout, DangerAsk, Data, Event,
+    GeometryDraft, GeometryRow, ImportClash, KanataState, KanataWords, LayerText, Link, LoginUnit,
+    Notice, Offer, Order, QuitNote, Refused, SelectNote, Severity, StartError, StopError,
+    TextChecked, TextOpened, TextWarned, Undone, Unit, Verdict, danger_message,
 };
 use thread::Input;
 pub use tray::{BACKGROUND, DbusTray, Tray, TrayEvent, TraySeam, background_owned, system_seams};
@@ -211,6 +211,25 @@ impl Session {
     /// The user picked the physical layout `layout`: it is written to the settings.
     pub fn pick_layout(&self, layout: LayoutId) {
         self.send(Input::PickLayout(layout));
+    }
+
+    /// The user picked the imported keyboard geometry `id` (one of [`Checks::custom_layouts`]) as the physical layout.
+    pub fn pick_custom_layout(&self, id: String) {
+        self.send(Input::PickCustomLayout(id));
+    }
+
+    /// Read the KLE or QMK file at `path` as a keyboard geometry (#46). A QMK file with several layouts needs `layout`,
+    /// one of them: without it [`Event::GeometryChoose`] lists them. Ends with [`Event::GeometryDraft`], or
+    /// [`Event::GeometryRefused`] when the file is not one. The session keeps the draft for [`Session::save_geometry`].
+    pub fn import_geometry(&self, path: PathBuf, layout: Option<String>) {
+        self.send(Input::ImportGeometry(path, layout));
+    }
+
+    /// Save the draft [`Session::import_geometry`] made as `name`, with `codes` the evdev code of each key in the order
+    /// of [`GeometryDraft::keys`] (`None` for a key left unassigned). Ends with [`Event::GeometrySaved`], and the checks
+    /// then list it; or with [`Event::GeometryRefused`] naming the unassigned or doubly assigned keys, the draft kept.
+    pub fn save_geometry(&self, name: String, codes: Vec<Option<u16>>) {
+        self.send(Input::SaveGeometry(name, codes));
     }
 
     /// Make `settings` the settings. They are written when they differ from the current ones, and not at all to a

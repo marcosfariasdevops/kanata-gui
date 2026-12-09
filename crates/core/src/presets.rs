@@ -14,7 +14,8 @@ use std::path::Path;
 
 use crate::fsutil;
 use crate::kbd;
-use crate::layout::LayoutId;
+use crate::keys;
+use crate::layout::{Layout, LayoutId};
 use crate::preset::Preset;
 use crate::store::{self, Kind, Loaded, MAX_NAME_BYTES, Status, Store};
 use crate::templates::Template;
@@ -89,6 +90,8 @@ pub enum Refusal {
     NotText(String),
     /// The text is larger than a text preset can be.
     TextTooBig,
+    /// A template needs keys the imported keyboard does not have (#46): their kanata names.
+    TemplateNeedsKeys(Vec<String>),
 }
 
 impl Refusal {
@@ -120,6 +123,9 @@ impl Refusal {
             Self::ExportInStore => Message::ExportInStore,
             Self::NotText(name) => Message::PresetNotText { name: name.clone() },
             Self::TextTooBig => Message::TextTooBig,
+            Self::TemplateNeedsKeys(keys) => Message::GeometryTemplateKeys {
+                keys: keys.join(", "),
+            },
         }
     }
 
@@ -415,6 +421,45 @@ pub fn create_from_template(
     store
         .save(&name, &template.preset(layout))
         .map_err(Refusal::of)?;
+    Ok(name)
+}
+
+/// Creates a preset named after `base` ([`List::unique`]) on an imported keyboard geometry (#46): the identity preset, or
+/// `template`'s keys, with `geometry` in the preset. Returns its name.
+///
+/// # Errors
+/// `InvalidName`, `Store`, or `TemplateNeedsKeys` naming the keys when the template needs keys the geometry does not have.
+pub fn create_on_geometry(
+    store: &Store,
+    list: &List,
+    base: &str,
+    geometry: &Layout,
+    template: Option<Template>,
+) -> Result<String, Refusal> {
+    let name = list.unique(base);
+    let mut preset =
+        template.map_or_else(|| Preset::new(LayoutId::Ansi), |t| t.preset(LayoutId::Ansi));
+    preset.custom_layout = Some(geometry.clone());
+    let mut missing: Vec<u16> = preset
+        .layers
+        .iter()
+        .flat_map(|layer| layer.keys.keys().copied())
+        .filter(|code| geometry.keys.iter().all(|k| k.code != *code))
+        .collect();
+    missing.sort_unstable();
+    missing.dedup();
+    if !missing.is_empty() {
+        return Err(Refusal::TemplateNeedsKeys(
+            missing
+                .iter()
+                .map(|code| {
+                    keys::kanata_name(*code).map_or_else(|| code.to_string(), str::to_owned)
+                })
+                .collect(),
+        ));
+    }
+    kbd::generate(&preset).map_err(|e| Refusal::Store(e.to_string()))?;
+    store.save(&name, &preset).map_err(Refusal::of)?;
     Ok(name)
 }
 

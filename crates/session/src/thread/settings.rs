@@ -18,6 +18,7 @@ where
             Input::ChangeSettings(settings) => self.change_settings(settings),
             Input::UseBundledKanata
             | Input::PickLayout(_)
+            | Input::PickCustomLayout(_)
             | Input::SetPort(_)
             | Input::SetFollowLayer(_)
             | Input::ChooseKanata(_) => self.change_one(input),
