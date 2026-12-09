@@ -16,6 +16,7 @@ mod hub;
 mod identity;
 mod kanata;
 mod keyboard;
+mod layers;
 mod platform;
 mod settings;
 mod text;

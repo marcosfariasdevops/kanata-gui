@@ -546,7 +546,7 @@ impl Ui {
 }
 
 #[test]
-fn the_keyboard_follows_the_layout_and_shows_the_active_preset_on_kanatas_layer() {
+fn the_keyboard_follows_the_layout_and_shows_the_active_preset_on_the_shown_layer() {
     const KEY_H: u16 = 35;
     const KEY_LEFT: u16 = 105;
     let world = World::new(goes_to_nav);
@@ -568,10 +568,14 @@ fn the_keyboard_follows_the_layout_and_shows_the_active_preset_on_kanatas_layer(
     assert_eq!(first.layer.as_deref(), Some("base"));
     assert!(first.keys.iter().all(|k| !k.remapped));
 
+    // kanata's layer does not choose the shown one (#22 follows it, when asked)
     ui.session.start_kanata();
+    ui.state("kanata on nav", |s| s.layer.as_deref() == Some("nav"));
+    ui.session.show_layer(LayerId(1));
     let nav = ui.keyboard("the layer nav", |v| v.layer.as_deref() == Some("nav"));
     let h = nav.keys.iter().find(|k| k.code == KEY_H).unwrap();
-    assert!(h.remapped);
+    assert!(h.remapped && !h.transparent);
+    assert!(nav.layers[1].shown);
 
     // a German layout: the key that types Y on a US one types Z
     world.layout.set(Some(found(Source::Kde, "de", "")));
@@ -581,6 +585,92 @@ fn the_keyboard_follows_the_layout_and_shows_the_active_preset_on_kanatas_layer(
             .any(|k| k.code == 21 && k.label == Message::KeyText { text: "Z".into() })
     });
     assert_eq!(de.layer.as_deref(), Some("nav"));
+}
+
+impl Ui {
+    fn refused(&mut self) -> Message {
+        self.until("a refused change to the layers", |e| match e {
+            Event::LayerRefused(m) => Some(m.clone()),
+            _ => None,
+        })
+    }
+}
+
+#[test]
+fn the_layers_are_added_renamed_moved_and_deleted_as_unapplied_changes() {
+    const KEY_CAPSLOCK: u16 = 58;
+    const KEY_H: u16 = 35;
+    let world = World::new(hold);
+    Store::open(&world.dirs().config)
+        .unwrap()
+        .save("default", &Preset::new(LayoutId::Ansi))
+        .unwrap();
+    let mut ui = Ui::start(world.parts());
+    ui.layout();
+    ui.keyboard("the preset", |v| v.layers.len() == 1);
+    let names = |v: &KeyboardView| v.layers.iter().map(|t| t.name.clone()).collect::<Vec<_>>();
+
+    // an added layer is shown, and a key change goes to it
+    ui.session.add_layer(" nav ".to_owned());
+    let added = ui.keyboard("the layer nav", |v| v.layer.as_deref() == Some("nav"));
+    let nav = added.layers[1].id;
+    assert_eq!(names(&added), ["base", "nav"]);
+    ui.until("the unapplied layer", |e| {
+        matches!(e, Event::Changes(c) if c.unapplied).then_some(())
+    });
+    ui.session.set_key(KEY_H, Action::NoOp);
+    ui.keyboard("H on nav", |v| {
+        v.keys
+            .iter()
+            .any(|k| k.code == KEY_H && k.remapped && !k.transparent)
+    });
+
+    // a name that is taken or empty is refused
+    ui.session.add_layer("NAV".to_owned());
+    assert_eq!(
+        ui.refused(),
+        Message::LayerNameTaken {
+            name: "NAV".to_owned()
+        }
+    );
+    ui.session.rename_layer(nav, " ".to_owned());
+    assert_eq!(ui.refused(), Message::LayerNameEmpty);
+
+    // the base layer: Caps Lock holds nav, which a rename and a move keep
+    ui.session.show_layer(added.layers[0].id);
+    ui.keyboard("the base layer", |v| v.layer.as_deref() == Some("base"));
+    ui.session
+        .set_key(KEY_CAPSLOCK, Action::LayerWhileHeld { layer: nav });
+    ui.session.add_layer("sym".to_owned());
+    ui.session.rename_layer(nav, "Nav keys".to_owned());
+    ui.session.move_layer(nav, 2);
+    let moved = ui.keyboard("the layers moved", |v| {
+        names(v) == ["base", "sym", "Nav keys"]
+    });
+    assert_eq!(moved.layer.as_deref(), Some("sym"));
+    let question = moved.layers[2].delete_question.clone().unwrap();
+    assert_eq!(
+        kanata_gui_core::text::english(&question),
+        "1 key points at Nav keys. Deleting the layer resets it."
+    );
+    // the base layer stays first
+    ui.session.move_layer(added.layers[0].id, 1);
+    assert_eq!(ui.refused(), Message::LayerNotChanged);
+    ui.session.delete_layer(added.layers[0].id);
+    assert_eq!(ui.refused(), Message::LayerNotChanged);
+
+    // a delete resets the keys that point at the layer, and the base layer shows in place of a deleted one
+    ui.session.show_layer(nav);
+    ui.keyboard("Nav keys", |v| v.layer.as_deref() == Some("Nav keys"));
+    ui.session.delete_layer(nav);
+    let deleted = ui.keyboard("nav deleted", |v| names(v) == ["base", "sym"]);
+    assert_eq!(deleted.layer.as_deref(), Some("base"));
+    assert!(deleted.keys.iter().all(|k| !k.remapped));
+
+    // Discard takes the layers back
+    ui.session.discard_changes();
+    let discarded = ui.keyboard("the changes discarded", |v| v.layers.len() == 1);
+    assert_eq!(discarded.layer.as_deref(), Some("base"));
 }
 
 #[test]

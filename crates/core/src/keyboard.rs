@@ -2,10 +2,10 @@
 //!
 //! [`KeyboardView::new`] takes the layout's geometry ([`crate::layout`]), what each key types in the user's XKB layout
 //! ([`crate::xkb`]) and the active preset, and gives, per key, its rectangles, its label, its action on the shown layer,
-//! whether it is remapped, what a screen reader calls it and which key the arrow keys move to from it. A frontend only
-//! draws it: every decision about what a key shows is here.
+//! whether it is remapped or transparent, what a screen reader calls it and which key the arrow keys move to from it; and
+//! for an app preset the tabs of its layers (#20), with what each offers. A frontend only draws it: every decision about
+//! what a key or a tab shows is here.
 
-use crate::kbd;
 use crate::keys;
 use crate::layout::{Layout, Rect};
 use crate::preset::{Action, LayerId, Modifier, Preset};
@@ -39,9 +39,29 @@ pub struct KeyView {
     pub action: Option<Message>,
     /// The key does something else than its cap says, on the shown layer.
     pub remapped: bool,
+    /// The shown layer is not the base layer and leaves the key transparent: the base layer's action is what it does.
+    pub transparent: bool,
     /// What a screen reader calls the key: its label, and its action when remapped.
     pub name: Message,
     pub neighbours: Neighbours,
+}
+
+/// One layer of an app preset, as its tab shows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LayerTab {
+    pub id: LayerId,
+    /// The user's own name, shown as it is.
+    pub name: String,
+    /// The keys show this layer's actions.
+    pub shown: bool,
+    /// The place a move one tab to the left or right takes the layer to; `None` where it cannot move that way (the base
+    /// layer stays first).
+    pub move_left: Option<usize>,
+    pub move_right: Option<usize>,
+    /// The layer can be deleted: it is not the base layer.
+    pub deletable: bool,
+    /// What is asked before the layer is deleted, when keys point at it; a delete resets them.
+    pub delete_question: Option<Message>,
 }
 
 /// The keyboard: its size in key units and its keys in row-major order.
@@ -54,17 +74,18 @@ pub struct KeyboardView {
     pub layer: Option<String>,
     /// What the user is told about the view, when there is something to tell.
     pub note: Option<Message>,
+    /// The tabs of the app preset's layers, in the preset's order; empty without an app preset.
+    pub layers: Vec<LayerTab>,
     pub keys: Vec<KeyView>,
 }
 
 /// Whose actions the keys show.
 #[derive(Clone, Copy, Debug)]
 pub enum Mappings<'a> {
-    /// An app preset, on the layer kanata reports active (by its kanata name), or on its base layer while kanata reports
-    /// none or one the preset does not have.
+    /// An app preset, on the layer `layer`, or on its base layer for none or one the preset does not have.
     Preset {
         preset: &'a Preset,
-        live_layer: Option<&'a str>,
+        layer: Option<LayerId>,
     },
     /// A preset written as a config: its actions are kanata's to read, and the app does not parse a config.
     Text,
@@ -77,7 +98,7 @@ impl KeyboardView {
     #[must_use]
     pub fn new(layout: &Layout, labels: &Labels, mappings: Mappings<'_>) -> Self {
         let shown = match mappings {
-            Mappings::Preset { preset, live_layer } => shown_layer(preset, live_layer),
+            Mappings::Preset { preset, layer } => shown_layer(preset, layer),
             Mappings::Text | Mappings::Identity => None,
         };
         let mut keys: Vec<KeyView> = layout
@@ -88,6 +109,8 @@ impl KeyboardView {
                 let action = shown.and_then(|(preset, at)| {
                     describe(effective(preset, at, key.code), labels, preset)
                 });
+                let transparent =
+                    shown.is_some_and(|(preset, at)| at > 0 && own(preset, at, key.code).is_none());
                 let name = action.as_ref().map_or_else(
                     || label.clone(),
                     |action| Message::KeyRemapped {
@@ -95,12 +118,18 @@ impl KeyboardView {
                         action: words(action),
                     },
                 );
+                let name = if transparent {
+                    Message::KeyTransparent { key: words(&name) }
+                } else {
+                    name
+                };
                 KeyView {
                     code: key.code,
                     rect: key.rect(),
                     extra: key.extra,
                     label,
                     remapped: action.is_some(),
+                    transparent,
                     action,
                     name,
                     neighbours: Neighbours::default(),
@@ -120,37 +149,61 @@ impl KeyboardView {
             height,
             layer: shown.map(|(preset, at)| preset.layers[at].name.clone()),
             note: matches!(mappings, Mappings::Text).then_some(Message::KeyboardTextPreset),
+            layers: shown.map_or_else(Vec::new, |(preset, at)| tabs(preset, at)),
             keys,
         }
     }
 }
 
-/// The preset and the index of the layer shown: the live one when the preset has it, else the base layer. `None` for a
+/// The preset and the index of the layer shown: `layer` when the preset has it, else the base layer. `None` for a
 /// preset without layers.
-fn shown_layer<'a>(preset: &'a Preset, live: Option<&str>) -> Option<(&'a Preset, usize)> {
+fn shown_layer(preset: &Preset, layer: Option<LayerId>) -> Option<(&Preset, usize)> {
     if preset.layers.is_empty() {
         return None;
     }
-    let at = live
-        .and_then(|live| {
-            kbd::layer_names(preset)
-                .iter()
-                .position(|name| name == live)
-        })
-        .unwrap_or(0);
+    let at = layer.and_then(|id| preset.layer_at(id)).unwrap_or(0);
     Some((preset, at))
+}
+
+/// The tabs of the preset's layers, the one at `shown` shown.
+fn tabs(preset: &Preset, shown: usize) -> Vec<LayerTab> {
+    let last = preset.layers.len() - 1;
+    preset
+        .layers
+        .iter()
+        .enumerate()
+        .map(|(at, layer)| {
+            let references = preset.references(layer.id);
+            LayerTab {
+                id: layer.id,
+                name: layer.name.clone(),
+                shown: at == shown,
+                move_left: (at > 1).then(|| at - 1),
+                move_right: (at > 0 && at < last).then_some(at + 1),
+                deletable: at > 0,
+                delete_question: (at > 0 && references > 0).then(|| Message::DeleteLayerQuestion {
+                    layer: layer.name.clone(),
+                    count: u32::try_from(references).unwrap_or(u32::MAX),
+                }),
+            }
+        })
+        .collect()
+}
+
+/// The layer's own action for the key, if it has one other than passthrough.
+fn own(preset: &Preset, at: usize, code: u16) -> Option<&Action> {
+    preset.layers[at]
+        .keys
+        .get(&code)
+        .filter(|action| **action != Action::Passthrough)
 }
 
 /// What the key does on layer `at`: the layer's own action, or the base layer's where the layer leaves the key
 /// transparent (the generated config delegates to the first layer, `kbd`).
 fn effective(preset: &Preset, at: usize, code: u16) -> &Action {
-    let own = |layer: usize| {
-        preset.layers[layer]
-            .keys
-            .get(&code)
-            .filter(|action| **action != Action::Passthrough)
-    };
-    own(at).or_else(|| own(0)).unwrap_or(&Action::Passthrough)
+    own(preset, at, code)
+        .or_else(|| own(preset, 0, code))
+        .unwrap_or(&Action::Passthrough)
 }
 
 /// The words of a message, translated, to go into another as a value.

@@ -130,6 +130,37 @@ fn generated_files_pass_kanata_check_for_every_layout() {
 }
 
 #[test]
+fn every_change_to_the_layers_passes_kanata_check() {
+    let mut p = busy(LayoutId::Ansi);
+    let check = |p: &Preset, step: &str| {
+        let text = generate(p).unwrap();
+        assert!(
+            matches!(
+                check_text(kanata(), &text).unwrap(),
+                CheckOutcome::Valid { .. }
+            ),
+            "after {step}:\n{text}"
+        );
+    };
+    let added = p.add_layer("(new) \"layer\"").unwrap();
+    p.layers[0]
+        .keys
+        .insert(8, Action::LayerSwitch { layer: added });
+    check(&p, "an add");
+    p.rename_layer(added, "Fn layer 2").unwrap();
+    check(&p, "a rename");
+    let last = p.layers.len() - 1;
+    p.move_layer(added, 1).unwrap();
+    check(&p, "a move");
+    p.move_layer(added, last).unwrap();
+    check(&p, "a move back");
+    assert_eq!(p.delete_layer(LayerId(1)).unwrap(), 3);
+    check(&p, "a delete that resets keys");
+    assert_eq!(p.delete_layer(added).unwrap(), 1);
+    check(&p, "a delete");
+}
+
+#[test]
 fn the_golden_files_pass_kanata_check() {
     let dir = Scratch::new("golden");
     let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden");

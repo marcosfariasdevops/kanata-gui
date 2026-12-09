@@ -19,7 +19,7 @@ use kanata_gui_core::kanata::tcp::{self, KanataLink};
 use kanata_gui_core::keyboard::{KeyboardView, Mappings};
 use kanata_gui_core::layout::{Layout as Geometry, LayoutId};
 use kanata_gui_core::log;
-use kanata_gui_core::preset::Action;
+use kanata_gui_core::preset::{Action, LayerId};
 use kanata_gui_core::sandbox::UinputSetup;
 use kanata_gui_core::service::{
     Change, Scope, Service, ServiceError, Status, Systemd, SystemdError, UNIT_NAME, UinputAccess,
@@ -112,8 +112,13 @@ pub(crate) enum Input {
     UnitChanged(u64),
     /// The watch with this generation is over: the bus went away.
     UnitWatchEnded(u64),
-    /// Set what a key of the base layer does.
+    /// Set what a key of the shown layer does.
     SetKey(u16, Action),
+    ShowLayer(LayerId),
+    AddLayer(String),
+    RenameLayer(LayerId, String),
+    MoveLayer(LayerId, usize),
+    DeleteLayer(LayerId),
     Apply,
     Discard,
     Keep,
@@ -253,6 +258,8 @@ struct Runner<S, E> {
     link_port: u16,
     /// The active app preset with the user's changes; none for a text preset or none at all.
     edits: Option<Edits>,
+    /// The layer of the active preset the keyboard view shows and a key change changes; none for the base layer.
+    shown_layer: Option<LayerId>,
     /// The changes as they are now, and as they were sent last.
     changes: Changes,
     changes_sent: Option<Changes>,
@@ -335,6 +342,7 @@ where
             journal_stale: true,
             link_port,
             edits: None,
+            shown_layer: None,
             changes: Changes::default(),
             changes_sent: None,
             orphan_tried: None,
@@ -577,13 +585,21 @@ where
             self.keyboard_stale = true;
             return;
         }
-        self.edits = match &read {
-            Some((name, Loaded::App(preset))) => match self.edits.take() {
+        let edits = self.edits.take();
+        self.edits = if let Some((name, Loaded::App(preset))) = &read {
+            // another preset shows its base layer first
+            if edits.as_ref().is_none_or(|edits| edits.name() != name) {
+                self.shown_layer = None;
+            }
+            match edits {
                 Some(edits) if edits.name() == name && edits.is_dirty() => Some(edits),
                 _ => Some(Edits::new(name.clone(), preset.clone())),
-            },
-            _ => None,
+            }
+        } else {
+            self.shown_layer = None;
+            None
         };
+        self.forget_missing_layer();
         self.preset = read.map(|(_, loaded)| loaded);
         self.keyboard_stale = true;
     }
@@ -603,14 +619,14 @@ where
                 edits.edited().layout,
                 Mappings::Preset {
                     preset: edits.edited(),
-                    live_layer: self.state.layer.as_deref(),
+                    layer: self.shown_layer,
                 },
             ),
             (Some(Loaded::App(preset)), None) => (
                 preset.layout,
                 Mappings::Preset {
                     preset,
-                    live_layer: self.state.layer.as_deref(),
+                    layer: self.shown_layer,
                 },
             ),
             (Some(Loaded::Text(_)), _) => (chosen, Mappings::Text),
@@ -828,6 +844,11 @@ where
                 }
             }
             input @ (Input::SetKey(..)
+            | Input::ShowLayer(_)
+            | Input::AddLayer(_)
+            | Input::RenameLayer(..)
+            | Input::MoveLayer(..)
+            | Input::DeleteLayer(_)
             | Input::Apply
             | Input::Discard
             | Input::Keep
@@ -1170,9 +1191,6 @@ where
     /// Sends kanata's state when it changed since it was last sent.
     fn publish(&mut self) {
         if self.published.as_ref() != Some(&self.state) {
-            if self.published.as_ref().map(|p| &p.layer) != Some(&self.state.layer) {
-                self.keyboard_stale = true;
-            }
             if self.published.as_ref().map(|p| &p.unit) != Some(&self.state.unit) {
                 log::info(&format!(
                     "unit: {}",
