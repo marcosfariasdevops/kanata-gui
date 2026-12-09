@@ -1,0 +1,18 @@
+[package]
+name = "kanata-gui-headless"
+version = "0.0.0"
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "A frontend with no toolkit, for the tests: the proof that the session's contract is complete (ADR 0008)"
+
+[dependencies]
+kanata-gui-core = { path = "../core" }
+kanata-gui-session = { path = "../session" }
+
+[dev-dependencies]
+# why: the scenario drives the session against the fake systemd and the fake kanata; no release build enables the feature
+kanata-gui-session = { path = "../session", features = ["fake"] }
+
+[lints]
+workspace = true
