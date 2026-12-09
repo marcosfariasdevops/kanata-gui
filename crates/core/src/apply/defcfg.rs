@@ -49,7 +49,7 @@ fn tokens(text: &str) -> Vec<Token> {
                 out.push(Token::Close);
                 i += 1;
             }
-            c if c.is_whitespace() => i += 1,
+            c if c.is_ascii_whitespace() => i += 1,
             ';' if chars.get(i + 1) == Some(&';') => {
                 while i < chars.len() && chars[i] != '\n' {
                     i += 1;
@@ -85,7 +85,7 @@ fn tokens(text: &str) -> Vec<Token> {
             _ => {
                 let start = i;
                 while i < chars.len()
-                    && !chars[i].is_whitespace()
+                    && !chars[i].is_ascii_whitespace()
                     && !matches!(chars[i], '(' | ')' | '"')
                 {
                     i += 1;
@@ -100,7 +100,8 @@ fn tokens(text: &str) -> Vec<Token> {
 /// A list item as it is joined with the others: one that holds a space, a quote or a parenthesis, or nothing, in quotes,
 /// so that two names are not one name with a space in it.
 fn list_item(atom: &str) -> String {
-    if atom.is_empty() || atom.contains(|c: char| c.is_whitespace() || matches!(c, '"' | '(' | ')'))
+    if atom.is_empty()
+        || atom.contains(|c: char| c.is_ascii_whitespace() || matches!(c, '"' | '(' | ')'))
     {
         format!("{atom:?}")
     } else {
@@ -223,6 +224,22 @@ mod tests {
             assert_eq!(device_options(&text).len(), 1, "{names:?}: {text}");
         }
         assert_ne!(excluded(&["x\\"]), excluded(&["x"]));
+    }
+
+    /// kanata's lexer splits atoms at ASCII whitespace only: a no-break space is part of a name.
+    #[test]
+    fn a_no_break_space_is_part_of_an_unquoted_atom() {
+        let text = "(defcfg linux-dev-names-exclude (a\u{a0}b c))";
+        let got = device_options(text);
+        assert_eq!(got.len(), 1);
+        let one = got.get("linux-dev-names-exclude").unwrap();
+        // two names, `a<nbsp>b` and `c`, not three
+        let split = device_options("(defcfg linux-dev-names-exclude (a b c))");
+        assert_ne!(one, split.get("linux-dev-names-exclude").unwrap());
+        assert_eq!(
+            device_options("(defcfg linux-dev-names-exclude (a\u{a0}b c))"),
+            got
+        );
     }
 
     #[test]

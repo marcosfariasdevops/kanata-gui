@@ -26,10 +26,12 @@ B: EV=120013
 I: Bus=0003 Vendor=feed Product=0001 Version=0001
 N: Name=\"Das \"Keyboard\" 4\"
 H: Handlers=sysrq kbd leds event8
+B: EV=120013
 
 I: Bus=0003 Vendor=feed Product=0001 Version=0001
 N: Name=\"Das \"Keyboard\" 4\"
 H: Handlers=sysrq kbd leds event9
+B: EV=120013
 ";
 
 #[test]
@@ -43,16 +45,24 @@ fn the_list_has_the_keyboards_and_leaves_out_kanatas_output_device() {
 #[test]
 fn a_name_that_fakes_more_lines_or_blocks_is_no_device() {
     // a name with a newline: two N lines in the block, or a block that is split in two
-    let two_names = "I: Bus=0003\nN: Name=\"a\nN: Name=\"kbd-b\"\"\nH: Handlers=kbd event1\n";
+    let two_names =
+        "I: Bus=0003\nN: Name=\"a\nN: Name=\"kbd-b\"\"\nH: Handlers=kbd event1\nB: EV=3\n";
     assert_eq!(parse_proc(two_names), Vec::<String>::new());
-    let split = "I: Bus=0003\nN: Name=\"a\n\nI: Bus=0003\nN: Name=\"b\"\nH: Handlers=kbd event1\n";
+    let split =
+        "I: Bus=0003\nN: Name=\"a\n\nI: Bus=0003\nN: Name=\"b\"\nH: Handlers=kbd event1\nB: EV=3\n";
     assert_eq!(parse_proc(split), ["b"]);
     // not between quotes, or no handlers
     assert_eq!(
-        parse_proc("I: x\nN: Name=plain\nH: Handlers=kbd\n"),
+        parse_proc("I: x\nN: Name=plain\nH: Handlers=kbd\nB: EV=3\n"),
         Vec::<String>::new()
     );
     assert_eq!(parse_proc("I: x\nN: Name=\"x\"\n"), Vec::<String>::new());
+    // no key bit among the event types, no event types, or two lines of them
+    let block = |ev: &str| format!("I: x\nN: Name=\"k\"\nH: Handlers=kbd\n{ev}");
+    assert_eq!(parse_proc(&block("B: EV=3\n")), ["k"]);
+    for ev in ["B: EV=1d\n", "", "B: EV=3\nB: EV=3\n", "B: EV=zz\n"] {
+        assert_eq!(parse_proc(&block(ev)), Vec::<String>::new(), "{ev:?}");
+    }
     assert_eq!(parse_proc(""), Vec::<String>::new());
 }
 
@@ -63,8 +73,16 @@ fn the_proc_source_reads_a_file_and_reports_one_that_is_missing() {
     fs::write(&file, PROC).unwrap();
     assert_eq!(ProcDevices::at(file).keyboards().unwrap().len(), 2);
     assert!(ProcDevices::at(d.path().join("none")).keyboards().is_err());
+    // a file past the bound is read to the bound, and its keyboards before it are found
+    let long = d.path().join("long");
+    fs::write(&long, format!("{PROC}{}", "x".repeat(2 << 20))).unwrap();
+    assert_eq!(ProcDevices::at(long).keyboards().unwrap().len(), 2);
     let bytes = d.path().join("bytes");
-    fs::write(&bytes, b"I: x\nN: Name=\"a\xff\"\nH: Handlers=kbd\n").unwrap();
+    fs::write(
+        &bytes,
+        b"I: x\nN: Name=\"a\xff\"\nH: Handlers=kbd\nB: EV=3\n",
+    )
+    .unwrap();
     let names = ProcDevices::at(bytes).keyboards().unwrap();
     assert_eq!(names, ["a\u{FFFD}"]);
     assert!(!writable(&names[0]));

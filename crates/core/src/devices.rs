@@ -7,12 +7,18 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io;
+use std::io::{self, Read};
 use std::path::PathBuf;
 
 /// The name of the virtual device kanata makes its output on (`linux-output-device-name`'s default, which the generator
 /// never changes). Listing it would let the user exclude kanata's own output.
 pub const KANATA_OUTPUT_NAME: &str = "kanata";
+
+/// The key bit of the event types a device reports (`EV_KEY`, bit 1).
+const EV_KEY: u64 = 1 << 1;
+
+/// The most of the kernel's list that is read: it is a few KiB, and a source that is not the kernel's stays bounded.
+const MAX_LIST: u64 = 1 << 20;
 
 /// The longest name written, in bytes: the kernel's names are far shorter, and a preset file stays small.
 const MAX_NAME: usize = 255;
@@ -48,7 +54,10 @@ impl ProcDevices {
 
 impl DeviceSource for ProcDevices {
     fn keyboards(&self) -> io::Result<Vec<String>> {
-        let bytes = fs::read(&self.path)?;
+        let mut bytes = Vec::new();
+        fs::File::open(&self.path)?
+            .take(MAX_LIST)
+            .read_to_end(&mut bytes)?;
         // a name that is not UTF-8 reads with U+FFFD in it, which [`writable`] refuses
         Ok(parse_proc(&String::from_utf8_lossy(&bytes)))
     }
@@ -57,14 +66,17 @@ impl DeviceSource for ProcDevices {
 /// The keyboards of a `/proc/bus/input/devices` text, sorted, each name once: the devices with the `kbd` handler, which
 /// the kernel gives to a device with keys, except kanata's own output device.
 ///
-/// A block is a device when it has exactly one `I:`, one `N: Name=` and one `H: Handlers=` line. The kernel prints a
-/// name as it is, so a name with a newline in it could pass for more lines or another block: such a block is skipped, as
-/// is one whose name is not between quotes.
+/// A block is a device when it has exactly one `I:`, one `N: Name=`, one `H: Handlers=` and one `B: EV=` line, and the
+/// event types of the last have the key bit (a device with no keys is no keyboard). The kernel prints a name as it is,
+/// so a name with a newline in it could pass for more lines or another block: such a block is skipped, as is one whose
+/// name is not between quotes. A forged line inside a hostile name cannot be told from a real one in this format, so
+/// the name is also refused when it is written ([`writable`] turns down a control character such as that newline).
+/// Whether kanata grabs a device with the `kbd` handler (a power button has it too) is kanata's to decide.
 #[must_use]
 pub fn parse_proc(text: &str) -> Vec<String> {
     let mut found = BTreeSet::new();
     for block in text.split("\n\n") {
-        let (mut ids, mut named, mut handled) = (0, Vec::new(), Vec::new());
+        let (mut ids, mut named, mut handled, mut events) = (0, Vec::new(), Vec::new(), Vec::new());
         for line in block.lines() {
             if line.starts_with("I: ") {
                 ids += 1;
@@ -72,9 +84,13 @@ pub fn parse_proc(text: &str) -> Vec<String> {
                 named.push(name);
             } else if let Some(handlers) = line.strip_prefix("H: Handlers=") {
                 handled.push(handlers);
+            } else if let Some(bits) = line.strip_prefix("B: EV=") {
+                events.push(u64::from_str_radix(bits.trim(), 16).ok());
             }
         }
-        let ([name], [handlers], 1) = (named.as_slice(), handled.as_slice(), ids) else {
+        let ([name], [handlers], [Some(events)], 1) =
+            (named.as_slice(), handled.as_slice(), events.as_slice(), ids)
+        else {
             continue;
         };
         let Some(name) = name
@@ -83,7 +99,10 @@ pub fn parse_proc(text: &str) -> Vec<String> {
         else {
             continue;
         };
-        if name != KANATA_OUTPUT_NAME && handlers.split_whitespace().any(|h| h == "kbd") {
+        if events & EV_KEY != 0
+            && name != KANATA_OUTPUT_NAME
+            && handlers.split_whitespace().any(|h| h == "kbd")
+        {
             found.insert(name.to_owned());
         }
     }
