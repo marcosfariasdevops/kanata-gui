@@ -256,7 +256,8 @@ struct Runner<S, E> {
     keyboard_stale: bool,
     /// The machine's keyboards as last read, `None` when the list could not be read, and the settings sent last (#31).
     keyboards: Option<Vec<String>>,
-    settings_sent: Option<Option<SettingsView>>,
+    settings_sent: Option<SettingsView>,
+    settings_told: bool,
     link: Option<LinkHandle>,
     /// The keyboard access as last read.
     access: Access,
@@ -393,6 +394,7 @@ where
             keyboard_stale: true,
             keyboards: None,
             settings_sent: None,
+            settings_told: false,
             link: None,
             access,
             kanata_check: KanataCheck::Unusable {
@@ -770,8 +772,9 @@ where
             .edits
             .as_ref()
             .map(|edits| SettingsView::new(edits.edited(), self.keyboards.as_deref()));
-        if self.settings_sent.as_ref() != Some(&view) {
-            self.settings_sent = Some(view.clone());
+        if !self.settings_told || self.settings_sent != view {
+            self.settings_told = true;
+            self.settings_sent.clone_from(&view);
             (self.emit)(Event::PresetSettings(view.map(Box::new)));
         }
     }
