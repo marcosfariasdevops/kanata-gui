@@ -125,6 +125,10 @@ mod ffi {
             text: &QString,
         );
 
+        /// A text preset cannot become an app preset: `text` says so and lists what blocks it, a line each.
+        #[qsignal]
+        fn convert_refused(self: Pin<&mut PresetsModel>, text: &QString);
+
         /// A text was saved; `text` says so.
         #[qsignal]
         fn text_saved(self: Pin<&mut PresetsModel>, text: &QString);
@@ -136,6 +140,14 @@ mod ffi {
         /// Make a new text preset.
         #[qinvokable]
         fn create_text(self: Pin<&mut PresetsModel>);
+
+        /// Turn the text preset `name` into an app preset, after the question of `convert_question`.
+        #[qinvokable]
+        fn convert(self: Pin<&mut PresetsModel>, name: &QString);
+
+        /// The question before the text preset `name` is converted.
+        #[qinvokable]
+        fn convert_question(self: &PresetsModel, name: &QString) -> QString;
 
         /// Open the text of the text preset `name`.
         #[qinvokable]
@@ -288,6 +300,17 @@ impl ffi::PresetsModel {
 
     fn create_text(self: Pin<&mut Self>) {
         hub::with(Session::create_text_preset);
+    }
+
+    fn convert(self: Pin<&mut Self>, name: &QString) {
+        let name = name.to_string();
+        hub::with(|session| session.convert_preset(name));
+    }
+
+    fn convert_question(&self, name: &QString) -> QString {
+        words(&Message::ConvertQuestion {
+            name: name.to_string(),
+        })
     }
 
     fn edit_text(self: Pin<&mut Self>, name: &QString) {
@@ -452,6 +475,18 @@ impl ffi::PresetsModel {
             Event::PresetImported(name) => {
                 self.transferred(&words(&Message::PresetImported { name }));
             }
+            Event::PresetConverted { from, name } => {
+                self.transferred(&words(&Message::PresetConverted { from, name }));
+            }
+            Event::ConvertRefused(refused) => {
+                // the sentence over the list, then a line for each construct that blocks the conversion
+                let mut text = qt(&refused.message());
+                for reason in &refused.reasons {
+                    text.push_str("\n\u{2022} ");
+                    text.push_str(&qt(reason));
+                }
+                self.convert_refused(&QString::from(text.as_str()));
+            }
             Event::PresetExported { name, path } => {
                 self.transferred(&words(&Message::PresetExported {
                     name,
@@ -518,6 +553,8 @@ impl cxx_qt::Initialize for ffi::PresetsModel {
                     | Event::PresetRefused(_)
                     | Event::PresetImported(_)
                     | Event::PresetExported { .. }
+                    | Event::PresetConverted { .. }
+                    | Event::ConvertRefused(_)
                     | Event::ImportClash(_)
                     | Event::TextOpened(_)
                     | Event::TextChecked(_)

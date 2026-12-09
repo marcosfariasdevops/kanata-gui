@@ -546,6 +546,7 @@ fn presets_page(window: &mut Window) {
             .then_some(())
     });
     text_editor(window);
+    convert_text_preset(window);
     // a preset imported from a file, then the same file again, whose name is taken: the page asks for another
     let stem = format!("kanata-gui-smoke-import-{}", std::process::id());
     let file = std::env::temp_dir().join(format!("{stem}.json"));
@@ -682,6 +683,56 @@ fn text_editor(window: &mut Window) {
     let end = Instant::now() + WAIT;
     while window.app.shown("textEditorDialog") {
         assert!(Instant::now() < end, "the editor stays open");
+        window.settle();
+    }
+}
+
+/// A text preset converted to an app preset (#47): the row's button asks, the question's action converts, and a text the model
+/// cannot hold lists what blocks it in a dialog of its own.
+fn convert_text_preset(window: &mut Window) {
+    const KEY_ESCAPE: i32 = 0x0100_0000;
+    window.press("convertText");
+    assert!(
+        window.app.shown("convertDialog"),
+        "the button opens no question"
+    );
+    window.named("the convert question");
+    window.press("convertConfirmed");
+    let converted = window.until("the conversion", |e| match e {
+        Event::PresetConverted { from, name } if *name == format!("{from} 2") => Some(name.clone()),
+        _ => None,
+    });
+    window.until("the converted preset listed", |e| {
+        matches!(e, Event::Presets(l) if l.get(&converted).is_some()).then_some(())
+    });
+    // a text with an action the model lacks: the session says why, and the dialog shows it
+    let stem = format!("kanata-gui-smoke-blocked-{}", std::process::id());
+    let file = std::env::temp_dir().join(format!("{stem}.kbd"));
+    std::fs::write(&file, "(defsrc a)\n(deflayer base (tap-dance 200 (a b)))\n").unwrap();
+    let again = file.clone();
+    window.app.session(|session| session.import_preset(again));
+    window.until("the blocked text imported", |e| {
+        matches!(e, Event::PresetImported(name) if *name == stem).then_some(())
+    });
+    std::fs::remove_file(&file).unwrap();
+    let blocked = stem.clone();
+    window
+        .app
+        .session(|session| session.convert_preset(blocked));
+    window.until("the refusal", |e| {
+        matches!(e, Event::ConvertRefused(r) if r.name == stem && !r.reasons.is_empty())
+            .then_some(())
+    });
+    window.settle();
+    assert!(
+        window.app.shown("convertRefusedDialog"),
+        "the refusal opens no dialog"
+    );
+    window.named("the dialog of what blocks a conversion");
+    assert!(window.app.press_key(KEY_ESCAPE));
+    let end = Instant::now() + WAIT;
+    while window.app.shown("convertRefusedDialog") {
+        assert!(Instant::now() < end, "the dialog stays open");
         window.settle();
     }
 }
