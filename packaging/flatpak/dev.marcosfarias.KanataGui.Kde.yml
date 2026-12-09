@@ -52,6 +52,8 @@ modules:
       # why: kanata is a workspace of its own and builds against its own lock, with its default features (tcp_server in, cmd out:
       # docs/adr/0015-packaging.md)
       - export CARGO_BUILD_JOBS="$(cat input/jobs)" SOURCE_DATE_EPOCH="$(cat input/epoch)" && cd third_party/kanata && cargo build --release --locked --offline --bin kanata --target-dir /run/build/kanata-gui/kanata-target
+      # the compiler the build ran, which is the extension's (docs/adr/0020-flatpak-toolchain.md); scripts/package/flatpak.sh publishes it in the build record
+      - install -d /app/share/doc/dev.marcosfarias.KanataGui.Kde && { rustc --version; cargo --version; } > /app/share/doc/dev.marcosfarias.KanataGui.Kde/build-info
       - install -Dm755 target/release/kanata-gui-kde /app/bin/kanata-gui-kde
       - install -Dm755 target/release/kanata-gui-ctl /app/libexec/kanata-gui/kanata-gui-ctl
       - install -Dm755 /run/build/kanata-gui/kanata-target/release/kanata /app/libexec/kanata-gui/kanata
@@ -69,6 +71,8 @@ modules:
     sources:
       - type: dir
         path: ../..
+        # why: each entry is resolved against this directory and compared as a whole path (flatpak-builder's builder-source-dir.c), so it skips
+        # the repository's own .git, target, build and dist and not a directory of that name deeper in the tree
         skip:
           - .git
           - target

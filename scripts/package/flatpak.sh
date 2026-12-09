@@ -37,8 +37,21 @@ ${FLATPAK_BUILDER:-flatpak run --user org.flatpak.Builder} --user --install-deps
 case $mode in
   --bundle)
     mkdir -p dist
-    flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo build/repo \
-      "dist/$APP_ID-$version-$(uname -m).flatpak" "$APP_ID" ;;
+    out=dist/$APP_ID-$version-$(uname -m)
+    flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo build/repo "$out.flatpak" "$APP_ID"
+    # why: the build's record, published beside the bundle (as the packages' .buildinfo): the commit, the epoch, the tools and the commits of the
+    # runtime, the SDK and the rust-stable extension the build used, which Flathub moves under one ref, and the compiler it ran. A rebuild
+    # whose programs differ starts from this file's difference (scripts/package/flatpak-compare.sh)
+    {
+      echo "commit $(git rev-parse HEAD)"
+      echo "source-date-epoch $(cat build/flatpak-input/epoch)"
+      echo "flatpak $(flatpak --version)"
+      # why: the builder and its options are words, split on purpose
+      # shellcheck disable=SC2086
+      echo "builder $(${FLATPAK_BUILDER:-flatpak run --user org.flatpak.Builder} --version)"
+      flatpak list --user --runtime --columns=ref,origin,active | grep -E '^(org\.kde\.(Platform|Sdk)|org\.freedesktop\.(Platform|Sdk)(\.Extension\.rust-stable)?)/' | sort | sed 's/^/runtime /'
+      sed 's/^/toolchain /' "build/flatpak-app/files/share/doc/$APP_ID/build-info"
+    } > "$out.buildinfo" ;;
   --no-run) ;;
   *) flatpak run --user "$APP_ID" ;;
 esac

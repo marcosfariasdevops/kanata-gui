@@ -1,7 +1,9 @@
 #!/bin/sh
 # Compares two builds of one commit's Flatpak by the programs inside: the bundles are imported into a repository of their own and checked out,
-# and the bundled kanata and kanata-gui-ctl must be byte for byte alike; the frontend's binary is compared and its difference printed, but does
-# not fail, as for the packages (docs/adr/0016-reproducible-offline-builds.md, #103). Needs flatpak and ostree.
+# and every file under files/ must be byte for byte alike (the bundled kanata and kanata-gui-ctl, the catalog, the metadata) except the frontend's
+# program, whose difference is printed but does not fail, as for the packages (docs/adr/0016-reproducible-offline-builds.md, #103). The builds'
+# records (<bundle>.buildinfo: the runtime, SDK and extension commits and the compiler) are printed when the builds differ, since Flathub moves
+# those under one ref. Needs flatpak and ostree.
 # sh scripts/package/flatpak-compare.sh <bundle-a> <bundle-b> [frontend]
 set -eu
 a=$(cd "$(dirname "$1")" && pwd)/$(basename "$1") b=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
@@ -17,7 +19,7 @@ sums() {
   flatpak build-import-bundle "$tmp/$2.repo" "$1" >/dev/null
   ref=$(ostree refs --repo="$tmp/$2.repo" | grep "^app/$APP_ID/")
   ostree checkout --repo="$tmp/$2.repo" -U "$ref" "$tmp/$2"
-  (cd "$tmp/$2/files" && sha256sum libexec/$NAME/kanata libexec/$NAME/$NAME-ctl > "$tmp/$2.shared" && sha256sum bin/"$PACKAGE" > "$tmp/$2.frontend")
+  (cd "$tmp/$2/files" && sha256sum bin/"$PACKAGE" > "$tmp/$2.frontend" && find . -type f ! -path "./bin/$PACKAGE" | sort | xargs sha256sum > "$tmp/$2.shared")
 }
 sums "$a" a
 sums "$b" b
@@ -28,4 +30,7 @@ cmp -s "$tmp/a.frontend" "$tmp/b.frontend" || {
 if cmp -s "$tmp/a.shared" "$tmp/b.shared"; then echo reproducible; exit 0; fi
 echo "the two builds differ:" >&2
 diff -u "$tmp/a.shared" "$tmp/b.shared" >&2 || true
+if [ -f "${a%.flatpak}.buildinfo" ] && [ -f "${b%.flatpak}.buildinfo" ]; then
+  diff -u "${a%.flatpak}.buildinfo" "${b%.flatpak}.buildinfo" >&2 || echo "the build records differ: the runtime, the SDK or the extension moved between the two builds" >&2
+fi
 exit 1
