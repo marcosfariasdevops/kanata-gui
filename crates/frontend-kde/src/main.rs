@@ -1,21 +1,28 @@
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};
 use cxx_qt_lib_extras::QApplication;
 use kanata_gui_core::about;
+use kanata_gui_core::text::Message;
 
 mod kanata;
+mod text;
+mod words;
+#[cfg(test)]
+mod words_bridge;
 
 /// The KDE frontend's app id: its desktop file, metainfo and icon (ADR 0009).
 const APP_ID: &str = "dev.marcosfarias.KanataGui.Kde";
 const MAIN_QML: &str = "qrc:/qt/qml/dev/marcosfarias/kanatagui/qml/Main.qml";
 
 fn main() {
+    // why: before the first message is shown; the language is the process's and does not change while it runs
+    kanata_gui_core::text::init(None);
     // why: a QApplication, not a QGuiApplication, so Plasma's platform theme picks the org.kde.desktop style (ADR 0008)
     let mut app = QApplication::new();
     if let Some(mut app) = app.as_mut() {
         app.as_mut()
             .set_application_name(&QString::from(about::NAME));
         app.as_mut()
-            .set_application_display_name(&QString::from(about::TITLE));
+            .set_application_display_name(&QString::from(text::qt(&Message::AppTitle).as_str()));
         app.as_mut()
             .set_application_version(&QString::from(about::VERSION));
     }

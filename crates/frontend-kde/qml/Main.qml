@@ -12,45 +12,7 @@ Kirigami.ApplicationWindow {
     // What the last start or stop reported when it failed.
     property string lastError: ""
 
-    function unitText(unit: string): string {
-        switch (unit) {
-        case "unreachable":
-            return "systemd cannot be reached";
-        case "notInstalled":
-            return "Never started";
-        case "broken":
-            return "The unit cannot be used";
-        case "starting":
-            return "Starting";
-        case "running":
-            return "Running";
-        case "stopping":
-            return "Stopping";
-        case "stopped":
-            return "Stopped";
-        case "failed":
-            return "Failed";
-        default:
-            return "Checking…";
-        }
-    }
-
-    function linkText(link: string, version: string): string {
-        switch (link) {
-        case "connecting":
-            return "Connecting…";
-        case "connected":
-            return "Connected to kanata " + version;
-        case "lost":
-            return "Lost, reconnecting…";
-        case "foreign":
-            return version.length > 0 ? "kanata " + version + " is not supported" : "Another program uses kanata's port";
-        default:
-            return "Not connected";
-        }
-    }
-
-    title: "Kanata"
+    title: Words.appTitle
     visible: false
     width: Kirigami.Units.gridUnit * 50
     height: Kirigami.Units.gridUnit * 34
@@ -68,7 +30,7 @@ Kirigami.ApplicationWindow {
         onShowWindow: root.show()
         onFinished: error => root.lastError = error
         onConfirmQuit: note => {
-            quitDialog.subtitle = note === "keepsRunning" ? "kanata keeps remapping the keyboard after the app quits. Stop it first to get the keyboard back as it was." : "kanata may keep remapping the keyboard after the app quits.";
+            quitDialog.subtitle = note;
             quitDialog.open();
         }
         onQuit: code => {
@@ -80,23 +42,23 @@ Kirigami.ApplicationWindow {
     Kirigami.PromptDialog {
         id: quitDialog
 
-        title: "Quit Kanata?"
+        title: Words.quitTitle
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         onAccepted: kanata.quitConfirmed()
     }
 
     pageStack.initialPage: Kirigami.ScrollablePage {
-        title: "Kanata"
+        title: Words.appTitle
 
         actions: [
             Kirigami.Action {
-                text: kanata.restarts ? "Restart" : "Start"
+                text: kanata.restarts ? Words.restart : Words.start
                 icon.name: kanata.restarts ? "view-refresh" : "media-playback-start"
                 enabled: kanata.canStart
                 onTriggered: kanata.start()
             },
             Kirigami.Action {
-                text: "Stop"
+                text: Words.stop
                 icon.name: "media-playback-stop"
                 enabled: kanata.canStop
                 onTriggered: kanata.stop()
@@ -130,22 +92,22 @@ Kirigami.ApplicationWindow {
                 Layout.fillWidth: true
 
                 Controls.Label {
-                    Kirigami.FormData.label: "kanata:"
-                    text: root.unitText(kanata.unit)
+                    Kirigami.FormData.label: Words.labelKanata
+                    text: kanata.unitText
                 }
 
                 Controls.Label {
-                    Kirigami.FormData.label: "Connection:"
-                    text: root.linkText(kanata.link, kanata.version)
+                    Kirigami.FormData.label: Words.labelConnection
+                    text: kanata.linkText
                 }
 
                 Controls.Label {
-                    Kirigami.FormData.label: "Layer:"
-                    text: kanata.layer.length > 0 ? kanata.layer : "—"
+                    Kirigami.FormData.label: Words.labelLayer
+                    text: kanata.layer
                 }
 
                 Controls.BusyIndicator {
-                    Kirigami.FormData.label: "Working:"
+                    Kirigami.FormData.label: Words.labelWorking
                     visible: kanata.busy
                     running: kanata.busy
                 }
@@ -153,7 +115,7 @@ Kirigami.ApplicationWindow {
 
             Kirigami.Heading {
                 level: 4
-                text: "Journal"
+                text: kanata.journalTitle
                 visible: kanata.journal.length > 0
             }
 

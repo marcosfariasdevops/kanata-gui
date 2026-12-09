@@ -5,7 +5,10 @@ use core::pin::Pin;
 
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
-use kanata_gui_session::{Event, KanataState, Link, Order, Parts, QuitNote, Session, Unit};
+use kanata_gui_core::text::Message;
+use kanata_gui_session::{Event, KanataState, Order, Parts, Session, Unit};
+
+use crate::text::qt;
 
 #[cxx_qt::bridge]
 mod ffi {
@@ -16,18 +19,17 @@ mod ffi {
 
     #[auto_cxx_name]
     unsafe extern "RustQt" {
-        /// kanata, as the session reports it. `unit` is `unknown`, `unreachable`, `notInstalled`, `broken`,
-        /// `starting`, `running`, `stopping`, `stopped` or `failed`; `failure` and `journal` say why it failed.
-        /// `link` is `off`, `connecting`, `connected`, `lost` or `foreign`, with the `version` kanata reported.
-        /// `layer` is the active layer, empty while not connected. `busy`: a start or stop runs. `canStart` and
-        /// `canStop` say what to offer; `restarts`: Start restarts kanata, so it is called Restart.
+        /// kanata, as the session reports it, in finished words: `unitText` and `linkText` say the state of its unit and of
+        /// the link; `failure` and `journal` say why the unit failed, under the heading `journalTitle`. `layer` is the
+        /// active layer. `busy`: a start or stop runs. `canStart` and `canStop` say what to offer; `restarts`: Start
+        /// restarts kanata, so it is called Restart.
         #[qobject]
         #[qml_element]
-        #[qproperty(QString, unit)]
+        #[qproperty(QString, unit_text)]
+        #[qproperty(QString, link_text)]
         #[qproperty(QString, failure)]
+        #[qproperty(QString, journal_title)]
         #[qproperty(QString, journal)]
-        #[qproperty(QString, link)]
-        #[qproperty(QString, version)]
         #[qproperty(QString, layer)]
         #[qproperty(bool, busy)]
         #[qproperty(bool, can_start)]
@@ -35,7 +37,7 @@ mod ffi {
         #[qproperty(bool, restarts)]
         type Kanata = super::KanataRust;
 
-        /// A start or a stop ended; `error` is empty when it worked.
+        /// A start or a stop ended; `error` is the words for why it failed, empty when it worked.
         #[qsignal]
         fn finished(self: Pin<&mut Kanata>, error: &QString);
 
@@ -43,8 +45,7 @@ mod ffi {
         #[qsignal]
         fn show_window(self: Pin<&mut Kanata>);
 
-        /// Ask before quitting; `note` is `keepsRunning` (kanata keeps running after the app quits) or
-        /// `mayKeepRunning` (a start or stop runs, or kanata's state is not known).
+        /// Ask before quitting; `note` says what happens to kanata.
         #[qsignal]
         fn confirm_quit(self: Pin<&mut Kanata>, note: &QString);
 
@@ -78,41 +79,17 @@ mod ffi {
 )]
 #[derive(Default)]
 pub struct KanataRust {
-    unit: QString,
+    unit_text: QString,
+    link_text: QString,
     failure: QString,
+    journal_title: QString,
     journal: QString,
-    link: QString,
-    version: QString,
     layer: QString,
     busy: bool,
     can_start: bool,
     can_stop: bool,
     restarts: bool,
     session: Option<Session>,
-}
-
-const fn unit_name(unit: &Unit) -> &'static str {
-    match unit {
-        Unit::Unknown => "unknown",
-        Unit::Unreachable(_) => "unreachable",
-        Unit::NotInstalled => "notInstalled",
-        Unit::Broken { .. } => "broken",
-        Unit::Starting => "starting",
-        Unit::Running => "running",
-        Unit::Stopping => "stopping",
-        Unit::Stopped => "stopped",
-        Unit::Failed { .. } => "failed",
-    }
-}
-
-const fn link_name(link: &Link) -> &'static str {
-    match link {
-        Link::Off => "off",
-        Link::Connecting => "connecting",
-        Link::Connected { .. } => "connected",
-        Link::Lost => "lost",
-        Link::Foreign { .. } => "foreign",
-    }
 }
 
 impl ffi::Kanata {
@@ -139,29 +116,25 @@ impl ffi::Kanata {
     }
 
     fn show(mut self: Pin<&mut Self>, state: &KanataState) {
-        let (failure, journal) = match &state.unit {
+        let (failure, lines) = match &state.unit {
             Unit::Failed {
                 reason, journal, ..
-            } => (reason.clone(), journal.join("\n")),
-            Unit::Unreachable(e) => (e.to_string(), String::new()),
-            _ => (String::new(), String::new()),
+            } => (qt(&reason.message()), journal.clone()),
+            Unit::Unreachable(e) => (e.to_string(), Vec::new()),
+            _ => (String::new(), Vec::new()),
         };
-        let version = match &state.link {
-            Link::Connected { version }
-            | Link::Foreign {
-                version: Some(version),
-            } => version.as_str(),
-            _ => "",
-        };
+        let count = u32::try_from(lines.len()).unwrap_or(u32::MAX);
+        let layer = state.layer.clone().unwrap_or_else(|| qt(&Message::NoLayer));
         self.as_mut()
-            .set_unit(QString::from(unit_name(&state.unit)));
+            .set_unit_text(QString::from(qt(&state.unit.message()).as_str()));
+        self.as_mut()
+            .set_link_text(QString::from(qt(&state.link.message()).as_str()));
         self.as_mut().set_failure(QString::from(failure.as_str()));
-        self.as_mut().set_journal(QString::from(journal.as_str()));
         self.as_mut()
-            .set_link(QString::from(link_name(&state.link)));
-        self.as_mut().set_version(QString::from(version));
+            .set_journal_title(QString::from(qt(&Message::JournalTitle { count }).as_str()));
         self.as_mut()
-            .set_layer(QString::from(state.layer.as_deref().unwrap_or_default()));
+            .set_journal(QString::from(lines.join("\n").as_str()));
+        self.as_mut().set_layer(QString::from(layer.as_str()));
         let offer = state.offer();
         self.as_mut().set_can_start(offer.start);
         self.as_mut().set_can_stop(offer.stop);
@@ -174,19 +147,16 @@ impl ffi::Kanata {
         match event {
             Event::Kanata(state) => self.show(&state),
             Event::Started(result) => {
-                let error = result.err().map_or_default(|e| e.to_string());
+                let error = result.err().map_or_default(|e| qt(&e.message()));
                 self.finished(&QString::from(error.as_str()));
             }
             Event::Stopped(result) => {
-                let error = result.err().map_or_default(|e| e.to_string());
+                let error = result.err().map_or_default(|e| qt(&e.message()));
                 self.finished(&QString::from(error.as_str()));
             }
             Event::Window(Order::Show) => self.show_window(),
             Event::Window(Order::ConfirmQuit(note)) => {
-                self.confirm_quit(&QString::from(match note {
-                    QuitNote::KanataKeepsRunning => "keepsRunning",
-                    QuitNote::KanataMayKeepRunning => "mayKeepRunning",
-                }));
+                self.confirm_quit(&QString::from(qt(&note.message()).as_str()));
             }
             Event::Window(Order::Quit { code }) => self.as_mut().quit(code),
             // why: the settings page is #32; until then the KDE frontend shows no setting
