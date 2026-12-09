@@ -1,6 +1,5 @@
 using Gtk 4.0;
 using Adw 1;
-
 // The import of a keyboard geometry: a file, then each key's code picked from a list, and a name. The words are set from
 // Rust (src/geometry.rs).
 template $KanataGuiGeometryImportDialog: Adw.Dialog {
@@ -60,6 +59,7 @@ template $KanataGuiGeometryImportDialog: Adw.Dialog {
             Adw.ComboRow layout_choice {
               name: "keyboardLayoutChoice";
               use-markup: false;
+
               model: StringList choices {};
             }
           }

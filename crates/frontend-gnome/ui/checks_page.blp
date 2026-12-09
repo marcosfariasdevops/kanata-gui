@@ -1,6 +1,5 @@
 using Gtk 4.0;
 using Adw 1;
-
 // The first-run checks: each check a row with its state, the session's words for it and a way forward. The words are set
 // from Rust (src/checks.rs).
 template $KanataGuiChecksPage: Adw.Bin {
@@ -64,6 +63,7 @@ template $KanataGuiChecksPage: Adw.Bin {
       Adw.ComboRow layout_row {
         name: "checksLayout";
         use-underline: true;
+
         model: StringList layout_names {};
 
         [prefix]

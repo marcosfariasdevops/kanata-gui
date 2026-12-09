@@ -1,6 +1,5 @@
 using Gtk 4.0;
 using Adw 1;
-
 // The text of a text preset: kanata's own config, written here and checked by kanata before it runs (src/text_editor.rs).
 // kanata's answer stays under the text until the text changes. The words are the Rust's.
 template $KanataGuiTextEditorDialog: Adw.Dialog {
@@ -19,7 +18,6 @@ template $KanataGuiTextEditorDialog: Adw.Dialog {
       margin-bottom: 12;
       margin-start: 12;
       margin-end: 12;
-
       // why the session refused the editor's last order
       Label refusal {
         visible: false;

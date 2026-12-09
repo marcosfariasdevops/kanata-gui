@@ -1,6 +1,5 @@
 using Gtk 4.0;
 using Adw 1;
-
 // The app's settings: each applies as soon as it changes. The words are set from Rust (src/settings.rs).
 template $KanataGuiSettingsPage: Adw.Bin {
   Box {
@@ -22,6 +21,7 @@ template $KanataGuiSettingsPage: Adw.Bin {
           name: "layoutPicker";
           use-markup: false;
           use-underline: true;
+
           model: StringList layout_names {};
 
           [suffix]

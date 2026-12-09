@@ -1,6 +1,5 @@
 using Gtk 4.0;
 using Adw 1;
-
 // The settings of the active preset (#31, #48, src/preset_settings.rs): `process-unmapped-keys`, the timings of the
 // tap-holds, one-shots and mouse keys, the other `defcfg` options and the raw list, and the keyboards kanata leaves alone.
 // A change is a change like a key's: the window's bar applies or discards it. The words are the Rust's.
@@ -260,7 +259,6 @@ template $KanataGuiPresetSettingsPage: Adw.Bin {
           Box {
             orientation: vertical;
             spacing: 6;
-
             // the keyboards could not be read
             Label unreadable {
               visible: false;
