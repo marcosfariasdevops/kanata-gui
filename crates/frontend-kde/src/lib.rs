@@ -16,6 +16,7 @@ mod identity;
 mod kanata;
 mod keyboard;
 mod platform;
+mod settings;
 mod text;
 mod undo;
 mod words;

@@ -27,6 +27,8 @@ What is protected, and from whom.
 
 `input` is a group every systemd distribution already has; the package does not create it.
 
+A rule file is read as soon as it is installed, but `/dev/uinput` keeps its old owner and mode until udev handles an event for it, which would be the next boot. So the package's own install script (the `%post` of the rpm, the postinst of the deb, the `.install` file of the Arch package, all written by scripts/package/native.sh) loads the `uinput` module and replays the device's event, `udevadm trigger --subsystem-match=misc --sysname-match=uinput`, when `/run/udev` exists (a container has no udevd) and never fails the install. It runs as root like the rest of the package's scripts and changes nothing the rule did not already ask for; the first-run page needs no reboot notice for it (#131).
+
 The udev rule gives the group, not the user, access. Installing the package therefore gives nobody access to any keyboard; a user is still without it until the helper adds them.
 
 ### The one privileged act at runtime: group membership

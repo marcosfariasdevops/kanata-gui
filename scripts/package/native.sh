@@ -25,6 +25,14 @@ case $format in
   arch) pkgver=$(printf '%s' "$version" | sed 's/-//') ;;
 esac
 
+# why: a udev rule file is read when udevd sees it, but /dev/uinput keeps the owner and mode it had until udev handles an event for it, which
+# is the next boot (docs/adr/0014-privileged-setup.md, #131). After the files are in place the package loads the module (it may not be
+# loaded yet) and replays an event for its device, so the group can open it with no reboot. Only where udevd runs: a container has
+# none, and a failure never fails the install. `trigger` is the one command all three formats run
+trigger='[ -d /run/udev ] && { modprobe -q uinput; udevadm trigger --subsystem-match=misc --sysname-match=uinput; } || :'
+# udev_rules <root>: whether the package root holds a udev rule
+udev_rules() { (cd "$1" && find usr/lib/udev/rules.d -name '*.rules' 2>/dev/null | grep -q .); }
+
 # package <name> <root>: one package of the staging directory
 package() {
   name=$1 root=$2 part=${1#"$NAME"-}
@@ -86,12 +94,14 @@ deb() {
   # why: dpkg has no hook for sysusers.d (rpm and pacman do), so the package creates its entries' groups itself once configured, as
   # debhelper's dh_installsysusers would; scripts/package/deps.sh makes systemd-sysusers a dependency
   sysusers=$(cd "$1" && find usr/lib/sysusers.d -name '*.conf' 2>/dev/null | sort | xargs -r -n 1 basename)
-  if [ -n "$sysusers" ]; then
+  if [ -n "$sysusers" ] || udev_rules "$1"; then
     # why: the postinst's own variables, written as they are
     # shellcheck disable=SC2016
     {
       printf '#!/bin/sh\nset -e\nif [ "$1" = configure ]; then\n'
       for f in $sysusers; do printf '  systemd-sysusers ${DPKG_ROOT:+--root="$DPKG_ROOT"} %s\n' "$f"; done
+      # why: a chroot install (DPKG_ROOT) has no udevd of its own
+      if udev_rules "$1"; then printf '  if [ -z "${DPKG_ROOT:-}" ]; then %s; fi\n' "$trigger"; fi
       printf 'fi\n'
     } > "$work/root/DEBIAN/postinst"
     chmod 755 "$work/root/DEBIAN/postinst"
@@ -118,6 +128,7 @@ rpm_() {
     # why: the directories named after the app are the package's own, so an uninstall removes them; the others are the system's
     (cd "$1" && find . -type d -path "*/$NAME*" | sed 's|^\.|%dir |' | sort)
     (cd "$1" && find . -type f -o -type l | sed 's|^\.||' | sort)
+    if udev_rules "$1"; then printf '\n%%post\n%s\n' "$trigger"; fi
   } > "$work/$name.spec"
   # why: rpm stamps the build time, the build host and the files' mtimes unless told to take them from SOURCE_DATE_EPOCH (the two policy
   # macros are rpm 4.20's, the older ones rpm 4.14's to 4.19's), and the payload is compressed the same way whatever the host's default
@@ -157,6 +168,11 @@ optdepends=($(printf '%s' "$recommends" | tr '\n' ' '))
 options=(!debug)
 package() { cp -a "$pk/root/." "\$pkgdir/"; }
 EOF
+  # why: pacman runs the install script's functions after it unpacks the files, on install and on upgrade
+  if udev_rules "$1"; then
+    echo "install=$name.install" >> "$pk/PKGBUILD"
+    printf 'post_install() {\n  %s\n}\npost_upgrade() {\n  post_install\n}\n' "$trigger" > "$pk/$name.install"
+  fi
   # why: PKGDEST must not be the pkg directory beside the PKGBUILD, which makepkg uses (and wipes) as its own pkgdir base, and makepkg runs
   # as builder
   chown -R builder "$pk"
