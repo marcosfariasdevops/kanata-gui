@@ -15,6 +15,8 @@ Kanata GUI runs [kanata](https://github.com/jtroo/kanata), which reads your keyb
 5. "Physical layout": pick the keyboard you type on (ANSI, ISO or ABNT2, with or without a numpad). The app only guesses it from the desktop's keyboard layout. "Import keyboard…" adds a split or ergonomic board from a keyboard-layout-editor (KLE) JSON or a QMK `info.json`: you pick each key's key code from a list (keys whose legend names the key are filled in), and the board then appears in the same list. A new preset is made on the board picked; presets already made keep their own.
 6. "Check again", then "Continue" once everything passes.
 
+![The first-run checks](screenshots/getting-started.png)
+
 ## Editing
 
 - The "Keyboard" page shows the shown preset as a keyboard, with the labels of your own layout, and a tab per layer. The base layer is first and cannot be deleted. "Add layer…", "Rename layer…", "Move left", "Move right" and "Delete layer" work on the shown layer.
@@ -23,9 +25,15 @@ Kanata GUI runs [kanata](https://github.com/jtroo/kanata), which reads your keyb
 - A preset written as a kanata config (text) is shown without actions, and the app leaves its text as it is. "New text preset" makes one, with a starter config, and "Edit text…" opens it in an editor. "Check" asks kanata (`kanata --check`) whether it accepts the text and shows kanata's own words when it does not; "Save" keeps the text whether kanata accepts it or not. For the active text preset, "Apply" checks the text and runs it on trial like any change (below), and Keep saves it; a text kanata refuses is reported and nothing runs, and a revert leaves the saved text as it was. The first-run checks page offers the same for kanata's own config, when it finds one, and for a `.kbd` file you pick. "Import…" also takes a `.kbd` and makes a text preset of it, as written, named after the file; a `.kbd` that has `(include …)` is refused (its path would not mean the same from the app's folder), so paste the included text into it first. Importing runs nothing: the text is checked by kanata before it runs, and `cmd` is flagged as above. A text preset runs only as kanata reads it, so running one, or leaving one, restarts kanata. A text that uses `cmd` (`danger-enable-cmd`, or an action that runs a program) is flagged before it runs: the bundled kanata is built without `cmd`, so it refuses such a text, and with a kanata of your own the app asks you first.
 - Edits are not live: "The preset has changes that are not applied." "Discard" drops them.
 
+![The keyboard view of a running preset](screenshots/keyboard.png)
+
+![Editing what a key does](screenshots/key-edit.png)
+
 ## Apply, then keep or revert
 
 "Apply" writes the config, has `kanata --check` validate it and starts or restarts kanata on it. If kanata refuses it, the app reverts to the previous config by itself and says why.
+
+![A change on trial, kept or reverted](screenshots/keep-or-revert.png)
 
 A change that runs is on trial: "Keep these changes? Reverting in N seconds." The countdown starts at 20 seconds. "Keep" makes it the active preset; "Revert" goes back at once. If you do nothing, the timer reverts it, even if you closed the app ([ADR 0012](adr/0012-revert-outlives-the-app.md)). This is the safety net for a mapping that makes the keyboard unusable. You cannot apply again before you keep or revert.
 

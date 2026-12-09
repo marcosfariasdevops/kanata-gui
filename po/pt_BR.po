@@ -1058,33 +1058,33 @@ msgstr "{name}"
 #: crates/core/src/text/message.rs
 msgctxt "@action:inmenu copy the diagnostic report to the clipboard"
 msgid "Copy _diagnostics"
-msgstr ""
+msgstr "Copiar _diagnóstico"
 
 #: crates/core/src/text/message.rs
 msgctxt "@info the diagnostic report is on the clipboard"
 msgid "Diagnostic information copied"
-msgstr ""
+msgstr "Informações de diagnóstico copiadas"
 
 #: crates/core/src/text/message.rs
 msgctxt "@info the first line of the diagnostic report"
 msgid "kanata-gui diagnostic information"
-msgstr ""
+msgstr "Informações de diagnóstico do kanata-gui"
 
 #: crates/core/src/text/message.rs
 #, rust-format
 msgctxt "@info a line of the diagnostic report: the app's version"
 msgid "App: kanata-gui {version}"
-msgstr ""
+msgstr "Aplicativo: kanata-gui {version}"
 
 #: crates/core/src/text/message.rs
 msgctxt "@info a line of the diagnostic report: the app runs in a Flatpak"
 msgid "Runs in: a Flatpak"
-msgstr ""
+msgstr "Executando em: um Flatpak"
 
 #: crates/core/src/text/message.rs
 msgctxt "@info a line of the diagnostic report: the app runs in no sandbox"
 msgid "Runs in: no sandbox"
-msgstr ""
+msgstr "Executando em: sem sandbox"
 
 #: crates/core/src/text/message.rs
 #, rust-format
@@ -1092,7 +1092,7 @@ msgctxt ""
 "@info a line of the diagnostic report: the kanata program the app found; "
 "{state} says which"
 msgid "kanata: {state}"
-msgstr ""
+msgstr "kanata: {state}"
 
 #: crates/core/src/text/message.rs
 #, rust-format
@@ -1100,38 +1100,38 @@ msgctxt ""
 "@info the kanata program the app found, in the diagnostic report; {path} is "
 "a file, {version} its version"
 msgid "{path}, version {version}"
-msgstr ""
+msgstr "{path}, versão {version}"
 
 #: crates/core/src/text/message.rs
 msgctxt ""
 "@info the search for the kanata program has not ended, in the diagnostic "
 "report"
 msgid "still looking"
-msgstr ""
+msgstr "ainda procurando"
 
 #: crates/core/src/text/message.rs
 #, rust-format
 msgctxt "@info a line of the diagnostic report: the state of kanata's unit"
 msgid "Unit: {state}"
-msgstr ""
+msgstr "Unidade: {state}"
 
 #: crates/core/src/text/message.rs
 #, rust-format
 msgctxt "@info a line of the diagnostic report: why the unit failed"
 msgid "Why it failed: {reason}"
-msgstr ""
+msgstr "Por que falhou: {reason}"
 
 #: crates/core/src/text/message.rs
 #, rust-format
 msgctxt "@info a line of the diagnostic report: the app's link to kanata"
 msgid "Connection: {state}"
-msgstr ""
+msgstr "Conexão: {state}"
 
 #: crates/core/src/text/message.rs
 #, rust-format
 msgctxt "@info a line of the diagnostic report: the active layer"
 msgid "Layer: {layer}"
-msgstr ""
+msgstr "Camada: {layer}"
 
 #: crates/core/src/text/message.rs
 #, rust-format
@@ -1139,30 +1139,30 @@ msgctxt ""
 "@info a line of the diagnostic report: whether this login session can use "
 "the keyboards for kanata"
 msgid "Keyboard access: {state}"
-msgstr ""
+msgstr "Acesso ao teclado: {state}"
 
 #: crates/core/src/text/message.rs
 msgctxt "@info the keyboard access is in order, in the diagnostic report"
 msgid "ready"
-msgstr ""
+msgstr "pronto"
 
 #: crates/core/src/text/message.rs
 #, rust-format
 msgctxt "@info a line of the diagnostic report: the active preset"
 msgid "Active preset: {name}"
-msgstr ""
+msgstr "Predefinição ativa: {name}"
 
 #: crates/core/src/text/message.rs
 msgctxt "@info there is none, in the diagnostic report"
 msgid "none"
-msgstr ""
+msgstr "nenhuma"
 
 #: crates/core/src/text/message.rs
 msgctxt ""
 "@info the setting is not set and the default applies, in the diagnostic "
 "report"
 msgid "default"
-msgstr ""
+msgstr "padrão"
 
 #: crates/core/src/text/message.rs
 #, rust-format
@@ -1170,33 +1170,33 @@ msgctxt ""
 "@info a line of the diagnostic report: the settings; {port} is a TCP port, "
 "{kanata} a file and {layout} a physical keyboard layout"
 msgid "Settings: port {port}, kanata {kanata}, keyboard layout {layout}"
-msgstr ""
+msgstr "Configurações: porta {port}, kanata {kanata}, layout do teclado {layout}"
 
 #: crates/core/src/text/message.rs
 #, rust-format
 msgctxt "@info a line of the diagnostic report: where the key labels come from"
 msgid "Key labels from: {source}"
-msgstr ""
+msgstr "Rótulos das teclas de: {source}"
 
 #: crates/core/src/text/message.rs
 msgctxt "@info where the key labels come from: KDE's keyboard layout"
 msgid "KDE"
-msgstr ""
+msgstr "KDE"
 
 #: crates/core/src/text/message.rs
 msgctxt "@info where the key labels come from: GNOME's input sources"
 msgid "GNOME"
-msgstr ""
+msgstr "GNOME"
 
 #: crates/core/src/text/message.rs
 msgctxt "@info where the key labels come from: the system's default keymap"
 msgid "the system's default keymap"
-msgstr ""
+msgstr "o mapa de teclado padrão do sistema"
 
 #: crates/core/src/text/message.rs
 msgctxt "@info where the key labels come from: nothing answered"
 msgid "nothing, the US layout"
-msgstr ""
+msgstr "nada, o layout US"
 
 #: crates/core/src/text/message.rs
 msgctxt "@info:status kanata's unit is not known yet"
@@ -2401,7 +2401,7 @@ msgctxt "@info what a pressed key is picked as while kanata runs"
 msgid ""
 "While kanata runs it holds the keyboard: a key pressed here is what kanata "
 "sends for it, not the physical key."
-msgstr ""
+msgstr "Enquanto o kanata executa, ele segura o teclado: uma tecla pressionada aqui é o que o kanata envia por ela, não a tecla física."
 
 #: crates/core/src/text/message.rs
 msgctxt "@item:inlistbox an action: the key sends another key"
@@ -2740,6 +2740,26 @@ msgstr ""
 "clique e veja qual camada está ativa. O aplicativo escreve a configuração, a "
 "verifica com o kanata e executa o kanata em uma unidade de usuário do "
 "systemd. Uma nova predefinição que você não confirmar a tempo é revertida."
+
+#: packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
+msgid "The keyboard view of a running preset"
+msgstr "O teclado de uma predefinição em execução"
+
+#: packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
+msgid "Editing what a key does"
+msgstr "Editando o que uma tecla faz"
+
+#: packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
+msgid "A change on trial, kept or reverted"
+msgstr "Uma alteração em teste, mantida ou revertida"
+
+#: packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
+msgid "The presets"
+msgstr "As predefinições"
+
+#: packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
+msgid "The first-run checks"
+msgstr "As verificações da primeira execução"
 
 #: packaging/common/dev.marcosfarias.KanataGui.policy
 msgid "Change whether your account can use the keyboards for kanata"
