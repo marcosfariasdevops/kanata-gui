@@ -5,12 +5,17 @@
 use std::fs;
 
 use kanata_gui_core::activate::ACTIVE_FILE;
+use kanata_gui_core::defcfg_options::{RawOption, parse_raw};
 use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::{Action, Preset};
 use kanata_gui_core::revert::{self, Class};
 use kanata_gui_core::store::{Loaded, Store};
+use kanata_gui_core::text::Message;
 use kanata_gui_session::fake::{World, hold};
-use kanata_gui_session::{Answered, Changes, Event, PresetSettings, Settings, TapHoldTimings};
+use kanata_gui_session::{
+    Answered, Changes, DefcfgOptions, DetectMode, Event, PresetSettings, RepeatRate, Settings,
+    TapHoldTimings,
+};
 
 use crate::common::Frontend;
 
@@ -271,4 +276,186 @@ fn a_setting_is_refused_while_a_change_is_on_trial() {
             !v.process_unmapped_keys && v.keyboards.iter().all(|k| !k.excluded),
         _ => true,
     }));
+}
+
+fn raw(name: &str, value: &str) -> RawOption {
+    RawOption {
+        name: name.to_owned(),
+        value: value.to_owned(),
+    }
+}
+
+/// The named options of #48 reach the config and the stored preset. The ones kanata reads only when it starts
+/// (`linux-continue-if-no-devs-found`, `linux-device-detect-mode`, `allow-hardware-repeat`) restart the unit; the others
+/// (`block-unmapped-keys`, `rapid-event-delay`, `linux-x11-repeat-delay-rate`) are read by a reload (ADR 0003).
+#[test]
+fn the_named_defcfg_options_are_kept_and_the_startup_ones_restart() {
+    let world = World::new(hold);
+    let mut app = running(&world);
+    assert!(current(&app).defcfg.is_default());
+
+    let reloaded = DefcfgOptions {
+        block_unmapped_keys: true,
+        rapid_event_delay: 20,
+        x11_repeat: Some(RepeatRate {
+            delay: 400,
+            rate: 50,
+        }),
+        ..DefcfgOptions::default()
+    };
+    app.ui.set_defcfg_options(reloaded.clone());
+    let view = settings(&mut app, "the options", |v| v.defcfg == reloaded);
+    // blocking the other keys needs `process-unmapped-keys`, which is then on and cannot be turned off
+    assert!(view.process_unmapped_keys && view.unmapped_keys_forced);
+    changes(&mut app, "the unapplied change", |c| c.unapplied);
+    assert_eq!(apply_and_keep(&mut app, &world), Class::Reload);
+    let config = active(&world);
+    for line in [
+        "process-unmapped-keys yes",
+        "block-unmapped-keys yes",
+        "rapid-event-delay 20",
+        "linux-x11-repeat-delay-rate 400,50",
+    ] {
+        assert!(config.contains(line), "{line}: {config}");
+    }
+    assert_eq!(saved(&world).defcfg, reloaded);
+
+    let restarted = DefcfgOptions {
+        continue_if_no_devs_found: true,
+        device_detect_mode: Some(DetectMode::KeyboardOnly),
+        drop_hardware_repeat: true,
+        ..reloaded
+    };
+    app.ui.set_defcfg_options(restarted.clone());
+    settings(&mut app, "the options", |v| v.defcfg == restarted);
+    changes(&mut app, "the unapplied change", |c| c.unapplied);
+    assert_eq!(apply_and_keep(&mut app, &world), Class::Restart);
+    let config = active(&world);
+    for line in [
+        "linux-continue-if-no-devs-found yes",
+        "linux-device-detect-mode keyboard-only",
+        "allow-hardware-repeat no",
+    ] {
+        assert!(config.contains(line), "{line}: {config}");
+    }
+    assert_eq!(saved(&world).defcfg, restarted);
+
+    // back to kanata's own behaviour: the lines are gone, and `process-unmapped-keys` is the setting's again
+    app.ui.set_defcfg_options(DefcfgOptions::default());
+    settings(&mut app, "the default options", |v| {
+        v.defcfg.is_default() && !v.unmapped_keys_forced
+    });
+    assert_eq!(apply_and_keep(&mut app, &world), Class::Restart);
+    let config = active(&world);
+    assert!(
+        !config.contains("block-unmapped-keys") && !config.contains("linux-device-detect-mode"),
+        "{config}"
+    );
+    assert!(saved(&world).defcfg.is_default());
+}
+
+/// A raw option is written as given and applied; a raw option of a kind that is read only at start restarts, another
+/// reloads.
+#[test]
+fn a_raw_defcfg_option_is_written_as_given() {
+    let world = World::new(hold);
+    let mut app = running(&world);
+    let options = DefcfgOptions {
+        raw: parse_raw("log-layer-changes no").unwrap(),
+        ..DefcfgOptions::default()
+    };
+    app.ui.set_defcfg_options(options.clone());
+    settings(&mut app, "the raw option", |v| v.defcfg == options);
+    changes(&mut app, "the unapplied change", |c| c.unapplied);
+    assert_eq!(apply_and_keep(&mut app, &world), Class::Reload);
+    assert!(active(&world).contains("\n  log-layer-changes no\n"));
+    assert_eq!(saved(&world).defcfg.raw, [raw("log-layer-changes", "no")]);
+
+    let options = DefcfgOptions {
+        raw: parse_raw("log-layer-changes no\nlinux-use-trackpoint-property yes").unwrap(),
+        ..DefcfgOptions::default()
+    };
+    app.ui.set_defcfg_options(options.clone());
+    settings(&mut app, "the second raw option", |v| v.defcfg == options);
+    changes(&mut app, "the unapplied change", |c| c.unapplied);
+    assert_eq!(apply_and_keep(&mut app, &world), Class::Restart);
+    assert!(active(&world).contains("\n  linux-use-trackpoint-property yes\n"));
+}
+
+/// An option the generator owns, `danger-enable-cmd` and a value that would end the `defcfg` are refused: by the text of
+/// the page ([`parse_raw`]) and, should a frontend send one anyway, by the session, which keeps the options it had.
+#[test]
+fn an_owned_option_and_danger_are_refused_in_the_raw_list() {
+    for text in [
+        "process-unmapped-keys yes",
+        "concurrent-tap-hold yes",
+        "linux-dev (/dev/input/event3)",
+        "linux-dev-names-include (\"x\")",
+        "linux-dev-names-exclude (\"x\")",
+        "danger-enable-cmd yes",
+        "rapid-event-delay 9",
+        "log-layer-changes no\nlog-layer-changes yes",
+        "x yes)\n(defcfg danger-enable-cmd yes",
+    ] {
+        assert!(parse_raw(text).is_err(), "{text:?}");
+    }
+
+    let world = World::new(hold);
+    let mut app = running(&world);
+    for (name, value) in [
+        ("linux-dev", "(/dev/input/event3)"),
+        ("danger-enable-cmd", "yes"),
+        ("x", "yes)\n(defcfg danger-enable-cmd yes"),
+    ] {
+        app.ui.set_defcfg_options(DefcfgOptions {
+            raw: vec![raw(name, value)],
+            ..DefcfgOptions::default()
+        });
+    }
+    // a change that is made after it shows the refusals changed nothing
+    app.ui.set_defcfg_options(DefcfgOptions {
+        rapid_event_delay: 9,
+        ..DefcfgOptions::default()
+    });
+    settings(&mut app, "the option after the refusals", |v| {
+        v.defcfg.rapid_event_delay == 9
+    });
+    assert!(app.ui.seen().iter().all(|e| match e {
+        Event::PresetSettings(Some(v)) => v.defcfg.raw.is_empty(),
+        _ => true,
+    }));
+}
+
+/// A raw option kanata rejects shows kanata's error and is not applied: the config on disk is as it was, and the
+/// change stays unapplied for the user to fix.
+#[test]
+fn a_raw_option_kanata_rejects_is_shown_and_not_applied() {
+    let world = World::new(hold);
+    let mut app = running(&world);
+    let before = active(&world);
+    let options = DefcfgOptions {
+        raw: parse_raw("no-such-option yes").unwrap(),
+        ..DefcfgOptions::default()
+    };
+    app.ui.set_defcfg_options(options.clone());
+    settings(&mut app, "the raw option", |v| v.defcfg == options);
+    changes(&mut app, "the unapplied change", |c| c.unapplied);
+    app.ui.apply_changes();
+    let said = app.until("the refused apply", |e| match e {
+        Event::Applied(Err(e)) => Some(e.message()),
+        _ => None,
+    });
+    assert!(
+        matches!(
+            &said,
+            Message::CheckRefused { diagnostics } if diagnostics.contains("no-such-option")
+        ),
+        "{said:?}"
+    );
+    assert_eq!(active(&world), before);
+    assert!(saved(&world).defcfg.is_default());
+    // still a change, which Discard drops
+    changes(&mut app, "the change kept", Changes::offers_apply);
+    app.ui.discard_changes();
+    settings(&mut app, "the options back", |v| v.defcfg.is_default());
 }
