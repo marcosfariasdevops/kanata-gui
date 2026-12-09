@@ -1,8 +1,8 @@
 //! The smoke test of the KDE frontend: the window's QML, run offscreen on the session's fakes through what a user meets
 //! (kanata not there, the notice of a kanata used in place of the bundled one, the first-run checks with the layout picked
 //! there, every physical layout drawn, kanata running and stopped, a start that fails and a unit that failed with its
-//! journal, the settings page with a port set, put back and refused, the Presets page with a new preset shown and one made from a template, the About
-//! page, the Quit question), logs no warning but the ones on [`KNOWN`], and quits through [`App::exec`] as `main` does,
+//! journal, the settings page with a port set, put back and refused, the Presets page with a new preset shown and one made
+//! from a template, the About page, the Quit question), logs no warning but the ones on [`KNOWN`], and quits through [`App::exec`] as `main` does,
 //! with exit code 0. The logic is the session's and the headless scenario's (docs/testing.md); this proves that the QML
 //! loads and binds.
 //!

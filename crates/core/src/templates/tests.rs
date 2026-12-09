@@ -122,11 +122,30 @@ fn the_home_row_holds_the_modifiers_mirrored_and_taps_its_own_key() {
         [
             Modifier::RightShift,
             Modifier::RightCtrl,
-            Modifier::RightAlt,
+            Modifier::LeftAlt,
             Modifier::RightMeta
         ]
     );
     assert_eq!(p.layers[0].keys.len(), 8);
+    // Right Alt is AltGr on ISO and ABNT2, so no key holds it
+    assert!(!p.layers[0].keys.values().any(|a| matches!(
+        a,
+        Action::TapHold {
+            hold: Hold::Modifier {
+                modifier: Modifier::RightAlt
+            },
+            ..
+        }
+    )));
+    // each key has its own timings, whatever the preset's
+    assert!(p.layers[0].keys.values().all(|a| matches!(
+        a,
+        Action::TapHold {
+            tap_timeout: Some(150),
+            hold_timeout: Some(200),
+            ..
+        }
+    )));
 }
 
 #[test]
@@ -179,4 +198,12 @@ fn every_template_has_a_name_and_a_line_of_its_own() {
     assert!(lines.iter().all(|line| !line.contains('\n')));
     // the home row's line warns of the misfire the variant is known for
     assert!(lines[1].contains("misfire"), "{}", lines[1]);
+}
+
+#[test]
+fn every_template_name_is_a_name_a_preset_can_have() {
+    for template in Template::ALL {
+        let name = crate::text::show(&template.name()).text;
+        assert!(crate::store::check_name(&name).is_ok(), "{name}");
+    }
 }

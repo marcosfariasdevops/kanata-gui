@@ -771,7 +771,16 @@ fn every_template_passes_kanata_check_on_every_layout() {
 
 #[test]
 fn caps_as_esc_and_ctrl_taps_esc_and_holds_ctrl_in_kanatas_simulator() {
-    let text = generate(&Template::CapsEscCtrl.preset(LayoutId::Iso)).unwrap();
+    for id in SIMULATED_LAYOUTS {
+        caps_as_esc_and_ctrl_on(id);
+    }
+}
+
+/// The layouts the simulator tests of the templates run on: the three families, which differ in the keys beside Shift and Enter.
+const SIMULATED_LAYOUTS: [LayoutId; 3] = [LayoutId::Ansi, LayoutId::Iso, LayoutId::Abnt2];
+
+fn caps_as_esc_and_ctrl_on(id: LayoutId) {
+    let text = generate(&Template::CapsEscCtrl.preset(id)).unwrap();
     let tap = simulate("caps-tap", &text, "d:caps t:50 u:caps t:300");
     assert_eq!(tap, ["↓⎋", "↑⎋"], "{text}");
     let held = simulate("caps-hold", &text, "d:caps t:500 u:caps t:50");
@@ -795,7 +804,13 @@ fn caps_as_esc_and_ctrl_taps_esc_and_holds_ctrl_in_kanatas_simulator() {
 
 #[test]
 fn the_home_row_taps_its_letter_and_holds_its_modifier_in_kanatas_simulator() {
-    let text = generate(&Template::HomeRowMods.preset(LayoutId::Iso)).unwrap();
+    for id in SIMULATED_LAYOUTS {
+        the_home_row_on(id);
+    }
+}
+
+fn the_home_row_on(id: LayoutId) {
+    let text = generate(&Template::HomeRowMods.preset(id)).unwrap();
     // simulator key name, the letter it prints, and the modifier the key holds: A S D F then J K L ;
     let keys = [
         ("a", "A", Modifier::LeftMeta),
@@ -804,7 +819,7 @@ fn the_home_row_taps_its_letter_and_holds_its_modifier_in_kanatas_simulator() {
         ("f", "F", Modifier::LeftShift),
         ("j", "J", Modifier::RightShift),
         ("k", "K", Modifier::RightCtrl),
-        ("l", "L", Modifier::RightAlt),
+        ("l", "L", Modifier::LeftAlt),
         ("scln", ";", Modifier::RightMeta),
     ];
     for (key, letter, modifier) in keys {
@@ -835,6 +850,12 @@ fn the_home_row_taps_its_letter_and_holds_its_modifier_in_kanatas_simulator() {
         roll.iter().any(|e| e == "↓A") && !roll.iter().any(|e| e == "↓‹◆"),
         "{roll:?}\n{text}"
     );
+    // a second roll: X is down before A is, and let go first, so A has no key pressed after it and is a tap
+    let roll = simulate("row-roll-2", &text, "d:x t:20 d:a t:20 u:x t:20 u:a t:300");
+    assert!(
+        roll.iter().any(|e| e == "↓A") && !roll.iter().any(|e| e == "↓‹◆"),
+        "{roll:?}\n{text}"
+    );
     // a key that is not on the home row is as it was
     let other = simulate("row-other", &text, "d:x t:20 u:x t:50");
     assert_eq!(other, ["↓X", "↑X"], "{text}");
@@ -842,7 +863,20 @@ fn the_home_row_taps_its_letter_and_holds_its_modifier_in_kanatas_simulator() {
 
 #[test]
 fn the_navigation_layer_gives_the_arrows_on_hjkl_while_caps_is_held_in_kanatas_simulator() {
-    let text = generate(&Template::NavigationLayer.preset(LayoutId::Iso)).unwrap();
+    for id in SIMULATED_LAYOUTS {
+        the_navigation_layer_on(id);
+    }
+}
+
+fn the_navigation_layer_on(id: LayoutId) {
+    let text = generate(&Template::NavigationLayer.preset(id)).unwrap();
+    // a key that is not on the layer is its own while Caps Lock is held
+    let through = simulate(
+        "nav-through",
+        &text,
+        "d:caps t:50 d:x t:20 u:x t:20 u:caps t:50",
+    );
+    assert!(through.iter().any(|e| e == "↓X"), "{through:?}\n{text}");
     // H left, J down, K up, L right
     for (key, letter, arrow) in [
         ("h", "H", "◀"),

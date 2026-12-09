@@ -1,7 +1,7 @@
 //! Preset templates (#36): a new preset that starts from a common setup, built from the actions the app already has
 //! (tap-hold, a layer held), with no model of its own.
 //!
-//! A template is a short list of keys and what they do ([`Template::apply`]), and it names no key but those: applied to a
+//! A template is a short list of keys and what they do (`Template::apply`), and it names no key but those: applied to a
 //! preset it sets those keys and leaves every other key, and every layer it does not add, as it was. Every key a template
 //! names is on every physical layout ([`crate::layout::LayoutId`]), a test of this module; and the config each one
 //! generates is accepted by `kanata --check` on each layout and does what the template says in kanata's simulator
@@ -16,7 +16,9 @@ const KEY_ESC: u16 = 1;
 const KEY_CAPSLOCK: u16 = 58;
 
 /// The home row, from the left hand's A to the right hand's semicolon, with the modifier each key holds: the same four
-/// modifiers on each hand, mirrored (Meta, Alt, Ctrl and Shift out from the little finger on the left, the reverse on the right).
+/// modifiers on each hand, mirrored (Meta, Alt, Ctrl and Shift out from the little finger on the left, the reverse on the
+/// right). Both Alt keys are Left Alt: Right Alt is AltGr on the ISO and ABNT2 layouts, which would make L type
+/// accented letters instead of a modifier.
 const HOME_ROW: [(u16, Modifier); 8] = [
     (30, Modifier::LeftMeta),   // A
     (31, Modifier::LeftAlt),    // S
@@ -24,9 +26,14 @@ const HOME_ROW: [(u16, Modifier); 8] = [
     (33, Modifier::LeftShift),  // F
     (36, Modifier::RightShift), // J
     (37, Modifier::RightCtrl),  // K
-    (38, Modifier::RightAlt),   // L
+    (38, Modifier::LeftAlt),    // L
     (39, Modifier::RightMeta),  // ;
 ];
+
+/// The home row's own tap and hold timings, in milliseconds, whatever the preset's: a hold that is slower to start than a
+/// typist's roll keeps fast typing from turning into modifiers.
+const HOME_ROW_TAP_MS: u16 = 150;
+const HOME_ROW_HOLD_MS: u16 = 200;
 
 /// The navigation layer's keys, H J K L, and the arrow each one is (left, down, up, right), by evdev code.
 const NAVIGATION: [(u16, u16); 4] = [
@@ -80,6 +87,7 @@ impl Template {
 
     /// The keys of the base layer the template sets, by evdev code, in the order of the key code.
     #[must_use]
+    #[cfg(test)]
     pub fn keys(self) -> Vec<u16> {
         let mut keys = match self {
             Template::CapsEscCtrl | Template::NavigationLayer => vec![KEY_CAPSLOCK],
@@ -97,10 +105,10 @@ impl Template {
         preset
     }
 
-    /// Sets the template's keys on `preset`: the keys [`Template::keys`] names on its base layer, which are replaced, and
+    /// Sets the template's keys on `preset`: the keys `Template::keys` names on its base layer, which are replaced, and
     /// for the navigation layer a layer of its own, after the others, named `nav` (`nav 2` and so on when the name is
     /// taken). Nothing else changes.
-    pub fn apply(self, preset: &mut Preset) {
+    pub(crate) fn apply(self, preset: &mut Preset) {
         match self {
             Template::CapsEscCtrl => set_base(
                 preset,
@@ -112,7 +120,13 @@ impl Template {
                     set_base(
                         preset,
                         code,
-                        tap_hold(TapHoldVariant::TapHoldRelease, code, modifier),
+                        tap_hold_timed(
+                            TapHoldVariant::TapHoldRelease,
+                            code,
+                            modifier,
+                            Some(HOME_ROW_TAP_MS),
+                            Some(HOME_ROW_HOLD_MS),
+                        ),
                     );
                 }
             }
@@ -144,12 +158,23 @@ impl Template {
 
 /// A tap-hold of `variant` that taps `tap` and holds `modifier`, on the preset's timings.
 fn tap_hold(variant: TapHoldVariant, tap: u16, modifier: Modifier) -> Action {
+    tap_hold_timed(variant, tap, modifier, None, None)
+}
+
+/// Like [`tap_hold`], with the key's own timings.
+fn tap_hold_timed(
+    variant: TapHoldVariant,
+    tap: u16,
+    modifier: Modifier,
+    tap_timeout: Option<u16>,
+    hold_timeout: Option<u16>,
+) -> Action {
     Action::TapHold {
         variant,
         tap,
         hold: Hold::Modifier { modifier },
-        tap_timeout: None,
-        hold_timeout: None,
+        tap_timeout,
+        hold_timeout,
     }
 }
 
