@@ -29,6 +29,7 @@ if [ "$1" = --prune ]; then
   exit 0
 fi
 dir=$1
+mkdir -p "$(dirname "$dir")"
 (
   flock 9
   mkdir -p "$dir"
