@@ -7,8 +7,10 @@ use super::*;
 use crate::fsutil::testutil::TempDir;
 use crate::kanata::tcp::fake::{Conn, Fake};
 use crate::kanata::tcp::{TcpLink, Timing};
+use crate::preset::Preset;
 use crate::service::Status;
 use crate::service::fake::{FakeSystemd, props};
+use crate::store::{Loaded, Store};
 
 const RESTART: &str = "user restart kanata-gui-kanata.service";
 const STOP: &str = "user stop kanata-gui-kanata.service";
@@ -95,8 +97,10 @@ impl Rig {
             previous_preset: Some("old".to_owned()),
             was_active: true,
             class,
+            id: "apply-1".to_owned(),
             port: self.kanata.addr.port(),
             unit: None,
+            trial: None,
         }
     }
 
@@ -187,6 +191,220 @@ fn the_record_round_trips_with_a_version_and_mode_0600() {
         0o600
     );
     assert_eq!(read(&rig.state()).unwrap(), Some(record));
+}
+
+fn draft() -> Trial {
+    Trial::text("work", "(defsrc a)\n(deflayer base b)\n")
+}
+
+fn store_of(rig: &Rig) -> Store {
+    Store::open(&rig.dir.path().join("config")).unwrap()
+}
+
+/// A trial that this build cannot save: the preset is of a schema from the future.
+fn future() -> Trial {
+    Trial {
+        name: "main".to_owned(),
+        kind: TrialKind::App,
+        content: "{\"schema\":99}".to_owned(),
+    }
+}
+
+#[test]
+fn a_trial_round_trips_in_the_record_and_is_saved_by_keep_from_any_session() {
+    let rig = Rig::new("reload_result_ok");
+    let mut preset = Preset::new(crate::layout::LayoutId::Ansi);
+    preset.layers[0]
+        .keys
+        .insert(30, crate::preset::Action::NoOp);
+    let store = store_of(&rig);
+    for trial in [draft(), Trial::app("main", &preset).unwrap()] {
+        // the stored preset the apply started from
+        match trial.kind {
+            TrialKind::Text => store.save_text(&trial.name, "old").unwrap(),
+            TrialKind::App => store
+                .save(&trial.name, &Preset::new(crate::layout::LayoutId::Ansi))
+                .unwrap(),
+        }
+        let record = rig.record(Class::Reload).with_trial(Some(&trial)).unwrap();
+        rig.apply(&record);
+        let text = fs::read_to_string(rig.state().join(RECORD_FILE)).unwrap();
+        assert!(text.contains("[trial]"), "{text}");
+        assert_eq!(
+            read(&rig.state()).unwrap().unwrap().trial().unwrap(),
+            Some(trial.clone())
+        );
+
+        // a session that knows nothing but the record: it keeps and saves the trial
+        let kept = keep_saving(&rig.state(), &rig.fake, &store);
+        assert_eq!(kept.unwrap(), Kept::Kept);
+        assert!(!rig.pending());
+        assert_eq!(outcome(&rig.state(), "apply-1"), Some(Outcome::Kept));
+        match (trial.kind, store.load(&trial.name).unwrap()) {
+            (TrialKind::Text, Loaded::Text(text)) => assert_eq!(text, trial.content),
+            (TrialKind::App, Loaded::App(saved)) => assert_eq!(saved, preset),
+            (_, other) => panic!("{other:?}"),
+        }
+        store.delete(&trial.name).unwrap();
+    }
+}
+
+#[test]
+fn a_record_without_a_trial_or_an_id_still_reverts_and_keeps_without_saving() {
+    // the format of #21, before the trial and the id: neither key
+    let rig = Rig::new("reload_result_ok");
+    rig.unit("active", "running");
+    let mut record = rig.record(Class::Reload);
+    record.id = String::new();
+    rig.apply(&record);
+    let text = fs::read_to_string(rig.state().join(RECORD_FILE)).unwrap();
+    assert!(!text.contains("trial"), "{text}");
+    let old = read(&rig.state()).unwrap().unwrap();
+    assert_eq!((old.trial().unwrap(), old.id.as_str()), (None, ""));
+    assert_eq!(
+        keep_saving(&rig.state(), &rig.fake, &store_of(&rig)).unwrap(),
+        Kept::Kept
+    );
+    // no id, so no marker
+    assert!(!rig.state().join(OUTCOME_FILE).exists());
+
+    let rig = Rig::new("reload_result_ok");
+    rig.unit("active", "running");
+    let mut record = rig.record(Class::Reload);
+    record.id = String::new();
+    rig.apply(&record);
+    assert_eq!(rig.revert().unwrap(), Reverted::Reverted);
+    assert_eq!(rig.active().as_deref(), Some(OLD));
+}
+
+#[test]
+fn a_trial_this_build_does_not_understand_is_refused_by_keep_and_ignored_by_revert() {
+    let rig = Rig::new("reload_result_ok");
+    rig.unit("active", "running");
+    rig.apply(&rig.record(Class::Reload));
+    // a newer build's record: a kind of trial and a key this one does not know
+    let path = rig.state().join(RECORD_FILE);
+    let mut text = fs::read_to_string(&path).unwrap();
+    text.push_str("[trial]\nname = \"work\"\nkind = \"macro\"\ncontent = \"x\"\nextra = 1\n");
+    fs::write(&path, text).unwrap();
+    assert!(read(&rig.state()).unwrap().unwrap().trial().is_err());
+
+    let kept = keep_saving(&rig.state(), &rig.fake, &store_of(&rig)).unwrap();
+    assert!(matches!(kept, Kept::Refused(_)), "{kept:?}");
+    // nothing was kept: the record and the timer stay, and the config is not lost
+    assert!(rig.pending());
+    assert!(rig.fake.timer(REVERT_TIMER).is_some());
+    assert_eq!(rig.active().as_deref(), Some(NEW));
+
+    // the revert does not read the trial at all
+    assert_eq!(rig.revert().unwrap(), Reverted::Reverted);
+    assert_eq!(rig.active().as_deref(), Some(OLD));
+}
+
+#[test]
+fn a_trial_the_store_would_refuse_is_refused_before_the_timer_is_touched() {
+    // a schema from the future, and a name that the other kind has
+    for (trial, seed_app) in [(future(), true), (Trial::text("main", "(defsrc a)"), true)] {
+        let rig = Rig::new("reload_result_ok");
+        rig.unit("active", "running");
+        let store = store_of(&rig);
+        if seed_app {
+            store
+                .save("main", &Preset::new(crate::layout::LayoutId::Ansi))
+                .unwrap();
+        }
+        rig.apply(&rig.record(Class::Reload).with_trial(Some(&trial)).unwrap());
+        rig.fake.clear_calls();
+
+        let kept = keep_saving(&rig.state(), &rig.fake, &store).unwrap();
+        assert!(matches!(kept, Kept::Refused(_)), "{kept:?}");
+        assert_eq!(
+            rig.fake.calls(),
+            Vec::<String>::new(),
+            "no timer was stopped"
+        );
+        assert!(rig.pending());
+        assert!(rig.fake.timer(REVERT_TIMER).is_some());
+        assert_eq!(rig.active().as_deref(), Some(NEW));
+        assert_eq!(outcome(&rig.state(), "apply-1"), None);
+
+        // Revert still works
+        assert_eq!(rig.revert().unwrap(), Reverted::Reverted);
+        assert_eq!(rig.active().as_deref(), Some(OLD));
+        assert_eq!(outcome(&rig.state(), "apply-1"), Some(Outcome::Reverted));
+        assert!(matches!(store.load("main").unwrap(), Loaded::App(_)));
+    }
+}
+
+#[test]
+fn a_trial_that_is_too_large_is_refused() {
+    let rig = Rig::new("reload_result_ok");
+    let big = Trial::text("work", &"a".repeat(MAX_TRIAL_BYTES + 1));
+    let record = rig.record(Class::Reload).with_trial(Some(&big)).unwrap();
+    assert!(record.trial().is_err());
+}
+
+#[test]
+fn a_record_over_the_cap_is_not_written_and_not_read() {
+    let rig = Rig::new("reload_result_ok");
+    let mut record = rig.record(Class::Reload);
+    record.previous_text = Some("a".repeat(MAX_RECORD_BYTES));
+    assert!(matches!(
+        write(&rig.state(), &record),
+        Err(Error::Record { .. })
+    ));
+    assert!(!rig.pending());
+    fs::write(
+        rig.state().join(RECORD_FILE),
+        "a".repeat(MAX_RECORD_BYTES + 1),
+    )
+    .unwrap();
+    assert!(read(&rig.state()).is_err());
+}
+
+#[test]
+fn a_preset_renamed_or_deleted_meanwhile_is_not_saved_again() {
+    let rig = Rig::new("reload_result_ok");
+    let store = store_of(&rig);
+    rig.apply(
+        &rig.record(Class::Reload)
+            .with_trial(Some(&draft()))
+            .unwrap(),
+    );
+    let kept = keep_saving(&rig.state(), &rig.fake, &store).unwrap();
+    assert!(matches!(kept, Kept::KeptUnsaved(_)), "{kept:?}");
+    // the config stays, and the preset did not come back
+    assert!(!rig.pending());
+    assert_eq!(rig.fake.timer(REVERT_TIMER), None);
+    assert_eq!(store.list().unwrap(), []);
+}
+
+#[test]
+fn keep_and_revert_leave_the_marker_of_their_record() {
+    let rig = Rig::new("reload_result_ok");
+    rig.unit("active", "running");
+    rig.apply(&rig.record(Class::Reload));
+    assert_eq!(outcome(&rig.state(), "apply-1"), None);
+    assert_eq!(rig.revert().unwrap(), Reverted::Reverted);
+    assert_eq!(outcome(&rig.state(), "apply-1"), Some(Outcome::Reverted));
+    assert_eq!(outcome(&rig.state(), "another"), None);
+    assert_eq!(outcome(&rig.state(), ""), None);
+    assert_eq!(
+        fs::metadata(rig.state().join(OUTCOME_FILE))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777,
+        0o600
+    );
+
+    // the next apply, kept: the marker follows the newest record
+    let mut next = rig.record(Class::Reload);
+    next.id = "apply-2".to_owned();
+    rig.apply(&next);
+    assert_eq!(keep(&rig.state(), &rig.fake).unwrap(), Kept::Kept);
+    assert_eq!(outcome(&rig.state(), "apply-2"), Some(Outcome::Kept));
+    assert_eq!(outcome(&rig.state(), "apply-1"), None);
 }
 
 #[test]

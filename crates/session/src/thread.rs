@@ -506,6 +506,8 @@ struct Runner<S, E> {
     running_kind: Option<Kind>,
     /// The kind of the preset an apply runs on trial, which `running_kind` becomes when it works.
     trial_kind: Option<Kind>,
+    /// The id of the revert record last seen (ADR 0025): with it a session whose record went reads how it ended.
+    trial_id: Option<String>,
     /// The layer [`Runner::active_layer`] found when the keyboard view was last made.
     last_active: Option<LayerId>,
     /// The last active layer of kanata's seen, which the shown layer follows when the setting is on; cleared when the
@@ -647,6 +649,7 @@ where
             before_trial: None,
             running_kind: None,
             trial_kind: None,
+            trial_id: None,
             last_active: None,
             followed: None,
             changes: Changes::default(),
