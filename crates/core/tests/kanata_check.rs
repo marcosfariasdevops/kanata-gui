@@ -497,11 +497,10 @@ fn a_one_shot_modifier_applies_to_the_next_key_only_in_kanatas_simulator() {
         "d:j t:20 u:j t:50 d:k t:20 u:k t:50 d:k t:20 u:k t:300",
     );
     let at = |what: &str, from: usize| {
-        events[from..]
-            .iter()
-            .position(|e| e == what)
-            .map(|n| n + from)
-            .unwrap_or_else(|| panic!("no {what} from {from} in {events:?}\n{text}"))
+        let Some(n) = events[from..].iter().position(|e| e == what) else {
+            panic!("no {what} from {from} in {events:?}\n{text}");
+        };
+        n + from
     };
     let shift_down = at("↓‹⇧", 0);
     let first_k = at("↓K", 0);
