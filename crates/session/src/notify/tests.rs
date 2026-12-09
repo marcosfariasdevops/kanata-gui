@@ -58,17 +58,18 @@ impl Server {
         expire_timeout: i32,
     ) -> u32 {
         drop((app_name, expire_timeout));
+        let mut hints = hints;
         self.calls
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(Call {
                 icon: app_icon,
                 desktop_entry: hints
-                    .get("desktop-entry")
-                    .and_then(|hint| String::try_from(hint.clone()).ok()),
+                    .remove("desktop-entry")
+                    .and_then(|hint| String::try_from(hint).ok()),
                 urgency: hints
-                    .get("urgency")
-                    .and_then(|hint| u8::try_from(hint.clone()).ok()),
+                    .remove("urgency")
+                    .and_then(|hint| u8::try_from(hint).ok()),
                 replaces: replaces_id,
                 summary,
                 body,
