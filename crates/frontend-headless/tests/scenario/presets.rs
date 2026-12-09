@@ -262,7 +262,7 @@ fn switching_runs_the_preset_on_trial_and_keep_makes_it_the_active_one() {
     let mut work = Preset::new(LayoutId::Ansi);
     work.layers[0].keys.insert(KEY_CAPSLOCK, Action::NoOp);
 
-    app.ui.switch_preset("work".into());
+    app.ui.switch_preset("work");
     assert!(applied(&mut app), "the switch works");
     changes(&mut app, "the countdown", |c| c.offers_keep());
     let l = list(&mut app, "work active", |l| l.active() == Some("work"));
@@ -287,7 +287,7 @@ fn reverting_a_switch_makes_the_previous_preset_the_active_one_again() {
     let mut app = running(&world);
     let before = active_kbd(&world);
 
-    app.ui.switch_preset("work".into());
+    app.ui.switch_preset("work");
     assert!(applied(&mut app), "the switch works");
     changes(&mut app, "the countdown", |c| c.offers_keep());
     list(&mut app, "work active", |l| l.active() == Some("work"));
@@ -310,7 +310,7 @@ fn a_text_preset_is_switched_to_as_it_is() {
     store(&world).save_text("text", text).unwrap();
     let mut app = running(&world);
 
-    app.ui.switch_preset("text".into());
+    app.ui.switch_preset("text");
     assert!(applied(&mut app), "the switch works");
     changes(&mut app, "the countdown", |c| c.offers_keep());
     list(&mut app, "text active", |l| l.active() == Some("text"));
@@ -329,9 +329,9 @@ fn a_switch_is_refused_while_the_shown_preset_has_unapplied_changes() {
     app.ui.set_key(KEY_CAPSLOCK, Action::NoOp);
     changes(&mut app, "the unapplied change", |c| c.unapplied);
 
-    app.ui.switch_preset("work".into());
+    app.ui.switch_preset("work");
     assert_eq!(refused(&mut app), PresetRefusal::Unapplied);
-    app.ui.switch_preset("nope".into());
+    app.ui.switch_preset("nope");
     assert_eq!(refused(&mut app), PresetRefusal::NotFound("nope".into()));
     assert_eq!(active_kbd(&world), before);
 }
@@ -343,7 +343,7 @@ fn switching_to_the_active_preset_does_nothing() {
     let mut app = running(&world);
     let before = active_kbd(&world);
 
-    app.ui.switch_preset("default".into());
+    app.ui.switch_preset("default");
     // a later command's answer proves the switch ended without one
     app.ui.select_preset("work");
     list(&mut app, "work selected", |l| l.selected() == Some("work"));

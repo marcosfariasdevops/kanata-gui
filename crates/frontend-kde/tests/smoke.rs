@@ -423,7 +423,9 @@ fn presets_page(window: &mut Window) {
         window.until("the countdown", |e| {
             matches!(e, Event::Changes(c) if c.offers_keep()).then_some(())
         });
-        window.app.session(|session| session.keep_changes());
+        window
+            .app
+            .session(kanata_gui_session::Session::keep_changes);
         window.until("the switch kept", |e| {
             matches!(e, Event::Answered(Answered::Kept)).then_some(())
         });
