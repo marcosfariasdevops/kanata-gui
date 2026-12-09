@@ -786,6 +786,20 @@ async fn follow_desktop(connection: &Connection, shared: &Shared) -> zbus::Resul
     Ok(())
 }
 
+/// Whether some app owns the background name on the bus at `address`: an autostarted run that finds it taken has nothing to
+/// do and exits ([ADR 0009](../../../../docs/adr/0009-frontend-identity.md)). A bus that cannot be reached owns nothing.
+#[must_use]
+pub fn background_owned(address: &BusAddress) -> bool {
+    async fn ask(address: &BusAddress) -> zbus::Result<bool> {
+        let connection = crate::instance::builder(address).build().await?;
+        let bus = fdo::DBusProxy::new(&connection).await?;
+        Ok(bus
+            .name_has_owner(zbus::names::BusName::try_from(BACKGROUND)?)
+            .await?)
+    }
+    block_on(ask(address)).unwrap_or(false)
+}
+
 /// Whether this connection owns the background name now.
 async fn owns(bus: &fdo::DBusProxy<'_>, connection: &Connection) -> bool {
     let Ok(name) = zbus::names::BusName::try_from(BACKGROUND) else {

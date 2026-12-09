@@ -16,7 +16,7 @@ use kanata_gui_session::{
 /// What the window is, as the orders of the session left it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Window {
-    /// Has been shown: true once a `Show` or `ConfirmQuit` order came (no order hides it yet).
+    /// Is shown: true once a `Show`, `Raise` or `ConfirmQuit` order came, until a `Hide` order.
     pub shown: bool,
     /// The exit code of the order to quit, once it came.
     pub exit: Option<i32>,
@@ -29,6 +29,7 @@ impl Window {
         match order {
             Order::Restore(state) => self.restored = Some(*state),
             Order::Show | Order::Raise(_) | Order::ConfirmQuit(_) => self.shown = true,
+            Order::Hide => self.shown = false,
             Order::Quit { code } => self.exit = Some(*code),
         }
     }
@@ -333,6 +334,16 @@ impl Headless {
     /// The user chose where to write the preset `name`; a `.kbd` path writes its config, any other JSON.
     pub fn export_preset(&self, name: &str, path: &std::path::Path) {
         self.session.export_preset(name.to_owned(), path.to_owned());
+    }
+
+    /// The user turned the app's start at login on or off.
+    pub fn set_autostart(&self, on: bool) {
+        self.session.set_autostart(on);
+    }
+
+    /// The user turned kanata's start at login on or off.
+    pub fn set_kanata_at_login(&self, on: bool) {
+        self.session.set_kanata_at_login(on);
     }
 
     /// The user asked for a new text preset.

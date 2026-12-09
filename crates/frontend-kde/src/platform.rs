@@ -14,6 +14,7 @@ mod ffi {
 
         fn choose_style(engine: &QQmlApplicationEngine);
         fn choose_icon_theme();
+        fn keep_running_without_window();
         fn trigger(engine: &QQmlApplicationEngine, name: &QString) -> bool;
         fn loaded(engine: &QQmlApplicationEngine) -> bool;
         fn unnamed_controls(engine: &QQmlApplicationEngine) -> QString;
@@ -32,6 +33,11 @@ pub fn choose_style(engine: &QQmlApplicationEngine) {
 /// Call once the application exists: Breeze is the fallback icon theme, so icons load outside Plasma.
 pub fn choose_icon_theme() {
     ffi::choose_icon_theme();
+}
+
+/// Call once the application exists: hiding the window to the tray does not end the app.
+pub fn keep_running_without_window() {
+    ffi::keep_running_without_window();
 }
 
 /// Call just before raising the window for a second launch: its activation token, which the compositor wants for the focus.

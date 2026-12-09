@@ -9,8 +9,9 @@ use kanata_gui_core::service::fake::props;
 use kanata_gui_core::service::{Scope, UNIT_NAME};
 use kanata_gui_core::text::{self, Message};
 use kanata_gui_core::tray::Icon;
+use kanata_gui_headless::Headless;
 use kanata_gui_session::fake::{World, hold};
-use kanata_gui_session::{Event, NotificationId, NotifyEvent, Order, TrayEvent};
+use kanata_gui_session::{Event, NotificationId, NotifyEvent, Order, Start, TrayEvent};
 
 use crate::common::{Frontend, WAIT};
 
@@ -84,6 +85,18 @@ fn a_failure_found_when_the_app_starts_is_not_told() {
     running(&world);
     shows(&world, Icon::On);
     assert_eq!(world.notifier.sent(), Vec::new());
+}
+
+#[test]
+fn a_failure_found_when_the_window_starts_hidden_is_told() {
+    let world = World::new(hold);
+    failed(&world, "exit-code");
+    let mut parts = world.parts();
+    parts.start = Start::from_args(["--minimized"]);
+    let _app = Frontend {
+        ui: Headless::start(parts),
+    };
+    until(&world, "the notification", |w| w.notifier.sent().len() == 1);
 }
 
 #[test]

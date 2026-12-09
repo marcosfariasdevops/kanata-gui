@@ -24,6 +24,8 @@ Kirigami.ScrollablePage {
         function onShown() {
             portField.text = String(page.settings.port);
             followLayer.checked = page.settings.followLayer;
+            autostart.checked = page.settings.autostart;
+            kanataAtLogin.checked = page.settings.kanataAtLogin;
         }
     }
 
@@ -61,6 +63,48 @@ Kirigami.ScrollablePage {
                 text: Words.followLayer
                 checked: page.settings.followLayer
                 onToggled: page.settings.changeFollowLayer(checked)
+            }
+
+            Kirigami.Separator {
+                Kirigami.FormData.isSection: true
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: Kirigami.Units.smallSpacing
+
+                Controls.CheckBox {
+                    id: autostart
+
+                    objectName: "autostart"
+                    text: Words.startAtLogin
+                    checked: page.settings.autostart
+                    enabled: page.settings.autostartAvailable && !page.settings.autostartBusy
+                    onToggled: page.settings.changeAutostart(checked)
+                }
+
+                Controls.Label {
+                    Layout.fillWidth: true
+                    text: page.settings.autostartNote !== "" ? page.settings.autostartNote : Words.startAtLoginHint
+                    wrapMode: Text.Wrap
+                    font: Kirigami.Theme.smallFont
+                }
+
+                Controls.CheckBox {
+                    id: kanataAtLogin
+
+                    objectName: "kanataAtLogin"
+                    text: Words.startKanataAtLogin
+                    checked: page.settings.kanataAtLogin
+                    onToggled: page.settings.changeKanataAtLogin(checked)
+                }
+
+                Controls.Label {
+                    Layout.fillWidth: true
+                    text: page.settings.kanataLoginNote !== "" ? page.settings.kanataLoginNote : Words.startKanataAtLoginHint
+                    wrapMode: Text.Wrap
+                    font: Kirigami.Theme.smallFont
+                }
             }
 
             Kirigami.Separator {
