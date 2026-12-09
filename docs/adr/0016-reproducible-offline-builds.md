@@ -7,7 +7,7 @@ A package that two builds of one commit make byte for byte alike lets anyone che
 
 usbguard-gui learned this late. Its reproducible builds came on day three of packaging (its ADR 0031, reproducible package builds, with its issues #311 and #312), and each cause was a separate fix: the files' modification times, the build directory in the Arch package, the order of the bridge's C++ objects (the `cc` crate hashes the source's path), the modification times `rcc` embeds, and the order of Qt's libraries on the link line. Its native packages still need the network. Here every item holds from the first package, and the build is offline from the start.
 
-kanata-gui builds two Rust trees: its own workspace and kanata, pinned as the submodule `third_party/kanata` ([ADR 0015](0015-packaging.md) builds it from source and bundles it). Each has its own `Cargo.lock`. Both locks were read for this record: kanata's `third_party/kanata/Cargo.lock` lists only crates.io packages (no git source, no patch), and so does the workspace's `Cargo.lock`. Both can therefore be vendored with `cargo vendor`, and no build needs a git fetch.
+kanata-gui builds two Rust trees: its own workspace and kanata, pinned as the submodule `third_party/kanata` ([ADR 0015](0015-packaging.md) builds it from source and bundles it). Each has its own `Cargo.lock`. Both locks were read for this record: kanata's [Cargo.lock](https://github.com/jtroo/kanata/blob/v1.12.0/Cargo.lock) lists only crates.io packages (no git source, no patch), and so does the workspace's `Cargo.lock`. Both can therefore be vendored with `cargo vendor`, and no build needs a git fetch.
 
 ## Decision
 

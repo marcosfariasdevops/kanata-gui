@@ -8,7 +8,7 @@ The app ships to Linux desktops on Fedora, Debian, Ubuntu and Arch, and to anyon
 The kanata facts, checked on 2026-12-08:
 - No distro ships a usable kanata. Fedora has no package, only a third-party COPR. Arch has it only in the AUR. Debian sid and Ubuntu 26.04 have 1.9.0, which is below the pin, and Debian 13 (trixie) has none.
 - Upstream publishes only x86_64 Linux binaries, with no signature.
-- kanata is licensed LGPL-3.0-only (`third_party/kanata/Cargo.toml`, `third_party/kanata/LICENSE`).
+- kanata is licensed LGPL-3.0-only (its [Cargo.toml](https://github.com/jtroo/kanata/blob/v1.12.0/Cargo.toml) and [LICENSE](https://github.com/jtroo/kanata/blob/v1.12.0/LICENSE)).
 
 ## Decision
 
@@ -24,7 +24,7 @@ The kanata facts, checked on 2026-12-08:
 - Each package is tried after the build: installed with the distro's own installer into a bare container of the same image, where the build dependencies were never installed, and started offscreen. A runtime dependency the package did not declare fails there. The release uploads only after every try passed.
 
 ### kanata is built from source and bundled
-- The build compiles kanata from the pinned submodule tag, `third_party/kanata` (docs/kanata.md), with its default features: `tcp_server` in, `cmd` out. The other default features (`zippychord`, and two that only affect Windows) stay as upstream has them. It is built in the same container and with the same Rust toolchain as the app, for every target and architecture.
+- The build compiles kanata from the pinned submodule tag, `third_party/kanata` ([upstream kanata](../kanata.md)), with its default features: `tcp_server` in, `cmd` out. The other default features (`zippychord`, and two that only affect Windows) stay as upstream has them. It is built in the same container and with the same Rust toolchain as the app, for every target and architecture.
 - It is installed at /usr/libexec/kanata-gui/kanata, out of the user's PATH, so it cannot be mistaken for a kanata the user installed. The packages' `kanata::locate` finds this one first (#106).
 - `locate` ([ADR 0003](0003-drive-kanata.md), #53) still accepts a kanata on PATH when the user chooses it and it is at or above `PINNED_VERSION` in `crates/core/src/kanata.rs`.
 - App presets never run commands. The `cmd` feature and `danger-enable-cmd` stay off in the bundled build, and no preset needs either (closes #44).
