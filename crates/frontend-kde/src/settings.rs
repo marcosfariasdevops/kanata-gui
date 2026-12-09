@@ -2,12 +2,6 @@
 //! the session (ADR 0008). Whether a port is taken, and what a change restarts, are the session's; this decides nothing.
 //! The physical layout and the kanata check are the `Checks` object's, which the page shows as well.
 
-// why: cxx-qt makes a boxed constructor for every object, and this one holds a few handles, which clippy finds too small to box
-#![expect(
-    clippy::unnecessary_box_returns,
-    reason = "cxx-qt makes a boxed constructor for every object, and this one holds a few handles"
-)]
-
 use core::pin::Pin;
 
 use cxx_qt::{CxxQtType, Threading};

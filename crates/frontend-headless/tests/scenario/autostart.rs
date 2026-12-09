@@ -121,7 +121,7 @@ fn kanata_at_login_is_independent_of_the_apps_and_waits_for_a_first_start() {
     app.ui.set_kanata_at_login(false);
     unit_at_login(&mut app, "the unit disabled", |u| !u.enabled);
     // the app's own start at login was never touched
-    assert!(world.autostart.calls().is_empty());
+    assert_eq!(world.autostart.calls(), Vec::new());
 }
 
 #[test]
