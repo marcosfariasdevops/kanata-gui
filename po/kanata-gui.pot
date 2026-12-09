@@ -1834,6 +1834,11 @@ msgid "Use the preset's timings"
 msgstr ""
 
 #: crates/core/src/text/message.rs
+msgctxt "@info:status why a start failed: a hold timeout is 0"
+msgid "A tap-hold needs a hold timeout of at least 1 ms."
+msgstr ""
+
+#: crates/core/src/text/message.rs
 msgctxt "@info the active preset is a config written as text"
 msgid ""
 "The active preset is a config written as text, so the keyboard shows no "

@@ -392,20 +392,34 @@ fn a_tap_gives_the_tap_action_and_a_hold_the_hold_action_in_kanatas_simulator() 
             "{variant:?}: {events:?}\n{text}"
         );
     }
+    // J is released before K: a release-variant taps (K was only pressed), a press-variant held already
+    let overlap = "d:j t:20 d:k t:20 u:j t:20 u:k t:300";
+    let press = generate(&tap_hold_on_j(TapHoldVariant::TapHoldPress, layer)).unwrap();
+    let events = simulate("overlap-press", &press, overlap);
+    assert!(
+        events.iter().any(|e| e == "↓X") && !events.iter().any(|e| e == "↓A"),
+        "press: {events:?}\n{press}"
+    );
+    let release = generate(&tap_hold_on_j(TapHoldVariant::TapHoldRelease, layer)).unwrap();
+    let events = simulate("overlap-release", &release, overlap);
+    assert!(
+        events.iter().any(|e| e == "↓A") && !events.iter().any(|e| e == "↓X"),
+        "release: {events:?}\n{release}"
+    );
     let text = generate(&tap_hold_on_j(TapHoldVariant::TapHold, layer)).unwrap();
     let events = simulate("plain", &text, early);
     assert!(
         events.iter().any(|e| e == "↓A") && !events.iter().any(|e| e == "↓X"),
         "{events:?}\n{text}"
     );
-    // a modifier held: the tap action does not come out
+    // a modifier held: left Ctrl comes out, and the tap action does not
     let ctrl = Hold::Modifier {
         modifier: Modifier::LeftCtrl,
     };
     let text = generate(&tap_hold_on_j(TapHoldVariant::TapHold, ctrl)).unwrap();
     let held = simulate("modifier", &text, "d:j t:500 u:j t:50");
     assert!(
-        !held.is_empty() && !held.iter().any(|e| e == "↓A"),
+        held.iter().any(|e| e == "↓‹⎈") && !held.iter().any(|e| e == "↓A"),
         "{held:?}\n{text}"
     );
 }

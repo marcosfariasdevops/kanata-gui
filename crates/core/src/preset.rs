@@ -7,15 +7,15 @@
 //!
 //! Every type here refuses unknown fields, so a file written by a newer app fails to load instead
 //! of silently losing data. Adding a field to the file format therefore bumps [`SCHEMA`], with a
-//! migration in #52. A field that the file leaves out while it holds its default (the tap-hold timings, #33) and that an
-//! older app reads the same without it does not bump it.
+//! migration in the store. Schema 2 (#33) added the tap-hold action and the preset's tap-hold timings: an older app sees
+//! a file of schema 2 as too new and offers it read-only, where it would otherwise call it invalid.
 
 use crate::layout::LayoutId;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The schema version `Preset::new` writes.
-pub const SCHEMA: u32 = 1;
+pub const SCHEMA: u32 = 2;
 
 /// A layer's identity: stable across renames, so actions that point at a layer survive one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -62,9 +62,7 @@ impl Modifier {
             Modifier::RightMeta => "RM-",
         }
     }
-}
 
-impl Modifier {
     /// kanata's name of the key that holds the modifier, as an action of its own (a tap-hold's hold).
     #[must_use]
     pub fn key_name(self) -> &'static str {
@@ -232,8 +230,7 @@ pub struct Preset {
     pub layout: LayoutId,
     /// The first layer is the base layer.
     pub layers: Vec<Layer>,
-    /// The timings of the tap-holds; left out of the file while they are the defaults, so a file without a tap-hold
-    /// reads the same in an older app (#33).
+    /// The timings of the tap-holds (#33); left out of the file while they are the defaults.
     #[serde(default, skip_serializing_if = "TapHoldTimings::is_default")]
     pub tap_hold: TapHoldTimings,
 }
@@ -273,7 +270,7 @@ mod tests {
             .keys
             .insert(31, Action::LayerSwitch { layer: LayerId(0) });
         let json = serde_json::to_string(&p).unwrap();
-        assert!(json.starts_with(r#"{"schema":1,"layout":"iso","#), "{json}");
+        assert!(json.starts_with(r#"{"schema":2,"layout":"iso","#), "{json}");
         assert!(json.contains(r#""type":"key_with_mods""#), "{json}");
         assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
     }

@@ -31,7 +31,9 @@ use std::fmt;
 /// `delegate-to-first-layer yes` gives passthrough its meaning on `layer-switch` layers.
 pub const DEFCFG: &str = "(defcfg\n  process-unmapped-keys no\n  delegate-to-first-layer yes\n)\n";
 
-/// The `defcfg` of a config with a `tap-hold-press` or a `tap-hold-release`: [`DEFCFG`] with `process-unmapped-keys yes`.
+/// The `defcfg` of a config with a `tap-hold-press` or a `tap-hold-release`: [`DEFCFG`] with `process-unmapped-keys yes`,
+/// because those two decide on other keys' presses and releases and kanata only sees the keys it processes. A plain
+/// `tap-hold` decides by time alone, so a config with only those keeps [`DEFCFG`] and the same bytes it had before.
 pub const DEFCFG_PRESS: &str =
     "(defcfg\n  process-unmapped-keys yes\n  delegate-to-first-layer yes\n)\n";
 
@@ -57,6 +59,8 @@ pub enum GenerateError {
     KeyNotInLayout { layer: LayerId, code: u16 },
     /// An action uses a code with no kanata name.
     UnnamedKey(u16),
+    /// A tap-hold's hold timeout is 0, its own or the preset's, which kanata does not take.
+    InvalidTimeout { layer: LayerId, code: u16 },
 }
 
 impl fmt::Display for GenerateError {
@@ -82,6 +86,11 @@ impl fmt::Display for GenerateError {
                 )
             }
             GenerateError::UnnamedKey(code) => write!(f, "key {code} has no kanata name"),
+            GenerateError::InvalidTimeout { layer, code } => write!(
+                f,
+                "the tap-hold on key {code} of layer {} has a hold timeout of 0",
+                layer.0
+            ),
         }
     }
 }
@@ -202,7 +211,15 @@ pub fn generate_on(preset: &Preset, layout: &Layout) -> Result<String, GenerateE
                     .kanata_name()
                     .ok_or(GenerateError::UnnamedKey(key.code))?
                     .to_owned(),
-                Some(action) => action_text(action, &by_id, preset.tap_hold)?,
+                Some(action) => {
+                    action_text(action, &by_id, preset.tap_hold).map_err(|e| match e {
+                        GenerateError::InvalidTimeout { .. } => GenerateError::InvalidTimeout {
+                            layer: layer.id,
+                            code: key.code,
+                        },
+                        other => other,
+                    })?
+                }
             };
             cells.push(cell);
         }
@@ -289,12 +306,18 @@ fn action_text(
                 Hold::Modifier { modifier } => modifier.key_name().to_owned(),
                 Hold::Layer { layer: id } => format!("(layer-while-held {})", layer(id)?),
             };
+            let hold_timeout = hold_timeout.unwrap_or(timings.hold_timeout);
+            if hold_timeout == 0 {
+                // the caller says where
+                return Err(GenerateError::InvalidTimeout {
+                    layer: LayerId(0),
+                    code: *tap,
+                });
+            }
             format!(
-                "({} {} {} {} {hold})",
+                "({} {} {hold_timeout} {} {hold})",
                 variant.kanata_name(),
                 tap_timeout.unwrap_or(timings.tap_timeout),
-                // kanata refuses a hold timeout of 0
-                hold_timeout.unwrap_or(timings.hold_timeout).max(1),
                 key(*tap)?,
             )
         }
@@ -449,11 +472,6 @@ mod tests {
                     3,
                     tap_hold(TapHoldVariant::TapHold, ctrl, Some(0), Some(350)),
                 ),
-                // a hold timeout of 0 is not one kanata takes
-                (
-                    30,
-                    tap_hold(TapHoldVariant::TapHold, ctrl, Some(10), Some(0)),
-                ),
             ],
         )]);
         p.tap_hold = TapHoldTimings {
@@ -463,7 +481,56 @@ mod tests {
         let text = tap_hold_text(&p);
         assert!(text.contains("(tap-hold 120 180 a ralt)"), "{text}");
         assert!(text.contains("(tap-hold 0 350 a ralt)"), "{text}");
-        assert!(text.contains("(tap-hold 10 1 a ralt)"), "{text}");
+    }
+
+    #[test]
+    fn a_hold_timeout_of_0_is_refused_whether_the_key_or_the_preset_sets_it() {
+        let ctrl = Hold::Modifier {
+            modifier: Modifier::RightAlt,
+        };
+        let own = preset(vec![layer(
+            0,
+            "b",
+            &[(
+                30,
+                tap_hold(TapHoldVariant::TapHold, ctrl, Some(10), Some(0)),
+            )],
+        )]);
+        assert_eq!(
+            generate_on(&own, &tiny()).unwrap_err(),
+            GenerateError::InvalidTimeout {
+                layer: LayerId(0),
+                code: 30
+            }
+        );
+        // the preset's own 0 counts where a tap-hold takes it, and only there
+        let mut preset_wide = preset(vec![
+            layer(
+                0,
+                "b",
+                &[(2, tap_hold(TapHoldVariant::TapHold, ctrl, None, None))],
+            ),
+            layer(1, "c", &[]),
+        ]);
+        preset_wide.tap_hold.hold_timeout = 0;
+        assert_eq!(
+            generate_on(&preset_wide, &tiny()).unwrap_err(),
+            GenerateError::InvalidTimeout {
+                layer: LayerId(0),
+                code: 2
+            }
+        );
+        preset_wide.layers[0]
+            .keys
+            .insert(2, tap_hold(TapHoldVariant::TapHold, ctrl, None, Some(5)));
+        assert!(generate_on(&preset_wide, &tiny()).is_ok());
+        // a tap timeout of 0 is how kanata turns the repeat off
+        let off = preset(vec![layer(
+            0,
+            "b",
+            &[(2, tap_hold(TapHoldVariant::TapHold, ctrl, Some(0), None))],
+        )]);
+        assert!(tap_hold_text(&off).contains("(tap-hold 0 200 a ralt)"));
     }
 
     #[test]

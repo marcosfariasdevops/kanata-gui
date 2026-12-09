@@ -548,6 +548,8 @@ pub enum Message {
     LabelTapTimeout,
     LabelHoldTimeout,
     ResetTimings,
+    /// A tap-hold's hold timeout is 0, which kanata does not take (#33).
+    HoldTimeoutZero,
 }
 
 /// A key that types no text, by what its cap says: the left and right keys of a pair share a cap, and a modifier held
@@ -1517,6 +1519,7 @@ impl Message {
             Self::LabelTapTimeout => tr("@label the tap-hold timeout that repeats a tap, in ms", "Tap repeat timeout (ms)"),
             Self::LabelHoldTimeout => tr("@label the time after which a tap-hold is a hold, in ms", "Hold timeout (ms)"),
             Self::ResetTimings => tr("@action:button give the tap-hold the preset's timings", "Use the preset's timings"),
+            Self::HoldTimeoutZero => tr("@info:status why a start failed: a hold timeout is 0", "A tap-hold needs a hold timeout of at least 1 ms."),
             Self::KeyboardTextPreset => tr(
                 "@info the active preset is a config written as text",
                 "The active preset is a config written as text, so the keyboard shows no actions.",

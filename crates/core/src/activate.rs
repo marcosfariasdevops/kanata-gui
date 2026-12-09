@@ -116,6 +116,7 @@ impl Error {
                 detail: e.to_string(),
             },
             Self::NoPreset => Message::NoPreset,
+            Self::Generate(GenerateError::InvalidTimeout { .. }) => Message::HoldTimeoutZero,
             Self::Generate(e) => Message::GenerateFailed {
                 detail: e.to_string(),
             },
