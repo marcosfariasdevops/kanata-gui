@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::path::PathBuf;
 
 use kanata_gui_core::activate::{self, Activated};
+use kanata_gui_core::apply;
 use kanata_gui_core::first_run::{KanataCheck, LayoutCheck, Others};
 use kanata_gui_core::kanata::locate::{BundledProblem, Located};
 use kanata_gui_core::keyboard::KeyboardView;
@@ -430,6 +431,8 @@ pub enum QuitNote {
     KanataKeepsRunning,
     /// A start or stop runs, or kanata's state is not known: it may keep running after the app quits.
     KanataMayKeepRunning,
+    /// The preset has changes that are not applied: they are lost.
+    UnappliedChanges,
 }
 
 impl QuitNote {
@@ -439,6 +442,7 @@ impl QuitNote {
         match self {
             Self::KanataKeepsRunning => Message::QuitKeepsRunning,
             Self::KanataMayKeepRunning => Message::QuitMayKeepRunning,
+            Self::UnappliedChanges => Message::QuitUnapplied,
         }
     }
 }
@@ -511,9 +515,91 @@ impl Notice {
     }
 }
 
+/// The active preset's changes and the countdown of an applied one (#65, [ADR 0012](../../../docs/adr/0012-revert-outlives-the-app.md)).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Changes {
+    /// The active preset is an app preset, whose keys the user can change.
+    pub editable: bool,
+    /// The preset has changes kanata does not run.
+    pub unapplied: bool,
+    /// While an applied change waits for Keep or Revert: the whole seconds before it is reverted, read from the timer.
+    pub revert_in: Option<u32>,
+    /// An apply, Keep or Revert is under way.
+    pub busy: bool,
+}
+
+impl Changes {
+    /// What the page says of them: the question while a change waits, the unapplied changes otherwise.
+    #[must_use]
+    pub const fn message(&self) -> Option<Message> {
+        match self.revert_in {
+            Some(count) => Some(Message::KeepQuestion { count }),
+            None if self.unapplied => Some(Message::ChangesUnapplied),
+            None => None,
+        }
+    }
+
+    /// Whether Apply and Discard are offered.
+    #[must_use]
+    pub const fn offers_apply(&self) -> bool {
+        self.unapplied && self.revert_in.is_none() && !self.busy
+    }
+
+    /// Whether Keep and Revert are offered.
+    #[must_use]
+    pub const fn offers_keep(&self) -> bool {
+        self.revert_in.is_some() && !self.busy
+    }
+}
+
+/// Why an apply failed.
+#[derive(Clone, Debug)]
+pub struct ApplyError(pub Arc<apply::Error>);
+
+impl ApplyError {
+    /// What the user reads.
+    #[must_use]
+    pub fn message(&self) -> Message {
+        self.0.message()
+    }
+}
+
+/// How the question of an applied change was answered.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Answered {
+    /// Keep: the change stays, and the preset is saved with it.
+    Kept,
+    /// The change was reverted: by Revert, by the countdown, or because its timer was lost.
+    Reverted,
+    /// Keep came while a revert ran.
+    Reverting,
+    /// Keep or Revert failed; the record stays, so the timer or the next session reverts.
+    Failed(Message),
+}
+
+impl Answered {
+    /// What the user reads.
+    #[must_use]
+    pub fn message(&self) -> Option<Message> {
+        match self {
+            Self::Kept => None,
+            Self::Reverted => Some(Message::ChangesReverted),
+            Self::Reverting => Some(Message::ChangesReverting),
+            Self::Failed(message) => Some(message.clone()),
+        }
+    }
+}
+
 /// What the session tells the frontend.
 #[derive(Clone, Debug)]
 pub enum Event {
+    /// The active preset's changes and the countdown: once at start-up, after the keyboard view, and whenever they
+    /// change.
+    Changes(Changes),
+    /// An apply ended: kanata runs the changes on trial, or why not.
+    Applied(Result<Activated, ApplyError>),
+    /// The question of an applied change was answered.
+    Answered(Answered),
     /// kanata's state, whenever any of it changes.
     Kanata(KanataState),
     /// What the search for the kanata program found, once it ended (after [`Order::Show`], and again after a change

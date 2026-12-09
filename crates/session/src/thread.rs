@@ -10,12 +10,14 @@ use std::time::{Duration, Instant};
 use kanata_gui_core::activate::{self, Activated, Setup, activate};
 use kanata_gui_core::conflict::{self, ProcessLister};
 use kanata_gui_core::diagnostics::{self, Facts};
+use kanata_gui_core::edits::Edits;
 use kanata_gui_core::first_run::{self, KanataCheck, LayoutCheck, Others};
 use kanata_gui_core::kanata::locate::Located;
 use kanata_gui_core::kanata::tcp::{self, KanataLink};
 use kanata_gui_core::keyboard::{KeyboardView, Mappings};
 use kanata_gui_core::layout::{Layout as Geometry, LayoutId};
 use kanata_gui_core::log;
+use kanata_gui_core::preset::Action;
 use kanata_gui_core::sandbox::UinputSetup;
 use kanata_gui_core::service::{
     Change, Scope, Service, ServiceError, Status, Systemd, SystemdError, UNIT_NAME, UinputAccess,
@@ -30,8 +32,11 @@ use kanata_gui_core::xkb::Names;
 use crate::layout::{Found, Layout, Source};
 use crate::parts::{Find, Parts};
 use crate::state::{
-    Access, Checks, Event, KanataState, Link, Notice, Order, QuitNote, StartError, StopError, Unit,
+    Access, Answered, ApplyError, Changes, Checks, Event, KanataState, Link, Notice, Order,
+    QuitNote, StartError, StopError, Unit,
 };
+
+mod changes;
 
 /// What the search for the kanata program found, in words for the diagnostic report.
 fn found_message(found: &Located) -> Message {
@@ -95,6 +100,15 @@ pub(crate) enum Input {
     UnitChanged(u64),
     /// The watch with this generation is over: the bus went away.
     UnitWatchEnded(u64),
+    /// Set what a key of the base layer does.
+    SetKey(u16, Action),
+    Apply,
+    Discard,
+    Keep,
+    Revert,
+    Applied(Result<(Activated, BoxedLink), ApplyError>),
+    /// Keep, Revert or the revert of a lost timer ended; whether it held the unit (a revert does).
+    Answered(Answered, bool),
 }
 
 /// Sends its answer to the session thread, or `fallback` when dropped without one: the thread that holds it
@@ -217,6 +231,11 @@ struct Runner<S, E> {
     /// The port the link goes to: the one the last start used, or the setting at start-up. A change of the setting
     /// is for the next start.
     link_port: u16,
+    /// The active app preset with the user's changes; none for a text preset or none at all.
+    edits: Option<Edits>,
+    /// The changes as they are now, and as they were sent last.
+    changes: Changes,
+    changes_sent: Option<Changes>,
 }
 
 pub(crate) fn spawn<S, E>(parts: Parts<S>, input: Sender<Input>, inputs: Receiver<Input>, emit: E)
@@ -240,6 +259,8 @@ where
         tick: parts.tick,
         safety: parts.safety,
         wait: parts.wait,
+        ctl: parts.ctl,
+        monotonic: parts.monotonic,
         journal_lines: parts.journal_lines,
     };
     thread::spawn(move || {
@@ -284,6 +305,9 @@ where
             polled: Instant::now(),
             journal_stale: true,
             link_port,
+            edits: None,
+            changes: Changes::default(),
+            changes_sent: None,
             notice: None,
             found: None,
             settings,
@@ -318,6 +342,8 @@ where
         self.read_preset();
         self.watch_layout(true);
         self.publish_keyboard();
+        self.follow_countdown();
+        self.publish_changes();
         self.read_access();
         // the first checks are whole before the window shows, so the frontend knows whether its main page waits; the look
         // is bounded by the search's timeout per candidate and the bus's own, and nothing is served before the window shows
@@ -352,9 +378,11 @@ where
                 self.ticked = Instant::now();
                 self.follow_unit();
                 self.watch_layout(false);
+                self.follow_countdown();
             }
             self.publish();
             self.publish_keyboard();
+            self.publish_changes();
             self.publish_checks();
         }
     }
@@ -506,10 +534,19 @@ where
     /// can read, leaves none, and the view shows every key as its cap says, as the default preset would.
     fn read_preset(&mut self) {
         let wanted = self.remembered.value().active_preset.clone();
-        self.preset = Store::open(&self.parts.dirs.config).ok().and_then(|store| {
+        let read = Store::open(&self.parts.dirs.config).ok().and_then(|store| {
             let name = store.resolve_active(wanted.as_deref()).ok()??;
-            store.load(&name).ok()
+            store.load(&name).ok().map(|loaded| (name, loaded))
         });
+        // changes to the same preset are kept: a start or a revert does not drop what the user did
+        self.edits = match &read {
+            Some((name, Loaded::App(preset))) => match self.edits.take() {
+                Some(edits) if edits.name() == name && edits.is_dirty() => Some(edits),
+                _ => Some(Edits::new(name.clone(), preset.clone())),
+            },
+            _ => None,
+        };
+        self.preset = read.map(|(_, loaded)| loaded);
         self.keyboard_stale = true;
     }
 
@@ -523,16 +560,23 @@ where
         };
         self.keyboard_stale = false;
         let chosen = self.layout_check().current();
-        let (geometry, mappings) = match &self.preset {
-            Some(Loaded::App(preset)) => (
+        let (geometry, mappings) = match (&self.preset, &self.edits) {
+            (Some(Loaded::App(_)), Some(edits)) => (
+                edits.edited().layout,
+                Mappings::Preset {
+                    preset: edits.edited(),
+                    live_layer: self.state.layer.as_deref(),
+                },
+            ),
+            (Some(Loaded::App(preset)), None) => (
                 preset.layout,
                 Mappings::Preset {
                     preset,
                     live_layer: self.state.layer.as_deref(),
                 },
             ),
-            Some(Loaded::Text(_)) => (chosen, Mappings::Text),
-            None => (chosen, Mappings::Identity),
+            (Some(Loaded::Text(_)), _) => (chosen, Mappings::Text),
+            (None, _) => (chosen, Mappings::Identity),
         };
         let view = KeyboardView::new(&Geometry::builtin(geometry), &labels.labels, mappings);
         if self.keyboard.as_ref() != Some(&view) {
@@ -676,28 +720,7 @@ where
                 self.read_access();
                 (self.emit)(Event::SetupEnded { verb, outcome });
             }
-            Input::Started(result) => {
-                match &result {
-                    Ok((activated, _)) => {
-                        log::info(&format!("started kanata on preset {}", activated.preset));
-                    }
-                    Err(e) => log::error(&format!("start failed: {e}")),
-                }
-                self.state.busy = false;
-                let result = result.map(|(activated, link)| {
-                    self.remember(&activated.preset);
-                    self.read_preset();
-                    self.adopt(link);
-                    self.state.link = Link::Connected {
-                        version: activated.version.clone(),
-                    };
-                    self.state.layer = Some(activated.layer.clone());
-                    activated
-                });
-                self.poll();
-                self.publish();
-                (self.emit)(Event::Started(result));
-            }
+            Input::Started(result) => self.started(result),
             Input::Stopped(result) => {
                 match &result {
                     Ok(()) => log::info("stopped kanata"),
@@ -731,6 +754,13 @@ where
                     self.watch = None;
                 }
             }
+            input @ (Input::SetKey(..)
+            | Input::Apply
+            | Input::Discard
+            | Input::Keep
+            | Input::Revert
+            | Input::Applied(_)
+            | Input::Answered(..)) => self.handle_changes(input),
             Input::LinkEnded(generation) => {
                 // the next poll makes a new one if kanata is up
                 if self.is_current(generation) {
@@ -738,6 +768,30 @@ where
                 }
             }
         }
+    }
+
+    /// A start ended.
+    fn started(&mut self, result: Result<(Activated, BoxedLink), StartError>) {
+        match &result {
+            Ok((activated, _)) => {
+                log::info(&format!("started kanata on preset {}", activated.preset));
+            }
+            Err(e) => log::error(&format!("start failed: {e}")),
+        }
+        self.state.busy = false;
+        let result = result.map(|(activated, link)| {
+            self.remember(&activated.preset);
+            self.read_preset();
+            self.adopt(link);
+            self.state.link = Link::Connected {
+                version: activated.version.clone(),
+            };
+            self.state.layer = Some(activated.layer.clone());
+            activated
+        });
+        self.poll();
+        self.publish();
+        (self.emit)(Event::Started(result));
     }
 
     /// Reads the keyboard access anew and sends it.
@@ -775,7 +829,10 @@ where
         // the last poll may be a tick old
         self.poll();
         self.publish();
-        let order = if !self.state.quit_leaves_kanata() {
+        let unapplied = self.changes.unapplied && self.changes.revert_in.is_none();
+        let order = if unapplied {
+            Order::ConfirmQuit(QuitNote::UnappliedChanges)
+        } else if !self.state.quit_leaves_kanata() {
             Order::Quit { code: 0 }
         } else if self.state.busy || matches!(self.state.unit, Unit::Unknown | Unit::Unreachable(_))
         {

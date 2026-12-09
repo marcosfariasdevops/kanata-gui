@@ -34,6 +34,7 @@ pub use kanata_gui_core::activate::Activated;
 pub use kanata_gui_core::first_run::{KanataCheck, LayoutCheck, OtherKanata, Others};
 pub use kanata_gui_core::keyboard::{KeyView, KeyboardView, Neighbours};
 pub use kanata_gui_core::layout::LayoutId;
+pub use kanata_gui_core::preset::Action;
 pub use kanata_gui_core::sandbox::UinputSetup;
 pub use kanata_gui_core::service::UinputAccess;
 pub use kanata_gui_core::settings::{Problem, Settings, WindowState};
@@ -44,8 +45,8 @@ pub use layout::{
 };
 pub use parts::{Connect, Dirs, Parts};
 pub use state::{
-    Access, Checks, Event, KanataState, KanataWords, Link, Notice, Offer, Order, QuitNote,
-    Severity, StartError, StopError, Unit,
+    Access, Answered, ApplyError, Changes, Checks, Event, KanataState, KanataWords, Link, Notice,
+    Offer, Order, QuitNote, Severity, StartError, StopError, Unit,
 };
 use thread::Input;
 
@@ -176,6 +177,35 @@ impl Session {
     /// maximized window keeps the size remembered before, since its own is the screen's.
     pub fn window_state(&self, state: WindowState) {
         self.send(Input::WindowState(state));
+    }
+
+    /// Set what the key with evdev `code` does on the active preset's base layer. The change stays unapplied until
+    /// [`Session::apply_changes`]; it is refused while a change is on trial. Ends with [`Event::Changes`] and the
+    /// keyboard view.
+    pub fn set_key(&self, code: u16, action: Action) {
+        self.send(Input::SetKey(code, action));
+    }
+
+    /// Run the changes on trial: kanata runs them behind the revert timer
+    /// ([ADR 0012](../../../docs/adr/0012-revert-outlives-the-app.md)). Ends with [`Event::Applied`]; the countdown
+    /// comes in [`Event::Changes`].
+    pub fn apply_changes(&self) {
+        self.send(Input::Apply);
+    }
+
+    /// Drop the changes that are not applied.
+    pub fn discard_changes(&self) {
+        self.send(Input::Discard);
+    }
+
+    /// Keep the change on trial; the preset is saved with it. Ends with [`Event::Answered`].
+    pub fn keep_changes(&self) {
+        self.send(Input::Keep);
+    }
+
+    /// Revert the change on trial now. Ends with [`Event::Answered`].
+    pub fn revert_changes(&self) {
+        self.send(Input::Revert);
     }
 
     /// The user closed the window.
