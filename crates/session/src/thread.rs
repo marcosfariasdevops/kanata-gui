@@ -1041,6 +1041,8 @@ where
             .in_sandbox(self.parts.sandbox.clone())
     }
 
+    // why: one arm per input; the presets' arms are already forwarded to `handle_presets`
+    #[expect(clippy::too_many_lines, reason = "one arm per input")]
     fn handle(&mut self, input: Input) {
         match input {
             Input::Start => self.start(),
