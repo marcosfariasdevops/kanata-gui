@@ -9,7 +9,8 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use kanata_gui_core::activate::{self, Activated, Setup, activate};
+use kanata_gui_core::activate::{self, ACTIVE_FILE, Activated, Setup, activate};
+use kanata_gui_core::apply::RunningConfig;
 use kanata_gui_core::conflict::{self, ProcessLister};
 use kanata_gui_core::diagnostics::{self, Facts};
 use kanata_gui_core::edits::Edits;
@@ -27,7 +28,7 @@ use kanata_gui_core::service::{
 };
 use kanata_gui_core::settings::{Problem, Settings, Slot, State, WindowState};
 use kanata_gui_core::setup::{Outcome, Verb};
-use kanata_gui_core::store::{Loaded, Store};
+use kanata_gui_core::store::{Kind, Loaded, Store};
 use kanata_gui_core::text::{self, Message};
 use kanata_gui_core::xkb::Names;
 
@@ -278,6 +279,9 @@ struct Runner<S, E> {
     /// The file of the last `ConfigFileReload` heard since the last apply (ADR 0003): an apply restarts when kanata
     /// was reloaded from a file other than active.kbd.
     last_reload: Option<String>,
+    /// The process whose config file was looked up: once per process, then the app follows `ConfigFileReload`
+    /// (ADR 0003).
+    config_pid: Option<u32>,
     /// The shown app preset with the user's changes; none for a text preset or none at all.
     edits: Option<Edits>,
     /// The layer of the active preset the keyboard view shows and a key change changes; none for the base layer.
@@ -294,6 +298,11 @@ struct Runner<S, E> {
     /// While a switch of the active preset (#24) is on trial: the preset that was active, which a revert puts back and
     /// Keep has nothing to save for.
     switching_from: Option<String>,
+    /// The kind of that preset, when this session ran it: what wrote active.kbd. None while kanata runs what an earlier
+    /// run of the app started.
+    running_kind: Option<Kind>,
+    /// The kind of the preset an apply runs on trial, which `running_kind` becomes when it works.
+    trial_kind: Option<Kind>,
     /// The layer [`Runner::active_layer`] found when the keyboard view was last made.
     last_active: Option<LayerId>,
     /// The last active layer of kanata's seen, which the shown layer follows when the setting is on; cleared when the
@@ -326,6 +335,7 @@ where
         uinput: parts.uinput,
         setup: parts.setup,
         processes: parts.processes,
+        running_config: parts.running_config,
         uid: parts.uid,
         dirs: parts.dirs,
         home: parts.home,
@@ -381,6 +391,7 @@ where
             journal_stale: true,
             link_port,
             last_reload: None,
+            config_pid: None,
             edits: None,
             shown_layer: None,
             selected: None,
@@ -389,6 +400,8 @@ where
             presets_sent: None,
             running_preset: None,
             switching_from: None,
+            running_kind: None,
+            trial_kind: None,
             last_active: None,
             followed: None,
             changes: Changes::default(),
@@ -962,6 +975,14 @@ where
         let result = result.map(|(activated, link)| {
             self.remember(&activated.preset);
             self.running_preset = Some(activated.preset.clone());
+            self.running_kind = Store::open(&self.parts.dirs.config)
+                .and_then(|store| store.list())
+                .ok()
+                .and_then(|entries| entries.into_iter().find(|e| e.name == activated.preset))
+                .map(|e| e.kind);
+            // the unit runs active.kbd now
+            self.last_reload = None;
+            self.config_pid = None;
             self.read_preset();
             self.adopt(link);
             self.state.link = Link::Connected {
@@ -1184,7 +1205,9 @@ where
     fn poll(&mut self) {
         self.polled = Instant::now();
         let service = self.service();
-        self.state.unit = match service.status() {
+        let read = service.status_with_pid();
+        let pid = read.as_ref().map_or(0, |(_, pid)| *pid);
+        self.state.unit = match read.map(|(status, _)| status) {
             Ok(status @ Status::Failed { .. }) => {
                 // the journal is read once per failure, not at every poll; a read that failed is tried again
                 let journal = match &self.state.unit {
@@ -1200,7 +1223,43 @@ where
             Err(ServiceError::Systemd(e)) => Unit::Unreachable(e),
             Err(e) => Unit::Unreachable(SystemdError(e.to_string())),
         };
+        self.read_config(pid);
         self.settle_link();
+    }
+
+    /// Finds out once per process of kanata whether it runs active.kbd or a file the app did not write (a unit edited by
+    /// hand, a command line with no config): kanata's protocol cannot be asked, so the command line of its process is,
+    /// from `/proc`, which a Flatpak cannot read for the host's pids (nothing is known there). A foreign config marks
+    /// the next apply as a restart, as a `ConfigFileReload` from elsewhere does. `pid` is the unit's, from the poll's
+    /// own read; a read that said nothing is tried again at the next poll.
+    fn read_config(&mut self, pid: u32) {
+        if self.parts.sandbox.is_flatpak() || self.state.busy {
+            return;
+        }
+        if !self.state.unit.is_up() {
+            self.config_pid = None;
+            self.last_reload = None;
+            return;
+        }
+        // a pid of 0 is a unit that has not forked its process yet
+        if pid == 0 || self.config_pid == Some(pid) {
+            return;
+        }
+        let foreign = match (self.parts.running_config)(pid) {
+            RunningConfig::Unknown => return,
+            RunningConfig::File(path) if path == self.parts.dirs.state.join(ACTIVE_FILE) => None,
+            RunningConfig::File(path) => Some(path.to_string_lossy().into_owned()),
+            // kanata's own default path, a name no reload of ours can match
+            RunningConfig::Default => Some("(kanata's default config)".to_owned()),
+        };
+        // a new process knows nothing of the reloads the last one heard
+        if self.config_pid.replace(pid).is_some() {
+            self.last_reload = None;
+        }
+        if let Some(path) = foreign {
+            log::info(&format!("kanata runs {path}, not active.kbd"));
+            self.last_reload = Some(path);
+        }
     }
 
     /// Makes or drops the link to match the unit's state.
@@ -1276,7 +1335,10 @@ where
             tcp::Event::LayerChange { name } | tcp::Event::CurrentLayerName { name } => {
                 self.state.layer = Some(name);
             }
-            tcp::Event::ConfigFileReload { path } => self.last_reload = Some(path),
+            tcp::Event::ConfigFileReload { path } => {
+                log::info(&format!("kanata reloaded {path}"));
+                self.last_reload = Some(path);
+            }
             _ => {}
         }
     }

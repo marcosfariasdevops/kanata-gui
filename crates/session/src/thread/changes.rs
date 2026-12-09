@@ -18,7 +18,7 @@ use kanata_gui_core::log;
 use kanata_gui_core::preset::{Action, LayerId, Preset};
 use kanata_gui_core::revert::{self, Kept, Waits};
 use kanata_gui_core::service::Systemd;
-use kanata_gui_core::store::{Loaded, Store};
+use kanata_gui_core::store::{Kind, Loaded, Store};
 use kanata_gui_core::text::Message;
 
 use super::{Answer, BoxedLink, Input, Runner};
@@ -157,6 +157,10 @@ where
         self.changes.busy = true;
         self.state.busy = true;
         self.journal_stale = true;
+        self.trial_kind = Some(match &loaded {
+            Loaded::App(_) => Kind::App,
+            Loaded::Text(_) => Kind::Text,
+        });
         // the apply restarts kanata, which ends the connection anyway
         self.drop_link();
         let service = self.service();
@@ -174,11 +178,15 @@ where
             self.layout_check().current(),
         );
         self.link_port = port;
+        // the app wrote active.kbd only when the preset kanata runs is an app preset; unknown (kanata was running when
+        // the app started) is the safe answer, a restart
+        let previous_generated = self.running_kind == Some(Kind::App);
         let countdown = Countdown {
             ctl: self.parts.ctl.clone(),
             length: apply::COUNTDOWN,
             waits: Waits::default(),
             last_reload: self.last_reload.clone(),
+            previous_generated,
         };
         let answer = Answer {
             input: self.input.clone(),
@@ -238,8 +246,10 @@ where
                 self.remember(&activated.preset);
                 self.read_preset();
             }
+            self.running_kind = self.trial_kind.take();
             // kanata now runs active.kbd, whatever it was reloaded from before
             self.last_reload = None;
+            self.config_pid = None;
             self.adopt(link);
             self.state.link = Link::Connected {
                 version: activated.version.clone(),
