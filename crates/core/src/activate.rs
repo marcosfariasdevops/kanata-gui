@@ -246,7 +246,7 @@ pub fn port_in_use(port: u16) -> bool {
 }
 
 /// Waits for a `Connected` and then a layer; returns the version and the layer.
-fn wait_for_layer<S: Systemd>(
+pub(crate) fn wait_for_layer<S: Systemd>(
     service: &Service<S>,
     link: &dyn KanataLink,
     wait: Duration,

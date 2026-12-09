@@ -1,7 +1,7 @@
 #!/bin/sh
 # Lints the install layout (packaging/install.manifest, #58): stages it with scripts/package/stage.sh --placeholders (the programs are
 # empty files: nothing is built) for every packaged frontend and NAME-common, then checks what the packages would install:
-#   a frontend   desktop-file-validate on its desktop file, appstreamcli validate-tree on its root (the metainfo, and that
+#   a frontend   desktop-file-validate on its desktop file (translated: Comment[pt_BR] is there, so is the metainfo's pt-BR text), appstreamcli validate-tree on its root (the metainfo, and that
 #                its launchable desktop file is there), and that the desktop file, metainfo and icon carry the frontend's app id
 #                (docs/adr/0009-frontend-identity.md)
 #   common       udevadm verify on the udev rules, systemd-sysusers on the sysusers entries (any warning fails), that every line of a
@@ -40,6 +40,9 @@ for part in $(printf '%s' "$PACKAGED_FRONTENDS" | xargs); do
   run "appstreamcli validate-tree $PACKAGE" appstreamcli validate-tree --no-net --explain "$root"
   grep -qx "Icon=$APP_ID" "$desktop" || fail "${desktop#"$root"} does not name the icon $APP_ID"
   grep -qx "Exec=$PACKAGE" "$desktop" || fail "${desktop#"$root"} does not run $PACKAGE"
+  # why: both come out of msgfmt with the catalog's words (scripts/package/translate.sh, #132), so a translated one shows in each
+  grep -q '^Comment\[pt_BR\]=' "$desktop" || fail "${desktop#"$root"} has no Comment in pt_BR from the catalog"
+  grep -q 'xml:lang="pt-BR"' "$metainfo" || fail "${metainfo#"$root"} has no text in pt-BR from the catalog"
   grep -q "<id>$APP_ID</id>" "$metainfo" || fail "${metainfo#"$root"} does not carry the id $APP_ID"
   grep -q "<binary>$PACKAGE</binary>" "$metainfo" || fail "${metainfo#"$root"} does not provide the binary $PACKAGE"
 done

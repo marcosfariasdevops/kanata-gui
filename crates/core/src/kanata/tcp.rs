@@ -26,7 +26,7 @@
 //! [`Command::Reload`] with [`ReloadOutcome::Failed`] ("kanata link closed") and ignores other commands, until it is
 //! dropped. The thread ends when the [`TcpLink`] is dropped.
 
-mod protocol;
+pub mod protocol;
 
 #[cfg(any(test, feature = "fake"))]
 // why: a test double behind the `fake` feature: a broken fake or a misused one is a failed test, so it panics where the

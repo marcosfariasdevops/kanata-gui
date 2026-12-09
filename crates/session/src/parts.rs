@@ -13,6 +13,7 @@ use kanata_gui_core::about;
 use kanata_gui_core::conflict::{ProcFs, ProcessLister};
 use kanata_gui_core::kanata::locate::{Located, Version, candidates, locate};
 use kanata_gui_core::kanata::tcp::{KanataLink, TcpLink, Timing};
+use kanata_gui_core::revert;
 use kanata_gui_core::sandbox::{FLATPAK_INFO, Sandbox};
 use kanata_gui_core::service::dbus::DbusSystemd;
 use kanata_gui_core::service::{UinputAccess, default_port, uinput_access};
@@ -123,6 +124,10 @@ pub struct Parts<S> {
     pub safety: Duration,
     /// How long a start waits for kanata to report its layer.
     pub wait: Duration,
+    /// `kanata-gui-ctl`, which the revert timer runs ([ADR 0012](../../../docs/adr/0012-revert-outlives-the-app.md)).
+    pub ctl: PathBuf,
+    /// The time on `CLOCK_MONOTONIC`, the clock of the revert timer's next elapse.
+    pub monotonic: Arc<dyn Fn() -> Duration + Send + Sync>,
     /// How many journal lines a failed unit carries.
     pub journal_lines: usize,
 }
@@ -190,6 +195,8 @@ impl Parts<DbusSystemd> {
             tick: TICK,
             safety: SAFETY,
             wait: WAIT,
+            ctl: PathBuf::from(revert::CTL_PATH),
+            monotonic: Arc::new(revert::monotonic_now),
             journal_lines: JOURNAL_LINES,
         }
     }

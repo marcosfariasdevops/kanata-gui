@@ -147,7 +147,7 @@ expect 'boundary: a sleep in the headless frontend' fail 'a timer; the session o
 i18n_fresh() {
   rm -rf "$ws"
   mkdir -p "$ws/docs"
-  git ls-files -co --exclude-standard -z -- Cargo.toml scripts po crates | tar --null -T - -cf - | tar -xf - -C "$ws"
+  git ls-files -co --exclude-standard -z -- Cargo.toml scripts po crates packaging | tar --null -T - -cf - | tar -xf - -C "$ws"
   cp docs/glossary.md "$ws/docs/"
 }
 i18n() { sh "$ws/scripts/check/i18n.sh"; }
@@ -221,9 +221,9 @@ install_with() {
   grep -q "$tmp/files/" "$PACKAGE_MANIFEST" || fail "install: no manifest line installs ${3:-$1}"
 }
 layout_desktop=packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
-layout_desktop_src='packaging/{FRONTEND}/{APP_ID}.desktop'
+layout_desktop_src='{GEN}/{FRONTEND}/{APP_ID}.desktop'
 layout_metainfo=packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
-layout_metainfo_src='packaging/{FRONTEND}/{APP_ID}.metainfo.xml'
+layout_metainfo_src='{GEN}/{FRONTEND}/{APP_ID}.metainfo.xml'
 sed 's/^common   644 \([^ ]*kanata-SOURCE\).*/common 644 \1/' packaging/install.manifest > "$PACKAGE_MANIFEST"
 expect 'install: a manifest line without its source' fail 'four fields wanted' layout
 sed 's|packaging/common/uinput.rules|packaging/common/gone.rules|' packaging/install.manifest > "$PACKAGE_MANIFEST"

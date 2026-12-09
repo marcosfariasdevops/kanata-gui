@@ -16,7 +16,7 @@ use crate::text::qt;
 const USER_ROLE: i32 = 0x0100;
 
 /// The role names the QML delegate reads, in role order.
-const ROLES: [&str; 17] = [
+const ROLES: [&str; 18] = [
     "keyX",
     "keyY",
     "keyW",
@@ -34,6 +34,7 @@ const ROLES: [&str; 17] = [
     "toRight",
     "toUp",
     "toDown",
+    "code",
 ];
 
 #[cxx_qt::bridge]
@@ -61,7 +62,7 @@ mod ffi {
         /// (1 is a standard key), which every rectangle fits in. A row has its key's rectangle (`keyX`,
         /// `keyY`, `keyW`, `keyH`) and, for an L-shaped key (`hasExtra`), its second one (`extraX`...), in key units;
         /// its `label`, its `action` (empty unless `remapped`) and its `accessibleName`, in finished words; and the row
-        /// the arrow keys move to (`toLeft`, `toRight`, `toUp`, `toDown`; -1 at the edge). `shownLayer` is the name of the
+        /// the arrow keys move to (`toLeft`, `toRight`, `toUp`, `toDown`; -1 at the edge); and its evdev `code`. `shownLayer` is the name of the
         /// layer whose actions the keys show, empty without an app preset; `note` is what the page says of the view,
         /// empty for nothing.
         #[qobject]
@@ -158,6 +159,7 @@ impl ffi::KeyboardModel {
             14 => row(key.neighbours.right),
             15 => row(key.neighbours.up),
             16 => row(key.neighbours.down),
+            17 => QVariant::from(&i32::from(key.code)),
             _ => QVariant::default(),
         }
     }
