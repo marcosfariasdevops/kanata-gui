@@ -19,7 +19,7 @@ use cxx_qt_lib::{
 use kanata_gui_core::store::Kind;
 use kanata_gui_core::text::Message;
 use kanata_gui_core::transfer;
-use kanata_gui_session::{Event, PresetList, PresetRefusal, Session};
+use kanata_gui_session::{Event, PresetList, PresetRefusal, Session, Verdict};
 
 use crate::hub;
 use crate::text::qt;
@@ -28,7 +28,7 @@ use crate::text::qt;
 const USER_ROLE: i32 = 0x0100;
 
 /// The role names the QML delegate reads, in role order.
-const ROLES: [&str; 12] = [
+const ROLES: [&str; 13] = [
     "name",
     "active",
     "selected",
@@ -41,6 +41,7 @@ const ROLES: [&str; 12] = [
     "canExportJson",
     "canApply",
     "applyWhy",
+    "canEditText",
 ];
 
 #[cxx_qt::bridge]
@@ -91,6 +92,55 @@ mod ffi {
             suggested: &QString,
             text: &QString,
         );
+
+        /// The text of the text preset `name` came, to edit: its `title`, and whether kanata runs the preset (`active`).
+        #[qsignal]
+        fn text_loaded(
+            self: Pin<&mut PresetsModel>,
+            name: &QString,
+            title: &QString,
+            text: &QString,
+            active: bool,
+        );
+
+        /// What kanata said of a text: whether it accepts it (`ok`), the line that says it (`summary`), its `diagnostics` when
+        /// it refused, and the flag for `cmd` (`danger`, empty for none).
+        #[qsignal]
+        fn text_checked(
+            self: Pin<&mut PresetsModel>,
+            ok: bool,
+            summary: &QString,
+            diagnostics: &QString,
+            danger: &QString,
+        );
+
+        /// A text was saved; `text` says so.
+        #[qsignal]
+        fn text_saved(self: Pin<&mut PresetsModel>, text: &QString);
+
+        /// A text that uses `cmd` is about to run; `text` is the flag.
+        #[qsignal]
+        fn text_warned(self: Pin<&mut PresetsModel>, text: &QString);
+
+        /// Make a new text preset.
+        #[qinvokable]
+        fn create_text(self: Pin<&mut PresetsModel>);
+
+        /// Open the text of the text preset `name`.
+        #[qinvokable]
+        fn edit_text(self: Pin<&mut PresetsModel>, name: &QString);
+
+        /// Ask what kanata says of `text`, the draft of the preset `name`.
+        #[qinvokable]
+        fn check_text(self: Pin<&mut PresetsModel>, name: &QString, text: &QString);
+
+        /// Save `text` as the text of the preset `name`.
+        #[qinvokable]
+        fn save_text(self: Pin<&mut PresetsModel>, name: &QString, text: &QString);
+
+        /// Run `text` as the text of the active preset `name`, on trial.
+        #[qinvokable]
+        fn run_text(self: Pin<&mut PresetsModel>, name: &QString, text: &QString);
 
         /// Show the preset `name`.
         #[qinvokable]
@@ -192,6 +242,30 @@ impl ffi::PresetsModel {
         hub::with(Session::create_preset);
     }
 
+    fn create_text(self: Pin<&mut Self>) {
+        hub::with(Session::create_text_preset);
+    }
+
+    fn edit_text(self: Pin<&mut Self>, name: &QString) {
+        let name = name.to_string();
+        hub::with(|session| session.open_text(name));
+    }
+
+    fn check_text(self: Pin<&mut Self>, name: &QString, text: &QString) {
+        let (name, text) = (name.to_string(), text.to_string());
+        hub::with(|session| session.check_text(name, text));
+    }
+
+    fn save_text(self: Pin<&mut Self>, name: &QString, text: &QString) {
+        let (name, text) = (name.to_string(), text.to_string());
+        hub::with(|session| session.save_text(name, text));
+    }
+
+    fn run_text(self: Pin<&mut Self>, name: &QString, text: &QString) {
+        let (name, text) = (name.to_string(), text.to_string());
+        hub::with(|session| session.run_text(name, text));
+    }
+
     fn duplicate(self: Pin<&mut Self>, name: &QString) {
         let name = name.to_string();
         hub::with(|session| session.duplicate_preset(name));
@@ -264,6 +338,7 @@ impl ffi::PresetsModel {
                 Err(_) if item.active => QString::default(),
                 Err(refusal) => words(&refusal.message()),
             }),
+            12 => QVariant::from(&(item.kind == Kind::Text && list.may_open_text(name).is_ok())),
             _ => QVariant::default(),
         }
     }
@@ -315,6 +390,39 @@ impl ffi::PresetsModel {
                 &QString::from(clash.suggested.as_str()),
                 &words(&clash.message()),
             ),
+            Event::TextOpened(opened) => {
+                let active = self
+                    .rust()
+                    .list
+                    .get(&opened.name)
+                    .is_some_and(|item| item.active);
+                let title = words(&Message::TextEditorTitle {
+                    name: opened.name.clone(),
+                });
+                self.text_loaded(
+                    &QString::from(opened.name.as_str()),
+                    &title,
+                    &QString::from(opened.text.as_str()),
+                    active,
+                );
+            }
+            Event::TextChecked(checked) => {
+                let danger = checked
+                    .danger_message()
+                    .map_or_else(QString::default, |message| words(&message));
+                self.text_checked(
+                    checked.verdict == Verdict::Valid,
+                    &words(&checked.message()),
+                    &QString::from(checked.diagnostics()),
+                    &danger,
+                );
+            }
+            Event::TextSaved(name) => self.text_saved(&words(&Message::TextSaved { name })),
+            Event::TextWarned(warned) => {
+                if let Some(message) = warned.message() {
+                    self.text_warned(&words(&message));
+                }
+            }
             _ => {}
         }
     }
@@ -332,6 +440,10 @@ impl cxx_qt::Initialize for ffi::PresetsModel {
                     | Event::PresetImported(_)
                     | Event::PresetExported { .. }
                     | Event::ImportClash(_)
+                    | Event::TextOpened(_)
+                    | Event::TextChecked(_)
+                    | Event::TextSaved(_)
+                    | Event::TextWarned(_)
             ) {
                 return true;
             }

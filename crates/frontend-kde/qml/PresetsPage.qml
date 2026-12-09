@@ -45,6 +45,30 @@ Kirigami.ScrollablePage {
             selectDialog.subtitle = text;
             selectDialog.open();
         }
+        // the text of a text preset came: the editor opens on it, with no answer of kanata's yet
+        onTextLoaded: (name, title, text, active) => {
+            textDialog.name = name;
+            textDialog.title = title;
+            textDialog.active = active;
+            textDialog.answered = false;
+            textArea.text = text;
+            textDialog.open();
+            textArea.forceActiveFocus();
+        }
+        // kanata's answer to the text, which stays on the editor until the text changes; a run that kanata refused brings
+        // the editor back
+        onTextChecked: (ok, summary, diagnostics, danger) => {
+            textDialog.accepted = ok;
+            textDialog.summary = summary;
+            textDialog.diagnostics = diagnostics;
+            textDialog.danger = danger;
+            textDialog.answered = true;
+            if (!textDialog.visible) {
+                textDialog.open();
+            }
+        }
+        onTextSaved: text => page.tell(text)
+        onTextWarned: text => page.tell(text)
     }
 
     function tell(text: string) {
@@ -59,6 +83,12 @@ Kirigami.ScrollablePage {
             text: Words.newPreset
             icon.name: "list-add"
             onTriggered: page.presets.create()
+        },
+        Kirigami.Action {
+            objectName: "newTextPreset"
+            text: Words.newTextPreset
+            icon.name: "document-new"
+            onTriggered: page.presets.createText()
         },
         Kirigami.Action {
             objectName: "importPreset"
@@ -103,6 +133,7 @@ Kirigami.ScrollablePage {
             required property string applyWhy
             required property bool canExport
             required property bool canExportJson
+            required property bool canEditText
 
             width: ListView.view.width
             highlighted: row.selected
@@ -172,6 +203,15 @@ Kirigami.ScrollablePage {
                     Controls.ToolTip.text: row.applyWhy
                     Controls.ToolTip.visible: hovered && row.applyWhy !== ""
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                }
+
+                Controls.Button {
+                    objectName: "editText"
+                    // only a text preset has a text
+                    visible: row.canEditText
+                    text: Words.editText
+                    icon.name: "document-edit"
+                    onClicked: page.presets.editText(row.name)
                 }
 
                 Controls.ToolButton {
@@ -370,6 +410,98 @@ Kirigami.ScrollablePage {
                 }
             }
         ]
+    }
+
+    // the text of a text preset: kanata's own config, written here and checked by kanata before it runs; the text is only
+    // data until kanata accepts it
+    KirigamiDialogs.Dialog {
+        id: textDialog
+
+        // the preset, whether kanata runs it, and what kanata said of the text last (cleared when the text changes)
+        property string name: ""
+        property bool active: false
+        property bool answered: false
+        property bool accepted: false
+        property string summary: ""
+        property string diagnostics: ""
+        property string danger: ""
+
+        objectName: "textEditorDialog"
+        padding: Kirigami.Units.largeSpacing
+        preferredWidth: Kirigami.Units.gridUnit * 40
+        standardButtons: KirigamiDialogs.Dialog.Close
+        customFooterActions: [
+            Kirigami.Action {
+                objectName: "textCheck"
+                text: Words.textCheck
+                icon.name: "dialog-ok"
+                onTriggered: page.presets.checkText(textDialog.name, textArea.text)
+            },
+            Kirigami.Action {
+                objectName: "textSave"
+                text: Words.textSave
+                icon.name: "document-save"
+                onTriggered: page.presets.saveText(textDialog.name, textArea.text)
+            },
+            Kirigami.Action {
+                objectName: "textApply"
+                text: Words.applyChanges
+                icon.name: "media-playback-start"
+                // only the preset kanata runs can run again
+                enabled: textDialog.active
+                onTriggered: {
+                    textDialog.close();
+                    page.presets.runText(textDialog.name, textArea.text);
+                }
+            }
+        ]
+
+        ColumnLayout {
+            spacing: Kirigami.Units.smallSpacing
+
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                visible: textDialog.answered && textDialog.danger !== ""
+                type: Kirigami.MessageType.Warning
+                text: textDialog.danger
+            }
+
+            Controls.ScrollView {
+                Layout.fillWidth: true
+                Layout.preferredHeight: Kirigami.Units.gridUnit * 16
+
+                Controls.TextArea {
+                    id: textArea
+
+                    objectName: "textEditorField"
+                    Accessible.name: Words.textEditorLabel
+                    font: Kirigami.Theme.fixedWidthFont
+                    wrapMode: TextEdit.NoWrap
+                    textFormat: TextEdit.PlainText
+                    selectByMouse: true
+                    // the answer is about the text as it was
+                    onTextChanged: textDialog.answered = false
+                }
+            }
+
+            Controls.Label {
+                Layout.fillWidth: true
+                visible: textDialog.answered
+                text: textDialog.summary
+                wrapMode: Text.Wrap
+                color: textDialog.accepted ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.negativeTextColor
+            }
+
+            // kanata's own words, as it printed them
+            Controls.Label {
+                Layout.fillWidth: true
+                visible: textDialog.answered && textDialog.diagnostics !== ""
+                text: textDialog.diagnostics
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                font: Kirigami.Theme.fixedWidthFont
+            }
+        }
     }
 
     // the session asks before the changes of the shown preset go

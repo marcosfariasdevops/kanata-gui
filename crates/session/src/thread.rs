@@ -143,6 +143,16 @@ pub(crate) enum Input {
     ImportPreset(PathBuf, Option<String>),
     /// Write the preset to this file.
     ExportPreset(String, PathBuf),
+    /// Make a text preset.
+    CreateTextPreset,
+    /// Open the text of this text preset.
+    OpenText(String),
+    /// Check this text for this text preset.
+    CheckText(String, String),
+    /// Save this text as this text preset's.
+    SaveText(String, String),
+    /// Run this text as the active text preset's.
+    RunText(String, String),
     Apply,
     Discard,
     Keep,
@@ -968,7 +978,12 @@ where
             | Input::DeletePreset(_)
             | Input::SwitchPreset(_)
             | Input::ImportPreset(..)
-            | Input::ExportPreset(..)) => self.handle_presets(input),
+            | Input::ExportPreset(..)
+            | Input::CreateTextPreset
+            | Input::OpenText(_)
+            | Input::CheckText(..)
+            | Input::SaveText(..)
+            | Input::RunText(..)) => self.handle_presets(input),
             Input::LinkEnded(generation) => {
                 // the next poll makes a new one if kanata is up
                 if self.is_current(generation) {

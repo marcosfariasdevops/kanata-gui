@@ -3,15 +3,24 @@
 
 use std::path::Path;
 
+use kanata_gui_core::check::{self, CheckOutcome};
 use kanata_gui_core::edits::Edits;
+use kanata_gui_core::fsutil;
+use kanata_gui_core::kanata::locate::Located;
 use kanata_gui_core::log;
 use kanata_gui_core::presets::{self, Imported, List, Refusal};
 use kanata_gui_core::service::Systemd;
-use kanata_gui_core::store::Store;
+use kanata_gui_core::store::{Loaded, Store};
 use kanata_gui_core::text::{self, Message};
+use kanata_gui_core::text_preset;
 
 use super::{Input, Runner, SwitchFrom};
-use crate::state::{Event, ImportClash, SelectNote};
+use crate::state::{
+    Event, ImportClash, SelectNote, StartError, TextChecked, TextOpened, TextWarned, Verdict,
+};
+
+/// The file a text is staged as for `kanata --check`, beside active.kbd.
+const CHECK_FILE: &str = "check.kbd";
 
 impl<S, E> Runner<S, E>
 where
@@ -29,6 +38,11 @@ where
             Input::SwitchPreset(name) => self.switch(name),
             Input::ImportPreset(path, name) => self.import(&path, name.as_deref()),
             Input::ExportPreset(name, path) => self.export(&name, &path),
+            Input::CreateTextPreset => self.create_text(),
+            Input::OpenText(name) => self.open_text(&name),
+            Input::CheckText(name, text) => self.check_text(name, &text),
+            Input::SaveText(name, text) => self.save_text(name, &text),
+            Input::RunText(name, text) => self.run_text(name, text),
             _ => Ok(()),
         };
         if let Err(refusal) = result {
@@ -135,6 +149,9 @@ where
         let loaded = store
             .load(&name)
             .map_err(|e| Refusal::Store(e.to_string()))?;
+        if let Loaded::Text(text) = &loaded {
+            self.warn_dangers(&name, text);
+        }
         log::info(&format!("switching from the preset {previous:?} to {name}"));
         self.switching_from = Some(SwitchFrom(previous.clone()));
         self.start_apply(name, loaded, previous);
@@ -147,6 +164,120 @@ where
         let name = self.on_store(|store, list| presets::create(store, list, &base, layout))?;
         log::info(&format!("made the preset {name}"));
         Ok(())
+    }
+
+    /// Makes a text preset with the starter text.
+    fn create_text(&mut self) -> Result<(), Refusal> {
+        let base = text::show(&Message::TextPresetNewName).text;
+        let name = self.on_store(|store, list| presets::create_text(store, list, &base))?;
+        log::info(&format!("made the text preset {name}"));
+        Ok(())
+    }
+
+    /// Sends the text of the text preset `name`.
+    fn open_text(&mut self, name: &str) -> Result<(), Refusal> {
+        let text = self.on_store(|store, list| presets::open_text(store, list, name))?;
+        (self.emit)(Event::TextOpened(TextOpened {
+            name: name.to_owned(),
+            text,
+        }));
+        Ok(())
+    }
+
+    /// What `kanata --check` says of `text`, run on a file staged beside active.kbd, where it would be read from: the
+    /// check that gates a run ([ADR 0003](../../../../docs/adr/0003-drive-kanata.md)). The text is never run here.
+    fn check_of(&self, text: &str) -> Verdict {
+        let chosen = self.settings.value().kanata.clone();
+        let kanata = match (self.parts.kanata)(chosen.as_deref()) {
+            Located::Found {
+                path,
+                tcp_server: true,
+                ..
+            } => path,
+            other => return Verdict::Unchecked(StartError::NoKanata(other).message()),
+        };
+        let unchecked = |e: &dyn std::fmt::Display| {
+            Verdict::Unchecked(Message::TextUnchecked {
+                detail: e.to_string(),
+            })
+        };
+        let state_dir = &self.parts.dirs.state;
+        if let Err(e) = fsutil::ensure_private_dir(state_dir) {
+            return unchecked(&e);
+        }
+        // dropped, the staged file goes
+        let staged = match fsutil::stage(&state_dir.join(CHECK_FILE), text.as_bytes()) {
+            Ok(staged) => staged,
+            Err(e) => return unchecked(&e),
+        };
+        match check::check_file(&kanata, staged.path()) {
+            Ok(CheckOutcome::Valid { .. }) => Verdict::Valid,
+            Ok(CheckOutcome::Invalid { diagnostics }) => Verdict::Invalid { diagnostics },
+            Err(e) => unchecked(&e),
+        }
+    }
+
+    /// Tells the frontend what kanata says of `text`, and what it uses that needs `cmd`. Nothing is saved or run.
+    fn check_text(&mut self, name: String, text: &str) -> Result<(), Refusal> {
+        if text.len() > text_preset::MAX_BYTES {
+            return Err(Refusal::TextTooBig);
+        }
+        let verdict = self.check_of(text);
+        (self.emit)(Event::TextChecked(TextChecked {
+            name,
+            verdict,
+            dangers: text_preset::dangers(text),
+        }));
+        Ok(())
+    }
+
+    /// Replaces the text of the text preset `name`, whether kanata accepts it or not.
+    fn save_text(&mut self, name: String, text: &str) -> Result<(), Refusal> {
+        self.on_store(|store, list| presets::save_text(store, list, &name, text))?;
+        log::info(&format!("saved the text of the preset {name}"));
+        self.read_preset();
+        (self.emit)(Event::TextSaved(name));
+        Ok(())
+    }
+
+    /// Runs `text` as the active text preset `name`, on trial. kanata checks it first: a text it refuses is reported and
+    /// nothing is saved or run. Else it is saved (a revert puts the earlier config back, not the earlier text) and run
+    /// by a restart, as a switch to a text preset is.
+    fn run_text(&mut self, name: String, text: String) -> Result<(), Refusal> {
+        if self.state.busy || self.changes.busy {
+            return Err(Refusal::Locked);
+        }
+        self.list().may_run_text(&name)?;
+        if text.len() > text_preset::MAX_BYTES {
+            return Err(Refusal::TextTooBig);
+        }
+        let verdict = self.check_of(&text);
+        if verdict != Verdict::Valid {
+            (self.emit)(Event::TextChecked(TextChecked {
+                name,
+                verdict,
+                dangers: text_preset::dangers(&text),
+            }));
+            return Ok(());
+        }
+        self.on_store(|store, list| presets::save_text(store, list, &name, &text))?;
+        (self.emit)(Event::TextSaved(name.clone()));
+        self.warn_dangers(&name, &text);
+        log::info(&format!("running the edited text of the preset {name}"));
+        self.switching_from = Some(SwitchFrom(Some(name.clone())));
+        self.start_apply(name.clone(), Loaded::Text(text), Some(name));
+        Ok(())
+    }
+
+    /// Flags a text that uses what needs a kanata built with `cmd`, before it runs.
+    fn warn_dangers(&self, name: &str, text: &str) {
+        let dangers = text_preset::dangers(text);
+        if !dangers.is_empty() {
+            (self.emit)(Event::TextWarned(TextWarned {
+                name: name.to_owned(),
+                dangers,
+            }));
+        }
     }
 
     fn duplicate(&mut self, source: &str) -> Result<(), Refusal> {

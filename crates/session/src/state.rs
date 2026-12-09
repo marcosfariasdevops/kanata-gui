@@ -15,6 +15,7 @@ use kanata_gui_core::service::{FailReason, ServiceError, Status, SystemdError, U
 use kanata_gui_core::settings::{Problem, Settings, WindowState};
 use kanata_gui_core::setup::{Outcome, Verb};
 use kanata_gui_core::text::{self, Message};
+use kanata_gui_core::text_preset::Danger;
 
 /// kanata's unit, as the last poll found it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -640,6 +641,90 @@ impl ImportClash {
     }
 }
 
+/// The text of a text preset, opened in the editor (#29).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TextOpened {
+    pub name: String,
+    pub text: String,
+}
+
+/// What `kanata --check` said of a text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Verdict {
+    /// kanata accepts the text.
+    Valid,
+    /// kanata refuses it; its diagnostics, as it printed them.
+    Invalid { diagnostics: String },
+    /// kanata could not be asked, and why.
+    Unchecked(Message),
+}
+
+/// The check of a text (#29), with what the text uses that needs a kanata built with `cmd`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TextChecked {
+    /// The preset the text is for.
+    pub name: String,
+    pub verdict: Verdict,
+    pub dangers: Vec<Danger>,
+}
+
+impl TextChecked {
+    /// What the check says in a line.
+    #[must_use]
+    pub fn message(&self) -> Message {
+        match &self.verdict {
+            Verdict::Valid => Message::TextValid,
+            Verdict::Invalid { .. } => Message::TextInvalid,
+            Verdict::Unchecked(message) => message.clone(),
+        }
+    }
+
+    /// kanata's diagnostics, when it refused the text; empty otherwise.
+    #[must_use]
+    pub fn diagnostics(&self) -> &str {
+        match &self.verdict {
+            Verdict::Invalid { diagnostics } => diagnostics,
+            Verdict::Valid | Verdict::Unchecked(_) => "",
+        }
+    }
+
+    /// The flag for the words that need `cmd`, with the reason; none when the text uses none.
+    #[must_use]
+    pub fn danger_message(&self) -> Option<Message> {
+        danger_message(&self.dangers)
+    }
+}
+
+/// A text preset about to run uses what needs a kanata built with `cmd` (#29): the flag before it runs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TextWarned {
+    pub name: String,
+    pub dangers: Vec<Danger>,
+}
+
+impl TextWarned {
+    /// What the flag says.
+    #[must_use]
+    pub fn message(&self) -> Option<Message> {
+        danger_message(&self.dangers)
+    }
+}
+
+/// The flag for `dangers`, naming each word; none for an empty list.
+#[must_use]
+pub fn danger_message(dangers: &[Danger]) -> Option<Message> {
+    if dangers.is_empty() {
+        return None;
+    }
+    let words = dangers
+        .iter()
+        .copied()
+        .map(Danger::word)
+        .collect::<Vec<_>>()
+        .join(", ");
+    Some(Message::TextDanger { words })
+}
+
 impl SelectNote {
     /// What the question says.
     #[must_use]
@@ -779,6 +864,15 @@ pub enum Event {
         name: String,
         path: PathBuf,
     },
+    /// The text of a text preset, for the editor ([`crate::Session::open_text`]).
+    TextOpened(TextOpened),
+    /// What `kanata --check` said of a text ([`crate::Session::check_text`], [`crate::Session::run_text`]); nothing was
+    /// run.
+    TextChecked(TextChecked),
+    /// The text was saved ([`crate::Session::save_text`], [`crate::Session::run_text`]).
+    TextSaved(String),
+    /// A text preset that uses `cmd` is about to run: the flag, before the apply that runs it.
+    TextWarned(TextWarned),
     /// The diagnostic report ([`kanata_gui_core::diagnostics`]), asked for by [`crate::Session::diagnostics`]: finished text
     /// the frontend puts on the clipboard.
     Diagnostics(String),

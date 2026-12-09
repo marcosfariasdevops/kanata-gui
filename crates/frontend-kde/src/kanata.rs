@@ -240,7 +240,11 @@ impl ffi::Kanata {
             | Event::PresetRefused(_)
             | Event::PresetImported(_)
             | Event::ImportClash(_)
-            | Event::PresetExported { .. } => {}
+            | Event::PresetExported { .. }
+            | Event::TextOpened(_)
+            | Event::TextChecked(_)
+            | Event::TextSaved(_)
+            | Event::TextWarned(_) => {}
         }
     }
 }

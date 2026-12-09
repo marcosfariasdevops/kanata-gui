@@ -50,6 +50,7 @@ pub use kanata_gui_core::sandbox::UinputSetup;
 pub use kanata_gui_core::service::UinputAccess;
 pub use kanata_gui_core::settings::{Problem, Settings, WindowState};
 pub use kanata_gui_core::setup::{Outcome as SetupOutcome, Verb};
+pub use kanata_gui_core::text_preset::Danger;
 pub use layout::{
     Chain, Found, GnomeSource, KdeSource, Layout, LayoutSource, Source, SystemDefaultSource,
     TIMEOUT,
@@ -58,7 +59,7 @@ pub use parts::{Connect, Dirs, Parts, version};
 pub use state::{
     Access, Answered, ApplyError, Changes, Checks, Data, Event, ImportClash, KanataState,
     KanataWords, Link, Notice, Offer, Order, QuitNote, Refused, SelectNote, Severity, StartError,
-    StopError, Undone, Unit,
+    StopError, TextChecked, TextOpened, TextWarned, Undone, Unit, Verdict, danger_message,
 };
 use thread::Input;
 
@@ -346,6 +347,42 @@ impl Session {
     /// Ends with [`Event::PresetExported`] or [`Event::PresetRefused`].
     pub fn export_preset(&self, name: String, path: PathBuf) {
         self.send(Input::ExportPreset(name, path));
+    }
+
+    /// Make a new text preset (#29), a config the user writes: it starts with one layer that passes a key through. Its name
+    /// is the next free one of "New text preset", "New text preset 2"... Ends with [`Event::Presets`].
+    pub fn create_text_preset(&self) {
+        self.send(Input::CreateTextPreset);
+    }
+
+    /// Open the text of the text preset `name` in the editor. Ends with [`Event::TextOpened`], or [`Event::PresetRefused`]
+    /// for a preset that has no text, or a text too large.
+    pub fn open_text(&self, name: String) {
+        self.send(Input::OpenText(name));
+    }
+
+    /// Ask what `kanata --check` says of `text`, the draft of the preset `name`: nothing is saved or run, and the text is
+    /// only read by kanata's check, on a file staged where the unit reads its config from. Ends with
+    /// [`Event::TextChecked`], which also flags a text that uses `cmd`, which the bundled kanata is built without.
+    pub fn check_text(&self, name: String, text: String) {
+        self.send(Input::CheckText(name, text));
+    }
+
+    /// Save `text` as the text of the preset `name`, whether kanata accepts it or not. Refused with
+    /// [`Event::PresetRefused`] while a change runs on trial. Ends with [`Event::TextSaved`] and [`Event::Presets`].
+    pub fn save_text(&self, name: String, text: String) {
+        self.send(Input::SaveText(name, text));
+    }
+
+    /// Run `text` as the text of the active text preset `name`: kanata checks it first, and one it refuses ends with
+    /// [`Event::TextChecked`] with nothing saved or run. Otherwise it is saved and run by a restart, on trial behind the
+    /// revert countdown like a switch ([`Session::switch_preset`]): answer with [`Session::keep_changes`] or
+    /// [`Session::revert_changes`]. A revert puts the earlier config back, and the saved text stays. A text that uses
+    /// `cmd` is flagged by [`Event::TextWarned`] before it runs, as a switch to one is. Ends with [`Event::TextSaved`],
+    /// [`Event::Applied`] and the countdown in [`Event::Changes`]; refused as [`Session::switch_preset`] is, and for a preset
+    /// that is not the active one.
+    pub fn run_text(&self, name: String, text: String) {
+        self.send(Input::RunText(name, text));
     }
 
     /// The user closed the window.

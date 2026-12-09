@@ -28,7 +28,9 @@ use kanata_gui_core::preset::{Action, Preset};
 use kanata_gui_core::store::Store;
 use kanata_gui_kde::App;
 use kanata_gui_session::fake::{World, hold};
-use kanata_gui_session::{Answered, Event, KanataState, Link, Order, QuitNote, Settings, Unit};
+use kanata_gui_session::{
+    Answered, Event, KanataState, Link, Order, QuitNote, Settings, Unit, Verdict,
+};
 
 /// Set in the child's environment: run the window.
 const CHILD: &str = "KANATA_GUI_SMOKE_CHILD";
@@ -459,6 +461,7 @@ fn presets_page(window: &mut Window) {
         matches!(e, Event::Presets(l) if l.active() == Some(active.as_str()) && !l.locked)
             .then_some(())
     });
+    text_editor(window);
     // a preset imported from a file, then the same file again, whose name is taken: the page asks for another
     let stem = format!("kanata-gui-smoke-import-{}", std::process::id());
     let file = std::env::temp_dir().join(format!("{stem}.json"));
@@ -483,6 +486,40 @@ fn presets_page(window: &mut Window) {
     window.named("the presets page with an imported preset and the name question");
     std::fs::remove_file(&file).unwrap();
     window.press("keyboard");
+}
+
+/// The text editor (#29): a new text preset opened in the editor, kanata's answer to its text, the text saved, and the
+/// editor closed with Esc.
+fn text_editor(window: &mut Window) {
+    const KEY_ESCAPE: i32 = 0x0100_0000;
+    window.press("newTextPreset");
+    window.until("the new text preset", |e| {
+        matches!(e, Event::Presets(l) if l.get("New text preset").is_some()).then_some(())
+    });
+    window.press("editText");
+    window.until("the text", |e| {
+        matches!(e, Event::TextOpened(o) if o.name == "New text preset").then_some(())
+    });
+    assert!(
+        window.app.shown("textEditorDialog"),
+        "the editor is not open"
+    );
+    window.named("the text editor");
+    window.press("textCheck");
+    window.until("kanata's answer", |e| {
+        matches!(e, Event::TextChecked(c) if c.verdict == Verdict::Valid).then_some(())
+    });
+    window.named("the text editor with kanata's answer");
+    window.press("textSave");
+    window.until("the text saved", |e| {
+        matches!(e, Event::TextSaved(name) if name == "New text preset").then_some(())
+    });
+    assert!(window.app.press_key(KEY_ESCAPE));
+    let end = Instant::now() + WAIT;
+    while window.app.shown("textEditorDialog") {
+        assert!(Instant::now() < end, "the editor stays open");
+        window.settle();
+    }
 }
 
 /// The settings page: a port set and back to the default, then one another program listens on, refused.
