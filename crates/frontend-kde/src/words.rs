@@ -93,6 +93,20 @@ mod ffi {
         #[qproperty(QString, text_save, cxx_name = "textSave", READ, CONSTANT)]
         #[qproperty(QString, text_valid, cxx_name = "textValid", READ, CONSTANT)]
         #[qproperty(QString, text_invalid, cxx_name = "textInvalid", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            text_danger_title,
+            cxx_name = "textDangerTitle",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            text_danger_confirm,
+            cxx_name = "textDangerConfirm",
+            READ,
+            CONSTANT
+        )]
         #[qproperty(QString, import_preset, cxx_name = "importPreset", READ, CONSTANT)]
         #[qproperty(QString, export_preset, cxx_name = "exportPreset", READ, CONSTANT)]
         #[qproperty(QString, import_title, cxx_name = "importTitle", READ, CONSTANT)]
@@ -355,6 +369,8 @@ pub struct WordsRust {
     text_save: QString,
     text_valid: QString,
     text_invalid: QString,
+    text_danger_title: QString,
+    text_danger_confirm: QString,
     import_preset: QString,
     export_preset: QString,
     import_title: QString,
@@ -490,6 +506,8 @@ impl Default for WordsRust {
             text_save: say(&Message::TextSave),
             text_valid: say(&Message::TextValid),
             text_invalid: say(&Message::TextInvalid),
+            text_danger_title: say(&Message::TextDangerTitle),
+            text_danger_confirm: say(&Message::TextDangerConfirm),
             import_preset: say(&Message::ImportPreset),
             export_preset: say(&Message::ExportPreset),
             import_title: say(&Message::ImportTitle),

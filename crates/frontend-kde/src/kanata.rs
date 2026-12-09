@@ -259,7 +259,8 @@ impl ffi::Kanata {
             | Event::TextOpened(_)
             | Event::TextChecked(_)
             | Event::TextSaved(_)
-            | Event::TextWarned(_) => {}
+            | Event::TextWarned(_)
+            | Event::ConfirmDanger(_) => {}
         }
     }
 }

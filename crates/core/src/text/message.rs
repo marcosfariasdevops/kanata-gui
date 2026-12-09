@@ -173,6 +173,13 @@ pub enum Message {
     LayerTextTitle {
         name: String,
     },
+    TextDangerTitle,
+    TextDangerConfirm,
+    /// The question before a text that uses cmd runs on a kanata of the user's own.
+    TextDangerQuestion {
+        name: String,
+        words: String,
+    },
     /// The button that shows the journal's last lines of a failed unit.
     ShowJournal,
     // The pages and the navigation between them.
@@ -787,6 +794,8 @@ impl Message {
             Self::TextSave,
             Self::TextValid,
             Self::TextInvalid,
+            Self::TextDangerTitle,
+            Self::TextDangerConfirm,
             Self::ImportPreset,
             Self::ExportPreset,
             Self::ImportTitle,
@@ -1145,6 +1154,14 @@ impl Message {
             Self::TextTooBig => tr("@info:status why a text was not opened or saved", "The text is too large for a preset."),
             Self::LayerTextTitle { name } => tr("@title:group the config of the active layer; {name} is its name", "Config of layer {name}")
                 .with("name", name),
+            Self::TextDangerTitle => tr("@title:window the question before a text that runs programs", "Run a text that uses cmd?"),
+            Self::TextDangerConfirm => tr("@action:button run the text that uses cmd", "_Run anyway"),
+            Self::TextDangerQuestion { name, words } => tr(
+                "@info the question before a text runs programs; {name} is the preset, {words} what it uses",
+                "{name} uses {words}, which can run programs as you on the kanata you chose. Run it?",
+            )
+            .with("name", name)
+            .with("words", words),
             Self::NoLayer => tr("@item no layer is active", "—"),
             Self::LayerName { name } => tr("@item the active layer, named by the user's config", "{name}").with("name", name),
             Self::CopyDiagnostics => tr("@action:inmenu copy the diagnostic report to the clipboard", "Copy _diagnostics"),

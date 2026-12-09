@@ -153,6 +153,10 @@ pub(crate) enum Input {
     SaveText(String, String),
     /// Run this text as the active text preset's.
     RunText(String, String),
+    /// The user confirmed the question about a text that uses `cmd`: run the stored preset.
+    SwitchPresetConfirmed(String),
+    /// The same, for this draft of the active text preset.
+    RunTextConfirmed(String, String),
     Apply,
     Discard,
     Keep,
@@ -321,6 +325,8 @@ struct Runner<S, E> {
     /// While a switch of the active preset is on trial: the preset that was active (none when there was none), which a
     /// revert puts back and Keep has nothing to save for.
     switching_from: Option<SwitchFrom>,
+    /// While the draft of a text preset runs on trial: its preset's name and the text, which Keep saves and a revert drops.
+    trial_text: Option<(String, String)>,
     /// While a change is on trial: what `running_preset` and `running_kind` were before it, which a revert puts back.
     before_trial: Option<(Option<String>, Option<Kind>)>,
     /// The kind of that preset, when this session ran it: what wrote active.kbd. None while kanata runs what an earlier
@@ -427,6 +433,7 @@ where
             presets_sent: None,
             running_preset: None,
             switching_from: None,
+            trial_text: None,
             before_trial: None,
             running_kind: None,
             trial_kind: None,
@@ -991,7 +998,9 @@ where
             | Input::OpenText(_)
             | Input::CheckText(..)
             | Input::SaveText(..)
-            | Input::RunText(..)) => self.handle_presets(input),
+            | Input::RunText(..)
+            | Input::SwitchPresetConfirmed(_)
+            | Input::RunTextConfirmed(..)) => self.handle_presets(input),
             Input::LinkEnded(generation) => {
                 // the next poll makes a new one if kanata is up
                 if self.is_current(generation) {

@@ -715,6 +715,33 @@ impl TextChecked {
     }
 }
 
+/// A text that uses what needs a kanata built with `cmd` is about to run on a kanata that may have it (#29): ask first.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DangerAsk {
+    /// The text preset.
+    pub name: String,
+    /// The draft of the active preset to run, or none for the stored preset a switch runs.
+    pub draft: Option<String>,
+    pub dangers: Vec<Danger>,
+}
+
+impl DangerAsk {
+    /// What the question says.
+    #[must_use]
+    pub fn message(&self) -> Message {
+        Message::TextDangerQuestion {
+            name: self.name.clone(),
+            words: self
+                .dangers
+                .iter()
+                .copied()
+                .map(Danger::word)
+                .collect::<Vec<_>>()
+                .join(", "),
+        }
+    }
+}
+
 /// A text preset about to run uses what needs a kanata built with `cmd` (#29): the flag before it runs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TextWarned {
@@ -894,7 +921,10 @@ pub enum Event {
     TextChecked(TextChecked),
     /// The text was saved ([`crate::Session::save_text`], [`crate::Session::run_text`]).
     TextSaved(String),
-    /// A text preset that uses `cmd` is about to run: the flag, before the apply that runs it.
+    /// A text that uses `cmd` is about to run on a kanata that may have it: nothing runs until the user answers with
+    /// [`crate::Session::switch_preset_confirmed`] or [`crate::Session::run_text_confirmed`].
+    ConfirmDanger(DangerAsk),
+    /// A text preset that uses `cmd` is about to run on the bundled kanata, which refuses it: the flag, before the run.
     TextWarned(TextWarned),
     /// The diagnostic report ([`kanata_gui_core::diagnostics`]), asked for by [`crate::Session::diagnostics`]: finished text
     /// the frontend puts on the clipboard.

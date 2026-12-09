@@ -81,9 +81,13 @@ fn changes(app: &mut Frontend, what: &str, wanted: impl Fn(&Changes) -> bool) ->
 }
 
 fn started(app: &mut Frontend) {
+    started_with(app, Settings::default());
+}
+
+fn started_with(app: &mut Frontend, settings: Settings) {
     app.ui.change_settings(Settings {
         layout: Some(LayoutId::Ansi),
-        ..Settings::default()
+        ..settings
     });
     app.ui.start_kanata();
     let ok = app.until("the start", |e| match e {
@@ -303,7 +307,7 @@ fn switching_to_a_text_preset_and_back_restarts_kanata() {
 }
 
 #[test]
-fn the_edited_text_of_the_active_preset_runs_on_trial_and_keep_keeps_it() {
+fn the_draft_runs_on_trial_and_keep_saves_it() {
     let world = World::new(hold);
     let mut app = running_text(&world, TEXT);
 
@@ -311,9 +315,10 @@ fn the_edited_text_of_the_active_preset_runs_on_trial_and_keep_keeps_it() {
     assert!(applied(&mut app), "the run works");
     changes(&mut app, "the countdown", Changes::offers_keep);
     assert_eq!(active_kbd(&world), EDITED);
+    // on trial, the stored text is as it was
     assert_eq!(
         store(&world).load("text").unwrap(),
-        Loaded::Text(EDITED.to_owned())
+        Loaded::Text(TEXT.to_owned())
     );
     let record = revert::read(&world.dirs().state).unwrap().unwrap();
     assert_eq!(record.class, Class::Restart);
@@ -323,10 +328,14 @@ fn the_edited_text_of_the_active_preset_runs_on_trial_and_keep_keeps_it() {
     let l = list(&mut app, "unlocked", |l| !l.locked);
     assert_eq!(l.active(), Some("text"));
     assert_eq!(active_kbd(&world), EDITED);
+    assert_eq!(
+        store(&world).load("text").unwrap(),
+        Loaded::Text(EDITED.to_owned())
+    );
 }
 
 #[test]
-fn reverting_the_edited_text_puts_the_earlier_config_back() {
+fn reverting_the_draft_leaves_the_stored_text_as_it_was() {
     let world = World::new(hold);
     let mut app = running_text(&world, TEXT);
     let before = active_kbd(&world);
@@ -342,6 +351,23 @@ fn reverting_the_edited_text_puts_the_earlier_config_back() {
     });
     assert_eq!(l.active(), Some("text"));
     assert_eq!(active_kbd(&world), before);
+    assert_eq!(
+        store(&world).load("text").unwrap(),
+        Loaded::Text(TEXT.to_owned())
+    );
+
+    // switching away and back runs the old text
+    app.ui.switch_preset("work");
+    assert!(applied(&mut app));
+    changes(&mut app, "the countdown", Changes::offers_keep);
+    app.ui.keep_changes();
+    assert_eq!(answered(&mut app), Answered::Kept);
+    list(&mut app, "work active", |l| {
+        l.active() == Some("work") && !l.locked
+    });
+    app.ui.switch_preset("text");
+    assert!(applied(&mut app));
+    assert_eq!(active_kbd(&world), TEXT);
 }
 
 #[test]
@@ -434,4 +460,104 @@ fn an_app_preset_has_no_layer_text() {
             .iter()
             .any(|e| matches!(e, Event::LayerText(_)))
     );
+}
+
+#[test]
+fn a_text_larger_than_a_preset_can_be_is_not_read_or_switched_to() {
+    let world = World::new(hold);
+    let big = "a".repeat(text_preset::MAX_BYTES + 1);
+    // a file the app did not write
+    let presets = store(&world);
+    drop(presets);
+    fs::write(world.dirs().config.join("presets").join("big.kbd"), &big).unwrap();
+    let mut app = running_default(&world, TEXT);
+
+    let l = list(&mut app, "the list", |l| l.get("big").is_some());
+    assert!(matches!(
+        l.get("big").unwrap().status,
+        kanata_gui_core::store::Status::Invalid(_)
+    ));
+    app.ui.switch_preset("big");
+    assert!(matches!(refused(&mut app), PresetRefusal::Unusable(_)));
+    app.ui.open_text("big");
+    assert!(matches!(refused(&mut app), PresetRefusal::Unusable(_)));
+    assert!(!app.ui.seen().iter().any(|e| matches!(e, Event::Applied(_))));
+}
+
+/// A kanata of the user's own, chosen in the settings (a stand-in program the fake search finds).
+fn own_kanata(world: &World) -> Settings {
+    let path = std::path::PathBuf::from("/usr/bin/true");
+    world.kanata.set_chosen(Some(Located::Found {
+        path: path.clone(),
+        version: "1.12.0".parse().unwrap(),
+        tcp_server: true,
+        bundled_problem: None,
+    }));
+    Settings {
+        kanata: Some(path),
+        ..Settings::default()
+    }
+}
+
+fn asked(app: &mut Frontend) -> kanata_gui_session::DangerAsk {
+    app.until("the question", |e| match e {
+        Event::ConfirmDanger(ask) => Some(ask.clone()),
+        _ => None,
+    })
+}
+
+const DANGER: &str = "(defcfg danger-enable-cmd yes)\n(defsrc a)\n(deflayer base (cmd true))\n";
+
+#[test]
+fn a_switch_to_a_cmd_text_on_a_kanata_of_the_users_own_waits_for_the_answer() {
+    let world = World::new(hold);
+    let settings = own_kanata(&world);
+    let s = store(&world);
+    s.save("default", &Preset::new(LayoutId::Ansi)).unwrap();
+    s.save_text("text", DANGER).unwrap();
+    let mut app = Frontend::start(&world);
+    changes(&mut app, "an editable preset", |c| c.editable);
+    started_with(&mut app, settings);
+    let before = active_kbd(&world);
+
+    app.ui.switch_preset("text");
+    let ask = asked(&mut app);
+    assert_eq!(ask.name, "text");
+    assert_eq!(ask.draft, None);
+    assert_eq!(ask.dangers, [Danger::EnableCmd, Danger::Cmd]);
+    // nothing runs until the user says so
+    assert_eq!(active_kbd(&world), before);
+    assert!(!app.ui.seen().iter().any(|e| matches!(e, Event::Applied(_))));
+
+    app.ui.switch_preset_confirmed("text");
+    assert!(applied(&mut app), "the confirmed switch runs");
+    assert_eq!(active_kbd(&world), DANGER);
+}
+
+#[test]
+fn a_cmd_draft_on_a_kanata_of_the_users_own_waits_for_the_answer() {
+    let world = World::new(hold);
+    let settings = own_kanata(&world);
+    let s = store(&world);
+    s.save_text("text", TEXT).unwrap();
+    s.save("work", &Preset::new(LayoutId::Ansi)).unwrap();
+    fs::create_dir_all(world.dirs().state).unwrap();
+    fs::write(
+        world.dirs().state.join("state.toml"),
+        "version = 1\nactive_preset = \"text\"\n",
+    )
+    .unwrap();
+    let mut app = Frontend::start(&world);
+    started_with(&mut app, settings);
+    let before = active_kbd(&world);
+
+    app.ui.run_text("text", DANGER);
+    let ask = asked(&mut app);
+    assert_eq!(ask.draft.as_deref(), Some(DANGER));
+    assert_eq!(active_kbd(&world), before);
+    assert!(!app.ui.seen().iter().any(|e| matches!(e, Event::Applied(_))));
+
+    app.ui.run_text_confirmed("text", DANGER);
+    assert!(applied(&mut app));
+    assert_eq!(active_kbd(&world), DANGER);
 }

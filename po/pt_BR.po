@@ -792,6 +792,28 @@ msgid "Config of layer {name}"
 msgstr "Configuração da camada {name}"
 
 #: crates/core/src/text/message.rs
+msgctxt "@title:window the question before a text that runs programs"
+msgid "Run a text that uses cmd?"
+msgstr "Executar um texto que usa cmd?"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button run the text that uses cmd"
+msgid "_Run anyway"
+msgstr "_Executar assim mesmo"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info the question before a text runs programs; {name} is the preset, "
+"{words} what it uses"
+msgid ""
+"{name} uses {words}, which can run programs as you on the kanata you chose. "
+"Run it?"
+msgstr ""
+"{name} usa {words}, o que pode executar programas como você no kanata que "
+"você escolheu. Executar?"
+
+#: crates/core/src/text/message.rs
 msgctxt "@item no layer is active"
 msgid "—"
 msgstr "—"

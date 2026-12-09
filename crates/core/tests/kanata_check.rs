@@ -258,6 +258,28 @@ fn a_broken_file_fails_with_diagnostics() {
     ));
 }
 
+/// The bundled kanata is built without `cmd` (ADR 0021): its `--check` refuses a text that uses it, with or without
+/// `danger-enable-cmd`, so such a text never runs on it, whatever the scan of the text says.
+#[test]
+fn the_kanata_without_cmd_refuses_a_text_that_uses_it() {
+    let dir = Scratch::new("cmd");
+    for (name, text) in [
+        ("plain.kbd", "(defsrc a)\n(deflayer base (cmd true))\n"),
+        (
+            "enabled.kbd",
+            "(defcfg danger-enable-cmd yes)\n(defsrc a)\n(deflayer base (cmd true))\n",
+        ),
+    ] {
+        assert!(!kanata_gui_core::text_preset::dangers(text).is_empty());
+        match check_file(kanata(), &dir.write(name, text)).unwrap() {
+            CheckOutcome::Invalid { diagnostics } => {
+                assert!(diagnostics.contains("cmd is not enabled"), "{diagnostics}");
+            }
+            other @ CheckOutcome::Valid { .. } => panic!("{name}: {other:?}"),
+        }
+    }
+}
+
 /// A preset with the layers base and nav on ISO. J (36) is a tap-hold that taps A (30) and holds nav; nav makes K (37) an
 /// X (45).
 fn tap_hold_on_j(variant: TapHoldVariant, hold: Hold) -> Preset {

@@ -23,6 +23,9 @@ Kirigami.ScrollablePage {
                 clashDialog.subtitle = text;
                 clashDialog.open();
                 clashField.forceActiveFocus();
+            } else if (textDialog.visible) {
+                // the editor is open: the refusal shows there, where the user is looking
+                textDialog.refusal = text;
             } else {
                 page.tell(text);
             }
@@ -51,6 +54,7 @@ Kirigami.ScrollablePage {
             textDialog.title = title;
             textDialog.active = active;
             textDialog.answered = false;
+            textDialog.refusal = "";
             textArea.text = text;
             textDialog.open();
             textArea.forceActiveFocus();
@@ -63,9 +67,18 @@ Kirigami.ScrollablePage {
             textDialog.diagnostics = diagnostics;
             textDialog.danger = danger;
             textDialog.answered = true;
+            textDialog.refusal = "";
             if (!textDialog.visible) {
                 textDialog.open();
             }
+        }
+        // a text that uses cmd is about to run on a kanata that may have it: nothing runs until the user says so
+        onConfirmDanger: (name, draft, isDraft, text) => {
+            dangerDialog.name = name;
+            dangerDialog.draft = draft;
+            dangerDialog.isDraft = isDraft;
+            dangerDialog.subtitle = text;
+            dangerDialog.open();
         }
         onTextSaved: text => page.tell(text)
         onTextWarned: text => page.tell(text)
@@ -425,6 +438,8 @@ Kirigami.ScrollablePage {
         property string summary: ""
         property string diagnostics: ""
         property string danger: ""
+        // why the session refused the last order of the editor, which stays until the text changes
+        property string refusal: ""
 
         objectName: "textEditorDialog"
         padding: Kirigami.Units.largeSpacing
@@ -460,6 +475,14 @@ Kirigami.ScrollablePage {
             spacing: Kirigami.Units.smallSpacing
 
             Kirigami.InlineMessage {
+                objectName: "textRefusal"
+                Layout.fillWidth: true
+                visible: textDialog.refusal !== ""
+                type: Kirigami.MessageType.Error
+                text: textDialog.refusal
+            }
+
+            Kirigami.InlineMessage {
                 Layout.fillWidth: true
                 visible: textDialog.answered && textDialog.danger !== ""
                 type: Kirigami.MessageType.Warning
@@ -480,7 +503,10 @@ Kirigami.ScrollablePage {
                     textFormat: TextEdit.PlainText
                     selectByMouse: true
                     // the answer is about the text as it was
-                    onTextChanged: textDialog.answered = false
+                    onTextChanged: {
+                        textDialog.answered = false;
+                        textDialog.refusal = "";
+                    }
                 }
             }
 
@@ -502,6 +528,31 @@ Kirigami.ScrollablePage {
                 font: Kirigami.Theme.fixedWidthFont
             }
         }
+    }
+
+    // the session asks before a text that uses cmd runs on a kanata of the user's own
+    KirigamiDialogs.PromptDialog {
+        id: dangerDialog
+
+        // the preset, and the draft to run (the stored text runs when it is not a draft)
+        property string name: ""
+        property string draft: ""
+        property bool isDraft: false
+
+        objectName: "dangerDialog"
+        title: Words.textDangerTitle
+        standardButtons: KirigamiDialogs.PromptDialog.Cancel
+        customFooterActions: [
+            Kirigami.Action {
+                objectName: "dangerConfirmed"
+                text: Words.textDangerConfirm
+                icon.name: "dialog-warning"
+                onTriggered: {
+                    dangerDialog.close();
+                    page.presets.confirmDangerRun(dangerDialog.name, dangerDialog.draft, dangerDialog.isDraft);
+                }
+            }
+        ]
     }
 
     // the session asks before the changes of the shown preset go

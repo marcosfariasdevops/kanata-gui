@@ -16,10 +16,11 @@ use kanata_gui_core::text_preset;
 
 use super::{Input, Runner, SwitchFrom};
 use crate::state::{
-    Event, ImportClash, SelectNote, StartError, TextChecked, TextOpened, TextWarned, Verdict,
+    DangerAsk, Event, ImportClash, SelectNote, StartError, TextChecked, TextOpened, TextWarned,
+    Verdict,
 };
 
-/// The file a text is staged as for `kanata --check`, beside active.kbd.
+/// The name of the file the draft is copied to for `kanata --check`, in the state directory beside active.kbd.
 const CHECK_FILE: &str = "check.kbd";
 
 impl<S, E> Runner<S, E>
@@ -35,14 +36,16 @@ where
             Input::DuplicatePreset(name) => self.duplicate(&name),
             Input::RenamePreset(from, to) => self.rename(&from, to),
             Input::DeletePreset(name) => self.delete(&name),
-            Input::SwitchPreset(name) => self.switch(name),
+            Input::SwitchPreset(name) => self.switch(name, false),
+            Input::SwitchPresetConfirmed(name) => self.switch(name, true),
             Input::ImportPreset(path, name) => self.import(&path, name.as_deref()),
             Input::ExportPreset(name, path) => self.export(&name, &path),
             Input::CreateTextPreset => self.create_text(),
             Input::OpenText(name) => self.open_text(&name),
             Input::CheckText(name, text) => self.check_text(name, &text),
             Input::SaveText(name, text) => self.save_text(name, &text),
-            Input::RunText(name, text) => self.run_text(name, text),
+            Input::RunText(name, text) => self.run_text(name, text, false),
+            Input::RunTextConfirmed(name, text) => self.run_text(name, text, true),
             _ => Ok(()),
         };
         if let Err(refusal) = result {
@@ -134,7 +137,7 @@ where
     /// Runs `name` in place of the active preset, on trial. Not while the shown preset has changes that are not
     /// applied, which a switch would lose without the question selecting asks. With no active preset (a first run, or
     /// an active.kbd the app did not write) the switch runs all the same.
-    fn switch(&mut self, name: String) -> Result<(), Refusal> {
+    fn switch(&mut self, name: String, confirmed: bool) -> Result<(), Refusal> {
         let list = self.list();
         list.may_switch(&name)?;
         let previous = list.active().map(str::to_owned);
@@ -149,8 +152,10 @@ where
         let loaded = store
             .load(&name)
             .map_err(|e| Refusal::Store(e.to_string()))?;
-        if let Loaded::Text(text) = &loaded {
-            self.warn_dangers(&name, text);
+        if let Loaded::Text(text) = &loaded
+            && !self.cmd_is_confirmed(&name, None, text, confirmed)
+        {
+            return Ok(());
         }
         log::info(&format!("switching from the preset {previous:?} to {name}"));
         self.switching_from = Some(SwitchFrom(previous.clone()));
@@ -240,10 +245,10 @@ where
         Ok(())
     }
 
-    /// Runs `text` as the active text preset `name`, on trial. kanata checks it first: a text it refuses is reported and
-    /// nothing is saved or run. Else it is saved (a revert puts the earlier config back, not the earlier text) and run
-    /// by a restart, as a switch to a text preset is.
-    fn run_text(&mut self, name: String, text: String) -> Result<(), Refusal> {
+    /// Runs the draft `text` as the active text preset `name`, on trial. kanata checks it first: a text it refuses is
+    /// reported and nothing runs. Else it runs by a restart, as a switch to a text preset does; Keep saves the draft, and
+    /// a revert leaves the stored text as it was.
+    fn run_text(&mut self, name: String, text: String, confirmed: bool) -> Result<(), Refusal> {
         if self.state.busy || self.changes.busy {
             return Err(Refusal::Locked);
         }
@@ -260,24 +265,56 @@ where
             }));
             return Ok(());
         }
-        self.on_store(|store, list| presets::save_text(store, list, &name, &text))?;
-        (self.emit)(Event::TextSaved(name.clone()));
-        self.warn_dangers(&name, &text);
-        log::info(&format!("running the edited text of the preset {name}"));
+        if !self.cmd_is_confirmed(&name, Some(&text), &text, confirmed) {
+            return Ok(());
+        }
+        log::info(&format!("running the draft text of the preset {name}"));
+        // Keep saves the draft; a revert leaves the stored text as it was
+        self.trial_text = Some((name.clone(), text.clone()));
         self.switching_from = Some(SwitchFrom(Some(name.clone())));
         self.start_apply(name.clone(), Loaded::Text(text), Some(name));
         Ok(())
     }
 
-    /// Flags a text that uses what needs a kanata built with `cmd`, before it runs.
-    fn warn_dangers(&self, name: &str, text: &str) {
+    /// Whether kanata is one of the user's own: the settings name a program, or the bundled one was passed over for
+    /// another. The bundled kanata is built without `cmd`; another may have it.
+    fn own_kanata(&self) -> bool {
+        let chosen = self.settings.value().kanata.clone();
+        match (self.parts.kanata)(chosen.as_deref()) {
+            Located::Found {
+                bundled_problem, ..
+            } => chosen.is_some() || bundled_problem.is_some(),
+            _ => false,
+        }
+    }
+
+    /// Whether `text`, which `name` runs, may go on: it uses nothing that needs `cmd`; or kanata is the bundled one, which
+    /// refuses it, and the flag is sent; or the user confirmed. Else the question is sent (`draft` is the draft the run
+    /// would use, none for a stored preset) and the run waits for the answer.
+    fn cmd_is_confirmed(
+        &self,
+        name: &str,
+        draft: Option<&str>,
+        text: &str,
+        confirmed: bool,
+    ) -> bool {
         let dangers = text_preset::dangers(text);
-        if !dangers.is_empty() {
-            (self.emit)(Event::TextWarned(TextWarned {
+        if dangers.is_empty() || confirmed {
+            return true;
+        }
+        if self.own_kanata() {
+            (self.emit)(Event::ConfirmDanger(DangerAsk {
                 name: name.to_owned(),
+                draft: draft.map(str::to_owned),
                 dangers,
             }));
+            return false;
         }
+        (self.emit)(Event::TextWarned(TextWarned {
+            name: name.to_owned(),
+            dangers,
+        }));
+        true
     }
 
     fn duplicate(&mut self, source: &str) -> Result<(), Refusal> {

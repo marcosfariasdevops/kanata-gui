@@ -114,6 +114,17 @@ mod ffi {
             danger: &QString,
         );
 
+        /// A text that uses `cmd` is about to run on a kanata that may have it: ask first, with `text` as the question. `draft`
+        /// is the draft to run when `is_draft`, else the stored preset `name` is the one to run.
+        #[qsignal]
+        fn confirm_danger(
+            self: Pin<&mut PresetsModel>,
+            name: &QString,
+            draft: &QString,
+            is_draft: bool,
+            text: &QString,
+        );
+
         /// A text was saved; `text` says so.
         #[qsignal]
         fn text_saved(self: Pin<&mut PresetsModel>, text: &QString);
@@ -141,6 +152,15 @@ mod ffi {
         /// Run `text` as the text of the active preset `name`, on trial.
         #[qinvokable]
         fn run_text(self: Pin<&mut PresetsModel>, name: &QString, text: &QString);
+
+        /// The user confirmed the question of `confirm_danger`: run the draft (when `is_draft`) or the stored preset `name`.
+        #[qinvokable]
+        fn confirm_danger_run(
+            self: Pin<&mut PresetsModel>,
+            name: &QString,
+            draft: &QString,
+            is_draft: bool,
+        );
 
         /// Show the preset `name`.
         #[qinvokable]
@@ -264,6 +284,17 @@ impl ffi::PresetsModel {
     fn run_text(self: Pin<&mut Self>, name: &QString, text: &QString) {
         let (name, text) = (name.to_string(), text.to_string());
         hub::with(|session| session.run_text(name, text));
+    }
+
+    fn confirm_danger_run(self: Pin<&mut Self>, name: &QString, draft: &QString, is_draft: bool) {
+        let (name, draft) = (name.to_string(), draft.to_string());
+        hub::with(move |session| {
+            if is_draft {
+                session.run_text_confirmed(name, draft);
+            } else {
+                session.switch_preset_confirmed(name);
+            }
+        });
     }
 
     fn duplicate(self: Pin<&mut Self>, name: &QString) {
@@ -417,6 +448,12 @@ impl ffi::PresetsModel {
                     &danger,
                 );
             }
+            Event::ConfirmDanger(ask) => self.confirm_danger(
+                &QString::from(ask.name.as_str()),
+                &QString::from(ask.draft.as_deref().unwrap_or_default()),
+                ask.draft.is_some(),
+                &words(&ask.message()),
+            ),
             Event::TextSaved(name) => self.text_saved(&words(&Message::TextSaved { name })),
             Event::TextWarned(warned) => {
                 if let Some(message) = warned.message() {
@@ -444,6 +481,7 @@ impl cxx_qt::Initialize for ffi::PresetsModel {
                     | Event::TextChecked(_)
                     | Event::TextSaved(_)
                     | Event::TextWarned(_)
+                    | Event::ConfirmDanger(_)
             ) {
                 return true;
             }

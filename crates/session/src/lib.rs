@@ -57,9 +57,9 @@ pub use layout::{
 };
 pub use parts::{Connect, Dirs, Parts, version};
 pub use state::{
-    Access, Answered, ApplyError, Changes, Checks, Data, Event, ImportClash, KanataState,
-    KanataWords, LayerText, Link, Notice, Offer, Order, QuitNote, Refused, SelectNote, Severity,
-    StartError, StopError, TextChecked, TextOpened, TextWarned, Undone, Unit, Verdict,
+    Access, Answered, ApplyError, Changes, Checks, DangerAsk, Data, Event, ImportClash,
+    KanataState, KanataWords, LayerText, Link, Notice, Offer, Order, QuitNote, Refused, SelectNote,
+    Severity, StartError, StopError, TextChecked, TextOpened, TextWarned, Undone, Unit, Verdict,
     danger_message,
 };
 use thread::Input;
@@ -302,7 +302,8 @@ impl Session {
     /// [`Session::revert_changes`]. The active preset moves when the preset runs, and goes back on a revert. Ends with
     /// [`Event::Applied`], the countdown in [`Event::Changes`] and [`Event::Presets`]. Refused with
     /// [`Event::PresetRefused`] while a change is on trial, when the shown preset has changes that are not applied
-    /// ([`PresetRefusal::Unapplied`]) and for a preset the app cannot read; the active preset is a no-op.
+    /// ([`PresetRefusal::Unapplied`]) and for a preset the app cannot read; the active preset is a no-op. A text preset that uses `cmd` is asked about first when kanata is the user's own
+    /// ([`Event::ConfirmDanger`], answered by [`Session::switch_preset_confirmed`]).
     pub fn switch_preset(&self, name: String) {
         self.send(Input::SwitchPreset(name));
     }
@@ -375,15 +376,26 @@ impl Session {
         self.send(Input::SaveText(name, text));
     }
 
-    /// Run `text` as the text of the active text preset `name`: kanata checks it first, and one it refuses ends with
-    /// [`Event::TextChecked`] with nothing saved or run. Otherwise it is saved and run by a restart, on trial behind the
-    /// revert countdown like a switch ([`Session::switch_preset`]): answer with [`Session::keep_changes`] or
-    /// [`Session::revert_changes`]. A revert puts the earlier config back, and the saved text stays. A text that uses
-    /// `cmd` is flagged by [`Event::TextWarned`] before it runs, as a switch to one is. Ends with [`Event::TextSaved`],
-    /// [`Event::Applied`] and the countdown in [`Event::Changes`]; refused as [`Session::switch_preset`] is, and for a preset
-    /// that is not the active one.
+    /// Run the draft `text` as the text of the active text preset `name`: kanata checks it first, and one it refuses ends with
+    /// [`Event::TextChecked`] with nothing run. Otherwise it runs by a restart, on trial behind the revert countdown like a
+    /// switch ([`Session::switch_preset`]): answer with [`Session::keep_changes`], which saves the draft as the preset's
+    /// text, or [`Session::revert_changes`], which leaves the stored text as it was. A text that uses `cmd` is flagged by
+    /// [`Event::TextWarned`] on the bundled kanata, which refuses it, and asked about by [`Event::ConfirmDanger`] on a
+    /// kanata of the user's own, which may run it; nothing runs until [`Session::run_text_confirmed`]. Ends with
+    /// [`Event::Applied`] and the countdown in [`Event::Changes`]; refused as [`Session::switch_preset`] is, and for a
+    /// preset that is not the active one.
     pub fn run_text(&self, name: String, text: String) {
         self.send(Input::RunText(name, text));
+    }
+
+    /// The user confirmed [`Event::ConfirmDanger`] for a switch: run the preset `name`.
+    pub fn switch_preset_confirmed(&self, name: String) {
+        self.send(Input::SwitchPresetConfirmed(name));
+    }
+
+    /// The user confirmed [`Event::ConfirmDanger`] for a run: run `text` as the active text preset `name`.
+    pub fn run_text_confirmed(&self, name: String, text: String) {
+        self.send(Input::RunTextConfirmed(name, text));
     }
 
     /// The user closed the window.
