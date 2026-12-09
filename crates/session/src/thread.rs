@@ -402,6 +402,8 @@ struct Runner<S, E> {
     tray_sent: Option<kanata_gui_core::tray::State>,
 }
 
+// why: the runner's fields are set one per line, and each new field of the session is one more
+#[expect(clippy::too_many_lines, reason = "one line per field of the runner")]
 pub(crate) fn spawn<S, E>(
     parts: Parts<S>,
     input: Sender<Input>,
