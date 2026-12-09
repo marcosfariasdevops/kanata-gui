@@ -10,6 +10,11 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
+# why: a release and a dry run write the same directories of the runner's cache volume (the packages, the SBOMs), so one runs at a time
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 env:
   # why: the tag a push builds; a dry run has none, and scripts/release/version.sh takes the newest tag or 0.0.0
   CI_COMMIT_TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
@@ -343,7 +348,8 @@ jobs:
         run: sh scripts/package/try.sh "$PACKAGE_DIR" "$FRONTEND"
 
   # why: the dry run's end: what the upload and checksums jobs would publish, made from the same files and listed, with SHA256SUMS
-  # signed when RELEASE_SIGNING_KEY holds a minisign key and unsigned (said so) without it. Nothing leaves the runner
+  # signed and verified. Nothing leaves the runner. A dispatch runs the dispatched branch's scripts, so the release key reaches only a
+  # dry run of master (reviewed code); any other, or master while RELEASE_SIGNING_KEY is unset, signs with a key made for the run
   dry-run:
     if: ${{ github.event_name == 'workflow_dispatch' }}
     needs: [try, sbom, reproduce]
@@ -371,7 +377,7 @@ jobs:
       - name: assets
         env:
           PACKAGES: /ci-cache/package/${{ github.event.repository.name }}
-          MINISIGN_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          MINISIGN_KEY: ${{ github.ref == 'refs/heads/master' && secrets.RELEASE_SIGNING_KEY || '' }}
         run: |
           # why: the target list and the file list are words, one each, split on purpose
           # shellcheck disable=SC2086
@@ -380,7 +386,17 @@ jobs:
           dir=$(mktemp -d)
           # shellcheck disable=SC2086
           cp $files "$dir"
-          sh scripts/release/checksums.sh "$dir" "$PWD/packaging/release/minisign.pub"
+          pub=$PWD/packaging/release/minisign.pub
+          if [ -z "$MINISIGN_KEY" ]; then
+            echo "no release key for this dry run (only a dry run of master gets RELEASE_SIGNING_KEY): signing with a key made for the run"
+            keys=$(mktemp -d)
+            minisign -G -W -p "$keys/minisign.pub" -s "$keys/minisign.key" >/dev/null
+            MINISIGN_KEY=$(cat "$keys/minisign.key")
+            export MINISIGN_KEY
+            pub=$keys/minisign.pub
+          fi
+          sh scripts/release/checksums.sh "$dir" "$pub"
+          minisign -Vm "$dir/SHA256SUMS" -x "$dir/SHA256SUMS.sig" -p "$dir/minisign.pub"
           echo "dry run, nothing published; a v* tag would publish:"
           ls -l "$dir"
           cat "$dir/SHA256SUMS"

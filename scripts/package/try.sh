@@ -100,7 +100,7 @@ echo "$got"
 # nothing on PATH, must be the bundled one
 version=$(cd / && runuser -u tester -- env HOME=/home/tester "$PACKAGE" --version)
 echo "$version"
-printf '%s\n' "$version" | head -n 1 | grep -q "^$PACKAGE " || { echo "$PACKAGE --version does not name $PACKAGE" >&2; exit 1; }
+case $version in "$PACKAGE "*) ;; *) echo "$PACKAGE --version does not name $PACKAGE" >&2; exit 1 ;; esac
 printf '%s\n' "$version" | grep -qxF "$want $kanata" || { echo "$PACKAGE --version does not locate the bundled $kanata" >&2; exit 1; }
 log=$(mktemp)
 code=0
