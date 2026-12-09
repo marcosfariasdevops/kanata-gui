@@ -564,8 +564,7 @@ impl ffi::KeyEditor {
             .rust()
             .view
             .as_ref()
-            .map(|view| panel.steps(view))
-            .unwrap_or_default();
+            .map_or_else(Vec::new, |view| panel.steps(view));
         self.as_mut()
             .set_macro_kind(panel.choice.kind == Kind::Macro);
         self.as_mut()
