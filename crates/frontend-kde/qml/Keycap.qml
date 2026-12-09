@@ -67,7 +67,10 @@ Item {
     Keys.onEnterPressed: key.activated()
     Keys.onSpacePressed: key.activated()
     Keys.onMenuPressed: key.activated()
-    Accessible.onPressAction: key.activated()
+    Accessible.onPressAction: {
+        key.forceActiveFocus(Qt.OtherFocusReason);
+        key.activated();
+    }
 
     TapHandler {
         onTapped: {

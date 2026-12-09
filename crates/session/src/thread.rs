@@ -256,6 +256,8 @@ struct Runner<S, E> {
     /// The changes as they are now, and as they were sent last.
     changes: Changes,
     changes_sent: Option<Changes>,
+    /// When a record whose timer was lost was last reverted here.
+    orphan_tried: Option<Instant>,
     /// What to do once the start or stop under way ends.
     after_job: AfterJob,
 }
@@ -330,6 +332,7 @@ where
             edits: None,
             changes: Changes::default(),
             changes_sent: None,
+            orphan_tried: None,
             after_job: AfterJob::Nothing,
             notice: None,
             found: None,
@@ -562,7 +565,13 @@ where
             let name = store.resolve_active(wanted.as_deref()).ok()??;
             store.load(&name).ok().map(|loaded| (name, loaded))
         });
-        // changes to the same preset are kept: a start or a revert does not drop what the user did
+        // a change on trial keeps its edits, which Keep saves; changes to the same preset are kept too: a start or a
+        // revert does not drop what the user did
+        if self.changes.busy || self.changes.revert_in.is_some() {
+            self.preset = read.map(|(_, loaded)| loaded);
+            self.keyboard_stale = true;
+            return;
+        }
         self.edits = match &read {
             Some((name, Loaded::App(preset))) => match self.edits.take() {
                 Some(edits) if edits.name() == name && edits.is_dirty() => Some(edits),
@@ -978,7 +987,8 @@ where
 
     /// Starts kanata on its own thread: the activation waits on systemd and on kanata.
     fn start(&mut self) {
-        if self.state.busy {
+        // a start runs the stored preset, which would drop a change on trial that Keep then saves
+        if self.state.busy || self.changes.busy || self.changes.revert_in.is_some() {
             return;
         }
         self.state.busy = true;

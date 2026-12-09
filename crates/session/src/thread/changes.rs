@@ -7,6 +7,7 @@
 
 use std::sync::Arc;
 use std::thread;
+use std::time::{Duration, Instant};
 
 use kanata_gui_core::activate::Setup;
 use kanata_gui_core::apply::{self, Countdown};
@@ -20,6 +21,9 @@ use kanata_gui_core::store::Store;
 use kanata_gui_core::text::Message;
 
 use super::{Answer, BoxedLink, Input, Runner};
+
+/// How long before a record whose timer was lost, and whose revert here failed, is reverted again.
+const ORPHAN_RETRY: Duration = Duration::from_secs(60);
 use crate::state::{Answered, ApplyError, Event, Link};
 
 impl<S, E> Runner<S, E>
@@ -186,7 +190,7 @@ where
             let answered = match revert::keep(&state_dir, &*systemd) {
                 Ok(Kept::Kept) => match Store::open(&config).and_then(|s| s.save(&name, &preset)) {
                     Ok(()) => Answered::Kept,
-                    Err(e) => Answered::Failed(Message::KeepFailed {
+                    Err(e) => Answered::KeptUnsaved(Message::KeepFailed {
                         detail: e.to_string(),
                     }),
                 },
@@ -258,7 +262,10 @@ where
         if held {
             self.state.busy = false;
         }
-        if matches!(answered, Answered::Kept | Answered::Reverted) {
+        if matches!(
+            answered,
+            Answered::Kept | Answered::KeptUnsaved(_) | Answered::Reverted
+        ) {
             // this answer is the one told, not a revert the countdown would find
             self.changes.revert_in = None;
         }
@@ -270,6 +277,10 @@ where
             }
             Answered::Failed(message) => log::error(&format!(
                 "keep or revert failed: {}",
+                kanata_gui_core::text::english(message)
+            )),
+            Answered::KeptUnsaved(message) => log::error(&format!(
+                "kept, but the preset was not saved: {}",
                 kanata_gui_core::text::english(message)
             )),
             Answered::Reverted | Answered::Reverting => {}
@@ -309,8 +320,13 @@ where
                     Some(seconds.saturating_add(u32::from(left.subsec_nanos() > 0)));
             }
             Ok(None) => {
-                self.changes.revert_in = None;
-                if revert::orphaned(&state_dir, &*self.parts.systemd).unwrap_or(false) {
+                // the timer fired and its revert runs, or it was lost: the change is still on trial until the record goes
+                self.changes.revert_in = Some(0);
+                let retry = self
+                    .orphan_tried
+                    .is_none_or(|at| at.elapsed() >= ORPHAN_RETRY);
+                if retry && revert::orphaned(&state_dir, &*self.parts.systemd).unwrap_or(false) {
+                    self.orphan_tried = Some(Instant::now());
                     log::info("a revert record has no timer: reverting it");
                     self.revert_now();
                 }

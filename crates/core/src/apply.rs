@@ -1,9 +1,10 @@
 //! Applying an edited preset with a revert countdown (#21, #65; [ADR 0012](../../../docs/adr/0012-revert-outlives-the-app.md)).
 //!
 //! [`apply`] generates the preset's config, writes it as a candidate next to active.kbd and runs `kanata --check` on
-//! it. Only when the check passes does it take the revert lock, write the revert record with what active.kbd and the
-//! unit file held, rename the candidate over active.kbd and make the revert timer, then let go of the lock: a session
-//! that starts meanwhile never takes the record for one whose timer was lost. When the timer cannot be made, the
+//! it, holding the revert lock from the look for a pending record on. When the check passes it writes the revert record
+//! with what active.kbd and the unit file held, renames the candidate over active.kbd, makes the revert timer and only
+//! then lets go of the lock: a second apply never records an unconfirmed config as the previous one, and a session that
+//! starts meanwhile never takes the record for one whose timer was lost. When the timer cannot be made, the
 //! previous text goes back, the record is removed and kanata is not touched. Then the unit is started or restarted and
 //! the call waits for kanata's layer, as a start does ([`crate::activate`]); a unit that fails, or a kanata that does
 //! not answer, is reverted at once.
@@ -130,6 +131,9 @@ pub fn apply<S: Systemd, T: Systemd, L: KanataLink>(
     uinput: &UinputAccess,
 ) -> Result<(Activated, L), Error> {
     let state_dir = &setup.state_dir;
+    // held from the look at the record until the timer exists (revert::Lock): a second apply or a session that starts
+    // meanwhile sees either no record or one with its timer
+    let lock = revert::lock(state_dir)?;
     if revert::read(state_dir)?.is_some() {
         return Err(Error::Pending);
     }
@@ -163,20 +167,17 @@ pub fn apply<S: Systemd, T: Systemd, L: KanataLink>(
             path: unit_path,
         }),
     };
-    {
-        // held from the record until the timer exists (revert::Lock)
-        let _lock = revert::lock(state_dir)?;
-        revert::write(state_dir, &record)?;
-        if let Err(e) = staged.commit() {
-            undo(state_dir, &record);
-            return Err(activate::Error::Io(e).into());
-        }
-        let length = Class::Restart.timer_length(countdown.length);
-        if let Err(e) = revert::schedule(systemd, &countdown.ctl, state_dir, length) {
-            undo(state_dir, &record);
-            return Err(e.into());
-        }
+    revert::write(state_dir, &record)?;
+    if let Err(e) = staged.commit() {
+        undo(state_dir, &record);
+        return Err(activate::Error::Io(e).into());
     }
+    let length = Class::Restart.timer_length(countdown.length);
+    if let Err(e) = revert::schedule(systemd, &countdown.ctl, state_dir, length) {
+        undo(state_dir, &record);
+        return Err(e.into());
+    }
+    drop(lock);
     let spec = UnitSpec {
         binary: setup.kanata.clone(),
         config: target,

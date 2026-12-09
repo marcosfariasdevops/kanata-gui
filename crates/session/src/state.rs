@@ -623,6 +623,8 @@ pub enum Answered {
     Kept,
     /// The change was reverted: by Revert, by the countdown, or because its timer was lost.
     Reverted,
+    /// Keep: the change stays, but the preset could not be saved with it; the changes stay unapplied in the preset.
+    KeptUnsaved(Message),
     /// Keep came while a revert ran.
     Reverting,
     /// Keep or Revert failed; the record stays, so the timer or the next session reverts.
@@ -637,7 +639,7 @@ impl Answered {
             Self::Kept => None,
             Self::Reverted => Some(Message::ChangesReverted),
             Self::Reverting => Some(Message::ChangesReverting),
-            Self::Failed(message) => Some(message.clone()),
+            Self::Failed(message) | Self::KeptUnsaved(message) => Some(message.clone()),
         }
     }
 }
