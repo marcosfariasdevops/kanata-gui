@@ -21,7 +21,7 @@ env:
   # why: the docker runner's host is shared; a build takes four cores (as the light runner's jobs do)
   CARGO_BUILD_JOBS: '4'
   # why: the <target>-<arch>-<frontend> directories a release publishes, one per entry of the build matrix below
-  RELEASE_TARGETS: fedora-45-x86_64-kde
+  RELEASE_TARGETS: fedora-45-x86_64-kde debian-13-x86_64-kde ubuntu-26.04-x86_64-kde
 
 jobs:
   # why: the tag is on master, but nothing has run the gate on that commit as a whole (see ci.yml); a failing check stops the release.
@@ -174,9 +174,11 @@ jobs:
       matrix:
         # why: a job container is the target distro itself; keep these images in step with scripts/package/image.sh. One entry per
         # target, architecture and frontend, the same in the build, reproduce and try jobs, and its name in RELEASE_TARGETS above:
-        # debian-13 and ubuntu-26.04 (#72) and arch (#73) join here once their packages pass their try
+        # arch (#73) joins here once its packages pass their try
         include:
           - { target: fedora-45, arch: x86_64, frontend: kde, image: 'registry.fedoraproject.org/fedora:45@sha256:cb7fd37191c41f7585538a46eb16ebd54b22196bddc02c9820dbcc837578ffc9' }
+          - { target: debian-13, arch: x86_64, frontend: kde, image: 'docker.io/library/debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2' }
+          - { target: ubuntu-26.04, arch: x86_64, frontend: kde, image: 'docker.io/library/ubuntu:26.04@sha256:2431ef40ba297198424288808116592542a461063c4abe97e2bbe048582b8d49' }
     runs-on: docker
     container:
       image: ${{ matrix.image }}
@@ -232,6 +234,10 @@ jobs:
           # why: the network off for the build, as run.sh's podman run --network=none does locally: a network namespace of its own
           # with only a loopback that is down (the job container is privileged)
           PACKAGE_VENDOR="$VENDOR_DIR" APP_VERSION="$version" unshare --net sh scripts/package/build.sh "$PACKAGE_DIR" "$FRONTEND"
+      # why: a .deb is linted with the network on (lintian is installed here), and a warning fails the job; the other formats have no step here
+      - name: lint
+        run: |
+          if [ "$(sh scripts/package/family.sh)" = deb ]; then sh scripts/package/lint.sh "$PACKAGE_DIR" "$FRONTEND"; fi
 
   # why: the same commit built again, apart from the build job (docs/adr/0016-reproducible-offline-builds.md): a fresh cargo cache, toolchain,
   # vendor directory and target directory, the source cloned to another path, and the network off as in the build job. The packages must be
@@ -246,9 +252,11 @@ jobs:
       matrix:
         # why: a job container is the target distro itself; keep these images in step with scripts/package/image.sh. One entry per
         # target, architecture and frontend, the same in the build, reproduce and try jobs, and its name in RELEASE_TARGETS above:
-        # debian-13 and ubuntu-26.04 (#72) and arch (#73) join here once their packages pass their try
+        # arch (#73) joins here once its packages pass their try
         include:
           - { target: fedora-45, arch: x86_64, frontend: kde, image: 'registry.fedoraproject.org/fedora:45@sha256:cb7fd37191c41f7585538a46eb16ebd54b22196bddc02c9820dbcc837578ffc9' }
+          - { target: debian-13, arch: x86_64, frontend: kde, image: 'docker.io/library/debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2' }
+          - { target: ubuntu-26.04, arch: x86_64, frontend: kde, image: 'docker.io/library/ubuntu:26.04@sha256:2431ef40ba297198424288808116592542a461063c4abe97e2bbe048582b8d49' }
     runs-on: docker
     container:
       image: ${{ matrix.image }}
@@ -307,9 +315,11 @@ jobs:
       matrix:
         # why: a job container is the target distro itself; keep these images in step with scripts/package/image.sh. One entry per
         # target, architecture and frontend, the same in the build, reproduce and try jobs, and its name in RELEASE_TARGETS above:
-        # debian-13 and ubuntu-26.04 (#72) and arch (#73) join here once their packages pass their try
+        # arch (#73) joins here once its packages pass their try
         include:
           - { target: fedora-45, arch: x86_64, frontend: kde, image: 'registry.fedoraproject.org/fedora:45@sha256:cb7fd37191c41f7585538a46eb16ebd54b22196bddc02c9820dbcc837578ffc9' }
+          - { target: debian-13, arch: x86_64, frontend: kde, image: 'docker.io/library/debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2' }
+          - { target: ubuntu-26.04, arch: x86_64, frontend: kde, image: 'docker.io/library/ubuntu:26.04@sha256:2431ef40ba297198424288808116592542a461063c4abe97e2bbe048582b8d49' }
     runs-on: docker
     container:
       image: ${{ matrix.image }}
