@@ -356,6 +356,7 @@ where
         uinput: parts.uinput,
         setup: parts.setup,
         processes: parts.processes,
+        keyboards: parts.keyboards,
         running_config: parts.running_config,
         uid: parts.uid,
         dirs: parts.dirs,

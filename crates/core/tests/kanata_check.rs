@@ -463,7 +463,7 @@ const NAMES: &[&str] = &[
 fn passes(text: &str, what: &str) {
     match check_text(kanata(), text).unwrap() {
         CheckOutcome::Valid { log } => {
-            assert!(!log.lines().any(|l| l.contains("WARN")), "{what}: {log}")
+            assert!(!log.lines().any(|l| l.contains("WARN")), "{what}: {log}");
         }
         CheckOutcome::Invalid { diagnostics } => panic!("{what}: {diagnostics}\n{text}"),
     }
