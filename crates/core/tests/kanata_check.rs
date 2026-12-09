@@ -817,18 +817,17 @@ fn the_preset_settings_reach_the_config_and_pass_kanata_check() {
 #[test]
 fn a_name_in_a_plain_string_would_break_the_config() {
     let good = generate(&Preset::new(LayoutId::Iso)).unwrap();
-    for name in ["x\" bogus-option yes \""] {
-        let naive = good.replacen(
-            "delegate-to-first-layer yes\n",
-            &format!("delegate-to-first-layer yes\n  linux-dev-names-exclude (\"{name}\")\n"),
-            1,
-        );
-        assert!(
-            matches!(
-                check_text(kanata(), &naive).unwrap(),
-                CheckOutcome::Invalid { .. }
-            ),
-            "{name}: {naive}"
-        );
-    }
+    let name = "x\" bogus-option yes \"";
+    let naive = good.replacen(
+        "delegate-to-first-layer yes\n",
+        &format!("delegate-to-first-layer yes\n  linux-dev-names-exclude (\"{name}\")\n"),
+        1,
+    );
+    assert!(
+        matches!(
+            check_text(kanata(), &naive).unwrap(),
+            CheckOutcome::Invalid { .. }
+        ),
+        "{name}: {naive}"
+    );
 }
