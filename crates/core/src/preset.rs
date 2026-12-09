@@ -8,11 +8,11 @@
 //! Every type here refuses unknown fields, so a file written by a newer app fails to load instead
 //! of silently losing data. Adding a field to the file format therefore bumps [`SCHEMA`], with a
 //! migration in the store. Schema 2 (#33) added the tap-hold action and the preset's tap-hold timings, schema 3 (#34) the
-//! one-shot action and the preset's one-shot timeout, schema 4 (#35) the macro action, and schema 5 (#31) the preset's
+//! one-shot action and the preset's one-shot timeout, schema 4 (#35) the macro action, schema 5 (#31) the preset's
 //! `process-unmapped-keys` setting and its keyboards to leave alone, schema 6 (#41, #42) the Unicode and the mouse
-//! actions and the preset's mouse timings, and schema 7 (#48) the preset's other `defcfg` options, and schema 8 (#46) the preset's own imported keyboard geometry, `custom_layout`: an older
-//! app sees a file of a newer schema as too
-//! new and offers it read-only, where it would otherwise call it invalid.
+//! actions and the preset's mouse timings, schema 7 (#48) the preset's other `defcfg` options, schema 8 (#46) the preset's own imported keyboard geometry, `custom_layout`, and schema 9 (#68, #71) the
+//! opposite-hand tap-holds, a tap-hold's prior-idle time, the tap-dance action and the caps-word action: an older
+//! app sees a file of a newer schema as too new and offers it read-only, where it would otherwise call it invalid.
 
 use crate::defcfg_options::DefcfgOptions;
 use crate::devices;
@@ -21,10 +21,22 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The schema version `Preset::new` writes.
-pub const SCHEMA: u32 = 8;
+pub const SCHEMA: u32 = 9;
 
 /// The preset's one-shot timeout when it sets none, in milliseconds (kanata's own example value, #34).
 pub const ONE_SHOT_TIMEOUT: u16 = 500;
+
+/// How long a tap-dance waits for the next tap when the key sets none, in milliseconds (#71).
+pub const TAP_DANCE_TIMEOUT: u16 = 200;
+
+/// How long caps-word lasts without a key when the key sets none, in milliseconds (kanata's own example, #71).
+pub const CAPS_WORD_TIMEOUT: u16 = 2000;
+
+/// The fewest steps a tap-dance has: one is no dance.
+pub const TAP_DANCE_MIN_STEPS: usize = 2;
+
+/// The most steps a tap-dance has: more taps than that are not something to remember.
+pub const TAP_DANCE_MAX_STEPS: usize = 8;
 
 /// A layer's identity: stable across renames, so actions that point at a layer survive one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -98,14 +110,22 @@ pub enum TapHoldVariant {
     TapHoldPress,
     /// `tap-hold-release`: another key pressed and released while it is down makes it a hold.
     TapHoldRelease,
+    /// `tap-hold-opposite-hand` (#68): a key of the other hand pressed while it is down makes it a hold, a key of the
+    /// same hand a tap. Which key belongs to which hand is `defhands`, which the generator writes from the layout.
+    TapHoldOppositeHand,
+    /// `tap-hold-opposite-hand-release` (#68): like [`TapHoldVariant::TapHoldOppositeHand`], but waits for the other
+    /// hand's key to be released too, so a fast roll over both hands stays a tap.
+    TapHoldOppositeHandRelease,
 }
 
 impl TapHoldVariant {
     /// The variants, in the order the panel lists them.
-    pub const ALL: [TapHoldVariant; 3] = [
+    pub const ALL: [TapHoldVariant; 5] = [
         TapHoldVariant::TapHold,
         TapHoldVariant::TapHoldPress,
         TapHoldVariant::TapHoldRelease,
+        TapHoldVariant::TapHoldOppositeHand,
+        TapHoldVariant::TapHoldOppositeHandRelease,
     ];
 
     /// The action's name in a config.
@@ -115,7 +135,19 @@ impl TapHoldVariant {
             TapHoldVariant::TapHold => "tap-hold",
             TapHoldVariant::TapHoldPress => "tap-hold-press",
             TapHoldVariant::TapHoldRelease => "tap-hold-release",
+            TapHoldVariant::TapHoldOppositeHand => "tap-hold-opposite-hand",
+            TapHoldVariant::TapHoldOppositeHandRelease => "tap-hold-opposite-hand-release",
         }
+    }
+
+    /// The variant decides by the hand of the other key, which needs the config's `defhands` (#68), and takes its
+    /// timings as options after the action and not as the two leading numbers of `tap-hold`.
+    #[must_use]
+    pub const fn needs_hands(self) -> bool {
+        matches!(
+            self,
+            TapHoldVariant::TapHoldOppositeHand | TapHoldVariant::TapHoldOppositeHandRelease
+        )
     }
 
     /// The variant decides on other keys' presses and releases, which kanata sees only for the keys it processes: a
@@ -219,6 +251,16 @@ impl MacroStep {
 #[must_use]
 pub fn macro_fits(steps: &[MacroStep]) -> bool {
     !steps.is_empty() && steps.len() <= MACRO_MAX_STEPS && steps.iter().all(MacroStep::fits)
+}
+
+/// Whether `steps` is a tap-dance the model allows (#71): [`TAP_DANCE_MIN_STEPS`] to [`TAP_DANCE_MAX_STEPS`] steps, each a
+/// key or a key with modifiers (a delay is not an action of a tap count).
+#[must_use]
+pub fn dance_fits(steps: &[MacroStep]) -> bool {
+    (TAP_DANCE_MIN_STEPS..=TAP_DANCE_MAX_STEPS).contains(&steps.len())
+        && steps
+            .iter()
+            .all(|step| !matches!(step, MacroStep::Delay { .. }))
 }
 
 /// A mouse button a key can press (#42), by kanata's name for it.
@@ -408,6 +450,10 @@ pub enum Action {
         tap_timeout: Option<u16>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         hold_timeout: Option<u16>,
+        /// kanata's `(require-prior-idle <ms>)` (#68): another key pressed this long or less before this one makes it
+        /// a tap at once, so fast typing sets off no hold. `None` writes none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        prior_idle: Option<u16>,
     },
     /// The steps in order, each tapped (`macro`, #35). The limits ([`macro_fits`]) are checked when the config is generated,
     /// so a hand-edited or imported file that breaks them is refused there, not when it is read.
@@ -416,6 +462,23 @@ pub enum Action {
     /// `one-shot-press`). A timeout of `None` is the preset's [`Preset::one_shot_timeout`].
     OneShot {
         effect: Hold,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        timeout: Option<u16>,
+    },
+    /// A key for each count of taps in a row (`tap-dance`, #71): the first step on one tap, the second on two. A step is
+    /// a key or a key with modifiers ([`dance_fits`], checked when the config is generated). A timeout of `None` is
+    /// [`TAP_DANCE_TIMEOUT`].
+    TapDance {
+        steps: Vec<MacroStep>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        timeout: Option<u16>,
+    },
+    /// Capitalises the letters typed until a key that is not part of a word ends it, or no key comes for the timeout
+    /// (`caps-word`, #71). With `toggle` (`caps-word-toggle`), pressing it while it is on ends it. A timeout of `None` is
+    /// [`CAPS_WORD_TIMEOUT`].
+    CapsWord {
+        #[serde(default, skip_serializing_if = "is_false")]
+        toggle: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         timeout: Option<u16>,
     },
@@ -574,6 +637,17 @@ impl Preset {
             })
     }
 
+    /// Whether a key is a tap-hold that decides by the hand of the other key: the config needs `defhands` (#68).
+    #[must_use]
+    pub fn needs_hands(&self) -> bool {
+        self.layers
+            .iter()
+            .flat_map(|layer| layer.keys.values())
+            .any(
+                |action| matches!(action, Action::TapHold { variant, .. } if variant.needs_hands()),
+            )
+    }
+
     /// Whether the generated config has `process-unmapped-keys yes`: the setting, or a key that needs it.
     #[must_use]
     pub fn processes_unmapped_keys(&self) -> bool {
@@ -687,7 +761,7 @@ mod tests {
             .keys
             .insert(31, Action::LayerSwitch { layer: LayerId(0) });
         let json = serde_json::to_string(&p).unwrap();
-        assert!(json.starts_with(r#"{"schema":8,"layout":"iso","#), "{json}");
+        assert!(json.starts_with(r#"{"schema":9,"layout":"iso","#), "{json}");
         assert!(json.contains(r#""type":"key_with_mods""#), "{json}");
         assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
     }
@@ -710,6 +784,7 @@ mod tests {
                     },
                     tap_timeout: None,
                     hold_timeout: Some(300),
+                    prior_idle: Some(150),
                 },
             );
         }
@@ -721,10 +796,16 @@ mod tests {
                 hold: Hold::Layer { layer: LayerId(0) },
                 tap_timeout: Some(0),
                 hold_timeout: None,
+                prior_idle: None,
             },
         );
         let json = serde_json::to_string(&p).unwrap();
         assert!(json.contains(r#""variant":"tap_hold_release""#), "{json}");
+        assert!(
+            json.contains(r#""variant":"tap_hold_opposite_hand_release""#),
+            "{json}"
+        );
+        assert!(json.contains(r#""prior_idle":150"#), "{json}");
         assert!(
             json.contains(r#""hold":{"type":"layer","layer":0}"#),
             "{json}"
@@ -801,10 +882,90 @@ mod tests {
                 },
                 tap_timeout: None,
                 hold_timeout: None,
+                prior_idle: None,
             },
         );
         assert!(p.needs_unmapped_keys() && p.processes_unmapped_keys());
         assert!(!p.process_unmapped_keys);
+    }
+
+    #[test]
+    fn only_the_opposite_hand_variants_need_the_hands() {
+        let mut p = Preset::new(LayoutId::Iso);
+        assert!(!p.needs_hands());
+        let with = |variant| Action::TapHold {
+            variant,
+            tap: 31,
+            hold: Hold::Modifier {
+                modifier: Modifier::LeftCtrl,
+            },
+            tap_timeout: None,
+            hold_timeout: None,
+            prior_idle: None,
+        };
+        p.layers[0]
+            .keys
+            .insert(30, with(TapHoldVariant::TapHoldRelease));
+        assert!(!p.needs_hands());
+        for variant in [
+            TapHoldVariant::TapHoldOppositeHand,
+            TapHoldVariant::TapHoldOppositeHandRelease,
+        ] {
+            p.layers[0].keys.insert(30, with(variant));
+            assert!(p.needs_hands() && p.needs_unmapped_keys(), "{variant:?}");
+        }
+    }
+
+    #[test]
+    fn a_tap_dance_and_a_caps_word_round_trip_and_leave_out_their_defaults() {
+        let mut p = Preset::new(LayoutId::Iso);
+        p.layers[0].keys.insert(
+            30,
+            Action::TapDance {
+                steps: vec![
+                    MacroStep::Key { code: 30 },
+                    MacroStep::KeyWithMods {
+                        mods: [Modifier::LeftCtrl].into(),
+                        code: 46,
+                    },
+                ],
+                timeout: None,
+            },
+        );
+        p.layers[0].keys.insert(
+            58,
+            Action::CapsWord {
+                toggle: false,
+                timeout: None,
+            },
+        );
+        p.layers[0].keys.insert(
+            59,
+            Action::CapsWord {
+                toggle: true,
+                timeout: Some(900),
+            },
+        );
+        let json = serde_json::to_string(&p).unwrap();
+        assert!(json.contains(r#"{"type":"tap_dance","steps":["#), "{json}");
+        assert!(json.contains(r#"{"type":"caps_word"}"#), "{json}");
+        assert!(
+            json.contains(r#"{"type":"caps_word","toggle":true,"timeout":900}"#),
+            "{json}"
+        );
+        assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
+    }
+
+    #[test]
+    fn a_tap_dance_has_two_to_eight_steps_none_of_them_a_delay() {
+        let key = MacroStep::Key { code: 30 };
+        assert!(!dance_fits(&[]));
+        assert!(!dance_fits(std::slice::from_ref(&key)));
+        assert!(dance_fits(&[key.clone(), key.clone()]));
+        let steps = |n| std::iter::repeat_n(key.clone(), n).collect::<Vec<_>>();
+        assert!(dance_fits(&steps(TAP_DANCE_MAX_STEPS)));
+        assert!(!dance_fits(&steps(TAP_DANCE_MAX_STEPS + 1)));
+        assert!(!dance_fits(&[key, MacroStep::Delay { ms: 10 }]));
     }
 
     #[test]

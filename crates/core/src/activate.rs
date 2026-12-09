@@ -149,6 +149,12 @@ impl Error {
             Self::Generate(GenerateError::InvalidOneShotTimeout { .. }) => {
                 Message::OneShotTimeoutZero
             }
+            Self::Generate(GenerateError::InvalidTapDance { .. }) => {
+                crate::key_edit::Panel::tap_dance_limits()
+            }
+            Self::Generate(GenerateError::InvalidCapsWordTimeout { .. }) => {
+                Message::CapsWordTimeoutZero
+            }
             Self::Generate(GenerateError::InvalidUnicode { .. }) => Message::UnicodeInvalid,
             Self::Generate(GenerateError::InvalidMouse { .. }) => Message::MouseTimingInvalid,
             Self::Generate(e) => Message::GenerateFailed {

@@ -401,6 +401,7 @@ fn the_key_edit_panel_makes_changes_and_removes_a_tap_hold() {
                 },
                 tap_timeout: Some(0),
                 hold_timeout: None,
+                prior_idle: None,
             }
         )]
         .into()
@@ -685,6 +686,121 @@ fn the_key_edit_panel_makes_a_unicode_character_and_the_mouse_actions() {
                     direction: MouseDirection::Left,
                     interval: None,
                     distance: Some(8),
+                }
+            ),
+        ]
+        .into()
+    );
+}
+
+/// Applies the pending changes, keeps them when the countdown offers it, and loads the preset the apply saved.
+fn apply_and_keep(app: &mut Frontend, world: &World, name: &str) -> Preset {
+    app.ui.apply_changes();
+    let applied = app.until("the apply", |e| match e {
+        Event::Applied(r) => Some(r.is_ok()),
+        _ => None,
+    });
+    assert!(applied, "kanata runs the changes");
+    app.until("the countdown", |e| match e {
+        Event::Changes(c) if c.offers_keep() => Some(()),
+        _ => None,
+    });
+    app.ui.keep_changes();
+    app.until("the answer", |e| match e {
+        Event::Answered(Answered::Kept) => Some(()),
+        _ => None,
+    });
+    let Ok(Loaded::App(saved)) = Store::open(&world.dirs().config).unwrap().load(name) else {
+        panic!("the preset is saved as an app preset");
+    };
+    saved
+}
+
+/// An opposite-hand tap-hold (#68), a tap-dance and a caps-word (#71) made in the key edit panel and kept by an apply.
+#[test]
+fn the_key_edit_panel_makes_an_opposite_hand_a_tap_dance_and_a_caps_word() {
+    const KEY_A: u16 = 30;
+    const KEY_B: u16 = 48;
+    const KEY_F: u16 = 33;
+    const KEY_J: u16 = 36;
+    const KEY_K: u16 = 37;
+    let world = World::new(hold);
+    Store::open(&world.dirs().config)
+        .unwrap()
+        .save("variants", &Preset::new(LayoutId::Ansi))
+        .unwrap();
+    let mut app = Frontend::start(&world);
+    let first = keyboard(&mut app, "the preset", |v| v.editor.is_some());
+    let panel = Panel::open(&first, KEY_F).unwrap();
+    assert!(panel.editor.kinds.contains(&Kind::TapDance));
+    assert!(panel.editor.kinds.contains(&Kind::CapsWord));
+    app.ui.start_kanata();
+    app.until("the start", |e| match e {
+        Event::Started(r) => Some(r.is_ok()).filter(|ok| *ok),
+        _ => None,
+    });
+
+    // F taps A and holds Shift when a key of the other hand follows, unless typing paused less than 150 ms before
+    let v = edit(&mut app, &first, KEY_F, |p| {
+        p.set_kind(Kind::TapHold);
+        assert!(p.pick(KEY_A));
+        p.set_variant(TapHoldVariant::TapHoldOppositeHand);
+        p.set_hold_modifier(Modifier::LeftShift);
+        p.set_prior_idle(150);
+    });
+    let f = v.keys.iter().find(|k| k.code == KEY_F).unwrap();
+    assert!(f.remapped && f.action.is_some(), "the cap shows the action");
+    // J is A on one tap and Ctrl+B on two; K a caps-word that a second press ends
+    let v = edit(&mut app, &v, KEY_J, |p| {
+        p.set_kind(Kind::TapDance);
+        assert!(p.pick(KEY_A));
+        assert!(p.add_key_step());
+        assert!(p.pick(KEY_B));
+        p.toggle(Modifier::LeftCtrl);
+        assert!(p.add_key_step());
+        p.set_dance_timeout(Some(300));
+    });
+    let j = v.keys.iter().find(|k| k.code == KEY_J).unwrap();
+    assert!(j.remapped && j.action.is_some(), "the cap shows the action");
+    edit(&mut app, &v, KEY_K, |p| {
+        p.set_kind(Kind::CapsWord);
+        p.set_caps_toggle(true);
+    });
+    let saved = apply_and_keep(&mut app, &world, "variants");
+    assert_eq!(
+        saved.layers[0].keys,
+        [
+            (
+                KEY_F,
+                Action::TapHold {
+                    variant: TapHoldVariant::TapHoldOppositeHand,
+                    tap: KEY_A,
+                    hold: Hold::Modifier {
+                        modifier: Modifier::LeftShift
+                    },
+                    tap_timeout: None,
+                    hold_timeout: None,
+                    prior_idle: Some(150),
+                }
+            ),
+            (
+                KEY_J,
+                Action::TapDance {
+                    steps: vec![
+                        MacroStep::Key { code: KEY_A },
+                        MacroStep::KeyWithMods {
+                            mods: [Modifier::LeftCtrl].into(),
+                            code: KEY_B
+                        },
+                    ],
+                    timeout: Some(300),
+                }
+            ),
+            (
+                KEY_K,
+                Action::CapsWord {
+                    toggle: true,
+                    timeout: None
                 }
             ),
         ]
