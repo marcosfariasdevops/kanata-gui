@@ -1,10 +1,13 @@
 name: release
 
-# A v* tag (scripts/release/tag.sh) checks the tagged commit, builds every package, builds it again apart (reproduce), tries each in a
-# clean container and attaches them to the tag's Forgejo release, and to the GitHub mirror's when VCS_URL is set. Nothing is uploaded
-# unless the check, every try and the second build of the shared package passed.
+# A v* tag (scripts/release/tag.sh) checks the tagged commit, and when RELEASE_ON in packaging/package.env is forgejo builds every
+# package, builds it again apart (reproduce), tries each in a clean container and attaches them to the tag's Forgejo release, and to the
+# GitHub repository's when VCS_URL is set. Nothing is uploaded unless the check, every try and the second build of the shared package
+# passed. When RELEASE_ON is github, .github/workflows/release.yml builds the tag on GitHub's runners with the same scripts, and this
+# workflow runs the check alone (docs/adr/0017-release-builds-on-github.md).
 # A dispatch (workflow_dispatch) is the dry run of all that on the dispatched branch: the same check, builds, reproduce and tries, then
-# the release's files and SHA256SUMS (signed when RELEASE_SIGNING_KEY is set) are made and listed, and nothing is published.
+# the release's files and SHA256SUMS (signed when RELEASE_SIGNING_KEY is set) are made and listed, and nothing is published, whatever
+# RELEASE_ON says.
 on:
   push:
     tags: ['v*']
@@ -24,7 +27,38 @@ env:
   RELEASE_TARGETS: fedora-45-x86_64-kde
 
 jobs:
+  # why: whether this forge builds the tag (scripts/release/release-on.sh); a dry run always builds
+  where:
+    runs-on: light
+    timeout-minutes: 10
+    container:
+      # why: ci.yml's check job's image (scripts/ci/image.sh --pin keeps the tag in step)
+      image: localhost/kanata-gui-ci-base:a0d81da12499
+    outputs:
+      build: ${{ steps.where.outputs.build }}
+    steps:
+      - name: checkout
+        # why: the job token goes to git as a header in the environment, never in an argument (readable in /proc/<pid>/cmdline) or in .git/config, so the scripts a run executes do not hold it
+        env:
+          JOB_TOKEN: ${{ github.token }}
+        run: |
+          server='${{ github.server_url }}'
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader
+          GIT_CONFIG_VALUE_0="Authorization: basic $(printf 'ci:%s' "$JOB_TOKEN" | base64 -w0)"
+          export GIT_CONFIG_VALUE_0
+          git init -q .
+          git remote add origin "${server}/${{ github.repository }}.git"
+          git fetch -q --tags origin '+refs/heads/*:refs/remotes/origin/*'
+          git checkout -q --detach '${{ github.sha }}'
+      - name: where
+        id: where
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then build=true; else build=$(sh scripts/release/release-on.sh forgejo); fi
+          [ "$build" = true ] || echo "RELEASE_ON in packaging/package.env is not forgejo: .github/workflows/release.yml builds this tag on GitHub"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
   # why: the tag is on master, but nothing has run the gate on that commit as a whole (see ci.yml); a failing check stops the release.
+  # It runs whatever RELEASE_ON says: on the local runners it costs little, and it is the gate's verdict on a tag GitHub releases.
   # As in ci.yml, the shared crates are checked in the base image and each frontend in its own (check-kde)
   check:
     runs-on: light
@@ -133,7 +167,8 @@ jobs:
   # why: the SBOM needs cargo-cyclonedx, which the CI base image holds (the distro images do not); the files go to the cache volume like
   # the packages, and the upload job publishes them with the packages
   sbom:
-    needs: check
+    needs: [where, check]
+    if: ${{ needs.where.outputs.build == 'true' }}
     runs-on: light
     timeout-minutes: 15
     container:
@@ -167,7 +202,8 @@ jobs:
   # the shared kanata-gui-common (it holds the bundled kanata, so it is built per architecture), which a frontend's try needs; assets.sh
   # publishes each shared file once
   build:
-    needs: [check, check-kde]
+    needs: [where, check, check-kde]
+    if: ${{ needs.where.outputs.build == 'true' }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
