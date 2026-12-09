@@ -2,6 +2,8 @@
 
 The gate is `scripts/check/rust.sh`, run by CI in two images built from `.forgejo/ci.Containerfile`: `base` (no Qt, no KDE, no GTK; `rust.sh shared` checks every crate but the toolkit frontends) and `kde` (the base with Qt and Kirigami; `rust.sh kde` checks the KDE frontend and runs `qmllint`). The `check` job also runs `scripts/check/boundary.sh` ([frontends](frontends.md)) and `scripts/check/scripts.sh`, its breach-injection tests. The dev box's image has both; run the whole gate there with `sh scripts/dev/box sh scripts/check/rust.sh` (no scope). Every tool runs with its full rule set and the tree holds zero findings.
 
+CI runs each pull request's jobs side by side with other pull requests': a newer push cancels the older run of the same pull request, each job builds in its own directory on the runner's cache volume, `/ci-cache/kanata-gui/target/pr-<n>-<job>`, linked to `/ci-target` by `scripts/ci/target.sh` (which also removes directories unused for two days), and compiles through sccache, whose cache on the volume the jobs share (the `cache` step prints its hits). `scripts/ci/changes.sh` decides what a pull request builds: a change to the documentation alone (`docs/`, the Markdown files at the top) builds nothing, and the `check` job runs only its quick checks (commits, secrets, docs, boundary, i18n, scripts); a change to one frontend's crate alone skips the other frontend jobs' build. Every job still runs and reports, so its check can be required.
+
 | You are testing | Write | Where |
 |---|---|---|
 | Logic: parsing the tool's output or config, the model, decisions | A unit test (`#[cfg(test)] mod tests`) | next to the code in `crates/core` |
