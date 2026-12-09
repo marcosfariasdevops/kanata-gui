@@ -271,7 +271,10 @@ fn the_kanata_without_cmd_refuses_a_text_that_uses_it() {
             "(defcfg danger-enable-cmd yes)\n(defsrc a)\n(deflayer base (cmd true))\n",
         ),
     ] {
-        assert!(!kanata_gui_core::text_preset::dangers(text).is_empty());
+        assert!(
+            kanata_gui_core::text_preset::dangers(text)
+                .contains(&kanata_gui_core::text_preset::Danger::Cmd)
+        );
         match check_file(kanata(), &dir.write(name, text)).unwrap() {
             CheckOutcome::Invalid { diagnostics } => {
                 assert!(diagnostics.contains("cmd is not enabled"), "{diagnostics}");
