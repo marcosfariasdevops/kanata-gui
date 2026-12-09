@@ -7,7 +7,7 @@ CI runs each pull request's jobs side by side with other pull requests': a newer
 | You are testing | Write | Where |
 |---|---|---|
 | Logic: parsing the tool's output or config, the model, decisions | A unit test (`#[cfg(test)] mod tests`) | next to the code in `crates/core` |
-| Calling the tool (a command, D-Bus, a socket) | A test against a fake that behaves like the tool, behind a trait `core` owns | `crates/core` |
+| Calling the tool (a command, D-Bus, a socket) | A test against a fake that behaves like the tool, behind a trait `core` owns; for D-Bus, the fake is an object on a private `dbus-daemon` (`crates/core/src/service/dbus/tests.rs`) | `crates/core` |
 | What the session does over time: kanata's state, the link, the window's orders | A test that starts the `Session` on core's fakes (its `fake` feature) and runs the UI thread itself | `crates/session/src/tests.rs` |
 | A feature, from start-up to quit, as a frontend shows it | A scenario: the headless frontend drives the session on the fakes of the session's `fake` feature | `crates/frontend-headless/tests/scenario` |
 | The words the user reads | A test of the `Message` in `crates/core/src/text/tests.rs` (English, placeholders, plurals); a translated language in a test binary of its own (`crates/core/tests/text_pt_br.rs`), since the locale is the process's | `crates/core` |

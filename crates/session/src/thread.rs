@@ -106,6 +106,7 @@ where
 {
     let parts = Parts {
         systemd: Arc::new(parts.systemd),
+        sandbox: parts.sandbox,
         connect: parts.connect,
         kanata: parts.kanata,
         uinput: parts.uinput,
@@ -236,6 +237,7 @@ where
 
     fn service(&self) -> Service<Arc<S>> {
         Service::new(self.parts.systemd.clone(), self.parts.dirs.units.clone())
+            .in_sandbox(self.parts.sandbox.clone())
     }
 
     fn handle(&mut self, input: Input) {
@@ -388,9 +390,7 @@ where
                     Unit::Failed { journal, .. } if !self.journal_stale && !journal.is_empty() => {
                         journal.clone()
                     }
-                    _ => service
-                        .journal(self.parts.journal_lines)
-                        .unwrap_or_default(),
+                    _ => service.journal_or_reason(self.parts.journal_lines),
                 };
                 self.journal_stale = false;
                 Unit::from_status(status, journal)
