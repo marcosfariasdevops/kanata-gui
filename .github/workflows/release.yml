@@ -5,7 +5,7 @@ name: release
 # (the pinned distro image, the network off, as on a developer's machine), smoke.sh tries them in a bare container of the distro, and
 # a second build from a clone at another path is compared with the first (compare.sh); the SBOMs (sbom.sh); then SHA256SUMS over
 # every file, signed with RELEASE_SIGNING_KEY and checked against packaging/release/minisign.pub, and the tag's GitHub release is
-# made and filled (github.sh). Nothing is published unless every job passed.
+# made as a draft, filled and published (github.sh). Nothing is published unless every job passed.
 # A dispatch (workflow_dispatch) is the dry run of all that on the dispatched branch: the files and the signed SHA256SUMS are made
 # and listed, and nothing is published.
 on:
@@ -372,8 +372,8 @@ jobs:
           ls -l "$dir"
           cat "$dir/SHA256SUMS"
 
-  # why: one job after every build, try, second build and SBOM, so a failure anywhere leaves the release without any asset. The only
-  # job whose token can write: it makes the tag's release and attaches the files (scripts/release/github.sh)
+  # why: one job after every build, try, second build and SBOM, so a failure anywhere publishes nothing. The only
+  # job whose token can write: it makes the tag's release as a draft, attaches the files and publishes it (scripts/release/github.sh)
   publish:
     if: ${{ github.event_name == 'push' }}
     needs: [build, reproduce, flatpak, flatpak-reproduce, sbom]
