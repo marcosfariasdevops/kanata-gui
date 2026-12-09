@@ -618,7 +618,20 @@ fn preset_settings_page(window: &mut Window) {
     window.until("the answer", |e| {
         matches!(e, Event::Answered(Answered::Kept)).then_some(())
     });
-    // the other options (#48) drawn on the page: a control of each and the raw list, which Discard drops with the rest
+    // a change dropped with Discard
+    window
+        .app
+        .session(|session| session.exclude_keyboard(name.clone(), false));
+    window.until("the keyboard back", |e| {
+        matches!(e, Event::Changes(c) if c.offers_apply()).then_some(())
+    });
+    window.press("discardChanges");
+    window.until("no change", |e| {
+        matches!(e, Event::Changes(c) if c.editable && !c.unapplied).then_some(())
+    });
+    window.named("the preset settings page without changes");
+    // the other options (#48) drawn on the page: a control of each and the raw list, dropped with Discard
+    let mark = window.next;
     window.app.session(|session| {
         session.set_defcfg_options(DefcfgOptions {
             block_unmapped_keys: true,
@@ -642,18 +655,15 @@ fn preset_settings_page(window: &mut Window) {
             .then_some(())
     });
     window.press("setRawOptions");
-    // a change dropped with Discard
-    window
-        .app
-        .session(|session| session.exclude_keyboard(name.clone(), false));
-    window.until("the keyboard back", |e| {
+    // the session may tell the changes before the settings, so they are looked for from the first one
+    window.next = mark;
+    window.until("the unapplied options", |e| {
         matches!(e, Event::Changes(c) if c.offers_apply()).then_some(())
     });
     window.press("discardChanges");
-    window.until("no change", |e| {
+    window.until("the options dropped", |e| {
         matches!(e, Event::Changes(c) if c.editable && !c.unapplied).then_some(())
     });
-    window.named("the preset settings page without changes");
     window.press("keyboard");
 }
 
