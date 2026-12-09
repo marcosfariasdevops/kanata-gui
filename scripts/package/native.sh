@@ -46,7 +46,7 @@ package() {
     esac
     runtime=$(printf '%s\n%s\n' "$own" "$runtime")
   fi
-  # the ELF programs, whose libraries are dependencies too
+  # why: the ELF programs' libraries are dependencies too
   elves=$(cd "$root" && find usr/bin usr/libexec -type f -perm -u+x 2>/dev/null | sort)
   case $format in
     deb) deb "$root" ;;
@@ -102,6 +102,8 @@ rpm_() {
     printf '%s\n' "$runtime" | sed '/^$/d' | while read -r p; do echo "Requires: $p"; done
     for p in $recommends; do echo "Recommends: $p"; done
     printf '\n%%description\n%s\n\n%%install\ncp -a %s/. %%{buildroot}/\n\n%%files\n' "$summary" "$1"
+    # why: the directories named after the app are the package's own, so an uninstall removes them; the others are the system's
+    (cd "$1" && find . -type d -path "*/$NAME*" | sed 's|^\.|%dir |' | sort)
     (cd "$1" && find . -type f -o -type l | sed 's|^\.||' | sort)
   } > "$work/$name.spec"
   # why: rpm stamps the build time, the build host and the files' mtimes unless told to take them from SOURCE_DATE_EPOCH (the two policy

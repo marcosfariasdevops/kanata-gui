@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tests scripts/release/foreign-matrix.sh (run by hand): the entries of the matrix and the exit codes.
+# Tests scripts/release/foreign-matrix.sh (scripts/check/scripts.sh runs it): the entries of the matrix and the exit codes.
 set -eu
 cd "$(dirname "$0")/../.."
 m=scripts/release/foreign-matrix.sh

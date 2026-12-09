@@ -9,12 +9,12 @@
 # runs --offline (docs/adr/0016-reproducible-offline-builds.md).
 # sh scripts/package/stage.sh <destdir> [frontend|common]
 set -eu
-dest=$1 part=${2:-kde}
-vendor=${PACKAGE_VENDOR:?PACKAGE_VENDOR is not set: the crates scripts/package/vendor.sh fetched}
+part=${2:-kde}
+dest=$(mkdir -p "$1" && cd "$1" && pwd)
+vendor=$(cd "${PACKAGE_VENDOR:?PACKAGE_VENDOR is not set: the crates scripts/package/vendor.sh fetched}" && pwd)
 cd "$(dirname "$0")/../.."
 . packaging/package.env
 . scripts/package/frontend.sh
-vendor=$(cd "$vendor" && pwd)
 common=$dest/$NAME-common
 # why: the build is the pinned kanata (scripts/package/kanata.sh fails on another checkout)
 sh scripts/package/kanata.sh commit >/dev/null
@@ -24,7 +24,7 @@ sh scripts/package/kanata.sh commit >/dev/null
 build=/usr/src/$NAME
 rm -rf "$build" && mkdir -p "$build/$KANATA_DIR"
 git -c safe.directory='*' ls-files -z --cached --others --exclude-standard | tar --exclude="$KANATA_DIR" --ignore-failed-read --null -T - -cf - | tar -xf - -C "$build"
-# the submodule's tree, as git lists it
+# why: the submodule is a tree of its own, which the superproject lists as one entry: its files are copied as its own git lists them
 git -c safe.directory='*' -C "$KANATA_DIR" ls-files -z | (cd "$KANATA_DIR" && tar --null -T - -cf -) | tar -xf - -C "$build/$KANATA_DIR"
 # why: cargo puts the C++ the bridge generates in its target directory, and the cc crate names (so orders) its objects by a hash of their
 # directory: the target directory is reached through a fixed path, a link to wherever the job keeps it (cargo does not resolve the link)
@@ -58,7 +58,8 @@ set -- --config "source.crates-io.replace-with='vendored-sources'" --config "sou
   cd "$build"
   # why: a build names its package (ADR 0009), so a distro build of one frontend never needs another toolkit
   [ -z "$FRONTEND" ] || cargo "$@" build --release --locked --offline -p "$PACKAGE"
-  # kanata against its own lock, with its default features (tcp_server in, cmd out: docs/adr/0015-packaging.md)
+  # why: kanata is a workspace of its own and builds against its own lock, with its default features (tcp_server in, cmd out:
+  # docs/adr/0015-packaging.md)
   cd "$KANATA_DIR" && cargo "$@" build --release --locked --offline --bin kanata --target-dir "$CARGO_TARGET_DIR/kanata"
 )
 # why: Debian keeps a package's licence in /usr/share/doc/<package>, the others in /usr/share/licenses/<package>

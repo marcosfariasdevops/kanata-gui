@@ -311,6 +311,9 @@ jobs:
           git remote add origin "${server}/${{ github.repository }}.git"
           git fetch -q --tags origin '+refs/heads/*:refs/remotes/origin/*'
           git checkout -q --detach '${{ github.sha }}'
+      # why: the release attaches the bundled kanata's source (scripts/release/kanata-source.sh), which the source offer in the packages names
+      - name: submodules
+        run: git submodule update --init --depth 1 third_party/kanata
       - name: upload
         env:
           RELEASE_TOKEN: ${{ github.token }}
@@ -321,6 +324,7 @@ jobs:
         # file is never published
         run: |
           files=$(sh scripts/release/assets.sh "$PACKAGES" "$(sh scripts/release/version.sh)" fedora-45-x86_64-kde debian-13-x86_64-kde ubuntu-26.04-x86_64-kde arch-x86_64-kde sbom)
+          files="$files $(sh scripts/release/kanata-source.sh /tmp/kanata-source)"
           # why: the file list is one path per word and a few targets, split on purpose
           # shellcheck disable=SC2086
           sh scripts/release/upload.sh '${{ github.server_url }}/api/v1/repos/${{ github.repository }}' "$CI_COMMIT_TAG" $files
@@ -334,6 +338,7 @@ jobs:
           . packaging/package.env
           [ -n "${VCS_URL:-}" ] || { echo "no VCS_URL in packaging/package.env: no GitHub mirror to release on"; exit 0; }
           files=$(sh scripts/release/assets.sh "$PACKAGES" "$(sh scripts/release/version.sh)" fedora-45-x86_64-kde debian-13-x86_64-kde ubuntu-26.04-x86_64-kde arch-x86_64-kde sbom)
+          files="$files $(sh scripts/release/kanata-source.sh /tmp/kanata-source)"
           # why: the file list is one path per word and a few targets, split on purpose
           # shellcheck disable=SC2086
           sh scripts/release/github.sh "$CI_COMMIT_TAG" $files

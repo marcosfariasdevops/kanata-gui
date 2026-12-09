@@ -4,7 +4,7 @@
 #   build <format> [frontend|common]     what scripts/package/stage.sh needs: for common the Rust toolchain (the app's crates and the
 #                                        bundled kanata), gettext for the catalog, git and the package tool; a frontend adds its toolkit
 #   runtime <format> <frontend|common>   what a package needs to start that linking does not reveal (the QML modules a frontend
-#                                        imports); the shared libraries are found from the binaries and the frontend's dependency on
+#                                        imports, systemd for kanata's user unit); the shared libraries are found from the binaries and the frontend's dependency on
 #                                        NAME-common is added by scripts/package/native.sh. One entry per line
 #   recommends <format> <frontend|common>  what makes it look right but is not needed to start (the desktop QtQuick Controls style)
 # A new frontend is a line in each case below.
@@ -32,10 +32,10 @@ case $kind in
     echo "$common${toolkit:+ $toolkit}" ;;
   runtime)
     case $part-$format in
-      kde-deb) lines "qml6-module-org-kde-kirigami qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts \
+      kde-deb) lines "systemd qml6-module-org-kde-kirigami qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts \
         qml6-module-qtquick-templates qml6-module-qtquick-window qml6-module-qtqml-workerscript" ;;
-      kde-rpm) lines "kf6-kirigami qt6-qtdeclarative" ;;
-      kde-arch) lines "kirigami qt6-declarative" ;;
+      kde-rpm) lines "systemd kf6-kirigami qt6-qtdeclarative" ;;
+      kde-arch) lines "systemd kirigami qt6-declarative" ;;
       common-*) ;;
       *) usage ;;
     esac ;;

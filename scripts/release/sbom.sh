@@ -2,7 +2,7 @@
 # Writes the CycloneDX SBOMs of the programs a release ships into a directory, named after their package and the version: one for
 # each packaged frontend (kanata-gui-kde-<version>.cdx.json, from crates/frontend-<frontend>) and one for the bundled kanata
 # (kanata-gui-common-kanata-<version>.cdx.json, from third_party/kanata, the program kanata-gui-common carries). cargo cyclonedx
-# (installed in the release job's image) lists the crates of each Cargo.lock the program builds from. Run from the repository root.
+# (which the image of release.yml's sbom job must hold) lists the crates of each Cargo.lock the program builds from. Run from the repository root.
 # sh scripts/release/sbom.sh <version> <out-dir>
 set -eu
 version=$1 out=$2

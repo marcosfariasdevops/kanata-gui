@@ -51,8 +51,8 @@ case $format in
 esac
 [ "$(stat -c %a /)" = "$root_mode" ] || { echo "the install changed the mode of / from $root_mode to $(stat -c %a /)" >&2; exit 1; }
 
-# The shared files are owned once (docs/adr/0009-frontend-identity.md): every file of NAME-common by that package alone, and none of a
-# frontend's in its places.
+# why: the shared files are owned once (docs/adr/0009-frontend-identity.md), every file of NAME-common by that package alone and none
+# of a frontend's in its places, so a second frontend installs beside the first
 listed() { # the paths a package lists
   case $format in
     deb) dpkg -L "$1" ;;

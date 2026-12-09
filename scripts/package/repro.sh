@@ -1,6 +1,6 @@
 #!/bin/sh
 # On the host: builds one target's packages twice, apart, and compares the two (docs/testing.md, Reproducible builds). Both builds
-# take a clone of HEAD made once (its tags too, which the version and the metainfo read: a tag made between two builds of a
+# take a clone of HEAD made once (its tags too, which the version reads: a tag made between two builds of a
 # checkout would change the version), the second from an empty cache volume and with the source and cargo's target directory at other paths in the container, so
 # the build's directory and the state of the cargo cache cannot leak into a package unseen. What is not committed is not built.
 # Identical packages print "reproducible"; otherwise the two builds' difference goes to dist/repro/<target>-<arch>/diff-<file>.txt

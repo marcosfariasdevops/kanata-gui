@@ -229,10 +229,10 @@ jobs:
           PACKAGES: /ci-cache/package/${{ github.event.repository.name }}
           TARGETS: ${{ needs.plan.outputs.targets }}
         run: |
-          # why: the file list and the targets are words, one each, split on purpose
-          # shellcheck disable=SC2086
           . packaging/package.env
           [ -n "${VCS_URL:-}" ] || { echo "no VCS_URL in packaging/package.env: no GitHub mirror to release on"; exit 0; }
+          # why: the file list and the targets are words, one each, split on purpose
+          # shellcheck disable=SC2086
           files=$(sh scripts/release/assets.sh "$PACKAGES" "$(sh scripts/release/version.sh)" $TARGETS)
           # why: the file list is one path per word and a few targets, split on purpose
           # shellcheck disable=SC2086

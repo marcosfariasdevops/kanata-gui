@@ -10,8 +10,5 @@ arch=${2:-$(uname -m)} part=${3:-kde}
 . packaging/package.env
 . scripts/package/frontend.sh
 image=$(sh scripts/package/image.sh "$target" "$arch")
-# why: try.sh reads the kanata pin from git, and a worktree's .git is a file pointing at the main repository's .git
-common=$(git rev-parse --path-format=absolute --git-common-dir)
-set -- --rm --platform "$(sh scripts/package/image.sh --platform "$arch")" -v "$PWD:/src:ro,z" -w /src
-[ "$common" = "$PWD/.git" ] || set -- "$@" -v "$common:$common:ro,z"
-podman run "$@" "$image" sh scripts/package/try.sh dist "$part"
+podman run --rm --platform "$(sh scripts/package/image.sh --platform "$arch")" -v "$PWD:/src:ro,z" -w /src "$image" \
+  sh scripts/package/try.sh dist "$part"
