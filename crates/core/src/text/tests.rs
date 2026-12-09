@@ -611,6 +611,35 @@ fn a_one_shot_says_what_it_gives_the_next_key() {
 }
 
 #[test]
+fn the_unicode_and_mouse_actions_say_what_they_do() {
+    let say = |message: Message| english(&message);
+    assert_eq!(
+        say(Message::ActionUnicode {
+            character: "🚆".to_owned()
+        }),
+        "Types 🚆"
+    );
+    assert_eq!(
+        say(Message::ActionMouseButton {
+            button: english(&Message::MouseButtonLeft)
+        }),
+        "Mouse: Left button"
+    );
+    assert_eq!(
+        say(Message::ActionMouseWheel {
+            direction: english(&Message::DirectionDown)
+        }),
+        "Scroll: Down"
+    );
+    assert_eq!(
+        say(Message::ActionMouseMove {
+            direction: english(&Message::DirectionLeft)
+        }),
+        "Move pointer: Left"
+    );
+}
+
+#[test]
 fn a_tap_hold_says_its_tap_and_its_hold() {
     assert_eq!(
         english(&Message::ActionTapHold {

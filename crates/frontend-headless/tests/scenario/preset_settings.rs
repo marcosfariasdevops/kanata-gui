@@ -10,7 +10,9 @@ use kanata_gui_core::preset::{Action, Preset};
 use kanata_gui_core::revert::{self, Class};
 use kanata_gui_core::store::{Loaded, Store};
 use kanata_gui_session::fake::{World, hold};
-use kanata_gui_session::{Answered, Changes, Event, PresetSettings, Settings, TapHoldTimings};
+use kanata_gui_session::{
+    Answered, Changes, Event, MouseTimings, PresetSettings, Settings, TapHoldTimings,
+};
 
 use crate::common::Frontend;
 
@@ -205,6 +207,38 @@ fn the_one_shot_timeout_is_kept_with_the_preset_and_zero_is_raised() {
     settings(&mut app, "the timeout", |v| v.one_shot_timeout == 750);
     apply_and_keep(&mut app, &world);
     assert_eq!(saved(&world).one_shot_timeout, 750);
+}
+
+#[test]
+fn the_mouse_values_are_kept_with_the_preset_and_brought_into_range() {
+    let world = World::new(hold);
+    let mut app = running(&world);
+    assert_eq!(current(&app).mouse, MouseTimings::default());
+    app.ui.set_mouse_timings(MouseTimings {
+        wheel_interval: 0,
+        wheel_distance: 240,
+        move_interval: 5,
+        move_distance: u16::MAX,
+    });
+    let view = settings(&mut app, "the mouse values", |v| {
+        v.mouse.wheel_distance == 240
+    });
+    assert_eq!(
+        (view.mouse.wheel_interval, view.mouse.move_distance),
+        (1, 30000)
+    );
+    changes(&mut app, "the unapplied change", |c| c.unapplied);
+    apply_and_keep(&mut app, &world);
+    let mouse = saved(&world).mouse;
+    assert_eq!(
+        mouse,
+        MouseTimings {
+            wheel_interval: 1,
+            wheel_distance: 240,
+            move_interval: 5,
+            move_distance: 30000,
+        }
+    );
 }
 
 #[test]
