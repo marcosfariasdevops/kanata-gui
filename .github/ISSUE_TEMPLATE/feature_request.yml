@@ -1,0 +1,21 @@
+name: Feature request
+description: Something Kanata GUI should do, or do differently.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do and what gets in the way. The problem matters more than the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would like
+      description: How the app could help, if you have an idea.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do now
+      description: How you work around it today, for example by editing the kanata config by hand.

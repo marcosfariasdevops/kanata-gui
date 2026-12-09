@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/marcosfariasdevops/kanata-gui/security/advisories/new
+    about: Report it privately, never in a public issue.
+  - name: A problem with kanata itself
+    url: https://github.com/jtroo/kanata/issues
+    about: The remapping engine and its config language are the kanata project's; report their problems there.
