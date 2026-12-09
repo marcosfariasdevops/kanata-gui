@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -35,10 +35,6 @@ struct Server {
     capabilities: Vec<String>,
 }
 
-#[expect(
-    clippy::unused_self,
-    reason = "an interface's methods take `&self`, which the fake's body need not use"
-)]
 #[interface(name = "org.freedesktop.Notifications")]
 impl Server {
     #[expect(
@@ -176,10 +172,7 @@ fn notify_when_ready(notifier: &DbusNotifier, replaces: Option<NotificationId>) 
 }
 
 fn next(events: &Receiver<NotifyEvent>) -> Option<NotifyEvent> {
-    match events.recv_timeout(Duration::from_millis(500)) {
-        Ok(event) => Some(event),
-        Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => None,
-    }
+    events.recv_timeout(Duration::from_millis(500)).ok()
 }
 
 fn first(events: &Receiver<NotifyEvent>) -> NotifyEvent {

@@ -31,7 +31,7 @@ pub struct Notification {
 }
 
 /// What the user did with a notification of ours.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotifyEvent {
     /// The button was pressed.
     Action(NotificationId),

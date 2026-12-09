@@ -112,6 +112,29 @@ fn forward<T: Send + 'static>(
     Forwarder { stop, thread }
 }
 
+/// Hands the events of the tray and of the notifier to the session's inputs, and returns the seams with the threads
+/// that do it.
+fn forward_seams(
+    tray: Option<TraySeam>,
+    notifier: Option<NotifierSeam>,
+    input: &Sender<Input>,
+) -> (
+    Option<Arc<dyn Tray>>,
+    Option<Arc<dyn Notifier>>,
+    Vec<Forwarder>,
+) {
+    let mut forwarders = Vec::new();
+    let tray = tray.map(|seam| {
+        forwarders.push(forward(seam.events, input, Input::Tray));
+        seam.tray
+    });
+    let notifier = notifier.map(|seam| {
+        forwarders.push(forward(seam.events, input, Input::Notify));
+        seam.notifier
+    });
+    (tray, notifier, forwarders)
+}
+
 /// kanata pushes its layer on connect, but a reconnect may follow a restart: asks, so the answer is the layer now.
 fn ask_layer_on_connect(link: &BoxedLink, event: &tcp::Event) {
     if matches!(event, tcp::Event::Connected { .. }) {
@@ -421,8 +444,7 @@ where
     S: Systemd + Send + Sync + 'static,
     E: Fn(Event) + Send + 'static,
 {
-    let seam = parts.tray;
-    let notes = parts.notifier;
+    let (seam, notes) = (parts.tray, parts.notifier);
     let parts = Parts {
         systemd: Arc::new(parts.systemd),
         sandbox: parts.sandbox,
@@ -446,15 +468,7 @@ where
         tray: None,
         notifier: None,
     };
-    let mut forwarders = Vec::new();
-    let tray = seam.map(|seam| {
-        forwarders.push(forward(seam.events, &input, Input::Tray));
-        seam.tray
-    });
-    let notifier = notes.map(|seam| {
-        forwarders.push(forward(seam.events, &input, Input::Notify));
-        seam.notifier
-    });
+    let (tray, notifier, forwarders) = forward_seams(seam, notes, &input);
     thread::spawn(move || {
         let settings = Slot::<Settings>::open(&parts.dirs.config);
         let remembered = Slot::open(&parts.dirs.state);
@@ -527,12 +541,7 @@ where
             window,
         };
         runner.run(&inputs);
-        // the seams' own helpers end with them, and the forwarders with their stop
-        runner.tray = None;
-        runner.notifier = None;
-        for forwarder in forwarders {
-            forwarder.finish();
-        }
+        forwarders.into_iter().for_each(Forwarder::finish);
     })
 }
 
@@ -612,6 +621,9 @@ where
         if let Some(tray) = &self.tray {
             tray.hide();
         }
+        // the seams' own helpers end with them
+        self.tray = None;
+        self.notifier = None;
     }
 
     /// Shows the tray's state when it differs from the one shown last.
