@@ -27,6 +27,7 @@ where
             Input::RenamePreset(from, to) => self.rename(&from, to),
             Input::DeletePreset(name) => self.delete(&name),
             Input::SwitchPreset(name) => self.switch(name),
+            Input::SwitchPresetFromTray(name) => self.switch_from_tray(name),
             Input::ImportPreset(path, name) => self.import(&path, name.as_deref()),
             Input::ExportPreset(name, path) => self.export(&name, &path),
             _ => Ok(()),
@@ -141,6 +142,26 @@ where
         Ok(())
     }
 
+    /// Runs `name` as [`Runner::switch`] does, for the tray: only a preset that was kept before, which the user has seen
+    /// work, since nobody answers a countdown there; Keep follows the apply at once ([`Runner::auto_keep`]).
+    fn switch_from_tray(&mut self, name: String) -> Result<(), Refusal> {
+        let list = self.list();
+        let offered = list.active() == Some(name.as_str())
+            || self
+                .remembered
+                .value()
+                .kept
+                .iter()
+                .any(|kept| *kept == name);
+        if !offered {
+            // why: the tray cannot show the countdown, so a preset the user never kept is not one it can run
+            return Err(Refusal::Unusable(name));
+        }
+        self.switch(name)?;
+        self.auto_keep = self.switching_from.is_some();
+        Ok(())
+    }
+
     fn create(&mut self) -> Result<(), Refusal> {
         let base = text::show(&Message::PresetNewName).text;
         let layout = self.layout_check().current();
@@ -163,6 +184,11 @@ where
     fn rename(&mut self, from: &str, to: String) -> Result<(), Refusal> {
         self.on_store(|store, list| presets::rename(store, list, from, &to))?;
         log::info(&format!("renamed the preset {from} to {to}"));
+        self.change_kept(|kept| {
+            for name in kept.iter_mut().filter(|name| *name == from) {
+                name.clone_from(&to);
+            }
+        });
         if self.active.as_deref() == Some(from) {
             self.remember(&to);
         }
@@ -216,6 +242,7 @@ where
     fn delete(&mut self, name: &str) -> Result<(), Refusal> {
         self.on_store(|store, list| presets::delete(store, list, name))?;
         log::info(&format!("deleted the preset {name}"));
+        self.change_kept(|kept| kept.retain(|kept| kept != name));
         if self.selected.as_deref() == Some(name) {
             self.selected = None;
         }

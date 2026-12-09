@@ -45,7 +45,10 @@ impl Icon {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Entry {
     /// Starts kanata, or stops it when it runs; checked while it runs.
-    Toggle { checked: bool, enabled: bool },
+    Toggle {
+        checked: bool,
+        enabled: bool,
+    },
     Separator,
     /// Runs the preset; checked for the active one.
     Preset {

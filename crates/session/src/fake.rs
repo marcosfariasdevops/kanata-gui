@@ -6,7 +6,8 @@ use std::io::{BufRead, BufReader};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -22,7 +23,7 @@ use kanata_gui_core::service::fake::{FakeSystemd, props};
 use kanata_gui_core::service::{REVERT_TIMER, Scope, UNIT_NAME, UinputAccess};
 use kanata_gui_core::setup::{Outcome, Verb};
 
-use crate::{Dirs, Found, LayoutSource, Parts};
+use crate::{Dirs, Found, LayoutSource, Parts, Tray, TrayEvent, TraySeam};
 
 fn fast() -> Timing {
     Timing {
@@ -75,6 +76,97 @@ pub struct World {
     pub running_config: Arc<Mutex<RunningConfig>>,
     /// What the search for kanata finds; a usable kanata until a test says otherwise.
     pub kanata: Arc<FakeKanata>,
+    /// The tray: visible, with no one clicking, until a test says otherwise.
+    pub tray: Arc<FakeTray>,
+}
+
+/// A tray a test looks at and clicks: it records what the session showed and raises the events a user would.
+pub struct FakeTray {
+    shown: Mutex<Vec<kanata_gui_core::tray::State>>,
+    hidden: AtomicU32,
+    available: AtomicBool,
+    events: Mutex<Option<Sender<TrayEvent>>>,
+}
+
+impl Default for FakeTray {
+    fn default() -> Self {
+        Self {
+            shown: Mutex::new(Vec::new()),
+            hidden: AtomicU32::new(0),
+            available: AtomicBool::new(true),
+            events: Mutex::new(None),
+        }
+    }
+}
+
+impl FakeTray {
+    /// Every state the session showed, in order.
+    ///
+    /// # Panics
+    /// When another thread panicked holding the lock.
+    #[must_use]
+    pub fn shown(&self) -> Vec<kanata_gui_core::tray::State> {
+        self.shown.lock().unwrap().clone()
+    }
+
+    /// The state the session showed last.
+    ///
+    /// # Panics
+    /// When another thread panicked holding the lock.
+    #[must_use]
+    pub fn last(&self) -> Option<kanata_gui_core::tray::State> {
+        self.shown.lock().unwrap().last().cloned()
+    }
+
+    /// How many times the session took the item off the panel.
+    #[must_use]
+    pub fn hidden(&self) -> u32 {
+        self.hidden.load(Ordering::Relaxed)
+    }
+
+    /// Whether the item can be seen, as the desktop would say.
+    pub fn set_available(&self, available: bool) {
+        self.available.store(available, Ordering::Relaxed);
+    }
+
+    /// The user does `event` on the item. A click on a foreign sender is the real seam's to refuse, and a test of it
+    /// sends one on a private bus.
+    ///
+    /// # Panics
+    /// When no session was started on these parts yet.
+    pub fn click(&self, event: TrayEvent) {
+        self.events
+            .lock()
+            .unwrap()
+            .as_ref()
+            .expect("a session was started on these parts")
+            .send(event)
+            .expect("the session is running");
+    }
+
+    /// The seam of a session: its events come on a new channel.
+    fn seam(self: &Arc<Self>) -> TraySeam {
+        let (sender, events) = channel();
+        *self.events.lock().unwrap() = Some(sender);
+        TraySeam {
+            tray: self.clone(),
+            events,
+        }
+    }
+}
+
+impl Tray for FakeTray {
+    fn available(&self) -> bool {
+        self.available.load(Ordering::Relaxed)
+    }
+
+    fn show(&self, state: &kanata_gui_core::tray::State) {
+        self.shown.lock().unwrap().push(state.clone());
+    }
+
+    fn hide(&self) {
+        self.hidden.fetch_add(1, Ordering::Relaxed);
+    }
 }
 
 /// The process table, as a test sets it.
@@ -244,6 +336,7 @@ impl World {
                 bundled: Mutex::new(None),
                 chosen: Mutex::new(None),
             }),
+            tray: Arc::new(FakeTray::default()),
         }
     }
 
@@ -333,6 +426,7 @@ impl World {
                 Arc::new(move || systemd.monotonic())
             },
             journal_lines: 10,
+            tray: Some(self.tray.seam()),
         }
     }
 }

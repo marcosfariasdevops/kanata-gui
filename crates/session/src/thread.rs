@@ -30,6 +30,7 @@ use kanata_gui_core::settings::{Problem, Settings, Slot, State, WindowState};
 use kanata_gui_core::setup::{Outcome, Verb};
 use kanata_gui_core::store::{Kind, Loaded, Store};
 use kanata_gui_core::text::{self, Message};
+use kanata_gui_core::tray::{Facts as TrayFacts, Run as TrayRun, State as TrayState};
 use kanata_gui_core::xkb::Names;
 
 use crate::layout::{Found, Layout, Source};
@@ -38,6 +39,7 @@ use crate::state::{
     Access, Answered, ApplyError, Changes, Checks, Data, Event, KanataState, Link, Notice, Order,
     QuitNote, Refused, StartError, StopError, Undone, Unit,
 };
+use crate::tray::{Tray, TrayEvent};
 
 mod changes;
 mod live;
@@ -139,6 +141,10 @@ pub(crate) enum Input {
     DeletePreset(String),
     /// Run this preset in place of the active one, on trial.
     SwitchPreset(String),
+    /// The tray reported what the user did with the item.
+    Tray(TrayEvent),
+    /// Run this preset from the tray: no countdown is left to the user, and only a preset kept before runs.
+    SwitchPresetFromTray(String),
     /// Make a preset of this JSON file, under this name or, with none, the file's own.
     ImportPreset(PathBuf, Option<String>),
     /// Write the preset to this file.
@@ -324,6 +330,11 @@ struct Runner<S, E> {
     orphan_tried: Option<Instant>,
     /// What to do once the start or stop under way ends.
     after_job: AfterJob,
+    /// The tray, when the desktop serves one, and the state it was shown last.
+    tray: Option<Arc<dyn Tray>>,
+    tray_sent: Option<kanata_gui_core::tray::State>,
+    /// The switch under way came from the tray: Keep follows the apply at once, so no question is left to the user.
+    auto_keep: bool,
 }
 
 pub(crate) fn spawn<S, E>(
@@ -356,7 +367,21 @@ where
         ctl: parts.ctl,
         monotonic: parts.monotonic,
         journal_lines: parts.journal_lines,
+        tray: None,
     };
+    // why: the tray's clicks come on a channel of the seam's own; this thread hands them to the session thread's inputs
+    let tray = parts.tray.map(|seam| {
+        let events = seam.events;
+        let to = input.clone();
+        thread::spawn(move || {
+            while let Ok(event) = events.recv() {
+                if to.send(Input::Tray(event)).is_err() {
+                    break;
+                }
+            }
+        });
+        seam.tray
+    });
     thread::spawn(move || {
         let settings = Slot::<Settings>::open(&parts.dirs.config);
         let remembered = Slot::open(&parts.dirs.state);
@@ -418,6 +443,9 @@ where
             changes_sent: None,
             orphan_tried: None,
             after_job: AfterJob::Nothing,
+            tray,
+            tray_sent: None,
+            auto_keep: false,
             notice: None,
             found: None,
             settings,
@@ -456,6 +484,7 @@ where
         self.follow_countdown();
         self.publish_changes();
         self.publish_presets();
+        self.publish_tray();
         self.read_access();
         // the first checks are whole before the window shows, so the frontend knows whether its main page waits; the look
         // is bounded by the search's timeout per candidate and the bus's own, and nothing is served before the window shows
@@ -496,7 +525,46 @@ where
             self.publish_keyboard();
             self.publish_changes();
             self.publish_presets();
+            self.publish_tray();
             self.publish_checks();
+        }
+        if let Some(tray) = &self.tray {
+            tray.hide();
+        }
+    }
+
+    /// Shows the tray's state when it differs from the one shown last.
+    fn publish_tray(&mut self) {
+        let Some(tray) = self.tray.clone() else {
+            return;
+        };
+        let list = self.list();
+        let run = match self.state.unit {
+            Unit::Running | Unit::Starting => TrayRun::On,
+            Unit::Failed { .. } => TrayRun::Failed,
+            _ => TrayRun::Off,
+        };
+        let state = TrayState::of(&TrayFacts {
+            run,
+            busy: self.state.busy || self.changes.busy,
+            layer: self.state.layer.as_deref(),
+            presets: &list,
+            kept: &self.remembered.value().kept,
+        });
+        if self.tray_sent.as_ref() != Some(&state) {
+            tray.show(&state);
+            self.tray_sent = Some(state);
+        }
+    }
+
+    /// Does what the user chose on the tray.
+    fn tray_event(&mut self, event: TrayEvent) {
+        match event {
+            TrayEvent::Activate | TrayEvent::Open => (self.emit)(Event::Window(Order::Raise(None))),
+            TrayEvent::Toggle if self.state.unit.is_up() => self.stop(),
+            TrayEvent::Toggle => self.start(),
+            TrayEvent::Preset(name) => self.handle_presets(Input::SwitchPresetFromTray(name)),
+            TrayEvent::Quit => self.quit(),
         }
     }
 
@@ -818,9 +886,33 @@ where
         self.set_active(Some(preset.to_owned()));
     }
 
+    /// Remembers that the preset `name` was kept: the tray offers it from now on (ADR 0021).
+    pub(super) fn mark_kept(&mut self, name: &str) {
+        if self.remembered.value().kept.iter().any(|kept| kept == name) {
+            return;
+        }
+        let mut state = self.remembered.value().clone();
+        state.kept.push(name.to_owned());
+        if let Err(problem) = self.remembered.set(state) {
+            self.settings_problem(problem);
+        }
+    }
+
+    /// Changes the names of the kept presets with `change`, and writes them when they differ.
+    pub(super) fn change_kept(&mut self, change: impl FnOnce(&mut Vec<String>)) {
+        let mut state = self.remembered.value().clone();
+        change(&mut state.kept);
+        if let Err(problem) = self.remembered.set(state) {
+            self.settings_problem(problem);
+        }
+    }
+
     /// Remembers the active preset, or that there is none.
     fn set_active(&mut self, active_preset: Option<String>) {
-        let state = State { active_preset };
+        let state = State {
+            active_preset,
+            ..self.remembered.value().clone()
+        };
         if let Err(problem) = self.remembered.set(state) {
             self.settings_problem(problem);
         }
@@ -892,6 +984,7 @@ where
             Input::Halt => {}
             Input::Quit => self.quit(),
             Input::Raise(token) => (self.emit)(Event::Window(Order::Raise(token))),
+            Input::Tray(event) => self.tray_event(event),
             Input::QuitConfirmed => (self.emit)(Event::Window(Order::Quit { code: 0 })),
             Input::Setup(verb) => self.set_up(verb),
             Input::Undo { delete_data } => self.undo(delete_data),
@@ -967,6 +1060,7 @@ where
             | Input::RenamePreset(..)
             | Input::DeletePreset(_)
             | Input::SwitchPreset(_)
+            | Input::SwitchPresetFromTray(_)
             | Input::ImportPreset(..)
             | Input::ExportPreset(..)) => self.handle_presets(input),
             Input::LinkEnded(generation) => {
@@ -989,6 +1083,7 @@ where
         self.state.busy = false;
         let result = result.map(|(activated, link)| {
             self.remember(&activated.preset);
+            self.mark_kept(&activated.preset);
             self.running_preset = Some(activated.preset.clone());
             self.running_kind = Store::open(&self.parts.dirs.config)
                 .and_then(|store| store.list())

@@ -239,6 +239,7 @@ where
     ) {
         self.state.busy = false;
         self.changes.busy = false;
+        let worked = result.is_ok();
         let result = result.map(|(activated, link)| {
             log::info(&format!("applied preset {} on trial", activated.preset));
             self.running_preset = Some(activated.preset.clone());
@@ -267,6 +268,10 @@ where
         self.poll();
         self.publish();
         (self.emit)(Event::Applied(result));
+        // a switch from the tray has no question to leave to the user: the countdown only guarded the apply
+        if std::mem::take(&mut self.auto_keep) && worked {
+            self.keep();
+        }
     }
 
     /// Keep: the timer stops, the record goes and the preset is saved with the changes.
@@ -381,6 +386,10 @@ where
             Answered::Kept | Answered::KeptUnsaved(_) => {
                 self.switching_from = None;
                 self.before_trial = None;
+                // the preset that runs was confirmed: the tray offers it from now on (ADR 0021)
+                if let Some(name) = self.remembered.value().active_preset.clone() {
+                    self.mark_kept(&name);
+                }
             }
             Answered::Reverted => self.trial_reverted(),
             _ => {}

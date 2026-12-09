@@ -144,7 +144,10 @@ fn only_the_active_preset_and_the_kept_readable_ones_are_offered() {
 #[test]
 fn the_menu_ends_with_open_and_quit() {
     let on = state(Run::On, false, None, &list());
-    assert_eq!(&on.entries[on.entries.len() - 2..], [Entry::Open, Entry::Quit]);
+    assert_eq!(
+        &on.entries[on.entries.len() - 2..],
+        [Entry::Open, Entry::Quit]
+    );
     assert_eq!(on.entries[1], Entry::Separator);
 }
 
