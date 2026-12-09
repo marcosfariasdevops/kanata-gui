@@ -40,10 +40,12 @@ use std::time::Duration;
 pub use instance::{Claim, Instance, claim, claim_session};
 /// What a start that worked reports: the preset, kanata's version and its layer.
 pub use kanata_gui_core::activate::Activated;
+pub use kanata_gui_core::devices::Row as KeyboardRow;
 pub use kanata_gui_core::first_run::{KanataCheck, LayoutCheck, OtherKanata, Others};
 pub use kanata_gui_core::keyboard::{KeyView, KeyboardView, LayerTab, Neighbours};
 pub use kanata_gui_core::layout::LayoutId;
-pub use kanata_gui_core::preset::{Action, LayerId};
+pub use kanata_gui_core::preset::{Action, LayerId, TapHoldTimings};
+pub use kanata_gui_core::preset_settings::View as PresetSettings;
 pub use kanata_gui_core::presets::{
     Item as PresetItem, List as PresetList, Refusal as PresetRefusal,
 };
@@ -232,6 +234,38 @@ impl Session {
     /// [`Event::Changes`] and the keyboard view.
     pub fn set_key(&self, code: u16, action: Action) {
         self.send(Input::SetKey(code, action));
+    }
+
+    /// Set `process-unmapped-keys` of the active preset (#31). The change stays unapplied until [`Session::apply_changes`]
+    /// and is refused, as [`Session::set_key`] is, while a change is on trial or another preset is shown; kanata reads
+    /// the option on a reload. Ends with [`Event::Changes`] and [`Event::PresetSettings`].
+    pub fn set_unmapped_keys(&self, on: bool) {
+        self.send(Input::SetUnmappedKeys(on));
+    }
+
+    /// Have kanata leave the keyboard `name` alone, or stop doing so, in the active preset (#31), as
+    /// [`Session::set_unmapped_keys`] does. A name a config cannot hold ([`KeyboardRow::excludable`]) is not excluded.
+    /// kanata reads the option only when it starts, so applying the change restarts it.
+    pub fn exclude_keyboard(&self, name: String, excluded: bool) {
+        self.send(Input::ExcludeKeyboard(name, excluded));
+    }
+
+    /// Set the timings every tap-hold of the active preset takes that has none of its own (#31), as
+    /// [`Session::set_unmapped_keys`] does; a hold timeout of 0 is raised to 1.
+    pub fn set_tap_hold_timings(&self, timings: TapHoldTimings) {
+        self.send(Input::SetTapHoldTimings(timings));
+    }
+
+    /// Set how long a one-shot of the active preset waits for the next press, in milliseconds (#31), as
+    /// [`Session::set_unmapped_keys`] does; 0 is raised to 1.
+    pub fn set_one_shot_timeout(&self, timeout: u16) {
+        self.send(Input::SetOneShotTimeout(timeout));
+    }
+
+    /// Read the machine's keyboards again, for the list of [`Event::PresetSettings`]; the session reads them once at
+    /// start-up.
+    pub fn refresh_keyboards(&self) {
+        self.send(Input::RefreshKeyboards);
     }
 
     /// Show the layer `layer` of the active preset: the keyboard view shows its actions and [`Session::set_key`] changes

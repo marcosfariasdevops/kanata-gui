@@ -251,6 +251,7 @@ impl ffi::Kanata {
             | Event::Applied(_)
             | Event::Answered(_)
             | Event::Presets(_)
+            | Event::PresetSettings(_)
             | Event::ConfirmSelect(_)
             | Event::PresetRefused(_)
             | Event::PresetImported(_)

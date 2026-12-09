@@ -9,8 +9,8 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use kanata_gui_session::{
-    Action, Event, Instance, Job, LayerId, LayoutId, Order, Parts, Session, Settings, Template,
-    WindowState,
+    Action, Event, Instance, Job, LayerId, LayoutId, Order, Parts, Session, Settings,
+    TapHoldTimings, Template, WindowState,
 };
 
 /// What the window is, as the orders of the session left it.
@@ -207,6 +207,31 @@ impl Headless {
     /// The user set what a key of the shown layer does.
     pub fn set_key(&self, code: u16, action: Action) {
         self.session.set_key(code, action);
+    }
+
+    /// The user switched `process-unmapped-keys` of the active preset.
+    pub fn set_unmapped_keys(&self, on: bool) {
+        self.session.set_unmapped_keys(on);
+    }
+
+    /// The user checked or unchecked the keyboard `name` among the ones kanata leaves alone.
+    pub fn exclude_keyboard(&self, name: &str, excluded: bool) {
+        self.session.exclude_keyboard(name.to_owned(), excluded);
+    }
+
+    /// The user set the timings of the preset's tap-holds.
+    pub fn set_tap_hold_timings(&self, timings: TapHoldTimings) {
+        self.session.set_tap_hold_timings(timings);
+    }
+
+    /// The user set how long the preset's one-shots wait for the next key.
+    pub fn set_one_shot_timeout(&self, timeout: u16) {
+        self.session.set_one_shot_timeout(timeout);
+    }
+
+    /// The user asked for the list of keyboards again.
+    pub fn refresh_keyboards(&self) {
+        self.session.refresh_keyboards();
     }
 
     /// The user chose a layer's tab.
