@@ -4,7 +4,8 @@
 //! The **active** preset is the one kanata runs, the name the app's state holds ([`Store::resolve_active`]); the
 //! **selected** one is the one the window shows, which the session keeps and which is the active one until the user picks
 //! another. Selecting does not change what kanata runs; switching runs it on trial. Names are unique across kinds (the store's
-//! rule). A new preset is a copy of the default identity preset; the active preset and the last preset cannot be deleted.
+//! rule). A new preset is a copy of the default identity preset, or one of a template (#36); the active preset and the last
+//! preset cannot be deleted.
 //! While a change runs on trial (ADR 0012) the list is `locked`: nothing is selected, renamed or deleted, since Keep
 //! saves the preset the change was made in and a revert puts the active one back by name.
 
@@ -16,6 +17,7 @@ use crate::kbd;
 use crate::layout::LayoutId;
 use crate::preset::Preset;
 use crate::store::{self, Kind, Loaded, MAX_NAME_BYTES, Status, Store};
+use crate::templates::Template;
 use crate::text::Message;
 use crate::transfer::{self, Format, ImportError};
 
@@ -338,6 +340,25 @@ pub fn create(store: &Store, list: &List, base: &str, layout: LayoutId) -> Resul
     let name = list.unique(base);
     store
         .save(&name, &Preset::new(layout))
+        .map_err(Refusal::of)?;
+    Ok(name)
+}
+
+/// Creates a preset named after `base` ([`List::unique`]) from `template` (#36), on `layout`: the template's keys and
+/// nothing else. Returns its name.
+///
+/// # Errors
+/// `InvalidName` when `base` gives no name a preset can have, or `Store`.
+pub fn create_from_template(
+    store: &Store,
+    list: &List,
+    base: &str,
+    layout: LayoutId,
+    template: Template,
+) -> Result<String, Refusal> {
+    let name = list.unique(base);
+    store
+        .save(&name, &template.preset(layout))
         .map_err(Refusal::of)?;
     Ok(name)
 }

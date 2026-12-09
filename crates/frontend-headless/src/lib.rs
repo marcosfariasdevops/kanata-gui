@@ -9,7 +9,8 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use kanata_gui_session::{
-    Action, Event, Instance, Job, LayerId, LayoutId, Order, Parts, Session, Settings, WindowState,
+    Action, Event, Instance, Job, LayerId, LayoutId, Order, Parts, Session, Settings, Template,
+    WindowState,
 };
 
 /// What the window is, as the orders of the session left it.
@@ -271,6 +272,11 @@ impl Headless {
     /// The user asked for a new preset.
     pub fn create_preset(&self) {
         self.session.create_preset();
+    }
+
+    /// The user asked for a new preset from `template`.
+    pub fn create_preset_from_template(&self, template: Template) {
+        self.session.create_preset_from_template(template);
     }
 
     /// The user asked for a copy of the preset `name`.

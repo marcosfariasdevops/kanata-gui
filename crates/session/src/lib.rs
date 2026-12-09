@@ -51,6 +51,7 @@ pub use kanata_gui_core::sandbox::UinputSetup;
 pub use kanata_gui_core::service::UinputAccess;
 pub use kanata_gui_core::settings::{Problem, Settings, WindowState};
 pub use kanata_gui_core::setup::{Outcome as SetupOutcome, Verb};
+pub use kanata_gui_core::templates::Template;
 pub use layout::{
     Chain, Found, GnomeSource, KdeSource, Layout, LayoutSource, Source, SystemDefaultSource,
     TIMEOUT,
@@ -311,6 +312,12 @@ impl Session {
     /// name is the next free one of "New preset", "New preset 2"... Ends with [`Event::Presets`].
     pub fn create_preset(&self) {
         self.send(Input::CreatePreset);
+    }
+
+    /// Make a new preset from `template` (#36), on the physical layout in use: the template's keys and nothing else. Its
+    /// name is the template's, or the next free one of it with a number. Ends with [`Event::Presets`].
+    pub fn create_preset_from_template(&self, template: Template) {
+        self.send(Input::CreateFromTemplate(template));
     }
 
     /// Copy the preset `name`, as it is stored, to the next free name of "Copy of …". Ends with [`Event::Presets`].

@@ -1,8 +1,8 @@
 //! The smoke test of the KDE frontend: the window's QML, run offscreen on the session's fakes through what a user meets
 //! (kanata not there, the notice of a kanata used in place of the bundled one, the first-run checks with the layout picked
 //! there, every physical layout drawn, kanata running and stopped, a start that fails and a unit that failed with its
-//! journal, the settings page with a port set, put back and refused, the Presets page with a new preset shown, the About
-//! page, the Quit question), logs no warning but the ones on [`KNOWN`], and quits through [`App::exec`] as `main` does,
+//! journal, the settings page with a port set, put back and refused, the Presets page with a new preset shown and one made
+//! from a template, the About page, the Quit question), logs no warning but the ones on [`KNOWN`], and quits through [`App::exec`] as `main` does,
 //! with exit code 0. The logic is the session's and the headless scenario's (docs/testing.md); this proves that the QML
 //! loads and binds.
 //!
@@ -26,6 +26,8 @@ use kanata_gui_core::kanata::locate::{BundledProblem, Located};
 use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::{Action, Preset};
 use kanata_gui_core::store::Store;
+use kanata_gui_core::templates::Template;
+use kanata_gui_core::text;
 use kanata_gui_kde::App;
 use kanata_gui_session::fake::{World, hold};
 use kanata_gui_session::{Answered, Event, KanataState, Link, Order, QuitNote, Settings, Unit};
@@ -377,6 +379,27 @@ impl Window {
         self.wait_closed();
     }
 
+    /// The templates (#36): the dialog the action opens lists each one with its line, and a choice makes the preset, shown on
+    /// the list under the template's name.
+    fn new_from_template(&mut self) {
+        self.press("newFromTemplate");
+        assert!(
+            self.app.shown("templateDialog"),
+            "the action opens no dialog"
+        );
+        self.named("the templates dialog");
+        self.press("template1");
+        let name = text::english(&Template::HomeRowMods.name());
+        self.until("the preset from the template", |e| {
+            matches!(e, Event::Presets(l) if l.get(&name).is_some()).then_some(())
+        });
+        let end = Instant::now() + WAIT;
+        while self.app.shown("templateDialog") {
+            assert!(Instant::now() < end, "the dialog stays open");
+            self.settle();
+        }
+    }
+
     /// Runs the window until the panel is closed.
     fn wait_closed(&self) {
         // the panel closes after its exit transition
@@ -443,8 +466,8 @@ fn changes(window: &mut Window) {
     window.named("the Quit question");
 }
 
-/// The Presets page: a new preset made from its action, shown in place of the active one and the active one shown
-/// again, both marks on the page.
+/// The Presets page: a preset made from a template, a new preset made from its action, shown in place of the active one
+/// and the active one shown again, both marks on the page.
 fn presets_page(window: &mut Window) {
     window.press("presets");
     // the list sent last, which may have come long before the page
@@ -459,6 +482,7 @@ fn presets_page(window: &mut Window) {
         })
         .expect("an active preset");
     window.named("the presets page");
+    window.new_from_template();
     window.press("newPreset");
     window.until("the new preset", |e| {
         matches!(e, Event::Presets(l) if l.get("New preset").is_some()).then_some(())

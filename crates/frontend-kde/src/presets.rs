@@ -19,7 +19,7 @@ use cxx_qt_lib::{
 use kanata_gui_core::store::Kind;
 use kanata_gui_core::text::Message;
 use kanata_gui_core::transfer;
-use kanata_gui_session::{Event, PresetList, PresetRefusal, Session};
+use kanata_gui_session::{Event, PresetList, PresetRefusal, Session, Template};
 
 use crate::hub;
 use crate::text::qt;
@@ -108,6 +108,22 @@ mod ffi {
         #[qinvokable]
         fn create(self: Pin<&mut PresetsModel>);
 
+        /// Make a new preset from the template at `index` of the list below.
+        #[qinvokable]
+        fn create_from_template(self: Pin<&mut PresetsModel>, index: i32);
+
+        /// How many templates a new preset can start from.
+        #[qinvokable]
+        fn template_count(self: &PresetsModel) -> i32;
+
+        /// The name of the template at `index`.
+        #[qinvokable]
+        fn template_name(self: &PresetsModel, index: i32) -> QString;
+
+        /// The line on what the template at `index` does.
+        #[qinvokable]
+        fn template_about(self: &PresetsModel, index: i32) -> QString;
+
         /// Copy the preset `name`.
         #[qinvokable]
         fn duplicate(self: Pin<&mut PresetsModel>, name: &QString);
@@ -167,6 +183,14 @@ fn words(message: &Message) -> QString {
     QString::from(qt(message).as_str())
 }
 
+/// The template the page listed at `index`.
+fn template_at(index: i32) -> Option<Template> {
+    usize::try_from(index)
+        .ok()
+        .and_then(|at| Template::ALL.get(at))
+        .copied()
+}
+
 // why: the commands forward to the frontend's one session, the hub's, and a method Qt invokes has to take self
 #[expect(
     clippy::unused_self,
@@ -190,6 +214,24 @@ impl ffi::PresetsModel {
 
     fn create(self: Pin<&mut Self>) {
         hub::with(Session::create_preset);
+    }
+
+    fn create_from_template(self: Pin<&mut Self>, index: i32) {
+        if let Some(template) = template_at(index) {
+            hub::with(|session| session.create_preset_from_template(template));
+        }
+    }
+
+    fn template_count(&self) -> i32 {
+        i32::try_from(Template::ALL.len()).unwrap_or(i32::MAX)
+    }
+
+    fn template_name(&self, index: i32) -> QString {
+        template_at(index).map_or_else(QString::default, |t| words(&t.name()))
+    }
+
+    fn template_about(&self, index: i32) -> QString {
+        template_at(index).map_or_else(QString::default, |t| words(&t.about()))
     }
 
     fn duplicate(self: Pin<&mut Self>, name: &QString) {
