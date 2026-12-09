@@ -483,6 +483,15 @@ impl<S: Systemd> Service<S> {
         ))
     }
 
+    /// The status and the pid of kanata (0 when none runs) from one read of the unit.
+    ///
+    /// # Errors
+    /// When systemd cannot be reached.
+    pub fn status_with_pid(&self) -> Result<(Status, u32), ServiceError> {
+        let properties = self.systemd.properties(Scope::User, UNIT_NAME)?;
+        Ok((Status::from_properties(&properties), properties.main_pid))
+    }
+
     /// The pid of kanata, 0 when none runs.
     ///
     /// # Errors
