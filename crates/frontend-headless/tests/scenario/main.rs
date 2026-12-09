@@ -3,6 +3,7 @@
 
 mod access;
 mod common;
+mod installation;
 mod kanata;
 mod keyboard;
 mod settings;

@@ -6,7 +6,7 @@ use core::pin::Pin;
 use cxx_qt::Threading;
 use cxx_qt_lib::QString;
 use kanata_gui_core::text::Message;
-use kanata_gui_session::{Event, KanataState, Order, Session, Unit, WindowState};
+use kanata_gui_session::{Event, KanataState, Notice, Order, Session, Severity, Unit, WindowState};
 
 use crate::hub;
 use crate::text::qt;
@@ -20,7 +20,8 @@ mod ffi {
 
     #[auto_cxx_name]
     unsafe extern "RustQt" {
-        /// kanata, as the session reports it, in finished words: `unitText` and `linkText` say the state of its unit and of
+        /// kanata, as the session reports it, in finished words (`notice`: what the app found wrong with the kanata program, with
+        /// its reason on the next line, empty when nothing; `noticeIsError`: it blocks, so it is an error and not a warning): `unitText` and `linkText` say the state of its unit and of
         /// the link, `unitIcon` names the icon of the unit's state; `failure` and `journal` say why the unit failed, under
         /// the heading `journalTitle`. `layer` is the active layer. `busy`: a start or stop runs. `canStart` and `canStop`
         /// say what to offer; `restarts`: Start restarts kanata, so it is called Restart.
@@ -37,6 +38,8 @@ mod ffi {
         #[qproperty(bool, can_start)]
         #[qproperty(bool, can_stop)]
         #[qproperty(bool, restarts)]
+        #[qproperty(QString, notice)]
+        #[qproperty(bool, notice_is_error)]
         type Kanata = super::KanataRust;
 
         /// A start or a stop ended; `error` is the words for why it failed, empty when it worked.
@@ -104,6 +107,8 @@ pub struct KanataRust {
     can_start: bool,
     can_stop: bool,
     restarts: bool,
+    notice: QString,
+    notice_is_error: bool,
 }
 
 // why: the commands forward to the frontend's one session, the hub's, and a method Qt invokes has to take self
@@ -162,10 +167,20 @@ impl ffi::Kanata {
         self.set_busy(state.busy);
     }
 
+    /// What the search for the kanata program found: the notice, its reason under it, or nothing.
+    fn show_notice(mut self: Pin<&mut Self>, notice: Option<&Notice>) {
+        let words = notice.map_or_else(String::new, |n| {
+            format!("{}\n{}", qt(&n.message), qt(&n.detail))
+        });
+        self.as_mut().set_notice(QString::from(words.as_str()));
+        self.set_notice_is_error(notice.is_some_and(|n| n.severity == Severity::Error));
+    }
+
     /// Runs on the UI thread: one event of the session's.
     fn hear(mut self: Pin<&mut Self>, event: Event) {
         match event {
             Event::Kanata(state) => self.show(&state),
+            Event::Installation(notice) => self.show_notice(notice.as_ref()),
             Event::Started(result) => {
                 let error = result.err().map_or_default(|e| qt(&e.message()));
                 self.finished(&QString::from(error.as_str()));

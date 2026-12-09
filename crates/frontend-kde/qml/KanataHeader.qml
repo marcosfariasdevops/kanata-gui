@@ -93,6 +93,15 @@ ColumnLayout {
         ]
     }
 
+    // the kanata program the app found: a broken installation, or another kanata used in its place
+    Kirigami.InlineMessage {
+        Layout.fillWidth: true
+        position: Kirigami.InlineMessage.Position.Header
+        type: header.kanata.noticeIsError ? Kirigami.MessageType.Error : Kirigami.MessageType.Warning
+        visible: header.kanata.notice.length > 0
+        text: header.kanata.notice
+    }
+
     Kirigami.InlineMessage {
         Layout.fillWidth: true
         position: Kirigami.InlineMessage.Position.Header

@@ -23,7 +23,7 @@ use kanata_gui_core::store::{Loaded, Store};
 use crate::layout::{Found, Layout};
 use crate::parts::Parts;
 use crate::state::{
-    Access, Event, KanataState, Link, Order, QuitNote, StartError, StopError, Unit,
+    Access, Event, KanataState, Link, Notice, Order, QuitNote, StartError, StopError, Unit,
 };
 
 /// How often a link's thread looks whether it should stop.
@@ -46,6 +46,8 @@ pub(crate) enum Input {
     Halt,
     Started(Result<(Activated, BoxedLink), StartError>),
     Stopped(Result<(), StopError>),
+    /// What the search for kanata, which the search with this number started, found.
+    Located(u64, Located),
     /// A run of the setup helper ended.
     SetupEnded(Verb, Outcome),
     /// An event of the link with this generation.
@@ -156,6 +158,12 @@ struct Runner<S, E> {
     remembered: Slot<State>,
     /// The frontend's own window, when it keeps one.
     window: Option<Slot<WindowState>>,
+    /// The searches for kanata started so far; only the answer of the last one counts.
+    searches: u64,
+    /// Whether the first search ended and was told.
+    told: bool,
+    /// The notice about the kanata program sent last.
+    notice: Option<Notice>,
     /// The port the link goes to: the one the last start used, or the setting at start-up. A change of the setting
     /// is for the next start.
     link_port: u16,
@@ -210,6 +218,9 @@ where
             polled: Instant::now(),
             journal_stale: true,
             link_port,
+            searches: 0,
+            told: false,
+            notice: None,
             settings,
             remembered,
             window,
@@ -247,6 +258,7 @@ where
             (self.emit)(Event::Window(Order::Restore(*window.value())));
         }
         (self.emit)(Event::Window(Order::Show));
+        self.search();
         loop {
             let left = self.parts.tick.saturating_sub(self.ticked.elapsed());
             match inputs.recv_timeout(left) {
@@ -352,12 +364,45 @@ where
             .unwrap_or(self.parts.default_port)
     }
 
+    /// Looks for the kanata program on a thread of its own, since running the candidates takes a while.
+    fn search(&mut self) {
+        self.searches += 1;
+        let (number, find, chosen) = (
+            self.searches,
+            self.parts.kanata.clone(),
+            self.settings.value().kanata.clone(),
+        );
+        let answer = Answer {
+            input: self.input.clone(),
+            fallback: None,
+        };
+        thread::spawn(move || answer.send(Input::Located(number, find(chosen.as_deref()))));
+    }
+
+    /// Tells the frontend what a search found, when it is not what it was told before.
+    fn located(&mut self, number: u64, found: &Located) {
+        if number != self.searches {
+            return;
+        }
+        let notice = Notice::of(found);
+        // the first answer is told even when there is nothing to show: the frontend knows the search ended
+        if !self.told || self.notice != notice {
+            self.told = true;
+            self.notice.clone_from(&notice);
+            (self.emit)(Event::Installation(notice));
+        }
+    }
+
     fn change_settings(&mut self, settings: Settings) {
+        let before = self.settings.value().kanata.clone();
         if let Err(problem) = self.settings.set(settings) {
             (self.emit)(Event::SettingsProblem(problem));
         }
         (self.emit)(Event::Settings(self.settings.value().clone()));
         self.read_preset();
+        if self.settings.value().kanata != before {
+            self.search();
+        }
     }
 
     /// Remembers the preset a start ran.
@@ -431,6 +476,7 @@ where
                 self.publish();
                 (self.emit)(Event::Stopped(result));
             }
+            Input::Located(number, found) => self.located(number, &found),
             Input::Link(generation, event) => {
                 if self.is_current(generation) {
                     self.hear(event);
