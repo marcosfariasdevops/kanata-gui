@@ -28,6 +28,19 @@ fn settings(
     })
 }
 
+/// The settings the session sent last, which came while kanata started.
+fn current(app: &Frontend) -> PresetSettings {
+    app.ui
+        .seen()
+        .iter()
+        .rev()
+        .find_map(|e| match e {
+            Event::PresetSettings(Some(view)) => Some((**view).clone()),
+            _ => None,
+        })
+        .expect("the settings of an app preset were sent")
+}
+
 fn changes(app: &mut Frontend, what: &str, wanted: impl Fn(&Changes) -> bool) -> Changes {
     app.until(what, |e| match e {
         Event::Changes(c) if wanted(c) => Some(c.clone()),
@@ -93,7 +106,7 @@ fn saved(world: &World) -> Preset {
 fn the_page_lists_the_machines_keyboards_and_an_excluded_one_that_is_gone() {
     let world = World::new(hold);
     let mut app = running(&world);
-    let first = settings(&mut app, "the settings", |_| true);
+    let first = current(&app);
     let names: Vec<_> = first.keyboards.iter().map(|k| k.name.as_str()).collect();
     assert_eq!(names, [KEYBOARD, OTHER]);
     assert!(first.keyboards.iter().all(|k| k.connected && !k.excluded));
@@ -184,10 +197,7 @@ fn the_tap_hold_timings_are_kept_with_the_preset_and_a_hold_timeout_of_zero_is_r
 fn the_one_shot_timeout_is_kept_with_the_preset_and_zero_is_raised() {
     let world = World::new(hold);
     let mut app = running(&world);
-    assert_eq!(
-        settings(&mut app, "the settings", |_| true).one_shot_timeout,
-        500
-    );
+    assert_eq!(current(&app).one_shot_timeout, 500);
     app.ui.set_one_shot_timeout(0);
     let view = settings(&mut app, "the timeout", |v| v.one_shot_timeout == 1);
     assert_eq!(view.one_shot_timeout, 1);
@@ -204,7 +214,7 @@ fn a_keyboard_whose_name_a_config_cannot_hold_is_listed_and_never_excluded() {
         .keyboards
         .set(Some(vec!["two\nlines".to_owned(), KEYBOARD.to_owned()]));
     let mut app = running(&world);
-    let view = settings(&mut app, "the settings", |_| true);
+    let view = current(&app);
     let odd = view
         .keyboards
         .iter()
