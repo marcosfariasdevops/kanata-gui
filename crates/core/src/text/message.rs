@@ -169,9 +169,6 @@ impl Message {
             Self::GoKeyboard,
             Self::GoAbout,
             Self::Quit,
-            Self::AppDescription,
-            Self::AboutAuthor,
-            Self::AboutKanataCredit,
         ]
     }
 

@@ -19,6 +19,11 @@ Kirigami.ApplicationWindow {
     property bool startMaximized: false
     // What the Quit question says beside it, in the session's words.
     property string quitText: ""
+    // The size the window last had while neither maximized, minimized nor full screen, and whether it was last maximized:
+    // what the session remembers, since a maximized or minimized window's own size is not the one to restore.
+    property int windowedWidth: 0
+    property int windowedHeight: 0
+    property bool lastMaximized: false
 
     title: Words.appTitle
     // shown when the session says so
@@ -29,7 +34,7 @@ Kirigami.ApplicationWindow {
     minimumHeight: Kirigami.Units.gridUnit * 16
 
     // Puts the page `page`, made by `component`, on the stack in place of the current one.
-    function show(page: string, component: Component) {
+    function showPage(page: string, component: Component) {
         if (root.current === page && pageStack.depth > 0) {
             return;
         }
@@ -40,7 +45,25 @@ Kirigami.ApplicationWindow {
 
     // The window's size goes to the session before it closes or quits, which remembers it (state.toml of kanata-gui-kde).
     function reportWindow() {
-        kanata.windowState(root.width, root.height, root.visibility === Window.Maximized);
+        kanata.windowState(root.windowedWidth, root.windowedHeight, root.lastMaximized);
+    }
+
+    function noteSize() {
+        if (root.visibility === Window.Windowed) {
+            root.windowedWidth = root.width;
+            root.windowedHeight = root.height;
+        }
+    }
+
+    onWidthChanged: root.noteSize()
+    onHeightChanged: root.noteSize()
+    onVisibilityChanged: {
+        if (root.visibility === Window.Maximized) {
+            root.lastMaximized = true;
+        } else if (root.visibility === Window.Windowed) {
+            root.lastMaximized = false;
+            root.noteSize();
+        }
     }
 
     function raiseWindow() {
@@ -109,7 +132,7 @@ Kirigami.ApplicationWindow {
                 checkable: true
                 checked: root.current === "keyboard"
                 onTriggered: {
-                    root.show("keyboard", keyboardPage);
+                    root.showPage("keyboard", keyboardPage);
                     checked = Qt.binding(() => root.current === "keyboard");
                 }
             },
@@ -122,7 +145,7 @@ Kirigami.ApplicationWindow {
                 checkable: true
                 checked: root.current === "about"
                 onTriggered: {
-                    root.show("about", aboutPage);
+                    root.showPage("about", aboutPage);
                     checked = Qt.binding(() => root.current === "about");
                 }
             },
@@ -190,5 +213,5 @@ Kirigami.ApplicationWindow {
         }
     }
 
-    Component.onCompleted: root.show("keyboard", keyboardPage)
+    Component.onCompleted: root.showPage("keyboard", keyboardPage)
 }

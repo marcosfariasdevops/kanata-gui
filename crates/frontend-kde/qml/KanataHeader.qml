@@ -100,9 +100,12 @@ ColumnLayout {
         visible: header.lastError.length > 0
         text: header.lastError
         showCloseButton: true
+        // the close button hides the message by assignment: the error is cleared and the binding made again, so the
+        // next one shows
         onVisibleChanged: {
             if (!visible) {
                 header.lastError = "";
+                visible = Qt.binding(() => header.lastError.length > 0);
             }
         }
     }

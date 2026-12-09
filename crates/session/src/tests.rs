@@ -398,6 +398,23 @@ fn the_window_size_is_restored_and_a_maximized_window_keeps_the_size_before() {
 }
 
 #[test]
+fn an_untrusted_window_file_is_reported_and_the_window_takes_its_own_size() {
+    let world = World::new(hold);
+    let mut parts = world.parts();
+    parts.dirs = parts.dirs.with_window("kanata-gui-test");
+    let dir = parts.dirs.window.clone().unwrap();
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("state.toml"), "version = 1\nwidth = 0\n").unwrap();
+    let mut ui = Ui::start(parts);
+    let problem = ui.until("the problem", |e| match e {
+        Event::SettingsProblem(p) => Some(p.clone()),
+        _ => None,
+    });
+    assert_eq!(problem.path(), dir.join("state.toml"));
+    assert_eq!(ui.order(), Order::Restore(WindowState::default()));
+}
+
+#[test]
 fn a_frontend_without_a_window_gets_no_restore() {
     let world = World::new(hold);
     let mut ui = Ui::start(world.parts());

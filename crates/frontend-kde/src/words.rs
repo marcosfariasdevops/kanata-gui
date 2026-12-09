@@ -42,15 +42,6 @@ mod ffi {
         #[qproperty(QString, go_keyboard, cxx_name = "goKeyboard", READ, CONSTANT)]
         #[qproperty(QString, go_about, cxx_name = "goAbout", READ, CONSTANT)]
         #[qproperty(QString, quit, cxx_name = "quit", READ, CONSTANT)]
-        #[qproperty(QString, app_description, cxx_name = "appDescription", READ, CONSTANT)]
-        #[qproperty(QString, about_author, cxx_name = "aboutAuthor", READ, CONSTANT)]
-        #[qproperty(
-            QString,
-            about_kanata_credit,
-            cxx_name = "aboutKanataCredit",
-            READ,
-            CONSTANT
-        )]
         type Words = super::WordsRust;
     }
 }
@@ -72,9 +63,6 @@ pub struct WordsRust {
     go_keyboard: QString,
     go_about: QString,
     quit: QString,
-    app_description: QString,
-    about_author: QString,
-    about_kanata_credit: QString,
 }
 
 impl Default for WordsRust {
@@ -96,9 +84,6 @@ impl Default for WordsRust {
             go_keyboard: say(&Message::GoKeyboard),
             go_about: say(&Message::GoAbout),
             quit: say(&Message::Quit),
-            app_description: say(&Message::AppDescription),
-            about_author: say(&Message::AboutAuthor),
-            about_kanata_credit: say(&Message::AboutKanataCredit),
         }
     }
 }
