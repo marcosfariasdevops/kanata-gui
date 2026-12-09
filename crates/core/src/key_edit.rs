@@ -363,6 +363,32 @@ impl Choice {
                     }
                 }
             }
+            Action::Unicode { .. }
+            | Action::MouseButton { .. }
+            | Action::MouseWheel { .. }
+            | Action::MouseMove { .. } => choice.of_unicode_or_mouse(action),
+            Action::OneShot { effect, timeout } => {
+                choice.kind = Kind::OneShot;
+                choice.one_shot_timeout = *timeout;
+                match effect {
+                    Hold::Modifier { modifier } => {
+                        choice.hold = HoldChoice::Modifier;
+                        choice.hold_modifier = *modifier;
+                    }
+                    Hold::Layer { layer } => {
+                        choice.hold = HoldChoice::Layer;
+                        choice.layer = Some(*layer);
+                    }
+                }
+            }
+        }
+        choice
+    }
+
+    /// Sets the choice to the Unicode or mouse `action`; any other is left as it is.
+    fn of_unicode_or_mouse(&mut self, action: &Action) {
+        let choice = self;
+        match action {
             Action::Unicode { codepoint } => {
                 choice.kind = Kind::Unicode;
                 choice.codepoint = Some(*codepoint);
@@ -391,22 +417,8 @@ impl Choice {
                 choice.move_interval = *interval;
                 choice.move_distance = *distance;
             }
-            Action::OneShot { effect, timeout } => {
-                choice.kind = Kind::OneShot;
-                choice.one_shot_timeout = *timeout;
-                match effect {
-                    Hold::Modifier { modifier } => {
-                        choice.hold = HoldChoice::Modifier;
-                        choice.hold_modifier = *modifier;
-                    }
-                    Hold::Layer { layer } => {
-                        choice.hold = HoldChoice::Layer;
-                        choice.layer = Some(*layer);
-                    }
-                }
-            }
+            _ => {}
         }
-        choice
     }
 
     /// What a tap-hold holds or a one-shot applies; `None` for a layer that is not chosen.
@@ -676,8 +688,7 @@ impl Panel {
         self.choice
             .codepoint
             .and_then(unicode_char)
-            .map(String::from)
-            .unwrap_or_default()
+            .map_or_else(String::new, String::from)
     }
 
     /// The code of the chosen Unicode character, `U+1F686`; empty before one is chosen.
@@ -686,8 +697,7 @@ impl Panel {
         self.choice
             .codepoint
             .filter(|c| unicode_char(*c).is_some())
-            .map(|c| format!("U+{c:04X}"))
-            .unwrap_or_default()
+            .map_or_else(String::new, |c| format!("U+{c:04X}"))
     }
 
     /// What a Unicode action needs from the application that gets the character, for the panel to say.

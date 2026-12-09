@@ -228,11 +228,13 @@ KirigamiDialogs.Dialog {
                 visible: dialog.editor.unicodeKind
                 Kirigami.FormData.label: dialog.editor.labelUnicode
                 Accessible.name: dialog.editor.labelUnicode
-                onEditingFinished: dialog.editor.typeUnicode(unicodeText.text)
+                // every edit counts, so Apply (and Enter) sees what is typed; the panel's text is shown back once the field loses the focus
+                onTextEdited: dialog.editor.typeUnicode(unicodeText.text)
 
                 Binding {
                     target: unicodeText
                     property: "text"
+                    when: !unicodeText.activeFocus
                     value: dialog.editor.unicodeText
                 }
             }

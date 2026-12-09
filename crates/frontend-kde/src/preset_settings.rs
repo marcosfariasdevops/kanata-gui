@@ -330,12 +330,11 @@ impl ffi::PresetSettingsModel {
         move_interval: i32,
         move_distance: i32,
     ) {
-        let value = |n: i32| u16::try_from(n);
         if let (Ok(wheel_interval), Ok(wheel_distance), Ok(move_interval), Ok(move_distance)) = (
-            value(wheel_interval),
-            value(wheel_distance),
-            value(move_interval),
-            value(move_distance),
+            u16::try_from(wheel_interval),
+            u16::try_from(wheel_distance),
+            u16::try_from(move_interval),
+            u16::try_from(move_distance),
         ) {
             let timings = MouseTimings {
                 wheel_interval,

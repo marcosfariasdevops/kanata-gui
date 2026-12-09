@@ -397,6 +397,8 @@ impl Window {
         }
         assert!(self.app.press_key(KEY_ESCAPE));
         self.wait_closed();
+        // a mouse button needs nothing more, so it is set
+        self.edit_key("MouseButton");
     }
 
     /// The templates (#36): the dialog the action opens lists each one with its line, and a choice makes the preset, shown on
