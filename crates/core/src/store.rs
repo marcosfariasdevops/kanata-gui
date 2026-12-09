@@ -97,7 +97,8 @@ pub enum Error {
     InvalidName(String),
     /// No preset with that name.
     NotFound(String),
-    /// A preset with that name exists as the other kind, or both kinds exist on disk.
+    /// A preset with that name exists as the other kind, or both kinds exist on disk; for a rename, any preset with the
+    /// new name.
     NameTaken(String),
     /// The file's schema is newer than this app's; the app never writes it.
     TooNew {
@@ -518,6 +519,49 @@ impl Store {
         Ok(())
     }
 
+    /// Deletes a preset, and the backup an older schema's save left beside it (`<name>.json.bak`).
+    ///
+    /// # Errors
+    /// `InvalidName`, `NotFound`, `NameTaken` when both kinds exist on disk, or `Io`.
+    pub fn delete(&self, name: &str) -> Result<(), Error> {
+        let (_, path) = self.find(name)?;
+        fs::remove_file(&path)?;
+        match fs::remove_file(self.path(name, Kind::App).with_extension("json.bak")) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e.into()),
+            _ => Ok(()),
+        }
+    }
+
+    /// Renames a preset, with its backup when it has one and `to` has none. A preset of either kind named `to` is
+    /// never replaced.
+    ///
+    /// # Errors
+    /// `InvalidName` for either name, `NotFound`, `NameTaken` when `to` is taken (or both kinds of `from` exist on
+    /// disk), or `Io`.
+    pub fn rename(&self, from: &str, to: &str) -> Result<(), Error> {
+        check_name(to)?;
+        let (kind, path) = self.find(from)?;
+        if from == to {
+            return Ok(());
+        }
+        // Check-then-act: see the module docs on concurrency.
+        let taken = [Kind::App, Kind::Text]
+            .iter()
+            .any(|k| fs::symlink_metadata(self.path(to, *k)).is_ok());
+        if taken {
+            return Err(Error::NameTaken(to.to_owned()));
+        }
+        fs::rename(&path, self.path(to, kind))?;
+        let (bak, new_bak) = (
+            self.path(from, Kind::App).with_extension("json.bak"),
+            self.path(to, Kind::App).with_extension("json.bak"),
+        );
+        if fs::symlink_metadata(&bak).is_ok() && fs::symlink_metadata(&new_bak).is_err() {
+            fs::rename(bak, new_bak)?;
+        }
+        Ok(())
+    }
+
     /// Resolves the active preset from the name the app's state holds: `wanted` if a readable
     /// preset has that name, otherwise `DEFAULT_NAME` if that one is readable, otherwise the first
     /// readable preset by name, otherwise `None`. Pure: it writes nothing, so a dangling name
@@ -579,6 +623,40 @@ mod tests {
 
     fn mode(p: &Path) -> u32 {
         fs::metadata(p).unwrap().permissions().mode() & 0o777
+    }
+
+    #[test]
+    fn delete_removes_the_preset_and_its_backup() {
+        let d = TempDir::new();
+        let s = open(&d);
+        s.save("a", &sample()).unwrap();
+        fs::write(s.path("a", Kind::App).with_extension("json.bak"), "{}").unwrap();
+        s.save_text("t", "(defsrc)").unwrap();
+        s.delete("a").unwrap();
+        s.delete("t").unwrap();
+        assert!(s.list().unwrap().is_empty());
+        assert!(fs::read_dir(s.presets()).unwrap().next().is_none());
+        assert!(matches!(s.delete("a"), Err(Error::NotFound(_))));
+    }
+
+    #[test]
+    fn rename_moves_the_preset_and_never_replaces_another() {
+        let d = TempDir::new();
+        let s = open(&d);
+        s.save("a", &sample()).unwrap();
+        fs::write(s.path("a", Kind::App).with_extension("json.bak"), "{}").unwrap();
+        s.save_text("t", "(defsrc)").unwrap();
+        assert!(matches!(s.rename("a", "t"), Err(Error::NameTaken(_))));
+        assert!(matches!(s.rename("a", "x/y"), Err(Error::InvalidName(_))));
+        assert!(matches!(s.rename("nope", "b"), Err(Error::NotFound(_))));
+        s.rename("a", "a").unwrap();
+        s.rename("a", "b").unwrap();
+        s.rename("t", "u").unwrap();
+        assert_eq!(s.load("b").unwrap(), Loaded::App(sample()));
+        assert_eq!(s.load("u").unwrap(), Loaded::Text("(defsrc)".to_owned()));
+        assert!(s.path("b", Kind::App).with_extension("json.bak").exists());
+        let names: Vec<String> = s.list().unwrap().into_iter().map(|e| e.name).collect();
+        assert_eq!(names, ["b", "u"]);
     }
 
     #[test]

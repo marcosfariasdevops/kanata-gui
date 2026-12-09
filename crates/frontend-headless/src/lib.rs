@@ -223,6 +223,36 @@ impl Headless {
         self.session.revert_changes();
     }
 
+    /// The user picked the preset `name` to show.
+    pub fn select_preset(&self, name: &str) {
+        self.session.select_preset(name.to_owned());
+    }
+
+    /// The user confirmed the question before another preset is shown.
+    pub fn confirm_select(&self, name: &str) {
+        self.session.select_confirmed(name.to_owned());
+    }
+
+    /// The user asked for a new preset.
+    pub fn create_preset(&self) {
+        self.session.create_preset();
+    }
+
+    /// The user asked for a copy of the preset `name`.
+    pub fn duplicate_preset(&self, name: &str) {
+        self.session.duplicate_preset(name.to_owned());
+    }
+
+    /// The user renamed the preset `from` to `to`.
+    pub fn rename_preset(&self, from: &str, to: &str) {
+        self.session.rename_preset(from.to_owned(), to.to_owned());
+    }
+
+    /// The user deleted the preset `name`.
+    pub fn delete_preset(&self, name: &str) {
+        self.session.delete_preset(name.to_owned());
+    }
+
     /// The user closed the window.
     pub fn close_window(&self) {
         self.session.window_closed();

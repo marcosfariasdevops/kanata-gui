@@ -130,6 +130,21 @@ fn every() -> Vec<Message> {
         Message::ConflictProcessRoot { pid: 7 },
         Message::ConflictProcessOtherUser { pid: 7 },
         Message::Colon { label: s("Layer") },
+        Message::PresetNewName,
+        Message::PresetCopyName { name: s("work") },
+        Message::PresetTooNew,
+        Message::PresetUnreadable {
+            reason: s("expected value"),
+        },
+        Message::DeleteQuestion { name: s("work") },
+        Message::SelectQuestion { name: s("work") },
+        Message::PresetNotFound { name: s("work") },
+        Message::PresetNameInvalid { name: s(".work") },
+        Message::PresetNameTaken { name: s("work") },
+        Message::PresetDeleteActive { name: s("work") },
+        Message::PresetDeleteLast,
+        Message::PresetUnusable { name: s("work") },
+        Message::PresetsLocked,
     ]);
     all.extend(about_the_kanata_program());
     all.extend(the_settings());

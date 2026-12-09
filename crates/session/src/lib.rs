@@ -42,6 +42,9 @@ pub use kanata_gui_core::first_run::{KanataCheck, LayoutCheck, OtherKanata, Othe
 pub use kanata_gui_core::keyboard::{KeyView, KeyboardView, Neighbours};
 pub use kanata_gui_core::layout::LayoutId;
 pub use kanata_gui_core::preset::Action;
+pub use kanata_gui_core::presets::{
+    Item as PresetItem, List as PresetList, Refusal as PresetRefusal,
+};
 pub use kanata_gui_core::sandbox::UinputSetup;
 pub use kanata_gui_core::service::UinputAccess;
 pub use kanata_gui_core::settings::{Problem, Settings, WindowState};
@@ -53,7 +56,8 @@ pub use layout::{
 pub use parts::{Connect, Dirs, Parts, version};
 pub use state::{
     Access, Answered, ApplyError, Changes, Checks, Data, Event, KanataState, KanataWords, Link,
-    Notice, Offer, Order, QuitNote, Refused, Severity, StartError, StopError, Undone, Unit,
+    Notice, Offer, Order, QuitNote, Refused, SelectNote, Severity, StartError, StopError, Undone,
+    Unit,
 };
 use thread::Input;
 
@@ -237,6 +241,42 @@ impl Session {
     /// Revert the change on trial now. Ends with [`Event::Answered`].
     pub fn revert_changes(&self) {
         self.send(Input::Revert);
+    }
+
+    /// Show the preset `name` in the keyboard view; kanata keeps running the active one (#23). When the shown preset has
+    /// changes that are not applied, the session asks first with [`Event::ConfirmSelect`]. Refused with
+    /// [`Event::PresetRefused`] while a change runs on trial, and for a preset the app cannot read. Ends with
+    /// [`Event::Presets`] and the keyboard view.
+    pub fn select_preset(&self, name: String) {
+        self.send(Input::SelectPreset(name, false));
+    }
+
+    /// The user confirmed the question of [`Event::ConfirmSelect`]: the changes are dropped and `name` is shown.
+    pub fn select_confirmed(&self, name: String) {
+        self.send(Input::SelectPreset(name, true));
+    }
+
+    /// Make a new preset, a copy of the default one that passes every key through, on the physical layout in use. Its
+    /// name is the next free one of "New preset", "New preset 2"... Ends with [`Event::Presets`].
+    pub fn create_preset(&self) {
+        self.send(Input::CreatePreset);
+    }
+
+    /// Copy the preset `name`, as it is stored, to the next free name of "Copy of …". Ends with [`Event::Presets`].
+    pub fn duplicate_preset(&self, name: String) {
+        self.send(Input::DuplicatePreset(name));
+    }
+
+    /// Rename the preset `from` to `to`, which no other preset has; the active and the shown preset stay marked.
+    /// Refused while a change runs on trial. Ends with [`Event::Presets`] or [`Event::PresetRefused`].
+    pub fn rename_preset(&self, from: String, to: String) {
+        self.send(Input::RenamePreset(from, to));
+    }
+
+    /// Delete the preset `name`: not the active one, not the last one, and not while a change runs on trial. Ends with
+    /// [`Event::Presets`] or [`Event::PresetRefused`].
+    pub fn delete_preset(&self, name: String) {
+        self.send(Input::DeletePreset(name));
     }
 
     /// The user closed the window.

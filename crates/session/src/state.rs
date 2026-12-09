@@ -9,6 +9,7 @@ use kanata_gui_core::apply;
 use kanata_gui_core::first_run::{KanataCheck, LayoutCheck, Others};
 use kanata_gui_core::kanata::locate::{BundledProblem, Located};
 use kanata_gui_core::keyboard::KeyboardView;
+use kanata_gui_core::presets::{List as PresetList, Refusal as PresetRefusal};
 use kanata_gui_core::sandbox::UinputSetup;
 use kanata_gui_core::service::{FailReason, ServiceError, Status, SystemdError, UinputAccess};
 use kanata_gui_core::settings::{Problem, Settings, WindowState};
@@ -602,6 +603,30 @@ impl Changes {
     pub const fn offers_keep(&self) -> bool {
         self.revert_in.is_some() && !self.busy
     }
+
+    /// Whether leaving the preset loses changes, so the session asks first: there are changes that are not applied and
+    /// none runs on trial. The Quit question and the question before another preset is shown ask by this rule.
+    #[must_use]
+    pub const fn asks_before_leaving(&self) -> bool {
+        self.unapplied && self.revert_in.is_none()
+    }
+}
+
+/// The question before another preset is shown while the shown one has changes that are not applied (#23).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SelectNote {
+    /// The preset the user picked.
+    pub name: String,
+}
+
+impl SelectNote {
+    /// What the question says.
+    #[must_use]
+    pub fn message(&self) -> Message {
+        Message::SelectQuestion {
+            name: self.name.clone(),
+        }
+    }
 }
 
 /// Why an apply failed.
@@ -712,6 +737,14 @@ pub enum Event {
     /// the settings change it, or a start ran another preset; the active preset is read at those times. Sent only when it
     /// differs from the one before.
     Keyboard(Box<KeyboardView>),
+    /// The presets, with the active one and the selected one marked: once at start-up, after the changes, and whenever
+    /// the list, a mark or whether it is locked changes.
+    Presets(Box<PresetList>),
+    /// The user picked another preset to show while the shown one has changes that are not applied: ask, and answer with
+    /// [`crate::Session::select_confirmed`].
+    ConfirmSelect(SelectNote),
+    /// A change of the preset list was refused, and nothing changed.
+    PresetRefused(PresetRefusal),
     /// The diagnostic report ([`kanata_gui_core::diagnostics`]), asked for by [`crate::Session::diagnostics`]: finished text
     /// the frontend puts on the clipboard.
     Diagnostics(String),

@@ -39,6 +39,7 @@ use crate::state::{
 };
 
 mod changes;
+mod presets;
 
 /// What the search for the kanata program found, in words for the diagnostic report.
 fn found_message(found: &Located) -> Message {
@@ -114,6 +115,12 @@ pub(crate) enum Input {
     UnitWatchEnded(u64),
     /// Set what a key of the base layer does.
     SetKey(u16, Action),
+    /// Show this preset; true once the user confirmed that the changes go.
+    SelectPreset(String, bool),
+    CreatePreset,
+    DuplicatePreset(String),
+    RenamePreset(String, String),
+    DeletePreset(String),
     Apply,
     Discard,
     Keep,
@@ -251,8 +258,16 @@ struct Runner<S, E> {
     /// The port the link goes to: the one the last start used, or the setting at start-up. A change of the setting
     /// restarts kanata when it runs, and with it the link.
     link_port: u16,
-    /// The active app preset with the user's changes; none for a text preset or none at all.
+    /// The shown app preset with the user's changes; none for a text preset or none at all.
     edits: Option<Edits>,
+    /// The preset the window shows, when the user picked one other than the active one (#23).
+    selected: Option<String>,
+    /// The active preset as it was last read: the one a start runs.
+    active: Option<String>,
+    /// The preset list as read last, whether the store changed since, and the list sent last.
+    listed: Option<kanata_gui_core::presets::List>,
+    presets_stale: bool,
+    presets_sent: Option<kanata_gui_core::presets::List>,
     /// The changes as they are now, and as they were sent last.
     changes: Changes,
     changes_sent: Option<Changes>,
@@ -335,6 +350,11 @@ where
             journal_stale: true,
             link_port,
             edits: None,
+            selected: None,
+            active: None,
+            listed: None,
+            presets_stale: true,
+            presets_sent: None,
             changes: Changes::default(),
             changes_sent: None,
             orphan_tried: None,
@@ -376,6 +396,7 @@ where
         self.publish_keyboard();
         self.follow_countdown();
         self.publish_changes();
+        self.publish_presets();
         self.read_access();
         // the first checks are whole before the window shows, so the frontend knows whether its main page waits; the look
         // is bounded by the search's timeout per candidate and the bus's own, and nothing is served before the window shows
@@ -415,6 +436,7 @@ where
             self.publish();
             self.publish_keyboard();
             self.publish_changes();
+            self.publish_presets();
             self.publish_checks();
         }
     }
@@ -562,13 +584,30 @@ where
         }
     }
 
-    /// Reads the active preset again: the one a start would run. A store that cannot be read, or holds no preset the app
-    /// can read, leaves none, and the view shows every key as its cap says, as the default preset would.
+    /// Reads the shown preset again: the one the user selected, or the active one, which a start would run. A selected
+    /// preset that cannot be loaded any more is dropped for the active one. A store that cannot be read, or holds no
+    /// preset the app can read, leaves none, and the view shows every key as its cap says, as the default preset would.
     fn read_preset(&mut self) {
         let wanted = self.remembered.value().active_preset.clone();
-        let read = Store::open(&self.parts.dirs.config).ok().and_then(|store| {
-            let name = store.resolve_active(wanted.as_deref()).ok()??;
-            store.load(&name).ok().map(|loaded| (name, loaded))
+        self.presets_stale = true;
+        let store = Store::open(&self.parts.dirs.config).ok();
+        self.active = store
+            .as_ref()
+            .and_then(|store| store.resolve_active(wanted.as_deref()).ok().flatten());
+        let picked = self
+            .selected
+            .take()
+            .filter(|name| Some(name) != self.active.as_ref());
+        let read = store.and_then(|store| {
+            let selected = picked.and_then(|name| {
+                let loaded = store.load(&name).ok()?;
+                self.selected = Some(name.clone());
+                Some((name, loaded))
+            });
+            selected.or_else(|| {
+                let name = self.active.clone()?;
+                store.load(&name).ok().map(|loaded| (name, loaded))
+            })
         });
         // a change on trial keeps its edits, which Keep saves; changes to the same preset are kept too: a start or a
         // revert does not drop what the user did
@@ -598,21 +637,19 @@ where
         };
         self.keyboard_stale = false;
         let chosen = self.layout_check().current();
+        // kanata's layer is the active preset's: another preset shown has none live
+        let live_layer = self.state.layer.as_deref().filter(|_| self.shows_active());
         let (geometry, mappings) = match (&self.preset, &self.edits) {
             (Some(Loaded::App(_)), Some(edits)) => (
                 edits.edited().layout,
                 Mappings::Preset {
                     preset: edits.edited(),
-                    live_layer: self.state.layer.as_deref(),
+                    live_layer,
                 },
             ),
-            (Some(Loaded::App(preset)), None) => (
-                preset.layout,
-                Mappings::Preset {
-                    preset,
-                    live_layer: self.state.layer.as_deref(),
-                },
-            ),
+            (Some(Loaded::App(preset)), None) => {
+                (preset.layout, Mappings::Preset { preset, live_layer })
+            }
             (Some(Loaded::Text(_)), _) => (chosen, Mappings::Text),
             (None, _) => (chosen, Mappings::Identity),
         };
@@ -834,6 +871,11 @@ where
             | Input::Revert
             | Input::Applied(_)
             | Input::Answered(..)) => self.handle_changes(input),
+            input @ (Input::SelectPreset(..)
+            | Input::CreatePreset
+            | Input::DuplicatePreset(_)
+            | Input::RenamePreset(..)
+            | Input::DeletePreset(_)) => self.handle_presets(input),
             Input::LinkEnded(generation) => {
                 // the next poll makes a new one if kanata is up
                 if self.is_current(generation) {
@@ -920,6 +962,9 @@ where
         if undone.data == Data::Deleted {
             // why: reading the store would make its directory again
             self.preset = None;
+            self.selected = None;
+            self.active = None;
+            self.presets_stale = true;
             self.keyboard_stale = true;
         } else {
             self.read_preset();
@@ -976,8 +1021,7 @@ where
         // the last poll may be a tick old
         self.poll();
         self.publish();
-        let unapplied = self.changes.unapplied && self.changes.revert_in.is_none();
-        let order = if unapplied {
+        let order = if self.changes.asks_before_leaving() {
             Order::ConfirmQuit(QuitNote::UnappliedChanges)
         } else if !self.state.quit_leaves_kanata() {
             Order::Quit { code: 0 }

@@ -32,6 +32,11 @@ impl Edits {
         &self.name
     }
 
+    /// The preset was renamed to `name`; the changes stay.
+    pub fn rename(&mut self, name: String) {
+        self.name = name;
+    }
+
     /// The preset with the changes: what the keyboard view shows and what Apply runs.
     #[must_use]
     pub const fn edited(&self) -> &Preset {
