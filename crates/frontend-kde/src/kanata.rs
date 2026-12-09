@@ -1,13 +1,14 @@
 //! kanata's state as a `QObject`: the session's events converted for the QML, and the user's commands forwarded to
-//! it (ADR 0008). The object starts the one session as QML creates it; it decides nothing.
+//! it (ADR 0008). The object starts the one session (`hub`) as QML creates it; it decides nothing.
 
 use core::pin::Pin;
 
-use cxx_qt::{CxxQtType, Threading};
+use cxx_qt::Threading;
 use cxx_qt_lib::QString;
 use kanata_gui_core::text::Message;
-use kanata_gui_session::{Event, KanataState, Order, Parts, Session, Unit, WindowState};
+use kanata_gui_session::{Event, KanataState, Order, Session, Unit, WindowState};
 
+use crate::hub;
 use crate::text::qt;
 
 #[cxx_qt::bridge]
@@ -103,22 +104,20 @@ pub struct KanataRust {
     can_start: bool,
     can_stop: bool,
     restarts: bool,
-    session: Option<Session>,
 }
 
+// why: the commands forward to the frontend's one session, the hub's, and a Qt invokable has to take self
+#[expect(
+    clippy::unused_self,
+    reason = "the commands forward to the frontend's one session, the hub's, and a Qt invokable has to take self"
+)]
 impl ffi::Kanata {
-    fn command(&self, command: impl FnOnce(&Session)) {
-        if let Some(session) = &self.rust().session {
-            command(session);
-        }
-    }
-
     fn start(self: Pin<&mut Self>) {
-        self.command(Session::start_kanata);
+        hub::with(Session::start_kanata);
     }
 
     fn stop(self: Pin<&mut Self>) {
-        self.command(Session::stop_kanata);
+        hub::with(Session::stop_kanata);
     }
 
     fn window_state(self: Pin<&mut Self>, width: i32, height: i32, maximized: bool) {
@@ -128,19 +127,19 @@ impl ffi::Kanata {
             height: size(height),
             maximized,
         };
-        self.command(|session| session.window_state(state));
+        hub::with(|session| session.window_state(state));
     }
 
     fn window_closed(self: Pin<&mut Self>) {
-        self.command(Session::window_closed);
+        hub::with(Session::window_closed);
     }
 
     fn quit_chosen(self: Pin<&mut Self>) {
-        self.command(Session::quit_chosen);
+        hub::with(Session::quit_chosen);
     }
 
     fn quit_confirmed(self: Pin<&mut Self>) {
-        self.command(Session::quit_confirmed);
+        hub::with(Session::quit_confirmed);
     }
 
     fn show(mut self: Pin<&mut Self>, state: &KanataState) {
@@ -184,27 +183,25 @@ impl ffi::Kanata {
                 self.confirm_quit(&QString::from(qt(&note.message()).as_str()));
             }
             Event::Window(Order::Quit { code }) => self.as_mut().quit(code),
-            // why: the settings page is #32; until then the KDE frontend shows no setting
-            Event::Settings(_) | Event::SettingsProblem(_) | Event::Layout(_) => {}
+            // why: the settings page is #32; until then the KDE frontend shows no setting. The keyboard view is the
+            // KeyboardModel's, and the layout reaches the page through it.
+            Event::Settings(_)
+            | Event::SettingsProblem(_)
+            | Event::Layout(_)
+            | Event::Keyboard(_) => {}
         }
     }
 }
 
 impl cxx_qt::Initialize for ffi::Kanata {
-    fn initialize(mut self: Pin<&mut Self>) {
-        let (jobs, events) = (self.qt_thread(), self.qt_thread());
-        let session = Session::start(
-            Parts::system(env!("CARGO_PKG_NAME")),
-            move |job| {
-                // why: a failed queue means the object is gone, and with it the window
-                jobs.queue(move |_| job()).ok();
-            },
-            move |event| {
-                // why: as above
-                events.queue(move |object| object.hear(event)).ok();
-            },
-        );
-        self.as_mut().rust_mut().session = Some(session);
+    fn initialize(self: Pin<&mut Self>) {
+        let object = self.qt_thread();
+        hub::listen(move |event| {
+            let event = event.clone();
+            // a failed queue means the object is gone, and with it the window: the hub drops this listener
+            object.queue(move |object| object.hear(event)).is_ok()
+        });
+        hub::start(self.qt_thread());
     }
 }
 

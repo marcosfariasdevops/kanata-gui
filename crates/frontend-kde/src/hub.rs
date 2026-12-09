@@ -1,0 +1,72 @@
+//! The one session of the KDE frontend, and the bridges that hear it (ADR 0008).
+//!
+//! The first bridge QML creates starts the session ([`start`]); its closures for the UI thread go through that object's
+//! queue, and there each event goes to every bridge that listens ([`listen`]). A page's bridge is created after the
+//! session's first events, so the hub keeps the last keyboard view and hands it to a listener that comes later. The hub
+//! lives on the UI thread alone: no lock, and nothing shared between threads.
+
+use std::cell::RefCell;
+
+use cxx_qt::{CxxQtThread, Threading};
+use kanata_gui_session::{Event, Parts, Session};
+
+/// A bridge that takes the session's events; false once its object is gone, which drops it.
+type Listener = Box<dyn Fn(&Event) -> bool>;
+
+#[derive(Default)]
+struct Hub {
+    session: Option<Session>,
+    listeners: Vec<Listener>,
+    /// The last keyboard view, for a listener that comes later.
+    keyboard: Option<Event>,
+}
+
+thread_local! {
+    static HUB: RefCell<Hub> = RefCell::new(Hub::default());
+}
+
+/// Starts the session, once; every closure it has for the UI thread is queued on `object`'s.
+pub fn start<T: Threading + 'static>(object: CxxQtThread<T>) {
+    if HUB.with(|hub| hub.borrow().session.is_some()) {
+        return;
+    }
+    let session = Session::start(
+        Parts::system(env!("CARGO_PKG_NAME")),
+        move |job| {
+            // why: a failed queue means the object is gone, and with it the window
+            object.queue(move |_| job()).ok();
+        },
+        |event| dispatch(&event),
+    );
+    HUB.with(|hub| hub.borrow_mut().session = Some(session));
+}
+
+/// Runs `command` on the session, once it is started.
+pub fn with(command: impl FnOnce(&Session)) {
+    HUB.with(|hub| {
+        if let Some(session) = &hub.borrow().session {
+            command(session);
+        }
+    });
+}
+
+/// Hands every event from now on to `listener`, on the UI thread, beginning with the last keyboard view, until it returns
+/// false.
+pub fn listen(listener: impl Fn(&Event) -> bool + 'static) {
+    let keyboard = HUB.with(|hub| hub.borrow().keyboard.clone());
+    if keyboard.as_ref().is_none_or(&listener) {
+        HUB.with(|hub| hub.borrow_mut().listeners.push(Box::new(listener)));
+    }
+}
+
+/// Runs on the UI thread: one event of the session's.
+fn dispatch(event: &Event) {
+    HUB.with(|hub| {
+        if matches!(event, Event::Keyboard(_)) {
+            hub.borrow_mut().keyboard = Some(event.clone());
+        }
+        hub.borrow_mut()
+            .listeners
+            .retain(|listener| listener(event));
+    });
+}
