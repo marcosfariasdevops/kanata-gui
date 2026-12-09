@@ -1,0 +1,16 @@
+{
+  "schema": 5,
+  "layout": "iso",
+  "layers": [
+    {
+      "id": 0,
+      "name": "base",
+      "keys": {
+        "58": { "type": "key", "code": 1 }
+      }
+    }
+  ],
+  "tap_hold": { "tap_timeout": 150, "hold_timeout": 180 },
+  "process_unmapped_keys": true,
+  "excluded_devices": ["Das \"Keyboard\" 4", "Keychron K2"]
+}

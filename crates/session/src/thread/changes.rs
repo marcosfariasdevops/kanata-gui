@@ -66,6 +66,18 @@ where
                     }
                 }
             }
+            Input::SetUnmappedKeys(on) => {
+                self.change_preset_settings(|p| p.set_process_unmapped_keys(on));
+            }
+            Input::ExcludeKeyboard(name, excluded) => {
+                self.change_preset_settings(|p| p.set_device_excluded(&name, excluded));
+            }
+            Input::SetTapHoldTimings(timings) => {
+                self.change_preset_settings(|p| p.set_tap_hold(timings));
+            }
+            Input::SetOneShotTimeout(timeout) => {
+                self.change_preset_settings(|p| p.set_one_shot_timeout(timeout));
+            }
             Input::Apply => self.apply(),
             Input::Discard => self.discard(),
             Input::Keep => self.keep(),
@@ -91,6 +103,16 @@ where
             {
                 self.keyboard_stale = true;
             }
+        }
+    }
+
+    /// Changes the active preset's settings (#31), while no change is on trial and the preset shown is the active one.
+    fn change_preset_settings(&mut self, change: impl FnOnce(&mut Preset) -> bool) {
+        if self.changes.busy || self.changes.revert_in.is_some() || !self.shows_active() {
+            return;
+        }
+        if let Some(edits) = &mut self.edits {
+            edits.change_settings(change);
         }
     }
 
