@@ -72,10 +72,10 @@ pub use shortcuts::{
     PortalShortcuts, ShortcutAction, ShortcutEvent, Shortcuts, ShortcutsSeam, ShortcutsState,
 };
 pub use state::{
-    Access, Answered, ApplyError, Changes, Checks, CustomLayout, DangerAsk, Data, Event,
-    GeometryDraft, GeometryRow, ImportClash, KanataState, KanataWords, LayerText, Link, LoginUnit,
-    Notice, Offer, Order, QuitNote, Refused, SelectNote, Severity, StartError, StopError,
-    TextChecked, TextOpened, TextWarned, Undone, Unit, Verdict, danger_message,
+    Access, Answered, ApplyError, Changes, Checks, ConvertRefused, CustomLayout, DangerAsk, Data,
+    Event, GeometryDraft, GeometryRow, ImportClash, KanataState, KanataWords, LayerText, Link,
+    LoginUnit, Notice, Offer, Order, QuitNote, Refused, SelectNote, Severity, StartError,
+    StopError, TextChecked, TextOpened, TextWarned, Undone, Unit, Verdict, danger_message,
 };
 use thread::Input;
 pub use tray::{BACKGROUND, DbusTray, Tray, TrayEvent, TraySeam, background_owned, system_seams};
@@ -413,6 +413,14 @@ impl Session {
     /// Copy the preset `name`, as it is stored, to the next free name of "Copy of …". Ends with [`Event::Presets`].
     pub fn duplicate_preset(&self, name: String) {
         self.send(Input::DuplicatePreset(name));
+    }
+
+    /// Turn the text preset `name` into an app preset (#47, ADR 0030), with kanata's own parser: a new preset named after it
+    /// (the next free suffix), which keeps only what the model holds, so the text preset stays as it was. Everything in the
+    /// text must fit the model: else [`Event::ConvertRefused`] lists every construct that blocks it and nothing is saved.
+    /// Ends with [`Event::PresetConverted`] and [`Event::Presets`], or [`Event::ConvertRefused`] or [`Event::PresetRefused`].
+    pub fn convert_preset(&self, name: String) {
+        self.send(Input::ConvertPreset(name));
     }
 
     /// Rename the preset `from` to `to`, which no other preset has; the active and the shown preset stay marked.

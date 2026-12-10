@@ -45,6 +45,12 @@ fn diagnostic() -> Vec<Message> {
 
 /// What the preset list says (#23) beside its fixed words.
 fn the_presets() -> Vec<Message> {
+    let mut all = the_presets_and_their_files();
+    all.extend(the_presets_converted_and_geometry());
+    all
+}
+
+fn the_presets_and_their_files() -> Vec<Message> {
     let s = |text: &str| text.to_owned();
     vec![
         Message::PresetNewName,
@@ -99,6 +105,32 @@ fn the_presets() -> Vec<Message> {
         Message::ImportInclude,
         Message::ExportKind { name: s("work") },
         Message::ExportInStore,
+    ]
+}
+
+/// Converting a text preset (#47) and importing a keyboard geometry (#46).
+fn the_presets_converted_and_geometry() -> Vec<Message> {
+    let s = |text: &str| text.to_owned();
+    vec![
+        Message::ConvertQuestion { name: s("work") },
+        Message::PresetConverted {
+            from: s("work"),
+            name: s("work 2"),
+        },
+        Message::ConvertRefusedIntro { name: s("work") },
+        Message::ConvertInvalid {
+            reason: s("unknown key"),
+        },
+        Message::ConvertForm { form: s("defseq") },
+        Message::ConvertOption {
+            option: s("sequence-timeout"),
+        },
+        Message::ConvertKey { key: s("kp5") },
+        Message::ConvertAction {
+            what: s("tap-dance"),
+            layer: s("nav"),
+            key: s("f"),
+        },
         Message::GeometryUnreadable {
             reason: s("expected value"),
         },
@@ -147,10 +179,6 @@ fn every() -> Vec<Message> {
         Message::JournalTitle { count: 7 },
         Message::QuitKeepsRunning,
         Message::QuitMayKeepRunning,
-        Message::PresetMenu,
-        Message::Cancel,
-        Message::Close,
-        Message::MainMenu,
         Message::AppDescription,
         Message::AboutAuthor,
         Message::AboutKanataCredit,
@@ -239,7 +267,18 @@ fn every() -> Vec<Message> {
     all.extend(about_the_kanata_program());
     all.extend(the_settings());
     all.extend(outside_the_window());
+    all.extend(the_gnome_frontend());
     all
+}
+
+/// The words only the GNOME frontend shows: its menus and its dialogs' own buttons.
+const fn the_gnome_frontend() -> [Message; 4] {
+    [
+        Message::PresetMenu,
+        Message::Cancel,
+        Message::Close,
+        Message::MainMenu,
+    ]
 }
 
 /// What the keyboard says of the layers (#20).

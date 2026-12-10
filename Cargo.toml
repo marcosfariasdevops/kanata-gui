@@ -1,5 +1,8 @@
 [workspace]
 members = ["crates/*"]
+# why: crates/convert depends on upstream's parser by path, from the submodule (ADR 0030); a path dependency under the root is a
+# member, so without this `--workspace` would run our fmt, clippy and tests on upstream's code
+exclude = ["third_party"]
 resolver = "3"
 
 # why: the repo's name, one place for the scripts that need it (scripts/dev, scripts/ci/image.sh, scripts/i18n, scripts/check/i18n.sh):

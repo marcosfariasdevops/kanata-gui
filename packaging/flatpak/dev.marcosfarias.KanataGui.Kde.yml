@@ -69,7 +69,8 @@ modules:
       - install -Dm644 translated/dev.marcosfarias.KanataGui.Kde.desktop /app/share/applications/dev.marcosfarias.KanataGui.Kde.desktop
       - install -Dm644 translated/dev.marcosfarias.KanataGui.Kde.metainfo.xml /app/share/metainfo/dev.marcosfarias.KanataGui.Kde.metainfo.xml
       - install -Dm644 packaging/kde/dev.marcosfarias.KanataGui.Kde.svg /app/share/icons/hicolor/scalable/apps/dev.marcosfarias.KanataGui.Kde.svg
-      # kanata is LGPL-3.0-only: its licence, the app's, and the source offer (docs/adr/0015-packaging.md)
+      # kanata is LGPL-3.0-only, and so is its parser, which the frontend's binary links (docs/adr/0030-convert-text-presets-with-kanata-parser.md):
+      # the licence directory has its licence, the app's, and the source offer (docs/adr/0015-packaging.md)
       - install -Dm644 LICENSE /app/share/licenses/dev.marcosfarias.KanataGui.Kde/LICENSE
       - install -Dm644 third_party/kanata/LICENSE /app/share/licenses/dev.marcosfarias.KanataGui.Kde/kanata-LICENSE
       - install -Dm644 input/kanata-SOURCE /app/share/licenses/dev.marcosfarias.KanataGui.Kde/kanata-SOURCE

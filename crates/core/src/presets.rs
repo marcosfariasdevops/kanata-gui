@@ -337,6 +337,15 @@ impl List {
         self.text_item(name).map(drop)
     }
 
+    /// Whether the text preset `name` can be converted to an app preset (#47): it is a text preset the app can read. The
+    /// list may be locked, since converting only adds a preset.
+    ///
+    /// # Errors
+    /// The rule it breaks.
+    pub fn may_convert(&self, name: &str) -> Result<(), Refusal> {
+        self.text_item(name).map(drop)
+    }
+
     /// Whether the text of `name` can be saved: it can be opened and the list is not locked, since a change on trial
     /// may be running it.
     ///
@@ -499,6 +508,23 @@ pub fn save_text(store: &Store, list: &List, name: &str, text: &str) -> Result<(
         return Err(Refusal::TextTooBig);
     }
     store.save_text(name, text).map_err(Refusal::of)
+}
+
+/// Saves `preset`, the conversion of the text preset `source` (#47, ADR 0030), as a new app preset named after `source`
+/// ([`List::unique`], so the first free suffix: the text preset stays as it was). Returns its name.
+///
+/// # Errors
+/// `NotFound`, `Unusable`, `NotText` when `source` is not a text preset the app can read, `InvalidName`, or `Store`.
+pub fn create_converted(
+    store: &Store,
+    list: &List,
+    source: &str,
+    preset: &Preset,
+) -> Result<String, Refusal> {
+    list.may_convert(source)?;
+    let name = list.unique(source);
+    store.save(&name, preset).map_err(Refusal::of)?;
+    Ok(name)
 }
 
 /// Copies the preset `source`, as it is stored, to a preset named after `base` ([`List::unique`]). Returns its name.
