@@ -6,13 +6,11 @@ A frontend is the toolkit's side of the app: windows, pages, dialogs, bindings a
 |---|---|
 | `crates/frontend-kde` | The KDE app: CXX-Qt bridges, the Kirigami QML, the `App` that runs them (a library, so the smoke test runs it on the fakes), `main` |
 | `crates/frontend-headless` | A frontend with no toolkit, driven by scenario tests; never packaged |
-| crates/frontend-gnome | The GNOME app, after the first release (#105) |
-
-The crate named in plain text does not exist yet: #105 creates it.
+| `crates/frontend-gnome` | The GNOME app: gtk4-rs and libadwaita-rs widgets from Blueprint templates, the `App` that runs them (a library, so its smoke test runs it on the fakes), `main` ([ADR 0031](adr/0031-gnome-frontend-stack.md)) |
 
 ## What a frontend provides
 - **Its identity**: its app id, its binary and the name of its XDG directories ([ADR 0009](adr/0009-frontend-identity.md)). Each frontend is its own desktop application.
-- **A way to run a closure on its UI thread**: the `ui` argument of `Session::start` (Qt's queued call in the KDE frontend, a channel in the headless one). Every event reaches the frontend's handler through it.
+- **A way to run a closure on its UI thread**: the `ui` argument of `Session::start` (Qt's queued call in the KDE frontend, `glib::MainContext::invoke` in the GNOME one, a channel in the headless one). Every event reaches the frontend's handler through it.
 - **The desktop's parts** it has, behind the seams ([ADR 0013](adr/0013-desktop-integrations.md)). A part left out is not there.
 - **Its single instance**: `main` claims its app id with `claim_session` before anything else starts ([ADR 0009](adr/0009-frontend-identity.md)). A second launch is told so and exits; the first hands the name to `Session::serve` once the session runs. With no session bus, or an owner that does not answer, the app runs anyway and says so on stderr. The toolkit application stays non-unique.
 - **What happens to its window**, reported to the session: shown, hidden, closed, focused; Quit chosen and confirmed; its size and whether it is maximized, before it closes or quits, which the session keeps in the frontend's own `state.toml` ([ADR 0010](adr/0010-settings-and-state.md)).

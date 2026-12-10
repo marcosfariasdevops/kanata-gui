@@ -1,0 +1,176 @@
+using Gtk 4.0;
+using Adw 1;
+// The keyboard page (src/keyboard.rs): kanata's way out while a change runs on trial, kanata's connection and its active
+// layer, what the page says of the view, the source of the layer a text preset is on, the tabs of the active preset's layers
+// with what can be done with the shown one, and the keyboard with that layer's actions on it. The words are the code's.
+template $KanataGuiKeyboardPage: Adw.Bin {
+  child: ScrolledWindow {
+    hscrollbar-policy: automatic;
+
+    child: Box {
+      orientation: vertical;
+      spacing: 18;
+      margin-top: 18;
+      margin-bottom: 18;
+      margin-start: 12;
+      margin-end: 12;
+
+      Adw.Clamp {
+        maximum-size: 720;
+
+        child: Box {
+          orientation: vertical;
+          spacing: 18;
+
+          Label emergency {
+            wrap: true;
+            xalign: 0;
+            visible: false;
+
+            styles [
+              "warning",
+            ]
+          }
+
+          Adw.PreferencesGroup {
+            Adw.ActionRow connection_row {
+              use-markup: false;
+
+              styles [
+                "property",
+              ]
+            }
+
+            Adw.ActionRow layer_row {
+              use-markup: false;
+
+              styles [
+                "property",
+              ]
+            }
+          }
+
+          Label note {
+            wrap: true;
+            xalign: 0;
+            visible: false;
+
+            styles [
+              "dim-label",
+            ]
+          }
+
+          Box layer_text_box {
+            orientation: vertical;
+            spacing: 6;
+            visible: false;
+
+            Label layer_text_title {
+              wrap: true;
+              xalign: 0;
+
+              styles [
+                "heading",
+              ]
+            }
+
+            ScrolledWindow {
+              min-content-height: 120;
+              max-content-height: 360;
+              propagate-natural-height: true;
+
+              styles [
+                "card",
+              ]
+
+              child: TextView layer_text {
+                name: "layerText";
+                editable: false;
+                cursor-visible: false;
+                monospace: true;
+                wrap-mode: none;
+                top-margin: 6;
+                bottom-margin: 6;
+                left-margin: 6;
+                right-margin: 6;
+              };
+            }
+          }
+        };
+      }
+
+      Box layers_bar {
+        spacing: 12;
+        visible: false;
+
+        ScrolledWindow {
+          hexpand: true;
+          vscrollbar-policy: never;
+          propagate-natural-height: true;
+
+          child: Box tabs {
+            halign: start;
+
+            styles [
+              "linked",
+            ]
+          };
+        }
+
+        Box {
+          spacing: 6;
+          valign: center;
+
+          Button add_layer {
+            name: "addLayer";
+            icon-name: "list-add-symbolic";
+
+            styles [
+              "flat",
+            ]
+          }
+
+          Button rename_layer {
+            name: "renameLayer";
+            icon-name: "document-edit-symbolic";
+
+            styles [
+              "flat",
+            ]
+          }
+
+          Button move_left {
+            name: "moveLayerLeft";
+            icon-name: "go-previous-symbolic";
+
+            styles [
+              "flat",
+            ]
+          }
+
+          Button move_right {
+            name: "moveLayerRight";
+            icon-name: "go-next-symbolic";
+
+            styles [
+              "flat",
+            ]
+          }
+
+          Button delete_layer {
+            name: "deleteLayer";
+            icon-name: "user-trash-symbolic";
+
+            styles [
+              "flat",
+            ]
+          }
+        }
+      }
+
+      $KanataGuiKeyboardBoard board {
+        name: "keyboardView";
+      }
+    };
+  };
+}

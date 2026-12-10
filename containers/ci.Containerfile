@@ -2,6 +2,7 @@
 # - base: no Qt, no KDE and no GTK. The shared crates and the headless frontend build and are tested here, and every check that needs
 #   no toolkit runs here, so the image itself holds the frontend boundary.
 # - kde: base with Qt and Kirigami, where the KDE frontend's job runs. A new frontend is a stage FROM base.
+# - gnome: base with GTK 4, libadwaita and blueprint-compiler, where the GNOME frontend's job runs.
 # - box: the last stage, built from every frontend's stage, the dev toolbox's; it keeps running everything.
 # scripts/ci/image.sh builds each on the runner's host as localhost/kanata-gui-ci-<stage>:<hash>, the box localhost/kanata-gui-ci:<hash>,
 # <hash> being this file's; after a change here, sh scripts/ci/image.sh --pin writes the new tag into the workflows.
@@ -64,5 +65,17 @@ RUN dnf install -y --setopt=install_weak_deps=False gcc-c++ ccache \
 # org.kde.desktop style when the box runs on a Plasma session (ADR 0008).
 RUN dnf install -y --setopt=install_weak_deps=False plasma-integration qt6-qtwayland && dnf clean all
 
+FROM base AS gnome
+# why: the GNOME frontend (ADR 0031): GTK 4 and libadwaita to link, blueprint-compiler for its .blp files (its build script and
+# scripts/check/blueprint.sh), glib2-devel for glib-compile-resources; Xvfb, xauth (xvfb-run's) and Mesa so its tests open its windows
+# under a display
+RUN dnf install -y --setopt=install_weak_deps=False gtk4-devel libadwaita-devel blueprint-compiler glib2-devel \
+      xorg-x11-server-Xvfb xorg-x11-xauth mesa-dri-drivers \
+ && dnf clean all
+
 # why: the dev toolbox, built from every frontend's stage: each new frontend's toolkit is installed here too
 FROM kde AS box
+# why: the gnome stage's packages, the GNOME frontend's toolkit
+RUN dnf install -y --setopt=install_weak_deps=False gtk4-devel libadwaita-devel blueprint-compiler glib2-devel \
+      xorg-x11-server-Xvfb xorg-x11-xauth mesa-dri-drivers \
+ && dnf clean all

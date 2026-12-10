@@ -1,0 +1,76 @@
+using Gtk 4.0;
+using Adw 1;
+// The presets, a row each (src/presets.rs builds them): the active one and the shown one marked apart, a row's own
+// buttons to apply it or edit its text, and its menu to copy, export, rename or delete it. The words are the Rust's.
+template $KanataGuiPresetsPage: Adw.Bin {
+  child: ScrolledWindow {
+    hscrollbar-policy: never;
+
+    child: Adw.Clamp {
+      maximum-size: 800;
+
+      child: Box {
+        orientation: vertical;
+        spacing: 18;
+        margin-top: 24;
+        margin-bottom: 24;
+        margin-start: 12;
+        margin-end: 12;
+
+        Label intro {
+          wrap: true;
+          xalign: 0;
+        }
+
+        Adw.WrapBox {
+          child-spacing: 6;
+          line-spacing: 6;
+
+          Button new_preset {
+            name: "newPreset";
+
+            child: Adw.ButtonContent new_preset_content {
+              icon-name: "list-add-symbolic";
+              use-underline: true;
+            };
+          }
+
+          Button new_from_template {
+            name: "newFromTemplate";
+
+            child: Adw.ButtonContent new_from_template_content {
+              icon-name: "document-new-symbolic";
+              use-underline: true;
+            };
+          }
+
+          Button new_text_preset {
+            name: "newTextPreset";
+
+            child: Adw.ButtonContent new_text_preset_content {
+              icon-name: "text-x-generic-symbolic";
+              use-underline: true;
+            };
+          }
+
+          Button import_preset {
+            name: "importPreset";
+
+            child: Adw.ButtonContent import_preset_content {
+              icon-name: "document-open-symbolic";
+              use-underline: true;
+            };
+          }
+        }
+
+        ListBox list {
+          selection-mode: none;
+
+          styles [
+            "boxed-list",
+          ]
+        }
+      };
+    };
+  };
+}

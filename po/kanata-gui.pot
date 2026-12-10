@@ -271,6 +271,28 @@ msgid "_Quit"
 msgstr ""
 
 #: crates/core/src/text/message.rs
+msgctxt "@action:button close the question and change nothing"
+msgid "_Cancel"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button close the dialog"
+msgid "_Close"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:tooltip the button that opens the window's main menu"
+msgid "Main menu"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:tooltip the button that opens a preset's menu: copy, export, rename, "
+"delete"
+msgid "Preset menu"
+msgstr ""
+
+#: crates/core/src/text/message.rs
 msgctxt "@action:button show the last lines of kanata's journal"
 msgid "Show _journal"
 msgstr ""
@@ -3070,22 +3092,27 @@ msgctxt "@action:button on a notification: show the window with the journal"
 msgid "Show"
 msgstr ""
 
+#: packaging/gnome/dev.marcosfarias.KanataGui.Gnome.desktop
 #: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
 msgid "Kanata"
 msgstr ""
 
+#: packaging/gnome/dev.marcosfarias.KanataGui.Gnome.desktop
 #: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
 msgid "Keyboard Remapper"
 msgstr ""
 
+#: packaging/gnome/dev.marcosfarias.KanataGui.Gnome.desktop
 #: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
 msgid "Remap the keyboard with kanata"
 msgstr ""
 
+#: packaging/gnome/dev.marcosfarias.KanataGui.Gnome.desktop
 #: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
 msgid "keyboard;remap;layer;tap-hold;kanata;"
 msgstr ""
 
+#: packaging/gnome/dev.marcosfarias.KanataGui.Gnome.metainfo.xml
 #: packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
 msgid ""
 "Keep your keyboard remappings as presets, apply one with a click, and see "

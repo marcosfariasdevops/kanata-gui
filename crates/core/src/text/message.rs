@@ -25,6 +25,16 @@ pub enum Message {
     QuitButton,
     QuitKeepsRunning,
     QuitMayKeepRunning,
+    // GNOME presets
+    /// The tooltip of a preset row's menu button, whose menu copies, exports, renames and deletes the preset.
+    PresetMenu,
+    // The words of a toolkit that has no catalog of its own for them: GNOME's dialogs (ADR 0031).
+    /// The response that closes a question and changes nothing.
+    Cancel,
+    /// The button that closes a dialog that asks nothing.
+    Close,
+    /// The tooltip of the window's main menu button.
+    MainMenu,
     /// The Quit question while the preset has changes that are not applied.
     QuitUnapplied,
     // Changing a preset and applying it with a revert countdown (#65, ADR 0012).
@@ -1309,6 +1319,10 @@ impl Message {
             ),
             Self::QuitTitle => tr("@title:window the question before quitting", "Quit Kanata?"),
             Self::QuitButton => tr("@action:button quit the app, kanata stays as it is", "_Quit"),
+            Self::Cancel => tr("@action:button close the question and change nothing", "_Cancel"),
+            Self::Close => tr("@action:button close the dialog", "_Close"),
+            Self::MainMenu => tr("@info:tooltip the button that opens the window's main menu", "Main menu"),
+            Self::PresetMenu => tr("@info:tooltip the button that opens a preset's menu: copy, export, rename, delete", "Preset menu"),
             Self::ShowJournal => tr("@action:button show the last lines of kanata's journal", "Show _journal"),
             Self::PageKeyboard => tr("@title the main page: kanata's layer and keyboard", "Keyboard"),
             Self::PageAbout => tr("@title the page about the app", "About Kanata"),

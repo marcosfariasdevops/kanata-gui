@@ -1,0 +1,45 @@
+using Gtk 4.0;
+using Adw 1;
+// The keyboard access, and the way back from it: undoing the setup, after a question. The words are set from Rust
+// (src/setup.rs).
+template $KanataGuiSetupPage: Adw.Bin {
+  Adw.PreferencesPage {
+    Adw.PreferencesGroup {
+      Adw.ActionRow access_row {
+        use-markup: false;
+        title-selectable: true;
+        visible: false;
+
+        [prefix]
+        Image {
+          icon-name: "dialog-information-symbolic";
+          accessible-role: presentation;
+        }
+      }
+
+      Adw.ActionRow result_row {
+        use-markup: false;
+        title-selectable: true;
+        visible: false;
+
+        [prefix]
+        Image result_icon {
+          accessible-role: presentation;
+        }
+      }
+    }
+
+    Adw.PreferencesGroup {
+      Button undo {
+        name: "undoSetup";
+        halign: center;
+        use-underline: true;
+
+        styles [
+          "pill",
+          "destructive-action",
+        ]
+      }
+    }
+  }
+}

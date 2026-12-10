@@ -1,0 +1,294 @@
+using Gtk 4.0;
+using Adw 1;
+// The settings of the active preset (#31, #48, src/preset_settings.rs): `process-unmapped-keys`, the timings of the
+// tap-holds, one-shots and mouse keys, the other `defcfg` options and the raw list, and the keyboards kanata leaves alone.
+// A change is a change like a key's: the window's bar applies or discards it. The words are the Rust's.
+template $KanataGuiPresetSettingsPage: Adw.Bin {
+  child: Stack stack {
+    // no app preset is active: nothing to set
+    StackPage {
+      name: "empty";
+
+      child: Adw.StatusPage empty {
+        icon-name: "document-properties-symbolic";
+      };
+    }
+
+    StackPage {
+      name: "settings";
+
+      child: Adw.PreferencesPage {
+        // kanata's way out, while a change on trial may have left the keyboard unusable
+        Adw.PreferencesGroup {
+          Label emergency {
+            wrap: true;
+            xalign: 0;
+            visible: false;
+
+            styles [
+              "warning",
+            ]
+          }
+        }
+
+        Adw.PreferencesGroup intro_group {
+          Adw.SwitchRow unmapped {
+            use-markup: false;
+            name: "processUnmappedKeys";
+          }
+        }
+
+        Adw.PreferencesGroup timings_group {
+          Adw.SpinRow tap_timeout {
+            use-markup: false;
+            name: "tapTimeout";
+
+            adjustment: Adjustment {
+              lower: 0;
+              upper: 65535;
+              step-increment: 10;
+              page-increment: 100;
+            };
+          }
+
+          Adw.SpinRow hold_timeout {
+            use-markup: false;
+            name: "holdTimeout";
+
+            adjustment: Adjustment {
+              lower: 1;
+              upper: 65535;
+              step-increment: 10;
+              page-increment: 100;
+            };
+          }
+
+          Adw.SpinRow one_shot_timeout {
+            use-markup: false;
+            name: "oneShotTimeout";
+
+            adjustment: Adjustment {
+              lower: 1;
+              upper: 65535;
+              step-increment: 10;
+              page-increment: 100;
+            };
+          }
+        }
+
+        Adw.PreferencesGroup mouse_group {
+          Adw.SpinRow wheel_interval {
+            use-markup: false;
+            name: "wheelInterval";
+
+            adjustment: Adjustment {
+              lower: 1;
+              upper: 65535;
+              step-increment: 1;
+              page-increment: 10;
+            };
+          }
+
+          Adw.SpinRow wheel_distance {
+            use-markup: false;
+            name: "wheelDistance";
+
+            adjustment: Adjustment {
+              lower: 1;
+              upper: 30000;
+              step-increment: 1;
+              page-increment: 10;
+            };
+          }
+
+          Adw.SpinRow move_interval {
+            use-markup: false;
+            name: "moveInterval";
+
+            adjustment: Adjustment {
+              lower: 1;
+              upper: 65535;
+              step-increment: 1;
+              page-increment: 10;
+            };
+          }
+
+          Adw.SpinRow move_distance {
+            use-markup: false;
+            name: "moveDistance";
+
+            adjustment: Adjustment {
+              lower: 1;
+              upper: 30000;
+              step-increment: 1;
+              page-increment: 10;
+            };
+          }
+        }
+
+        Adw.PreferencesGroup defcfg_group {
+          Adw.SwitchRow continue_no_devs {
+            use-markup: false;
+            name: "continueNoDevs";
+          }
+
+          Adw.ComboRow detect_mode {
+            use-markup: false;
+            name: "detectMode";
+          }
+
+          Adw.SwitchRow block_unmapped {
+            use-markup: false;
+            name: "blockUnmapped";
+          }
+
+          Adw.SpinRow rapid_event_delay {
+            use-markup: false;
+            name: "rapidEventDelay";
+
+            adjustment: Adjustment {
+              lower: 0;
+              upper: 65535;
+              step-increment: 1;
+              page-increment: 10;
+            };
+          }
+
+          Adw.SwitchRow hardware_repeat {
+            use-markup: false;
+            name: "hardwareRepeat";
+          }
+
+          Adw.SwitchRow x11_repeat {
+            use-markup: false;
+            name: "x11Repeat";
+          }
+
+          Adw.SpinRow x11_delay {
+            use-markup: false;
+            name: "x11Delay";
+
+            adjustment: Adjustment {
+              lower: 0;
+              upper: 65535;
+              step-increment: 10;
+              page-increment: 100;
+            };
+          }
+
+          Adw.SpinRow x11_rate {
+            use-markup: false;
+            name: "x11Rate";
+
+            adjustment: Adjustment {
+              lower: 0;
+              upper: 65535;
+              step-increment: 1;
+              page-increment: 10;
+            };
+          }
+        }
+
+        Adw.PreferencesGroup raw_group {
+          header-suffix: Button set_raw {
+            name: "setRawOptions";
+            valign: center;
+            use-underline: true;
+          };
+
+          Box {
+            orientation: vertical;
+            spacing: 6;
+
+            ScrolledWindow {
+              min-content-height: 120;
+
+              styles [
+                "card",
+              ]
+
+              child: TextView raw_options {
+                name: "rawOptions";
+                monospace: true;
+                wrap-mode: none;
+                top-margin: 6;
+                bottom-margin: 6;
+                left-margin: 6;
+                right-margin: 6;
+              };
+            }
+
+            // why the list was refused
+            Label raw_refused {
+              name: "rawRefused";
+              visible: false;
+              wrap: true;
+              xalign: 0;
+
+              styles [
+                "error",
+              ]
+            }
+
+            // the list in the box is not the preset's until it is set
+            Label raw_unset {
+              visible: false;
+              wrap: true;
+              xalign: 0;
+
+              styles [
+                "dim-label",
+                "caption",
+              ]
+            }
+          }
+        }
+
+        Adw.PreferencesGroup devices_group {
+          header-suffix: Button refresh {
+            name: "refreshKeyboards";
+            icon-name: "view-refresh-symbolic";
+            valign: center;
+
+            styles [
+              "flat",
+            ]
+          };
+
+          Box {
+            orientation: vertical;
+            spacing: 6;
+            // the keyboards could not be read
+            Label unreadable {
+              visible: false;
+              wrap: true;
+              xalign: 0;
+
+              styles [
+                "warning",
+              ]
+            }
+
+            Label no_keyboards {
+              visible: false;
+              wrap: true;
+              xalign: 0;
+
+              styles [
+                "dim-label",
+              ]
+            }
+
+            ListBox keyboards {
+              selection-mode: none;
+
+              styles [
+                "boxed-list",
+              ]
+            }
+          }
+        }
+      };
+    }
+  };
+}

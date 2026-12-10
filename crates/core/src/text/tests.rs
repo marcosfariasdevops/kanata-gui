@@ -267,7 +267,18 @@ fn every() -> Vec<Message> {
     all.extend(about_the_kanata_program());
     all.extend(the_settings());
     all.extend(outside_the_window());
+    all.extend(the_gnome_frontend());
     all
+}
+
+/// The words only the GNOME frontend shows: its menus and its dialogs' own buttons.
+const fn the_gnome_frontend() -> [Message; 4] {
+    [
+        Message::PresetMenu,
+        Message::Cancel,
+        Message::Close,
+        Message::MainMenu,
+    ]
 }
 
 /// What the keyboard says of the layers (#20).

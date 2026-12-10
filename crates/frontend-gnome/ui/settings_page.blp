@@ -1,0 +1,115 @@
+using Gtk 4.0;
+using Adw 1;
+// The app's settings: each applies as soon as it changes. The words are set from Rust (src/settings.rs).
+template $KanataGuiSettingsPage: Adw.Bin {
+  Box {
+    orientation: vertical;
+
+    Adw.Banner problem {
+      use-markup: false;
+    }
+
+    Adw.Banner refused {
+      use-markup: false;
+    }
+
+    Adw.PreferencesPage {
+      vexpand: true;
+
+      Adw.PreferencesGroup {
+        Adw.ComboRow layout_picker {
+          name: "layoutPicker";
+          use-markup: false;
+          use-underline: true;
+
+          model: StringList layout_names {};
+
+          [suffix]
+          Button import_keyboard {
+            name: "importKeyboard";
+            valign: center;
+            use-underline: true;
+          }
+        }
+
+        Adw.SwitchRow follow_layer {
+          name: "followLayer";
+          use-markup: false;
+          use-underline: true;
+        }
+      }
+
+      Adw.PreferencesGroup {
+        Adw.SwitchRow autostart {
+          name: "autostart";
+          use-markup: false;
+          use-underline: true;
+        }
+
+        Adw.SwitchRow kanata_at_login {
+          name: "kanataAtLogin";
+          use-markup: false;
+          use-underline: true;
+        }
+      }
+
+      Adw.PreferencesGroup shortcuts_group {
+        Adw.ActionRow shortcuts {
+          name: "shortcuts";
+          use-markup: false;
+          title-selectable: true;
+        }
+      }
+
+      Adw.PreferencesGroup port_group {
+        Adw.EntryRow port_field {
+          name: "portField";
+          use-markup: false;
+          use-underline: true;
+          input-purpose: digits;
+          show-apply-button: true;
+
+          [suffix]
+          Button use_default_port {
+            name: "useDefaultPort";
+            valign: center;
+            use-underline: true;
+            visible: false;
+          }
+        }
+      }
+
+      Adw.PreferencesGroup {
+        Adw.ActionRow kanata_program {
+          use-markup: false;
+          subtitle-selectable: true;
+
+          [suffix]
+          Button choose_kanata {
+            name: "chooseKanata";
+            valign: center;
+            use-underline: true;
+          }
+
+          [suffix]
+          Button use_bundled {
+            name: "useBundledKanata";
+            valign: center;
+            use-underline: true;
+            visible: false;
+          }
+        }
+
+        Adw.ActionRow kanata_check {
+          use-markup: false;
+          title-selectable: true;
+
+          [prefix]
+          Image kanata_icon {
+            accessible-role: presentation;
+          }
+        }
+      }
+    }
+  }
+}

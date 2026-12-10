@@ -1,0 +1,329 @@
+using Gtk 4.0;
+using Adw 1;
+// The key edit dialog (src/key_edit.rs): the key, the action chosen for it and that action's fields. The words, the rows of
+// the actions, the modifiers and the macro's steps are the code's.
+template $KanataGuiKeyEditDialog: Adw.Dialog {
+  name: "keyEditDialog";
+  content-width: 760;
+  content-height: 760;
+
+  child: Adw.ToolbarView {
+    [top]
+    Adw.HeaderBar {
+      show-start-title-buttons: false;
+      show-end-title-buttons: false;
+
+      [start]
+      Button cancel {
+        name: "keyEditCancel";
+        use-underline: true;
+      }
+
+      [end]
+      Button apply {
+        name: "keyEditApply";
+        use-underline: true;
+
+        styles [
+          "suggested-action",
+        ]
+      }
+    }
+
+    content: ScrolledWindow {
+      hscrollbar-policy: never;
+      propagate-natural-height: true;
+
+      child: Box {
+        orientation: vertical;
+        spacing: 18;
+        margin-top: 12;
+        margin-bottom: 24;
+        margin-start: 12;
+        margin-end: 12;
+
+        Adw.Clamp {
+          child: Box {
+            orientation: vertical;
+            spacing: 18;
+
+            Adw.PreferencesGroup {
+              Adw.ActionRow key_row {
+                use-markup: false;
+
+                styles [
+                  "property",
+                ]
+              }
+
+              Adw.ActionRow kanata_name_row {
+                use-markup: false;
+                subtitle-selectable: true;
+
+                styles [
+                  "property",
+                ]
+              }
+
+              Adw.ActionRow layer_row {
+                use-markup: false;
+
+                styles [
+                  "property",
+                ]
+              }
+            }
+
+            Adw.PreferencesGroup kinds_group {}
+
+            Label reset_note {
+              wrap: true;
+              xalign: 0;
+              visible: false;
+            }
+
+            Adw.PreferencesGroup details_group {
+              Adw.ComboRow variant {
+                use-markup: false;
+                name: "tapHoldVariant";
+              }
+
+              Adw.ComboRow hold {
+                use-markup: false;
+                name: "tapHoldHold";
+              }
+
+              Adw.ComboRow hold_modifier {
+                use-markup: false;
+                name: "tapHoldModifier";
+              }
+
+              Adw.ComboRow target {
+                use-markup: false;
+                name: "targetLayer";
+              }
+
+              Adw.SpinRow tap_timeout {
+                use-markup: false;
+                name: "tapHoldTapTimeout";
+
+                adjustment: Adjustment {
+                  lower: 0;
+                  upper: 65535;
+                  step-increment: 10;
+                  page-increment: 100;
+                };
+              }
+
+              Adw.SpinRow hold_timeout {
+                use-markup: false;
+                name: "tapHoldHoldTimeout";
+
+                adjustment: Adjustment {
+                  lower: 1;
+                  upper: 65535;
+                  step-increment: 10;
+                  page-increment: 100;
+                };
+              }
+
+              Adw.SpinRow prior_idle {
+                use-markup: false;
+                name: "tapHoldPriorIdle";
+
+                adjustment: Adjustment {
+                  lower: 0;
+                  upper: 65535;
+                  step-increment: 10;
+                  page-increment: 100;
+                };
+              }
+
+              Adw.SpinRow one_shot_timeout {
+                use-markup: false;
+                name: "oneShotTimeout";
+
+                adjustment: Adjustment {
+                  lower: 1;
+                  upper: 65535;
+                  step-increment: 100;
+                  page-increment: 1000;
+                };
+              }
+
+              Adw.SpinRow dance_timeout {
+                use-markup: false;
+                name: "tapDanceTimeout";
+
+                adjustment: Adjustment {
+                  lower: 1;
+                  upper: 65535;
+                  step-increment: 10;
+                  page-increment: 100;
+                };
+              }
+
+              Adw.SwitchRow caps_toggle {
+                use-markup: false;
+                name: "capsWordToggle";
+              }
+
+              Adw.SpinRow caps_timeout {
+                use-markup: false;
+                name: "capsWordTimeout";
+
+                adjustment: Adjustment {
+                  lower: 1;
+                  upper: 65535;
+                  step-increment: 100;
+                  page-increment: 1000;
+                };
+              }
+
+              Adw.EntryRow unicode_text {
+                use-markup: false;
+                name: "unicodeText";
+              }
+
+              Adw.ActionRow unicode_code {
+                use-markup: false;
+                subtitle-selectable: true;
+
+                styles [
+                  "property",
+                ]
+              }
+
+              Adw.ComboRow mouse_button {
+                use-markup: false;
+                name: "mouseButton";
+              }
+
+              Adw.ComboRow mouse_direction {
+                use-markup: false;
+                name: "mouseDirection";
+              }
+
+              Adw.SpinRow mouse_interval {
+                use-markup: false;
+                name: "mouseInterval";
+
+                adjustment: Adjustment {
+                  lower: 1;
+                  upper: 65535;
+                  step-increment: 1;
+                  page-increment: 10;
+                };
+              }
+
+              Adw.SpinRow mouse_distance {
+                use-markup: false;
+                name: "mouseDistance";
+
+                adjustment: Adjustment {
+                  lower: 1;
+                  upper: 1;
+                  step-increment: 1;
+                  page-increment: 10;
+                };
+              }
+
+              Adw.ButtonRow preset_timings {
+                use-markup: false;
+                name: "tapHoldPresetTimings";
+              }
+            }
+
+            Label unicode_note {
+              wrap: true;
+              xalign: 0;
+              visible: false;
+
+              styles [
+                "dim-label",
+                "caption",
+              ]
+            }
+
+            Adw.PreferencesGroup steps_group {}
+
+            Adw.PreferencesGroup delay_group {
+              Adw.SpinRow delay {
+                use-markup: false;
+                name: "macroDelay";
+
+                adjustment: Adjustment {
+                  lower: 1;
+                  upper: 1;
+                  step-increment: 10;
+                  page-increment: 100;
+                };
+              }
+            }
+
+            Box macro_buttons {
+              spacing: 6;
+              halign: start;
+
+              Button add_key {
+                name: "macroAddKey";
+
+                child: Adw.ButtonContent add_key_content {
+                  icon-name: "list-add-symbolic";
+                  use-underline: true;
+                };
+              }
+
+              Button add_delay {
+                name: "macroAddDelay";
+
+                child: Adw.ButtonContent add_delay_content {
+                  icon-name: "alarm-symbolic";
+                  use-underline: true;
+                };
+              }
+            }
+
+            Adw.PreferencesGroup output_group {
+              Adw.ActionRow output_row {
+                use-markup: false;
+
+                styles [
+                  "property",
+                ]
+
+                [suffix]
+                ToggleButton press_it {
+                  name: "pressIt";
+                  valign: center;
+                  use-underline: true;
+                }
+              }
+            }
+
+            Adw.PreferencesGroup modifiers_group {}
+
+            Label pick_note {
+              wrap: true;
+              xalign: 0;
+            }
+
+            Label press_note {
+              wrap: true;
+              xalign: 0;
+
+              styles [
+                "dim-label",
+                "caption",
+              ]
+            }
+          };
+        }
+
+        $KanataGuiKeyboardBoard picker {
+          name: "outputPicker";
+        }
+      };
+    };
+  };
+}
