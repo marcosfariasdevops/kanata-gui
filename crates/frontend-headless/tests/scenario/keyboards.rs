@@ -151,11 +151,12 @@ fn two_kanatas_run_two_presets_and_a_switch_of_one_leaves_the_other() {
     app.ui.switch_keyboard_preset(k2.instance, "work");
     app.state("the keyboard's kanata shown", |s| s.shown == k2.instance);
     assert!(applied(&mut app), "the switch runs");
-    app.ui.keep_changes();
-    assert_eq!(answered(&mut app), Answered::Kept);
+    // the keyboard runs work from the apply on; Keep keeps it
     claims(&mut app, "the keyboard on work", |k| {
         !k.busy && own(k, K2).is_some_and(|o| o.preset.as_deref() == Some("work"))
     });
+    app.ui.keep_changes();
+    assert_eq!(answered(&mut app), Answered::Kept);
     let calls = world.systemd.calls();
     assert!(
         calls
@@ -355,11 +356,12 @@ fn undo_takes_out_every_instance() {
 #[test]
 fn a_claim_waits_for_the_trial_and_bars_a_text_preset() {
     let world = World::new(hold);
-    let (mut app, _, _) = claimed(&world);
+    // the store has the text preset before the session lists it
     let store = Store::open(&world.dirs().config).unwrap();
     store
         .save_text("text", "(defsrc a)\n(deflayer base b)\n")
         .unwrap();
+    let (mut app, _, _) = claimed(&world);
     app.ui.switch_preset("text");
     let message = app.until("the refused apply", |e| match e {
         Event::Applied(Err(e)) => Some(e.message()),
