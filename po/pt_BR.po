@@ -236,11 +236,6 @@ msgid "kanata"
 msgstr "kanata"
 
 #: crates/core/src/text/message.rs
-msgctxt "@label:state the app's link to kanata"
-msgid "Connection"
-msgstr "Conexão"
-
-#: crates/core/src/text/message.rs
 msgctxt "@label:state the layer kanata is on"
 msgid "Layer"
 msgstr "Camada"
@@ -267,6 +262,28 @@ msgstr "Sair do Kanata?"
 msgctxt "@action:button quit the app, kanata stays as it is"
 msgid "_Quit"
 msgstr "_Sair"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button close the question and change nothing"
+msgid "_Cancel"
+msgstr "_Cancelar"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button close the dialog"
+msgid "_Close"
+msgstr "_Fechar"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:tooltip the button that opens the window's main menu"
+msgid "Main menu"
+msgstr "Menu principal"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:tooltip the button that opens a preset's menu: copy, export, rename, "
+"delete"
+msgid "Preset menu"
+msgstr "Menu da predefinição"
 
 #: crates/core/src/text/message.rs
 msgctxt "@action:button show the last lines of kanata's journal"
@@ -434,17 +451,6 @@ msgid "_Presets"
 msgstr "_Predefinições"
 
 #: crates/core/src/text/message.rs
-msgctxt ""
-"@info what the page of the presets is for; the active one is the one kanata "
-"runs, the shown one the one the Keyboard page shows"
-msgid ""
-"kanata runs the active preset. The Keyboard page shows the one marked as "
-"shown, which can be another."
-msgstr ""
-"O kanata executa a predefinição ativa. A página Teclado mostra a marcada "
-"como exibida, que pode ser outra."
-
-#: crates/core/src/text/message.rs
 msgctxt "@action:button open the choice of what a new preset starts from"
 msgid "_Add preset"
 msgstr "_Adicionar predefinição"
@@ -525,13 +531,6 @@ msgid "Copy of {name}"
 msgstr "Cópia de {name}"
 
 #: crates/core/src/text/message.rs
-msgctxt ""
-"@action:button show this preset on the Keyboard page; kanata keeps running "
-"the active one"
-msgid "_Show"
-msgstr "_Exibir"
-
-#: crates/core/src/text/message.rs
 msgctxt "@action:button make this preset the one kanata runs"
 msgid "_Apply"
 msgstr "_Aplicar"
@@ -555,11 +554,6 @@ msgstr "E_xcluir…"
 msgctxt "@info:status the mark of the preset kanata runs"
 msgid "Active"
 msgstr "Ativa"
-
-#: crates/core/src/text/message.rs
-msgctxt "@info:status the mark of the preset the Keyboard page shows"
-msgid "Shown"
-msgstr "Exibida"
 
 #: crates/core/src/text/message.rs
 msgctxt "@info:status a preset made in the app, key by key"
@@ -1914,16 +1908,6 @@ msgstr ""
 "na sessão. Pare-a e desative-a para que não dispute o teclado com este."
 
 #: crates/core/src/text/message.rs
-msgctxt "@title the page of what kanata needs before it can run"
-msgid "Getting started"
-msgstr "Primeiros passos"
-
-#: crates/core/src/text/message.rs
-msgctxt "@action:inmenu go to the page of what kanata needs"
-msgid "_Getting started"
-msgstr "_Primeiros passos"
-
-#: crates/core/src/text/message.rs
 msgctxt "@info what the page of the checks is for"
 msgid ""
 "kanata needs these before it can remap the keyboard. Each one says what is "
@@ -1931,16 +1915,6 @@ msgid ""
 msgstr ""
 "O kanata precisa destes itens antes de poder remapear o teclado. Cada um diz "
 "o que falta e como corrigir."
-
-#: crates/core/src/text/message.rs
-msgctxt "@label:state whether kanata can use the keyboards"
-msgid "Keyboard access"
-msgstr "Acesso ao teclado"
-
-#: crates/core/src/text/message.rs
-msgctxt "@label:state other kanata programs that would fight this one"
-msgid "Other kanata"
-msgstr "Outro kanata"
 
 #: crates/core/src/text/message.rs
 msgctxt "@label:listbox the physical keyboard layout"
@@ -1972,11 +1946,6 @@ msgstr "Layout físico"
 #: crates/core/src/text/message.rs
 msgctxt ""
 "@item a row of the Setup page: a config of kanata's own, not the app's"
-msgid "kanata's own config"
-msgstr "Configuração do próprio kanata"
-
-#: crates/core/src/text/message.rs
-msgctxt "@label:state a config of kanata's own, not the app's"
 msgid "kanata's own config"
 msgstr "Configuração do próprio kanata"
 
@@ -2077,9 +2046,14 @@ msgid "Settings"
 msgstr "Configurações"
 
 #: crates/core/src/text/message.rs
-msgctxt "@action:inmenu go to the page of the app's settings"
-msgid "_Settings"
-msgstr "_Configurações"
+msgctxt "@title:window the dialog of the app's settings"
+msgid "Preferences"
+msgstr "Preferências"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:inmenu open the dialog of the app's settings"
+msgid "_Preferences"
+msgstr "_Preferências"
 
 #: crates/core/src/text/message.rs
 msgctxt "@label:textbox the TCP port kanata listens on"
@@ -2554,11 +2528,6 @@ msgstr[0] "{count} tecla aponta para {layer}. Excluir a camada a redefine."
 msgstr[1] "{count} teclas apontam para {layer}. Excluir a camada as redefine."
 
 #: crates/core/src/text/message.rs
-msgctxt "@title:window the panel that sets what a key does"
-msgid "Change the key"
-msgstr "Alterar a tecla"
-
-#: crates/core/src/text/message.rs
 #, rust-format
 msgctxt ""
 "@title:window the panel that sets what a key does; {key} is the key's label"
@@ -2569,16 +2538,6 @@ msgstr "Alterar a tecla: {key}"
 msgctxt "@action:button set the key's action on the shown layer"
 msgid "_Change"
 msgstr "_Alterar"
-
-#: crates/core/src/text/message.rs
-msgctxt "@label the key being changed"
-msgid "Key"
-msgstr "Tecla"
-
-#: crates/core/src/text/message.rs
-msgctxt "@label kanata's name of the key, as a config names it"
-msgid "kanata name"
-msgstr "Nome no kanata"
 
 #: crates/core/src/text/message.rs
 msgctxt "@label:listbox what the key does"
@@ -3291,22 +3250,27 @@ msgctxt "@action:button on a notification: show the window with the journal"
 msgid "Show"
 msgstr "Mostrar"
 
+#: packaging/gnome/dev.marcosfarias.KanataGui.Gnome.desktop
 #: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
 msgid "Kanata"
 msgstr "Kanata"
 
+#: packaging/gnome/dev.marcosfarias.KanataGui.Gnome.desktop
 #: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
 msgid "Keyboard Remapper"
 msgstr "Remapeador de teclado"
 
+#: packaging/gnome/dev.marcosfarias.KanataGui.Gnome.desktop
 #: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
 msgid "Remap the keyboard with kanata"
 msgstr "Remapeie o teclado com o kanata"
 
+#: packaging/gnome/dev.marcosfarias.KanataGui.Gnome.desktop
 #: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
 msgid "keyboard;remap;layer;tap-hold;kanata;"
 msgstr "teclado;remapear;camada;tap-hold;kanata;"
 
+#: packaging/gnome/dev.marcosfarias.KanataGui.Gnome.metainfo.xml
 #: packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
 msgid ""
 "Keep your keyboard remappings as presets, apply one with a click, and see "

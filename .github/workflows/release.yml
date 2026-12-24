@@ -28,6 +28,9 @@ env:
     fedora-45-x86_64-kde debian-13-x86_64-kde ubuntu-26.04-x86_64-kde arch-x86_64-kde
     fedora-45-aarch64-kde debian-13-aarch64-kde ubuntu-26.04-aarch64-kde
     flatpak-x86_64-kde flatpak-aarch64-kde
+    fedora-45-x86_64-gnome debian-13-x86_64-gnome ubuntu-26.04-x86_64-gnome arch-x86_64-gnome
+    fedora-45-aarch64-gnome debian-13-aarch64-gnome ubuntu-26.04-aarch64-gnome
+    flatpak-x86_64-gnome flatpak-aarch64-gnome
 
 jobs:
   # why: that the tag may release at all, before any build starts
@@ -72,6 +75,13 @@ jobs:
           - { target: fedora-45, arch: aarch64, frontend: kde, runner: ubuntu-24.04-arm }
           - { target: debian-13, arch: aarch64, frontend: kde, runner: ubuntu-24.04-arm }
           - { target: ubuntu-26.04, arch: aarch64, frontend: kde, runner: ubuntu-24.04-arm }
+          - { target: fedora-45, arch: x86_64, frontend: gnome, runner: ubuntu-24.04 }
+          - { target: debian-13, arch: x86_64, frontend: gnome, runner: ubuntu-24.04 }
+          - { target: ubuntu-26.04, arch: x86_64, frontend: gnome, runner: ubuntu-24.04 }
+          - { target: arch, arch: x86_64, frontend: gnome, runner: ubuntu-24.04 }
+          - { target: fedora-45, arch: aarch64, frontend: gnome, runner: ubuntu-24.04-arm }
+          - { target: debian-13, arch: aarch64, frontend: gnome, runner: ubuntu-24.04-arm }
+          - { target: ubuntu-26.04, arch: aarch64, frontend: gnome, runner: ubuntu-24.04-arm }
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
@@ -141,6 +151,13 @@ jobs:
           - { target: fedora-45, arch: aarch64, frontend: kde, runner: ubuntu-24.04-arm }
           - { target: debian-13, arch: aarch64, frontend: kde, runner: ubuntu-24.04-arm }
           - { target: ubuntu-26.04, arch: aarch64, frontend: kde, runner: ubuntu-24.04-arm }
+          - { target: fedora-45, arch: x86_64, frontend: gnome, runner: ubuntu-24.04 }
+          - { target: debian-13, arch: x86_64, frontend: gnome, runner: ubuntu-24.04 }
+          - { target: ubuntu-26.04, arch: x86_64, frontend: gnome, runner: ubuntu-24.04 }
+          - { target: arch, arch: x86_64, frontend: gnome, runner: ubuntu-24.04 }
+          - { target: fedora-45, arch: aarch64, frontend: gnome, runner: ubuntu-24.04-arm }
+          - { target: debian-13, arch: aarch64, frontend: gnome, runner: ubuntu-24.04-arm }
+          - { target: ubuntu-26.04, arch: aarch64, frontend: gnome, runner: ubuntu-24.04-arm }
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
@@ -214,10 +231,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # why: one entry per architecture and frontend, its name in RELEASE_TARGETS above (flatpak-<arch>-<frontend>). The KDE runtime has no riscv64
+        # why: one entry per architecture and frontend, its name in RELEASE_TARGETS above (flatpak-<arch>-<frontend>). Neither the KDE nor the GNOME runtime has riscv64
         include:
           - { arch: x86_64, frontend: kde, runner: ubuntu-24.04 }
           - { arch: aarch64, frontend: kde, runner: ubuntu-24.04-arm }
+          - { arch: x86_64, frontend: gnome, runner: ubuntu-24.04 }
+          - { arch: aarch64, frontend: gnome, runner: ubuntu-24.04-arm }
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
@@ -239,8 +258,8 @@ jobs:
         run: |
           # why: the runner's distro packages, not pinned: the build record (scripts/package/flatpak.sh) prints their versions and those of the
           # runtime, SDK and extension, which is where a difference between two builds is looked for (flatpak-compare.sh). Through
-          # scripts/ci/apt.sh, which bounds a stalled mirror (#241)
-          sh scripts/ci/apt.sh flatpak flatpak-builder dbus-user-session
+          # scripts/ci/apt.sh, which bounds a stalled mirror (#241). xvfb is the X server the GNOME frontend's try starts on (flatpak-try.sh)
+          sh scripts/ci/apt.sh flatpak flatpak-builder dbus-user-session xvfb xauth
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
       - name: build
@@ -274,6 +293,8 @@ jobs:
         include:
           - { arch: x86_64, frontend: kde, runner: ubuntu-24.04 }
           - { arch: aarch64, frontend: kde, runner: ubuntu-24.04-arm }
+          - { arch: x86_64, frontend: gnome, runner: ubuntu-24.04 }
+          - { arch: aarch64, frontend: gnome, runner: ubuntu-24.04-arm }
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
@@ -323,6 +344,8 @@ jobs:
         include:
           - { arch: x86_64, frontend: kde, runner: ubuntu-24.04 }
           - { arch: aarch64, frontend: kde, runner: ubuntu-24.04-arm }
+          - { arch: x86_64, frontend: gnome, runner: ubuntu-24.04 }
+          - { arch: aarch64, frontend: gnome, runner: ubuntu-24.04-arm }
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read

@@ -1,0 +1,126 @@
+using Gtk 4.0;
+using Adw 1;
+// The keyboard page (src/keyboard.rs): what the page says of the view, the source of the layer a text preset is on, the tabs of
+// the active preset's layers with the button that adds one and the menu of the shown one, and the keyboard with that layer's
+// actions on it. The words are the code's.
+template $KanataGuiKeyboardPage: Adw.Bin {
+  child: ScrolledWindow {
+    hscrollbar-policy: never;
+
+    child: Box {
+      orientation: vertical;
+      spacing: 18;
+      margin-top: 18;
+      margin-bottom: 18;
+      margin-start: 12;
+      margin-end: 12;
+      // hidden with nothing to say, so it leaves no gap over the tabs
+      Adw.Clamp about {
+        maximum-size: 720;
+        visible: false;
+
+        child: Box {
+          orientation: vertical;
+          spacing: 18;
+
+          Label note {
+            wrap: true;
+            xalign: 0;
+            visible: false;
+
+            styles [
+              "dim-label",
+            ]
+          }
+
+          Box layer_text_box {
+            orientation: vertical;
+            spacing: 6;
+            visible: false;
+
+            Label layer_text_title {
+              wrap: true;
+              xalign: 0;
+
+              styles [
+                "heading",
+              ]
+            }
+
+            ScrolledWindow {
+              min-content-height: 120;
+              max-content-height: 360;
+              propagate-natural-height: true;
+
+              styles [
+                "card",
+              ]
+
+              child: TextView layer_text {
+                name: "layerText";
+                editable: false;
+                cursor-visible: false;
+                monospace: true;
+                wrap-mode: none;
+                top-margin: 6;
+                bottom-margin: 6;
+                left-margin: 6;
+                right-margin: 6;
+              };
+            }
+          }
+        };
+      }
+
+      Box layers_bar {
+        spacing: 6;
+        visible: false;
+
+        ScrolledWindow {
+          vscrollbar-policy: never;
+          propagate-natural-height: true;
+          propagate-natural-width: true;
+
+          child: Box tabs {
+            halign: start;
+
+            styles [
+              "linked",
+            ]
+          };
+        }
+
+        Button add_layer {
+          name: "addLayer";
+          icon-name: "list-add-symbolic";
+          valign: center;
+
+          styles [
+            "flat",
+          ]
+        }
+
+        MenuButton layer_menu {
+          name: "layerMenu";
+          icon-name: "view-more-symbolic";
+          halign: end;
+          hexpand: true;
+          valign: center;
+
+          styles [
+            "flat",
+          ]
+        }
+      }
+
+      // a keyboard wider than the window scrolls on its own: the tabs and the menu stay in place
+      ScrolledWindow {
+        vscrollbar-policy: never;
+
+        child: $KanataGuiKeyboardBoard board {
+          name: "keyboardView";
+        };
+      }
+    };
+  };
+}

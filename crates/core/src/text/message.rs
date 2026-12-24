@@ -13,7 +13,6 @@ pub enum Message {
     Restart,
     Stop,
     LabelKanata,
-    LabelConnection,
     LabelLayer,
     LabelWorking,
     /// The heading of the journal's last `count` lines.
@@ -25,6 +24,16 @@ pub enum Message {
     QuitButton,
     QuitKeepsRunning,
     QuitMayKeepRunning,
+    // GNOME presets
+    /// The tooltip of a preset row's menu button, whose menu copies, exports, renames and deletes the preset.
+    PresetMenu,
+    // The words of a toolkit that has no catalog of its own for them: GNOME's dialogs (ADR 0031).
+    /// The response that closes a question and changes nothing.
+    Cancel,
+    /// The button that closes a dialog that asks nothing.
+    Close,
+    /// The tooltip of the window's main menu button.
+    MainMenu,
     /// The Quit question while the preset has changes that are not applied.
     QuitUnapplied,
     // Changing a preset and applying it with a revert countdown (#65, ADR 0012).
@@ -60,7 +69,6 @@ pub enum Message {
     // The preset list (#23).
     PagePresets,
     GoPresets,
-    PresetsIntro,
     /// The button that opens the choice of what a new preset starts from.
     AddPreset,
     NewPreset,
@@ -86,8 +94,6 @@ pub enum Message {
     PresetCopyName {
         name: String,
     },
-    /// Make the preset the one the window shows.
-    ShowPreset,
     /// Make the preset the one kanata runs, on trial behind the revert countdown.
     ApplyPreset,
     DuplicatePreset,
@@ -95,8 +101,6 @@ pub enum Message {
     DeletePreset,
     /// The mark of the preset kanata runs.
     PresetActive,
-    /// The mark of the preset the window shows.
-    PresetSelected,
     /// What a preset is, under its name in the list.
     PresetKindApp,
     PresetKindText,
@@ -559,13 +563,8 @@ pub enum Message {
         unit: String,
     },
     // The first-run checks (#15).
-    PageChecks,
-    GoChecks,
     ChecksIntro,
-    LabelAccess,
-    LabelOthers,
     LabelPhysicalLayout,
-    LabelKanataConfig,
     /// The heads of the Setup page's rows.
     CheckKanata,
     CheckAccess,
@@ -595,7 +594,9 @@ pub enum Message {
     CheckLayoutGuessed,
     // The settings page (#32).
     PageSettings,
-    GoSettings,
+    /// The app's settings where the desktop calls them preferences and shows them in a dialog (GNOME).
+    PagePreferences,
+    GoPreferences,
     LabelPort,
     /// What a screen reader calls the port's field.
     PortName,
@@ -796,14 +797,11 @@ pub enum Message {
         count: u32,
     },
     // The key edit panel (#19).
-    KeyEditTitle,
     KeyEditTitleOf {
         key: String,
     },
     /// The button that sets the key's action.
     KeyEditApply,
-    LabelKey,
-    LabelKanataName,
     LabelAction,
     LabelOutputKey,
     LabelModifiers,
@@ -1147,18 +1145,15 @@ impl Message {
             Self::ApplyPending,
             Self::PagePresets,
             Self::GoPresets,
-            Self::PresetsIntro,
             Self::AddPreset,
             Self::NewPreset,
             Self::NewFromTemplate,
             Self::TemplatesTitle,
-            Self::ShowPreset,
             Self::ApplyPreset,
             Self::DuplicatePreset,
             Self::RenamePreset,
             Self::DeletePreset,
             Self::PresetActive,
-            Self::PresetSelected,
             Self::PresetKindApp,
             Self::PresetKindText,
             Self::PresetShown,
@@ -1208,7 +1203,6 @@ impl Message {
             Self::Restart,
             Self::Stop,
             Self::LabelKanata,
-            Self::LabelConnection,
             Self::LabelLayer,
             Self::LabelWorking,
             Self::QuitTitle,
@@ -1251,10 +1245,7 @@ impl Message {
             Self::DeleteLayerConfirm,
             Self::LayerNameEmpty,
             Self::LayerNotChanged,
-            Self::KeyEditTitle,
             Self::KeyEditApply,
-            Self::LabelKey,
-            Self::LabelKanataName,
             Self::LabelAction,
             Self::LabelOutputKey,
             Self::LabelModifiers,
@@ -1264,13 +1255,8 @@ impl Message {
             Self::PressIt,
             Self::PressItWaiting,
             Self::PressItNote,
-            Self::PageChecks,
-            Self::GoChecks,
             Self::ChecksIntro,
-            Self::LabelAccess,
-            Self::LabelOthers,
             Self::LabelPhysicalLayout,
-            Self::LabelKanataConfig,
             Self::CheckKanata,
             Self::CheckAccess,
             Self::CheckOthers,
@@ -1288,7 +1274,8 @@ impl Message {
             Self::CheckOthersPartial,
             Self::CheckLayoutGuessed,
             Self::PageSettings,
-            Self::GoSettings,
+            Self::PagePreferences,
+            Self::GoPreferences,
             Self::LabelPort,
             Self::PortName,
             Self::FollowLayer,
@@ -1325,7 +1312,6 @@ impl Message {
             Self::Restart => tr("@action:button start kanata again, it already runs", "_Restart"),
             Self::Stop => tr("@action:button stop kanata", "S_top"),
             Self::LabelKanata => tr("@label:state the state of kanata", "kanata"),
-            Self::LabelConnection => tr("@label:state the app's link to kanata", "Connection"),
             Self::LabelLayer => tr("@label:state the layer kanata is on", "Layer"),
             Self::LabelWorking => tr("@label:state a start or stop is under way", "Working"),
             Self::JournalTitle { count } => trn(
@@ -1336,6 +1322,10 @@ impl Message {
             ),
             Self::QuitTitle => tr("@title:window the question before quitting", "Quit Kanata?"),
             Self::QuitButton => tr("@action:button quit the app, kanata stays as it is", "_Quit"),
+            Self::Cancel => tr("@action:button close the question and change nothing", "_Cancel"),
+            Self::Close => tr("@action:button close the dialog", "_Close"),
+            Self::MainMenu => tr("@info:tooltip the button that opens the window's main menu", "Main menu"),
+            Self::PresetMenu => tr("@info:tooltip the button that opens a preset's menu: copy, export, rename, delete", "Preset menu"),
             Self::ShowJournal => tr("@action:button show the last lines of kanata's journal", "Show _journal"),
             Self::PageKeyboard => tr("@title the main page: kanata's layer and keyboard", "Keyboard"),
             Self::PageAbout => tr("@title the page about the app", "About Kanata"),
@@ -1400,10 +1390,6 @@ impl Message {
             .with("detail", detail),
             Self::PagePresets => tr("@title the page of the list of presets", "Presets"),
             Self::GoPresets => tr("@action:inmenu go to the page of the list of presets", "_Presets"),
-            Self::PresetsIntro => tr(
-                "@info what the page of the presets is for; the active one is the one kanata runs, the shown one the one the Keyboard page shows",
-                "kanata runs the active preset. The Keyboard page shows the one marked as shown, which can be another.",
-            ),
             Self::AddPreset => tr("@action:button open the choice of what a new preset starts from", "_Add preset"),
             Self::NewPreset => tr("@action:button make a new preset that passes every key through", "_New preset"),
             Self::PresetNewName => tr("@item the name a new preset is given; a number is added when it is taken", "New preset"),
@@ -1429,13 +1415,11 @@ impl Message {
                 "Copy of {name}",
             )
             .with("name", name),
-            Self::ShowPreset => tr("@action:button show this preset on the Keyboard page; kanata keeps running the active one", "_Show"),
             Self::ApplyPreset => tr("@action:button make this preset the one kanata runs", "_Apply"),
             Self::DuplicatePreset => tr("@action:button make a copy of the preset", "D_uplicate"),
             Self::RenamePreset => tr("@action:button give the preset another name", "_Rename…"),
             Self::DeletePreset => tr("@action:button delete the preset; asks first", "_Delete…"),
             Self::PresetActive => tr("@info:status the mark of the preset kanata runs", "Active"),
-            Self::PresetSelected => tr("@info:status the mark of the preset the Keyboard page shows", "Shown"),
             Self::PresetKindApp => tr("@info:status a preset made in the app, key by key", "App preset"),
             Self::PresetKindText => tr("@info:status a preset written as a kanata config", "Text preset"),
             Self::PresetShown => tr("@info:status the preset the Keyboard page shows", "Shown on the Keyboard page"),
@@ -2118,21 +2102,16 @@ impl Message {
                 "Your user unit {unit} runs another kanata, or starts one at login. Stop and disable it so it does not fight this one for the keyboard.",
             )
             .with("unit", unit),
-            Self::PageChecks => tr("@title the page of what kanata needs before it can run", "Getting started"),
-            Self::GoChecks => tr("@action:inmenu go to the page of what kanata needs", "_Getting started"),
             Self::ChecksIntro => tr(
                 "@info what the page of the checks is for",
                 "kanata needs these before it can remap the keyboard. Each one says what is missing and how to fix it.",
             ),
-            Self::LabelAccess => tr("@label:state whether kanata can use the keyboards", "Keyboard access"),
-            Self::LabelOthers => tr("@label:state other kanata programs that would fight this one", "Other kanata"),
             Self::LabelPhysicalLayout => tr("@label:listbox the physical keyboard layout", "_Physical layout"),
             Self::CheckKanata => tr("@item a row of the Setup page: kanata itself", "kanata"),
             Self::CheckAccess => tr("@item a row of the Setup page: whether kanata can use the keyboards", "Keyboard access"),
             Self::CheckOthers => tr("@item a row of the Setup page: other kanata programs that would fight this one", "Other kanata"),
             Self::CheckLayout => tr("@item a row of the Setup page: the physical keyboard layout", "Physical layout"),
             Self::CheckConfig => tr("@item a row of the Setup page: a config of kanata's own, not the app's", "kanata's own config"),
-            Self::LabelKanataConfig => tr("@label:state a config of kanata's own, not the app's", "kanata's own config"),
             Self::ImportConfig => tr(
                 "@action:button make a text preset of the kanata config found",
                 "Make a _preset of it",
@@ -2176,7 +2155,8 @@ impl Message {
             )
             .with("path", path),
             Self::PageSettings => tr("@title the page of the app's settings", "Settings"),
-            Self::GoSettings => tr("@action:inmenu go to the page of the app's settings", "_Settings"),
+            Self::PagePreferences => tr("@title:window the dialog of the app's settings", "Preferences"),
+            Self::GoPreferences => tr("@action:inmenu open the dialog of the app's settings", "_Preferences"),
             Self::LabelPort => tr("@label:textbox the TCP port kanata listens on", "TCP _port"),
             Self::FollowLayer => tr("@option:check keyboard view switches to the layer kanata is on", "Follow the active layer"),
             Self::LayerActive => tr("@info:tooltip a layer's tab while kanata is on that layer", "Active in kanata"),
@@ -2377,15 +2357,12 @@ impl Message {
                 *count,
             )
             .with("layer", layer),
-            Self::KeyEditTitle => tr("@title:window the panel that sets what a key does", "Change the key"),
             Self::KeyEditTitleOf { key } => tr(
                 "@title:window the panel that sets what a key does; {key} is the key's label",
                 "Change the key: {key}",
             )
             .with("key", key),
             Self::KeyEditApply => tr("@action:button set the key's action on the shown layer", "_Change"),
-            Self::LabelKey => tr("@label the key being changed", "Key"),
-            Self::LabelKanataName => tr("@label kanata's name of the key, as a config names it", "kanata name"),
             Self::LabelAction => tr("@label:listbox what the key does", "_Action"),
             Self::LabelOutputKey => tr("@label the key the changed key sends", "Output key"),
             Self::LabelModifiers => tr("@label the modifiers held with the output key", "Modifiers"),
