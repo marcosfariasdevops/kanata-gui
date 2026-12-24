@@ -37,3 +37,5 @@ Each record says what was decided and why. A later record that changes one says 
 | [0031](0031-gnome-frontend-stack.md) | The GNOME frontend is gtk4-rs and libadwaita-rs, with its UI in Blueprint, on the same session | Accepted |
 | [0032](0032-foreign-packages-on-demand.md) | riscv64 and Arch's aarch64 packages are built on demand | Accepted |
 | [0033](0033-custom-keyboard-geometry.md) | A custom keyboard geometry is imported from KLE or QMK and kept as the app's own layout JSON | Accepted |
+| [0034](0034-kanata-state-in-the-top-bar.md) | kanata's state is a menu in the top bar; the sidebar holds pages only | Accepted |
+| [0035](0035-screenshots-in-breeze.md) | The screenshots show Breeze | Accepted |

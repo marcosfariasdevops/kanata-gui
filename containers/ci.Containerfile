@@ -66,3 +66,5 @@ RUN dnf install -y --setopt=install_weak_deps=False plasma-integration qt6-qtway
 
 # why: the dev toolbox, built from every frontend's stage: each new frontend's toolkit is installed here too
 FROM kde AS box
+# why: the screenshots show the app in Breeze with its icons (scripts/dev/screenshots.sh, ADR 0035)
+RUN dnf install -y --setopt=install_weak_deps=False plasma-breeze-qt6 plasma-breeze-common breeze-icon-theme && dnf clean all
