@@ -56,10 +56,16 @@ if [ -n "$unformatted" ]; then
   echo "$unformatted" >&2
   exit 1
 fi
+# why: CXX-Qt runs qmltyperegistrar without Qt's own metatypes, and from Qt 6.12 on that writes each Qt type it does not find (QString,
+# QStringList, QSizeF) into the module as opaque, which hides its members from qmllint. It reads a copy without those lines
+types=$(mktemp -d)
+trap 'rm -rf "$types"' EXIT
+cp -R "${CARGO_TARGET_DIR:-target}/cxxqt/qml_modules/." "$types"
+find "$types" -name '*.qmltypes' -exec sed -i '/isTypeOpaque: true/d' {} +
 # why: qmllint only reads Kirigami's types from the installed module, so it gets the system QML import path, and the app's own
-# module (written by build.rs under the real target dir, which CI moves with CARGO_TARGET_DIR).
+# module (written by build.rs under the real target dir, which CI moves with CARGO_TARGET_DIR; the copy above).
 # qmllint 6.11 exits 0 on warnings, so --max-warnings 0 is what makes one fail the gate; unused imports and multiline
 # strings are only info by default, so they are raised to warnings
 printf '%s\n' "$qml" | tr '\n' '\0' |
   xargs -0 -r "$qt/qmllint" --max-warnings 0 --unused-imports warning --multiline-strings warning \
-    -I /usr/lib64/qt6/qml -I "${CARGO_TARGET_DIR:-target}/cxxqt/qml_modules"
+    -I /usr/lib64/qt6/qml -I "$types"
