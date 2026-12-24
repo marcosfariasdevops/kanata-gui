@@ -116,9 +116,10 @@ pub enum Template {
     OneShotShift,
     /// Caps Lock held brings a layer with the arrows on H J K L.
     NavigationLayer,
-    /// The space bar is itself when tapped and brings the layer of [`SPACE`] when held.
+    /// The space bar is itself when tapped and brings a layer with the arrows, the keys around them and F1 to
+    /// F12 when held.
     SpaceLayer,
-    /// Tab is itself when tapped and brings the layer of [`NUMBERS`] when held.
+    /// Tab is itself when tapped and brings a layer with a numpad under the right hand when held.
     NumbersLayer,
 }
 
