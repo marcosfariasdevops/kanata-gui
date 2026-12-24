@@ -1,0 +1,75 @@
+name: tag-release
+
+# Tags the next release without a computer that has the repository: shows the version and the notes scripts/release/tag.sh makes from
+# master, waits for the owner to approve them in the release environment, then tags that commit and starts release.yml for the tag.
+# By hand only: gh workflow run tag-release.yml --ref master -f channel=alpha
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: 'What to release: alpha and beta are pre-releases'
+        type: choice
+        options: [alpha, beta, stable]
+        default: alpha
+
+# why: two runs would show the same version; the second waits, then finds nothing to release
+concurrency:
+  group: tag-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CHANNEL: ${{ inputs.channel }}
+
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      # why: reading the environment's protection rules
+      actions: read
+      contents: read
+    outputs:
+      tag: ${{ steps.preview.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # why: the version and the notes come from every commit since the last tag
+          fetch-depth: 0
+          persist-credentials: false
+      - name: preview
+        id: preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: sh scripts/release/from-github.sh preview "$CHANNEL"
+
+  # why: the environment's required reviewer is the owner's yes to these notes; from-github.sh preview fails when there is none
+  tag:
+    name: tag ${{ needs.preview.outputs.tag }}
+    needs: preview
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      # why: starting release.yml, which a tag pushed with this token does not, and reading the environment again
+      actions: write
+      contents: write
+    steps:
+      # why: no ref, so this is the commit the preview read; tag.sh refuses it when master moved on while the run waited
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.preview.outputs.tag }}
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          gh auth setup-git
+          sh scripts/release/from-github.sh tag "$CHANNEL" "$TAG"

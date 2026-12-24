@@ -6,8 +6,9 @@ name: release
 # a second build from a clone at another path is compared with the first (compare.sh); the SBOMs (sbom.sh); then SHA256SUMS over
 # every file, signed with RELEASE_SIGNING_KEY and checked against packaging/release/minisign.pub, and the tag's GitHub release is
 # made as a draft, filled and published (github.sh). Nothing is published unless every job passed.
-# A dispatch (workflow_dispatch) is the dry run of all that on the dispatched branch: the files and the signed SHA256SUMS are made
-# and listed, and nothing is published.
+# tag-release.yml starts it on the tag it made, since a tag pushed with GITHUB_TOKEN starts no workflow
+# (docs/adr/0036-releases-tagged-on-github.md): a dispatch on a tag is a release. A dispatch on a branch is the dry
+# run of all that: the files and the signed SHA256SUMS are made and listed, and nothing is published.
 on:
   push:
     tags: ['v*']
@@ -21,8 +22,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # why: the tag a push builds; a dry run has none, and scripts/release/version.sh takes the newest tag or 0.0.0
-  CI_COMMIT_TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
+  # why: the tag a release builds; a dry run has none, and scripts/release/version.sh takes the newest tag or 0.0.0
+  CI_COMMIT_TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
   # why: the <target>-<arch>-<frontend> artifacts a release publishes, one per entry of the build matrix below
   RELEASE_TARGETS: >-
     fedora-45-x86_64-kde debian-13-x86_64-kde ubuntu-26.04-x86_64-kde arch-x86_64-kde
@@ -43,7 +44,7 @@ jobs:
       # why: the tag name goes into package files (one is sourced as shell), and a git tag name may hold $(...), quotes or ;. Only
       # 1.2.3, 1.2.3-alpha.1 and 1.2.3-beta.1 release (scripts/release/version.sh checks it again)
       - name: tag
-        if: ${{ github.event_name == 'push' }}
+        if: ${{ startsWith(github.ref, 'refs/tags/') }}
         run: |
           printf '%s\n' "$CI_COMMIT_TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta)\.[0-9]+)?$' || { echo "not a release tag: $CI_COMMIT_TAG" >&2; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -54,7 +55,7 @@ jobs:
       # why: a v* tag pushed from any commit would build and publish it, so the tagged commit must be on master; a dry run publishes
       # nothing and runs on any branch
       - name: tag-on-master
-        if: ${{ github.event_name == 'push' }}
+        if: ${{ startsWith(github.ref, 'refs/tags/') }}
         run: git merge-base --is-ancestor "$GITHUB_SHA" origin/master || { echo "release tags must point at a commit on master" >&2; exit 1; }
 
   # why: build and try per entry; the packages go on as an artifact named after the entry, which the compare and publish jobs read
@@ -405,7 +406,7 @@ jobs:
   # dispatched branch's scripts, so the release key reaches only a dry run of master (reviewed code); any other, or master while
   # RELEASE_SIGNING_KEY is unset, signs with a key made for the run. Its token can only read
   dry-run:
-    if: ${{ github.event_name == 'workflow_dispatch' }}
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     needs: [build, compare, flatpak, flatpak-compare, sbom]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -460,7 +461,7 @@ jobs:
   # why: one job after every build, try, second build and SBOM, so a failure anywhere publishes nothing. The only
   # job whose token can write: it makes the tag's release as a draft, attaches the files and publishes it (scripts/release/github.sh)
   publish:
-    if: ${{ github.event_name == 'push' }}
+    if: ${{ startsWith(github.ref, 'refs/tags/') }}
     needs: [build, compare, flatpak, flatpak-compare, sbom]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
