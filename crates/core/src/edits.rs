@@ -5,7 +5,10 @@
 //! Discard, a revert or a quit leaves the store as it was. The frontend asks before it lets unapplied changes go
 //! ([`Edits::is_dirty`]).
 
+use std::collections::BTreeSet;
+
 use crate::layers::LayerError;
+use crate::layout::{Layout, LayoutId};
 use crate::preset::{Action, LayerId, Preset};
 
 /// The applied preset and the one being edited.
@@ -102,6 +105,37 @@ impl Edits {
         change(&mut self.edited)
     }
 
+    /// Moves the edited preset to another physical layout, the built-in `layout` or, in its place, the imported `custom`;
+    /// whether that changed it. A key the new layout does not have loses what it does, as no config could map it; it
+    /// takes it back from the applied preset when a later move, with the changes still unapplied, brings the key back.
+    pub fn change_layout(&mut self, layout: LayoutId, custom: Option<Layout>) -> bool {
+        if self.edited.custom_layout == custom && (custom.is_some() || self.edited.layout == layout)
+        {
+            return false;
+        }
+        let codes = |geometry: &Layout| -> BTreeSet<u16> {
+            geometry.keys.iter().map(|key| key.code).collect()
+        };
+        let old = codes(&self.edited.geometry());
+        self.edited.layout = layout;
+        self.edited.custom_layout = custom;
+        let new = codes(&self.edited.geometry());
+        let layers: BTreeSet<LayerId> = self.edited.layers.iter().map(|l| l.id).collect();
+        for layer in &mut self.edited.layers {
+            layer.keys.retain(|code, _| new.contains(code));
+            let applied = self.applied.layers.iter().find(|l| l.id == layer.id);
+            for (code, action) in applied.iter().flat_map(|l| &l.keys) {
+                if new.contains(code)
+                    && !old.contains(code)
+                    && action.target().is_none_or(|to| layers.contains(&to))
+                {
+                    layer.keys.insert(*code, action.clone());
+                }
+            }
+        }
+        true
+    }
+
     /// The changes were applied and kept: they are the applied preset now.
     pub fn keep(&mut self) {
         self.applied.clone_from(&self.edited);
@@ -112,7 +146,6 @@ impl Edits {
 mod tests {
     use super::*;
     use crate::defcfg_options::DefcfgOptions;
-    use crate::layout::LayoutId;
 
     const KEY_A: u16 = 30;
     const KEY_B: u16 = 48;
@@ -204,6 +237,36 @@ mod tests {
         assert!(!e.change_settings(|p| p.set_defcfg_options(options.clone())));
         assert!(e.change_settings(|p| p.set_defcfg_options(DefcfgOptions::default())));
         assert!(!e.is_dirty());
+    }
+
+    #[test]
+    fn a_layout_change_drops_the_keys_it_lacks_until_they_are_back() {
+        const KEY_KP7: u16 = 71;
+        let mut preset = Preset::new(LayoutId::Ansi);
+        preset.layers[0].keys.insert(KEY_A, Action::NoOp);
+        preset.layers[0].keys.insert(KEY_KP7, Action::NoOp);
+        let mut e = Edits::new("main".to_owned(), preset);
+        assert!(!e.change_layout(LayoutId::Ansi, None));
+
+        assert!(e.change_layout(LayoutId::AnsiTkl, None));
+        assert!(e.is_dirty());
+        assert_eq!(e.edited().layers[0].keys.len(), 1);
+        crate::kbd::generate(e.edited()).unwrap();
+        assert!(e.change_layout(LayoutId::Ansi, None));
+        assert!(!e.is_dirty());
+
+        // a key both layouts have keeps what the user changed it to
+        e.set(BASE, KEY_A, &Action::Passthrough);
+        assert!(e.change_layout(LayoutId::Abnt2, None));
+        assert!(!e.edited().layers[0].keys.contains_key(&KEY_A));
+
+        // an imported layout stands in place of the built-in one, which clears it
+        let board = Layout::builtin(LayoutId::Iso60);
+        assert!(e.change_layout(LayoutId::Abnt2, Some(board.clone())));
+        assert!(!e.change_layout(LayoutId::Abnt2, Some(board.clone())));
+        assert_eq!(e.edited().geometry(), board);
+        assert!(e.change_layout(LayoutId::Abnt2, None));
+        assert_eq!(e.edited().geometry(), Layout::builtin(LayoutId::Abnt2));
     }
 
     #[test]
