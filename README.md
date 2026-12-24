@@ -25,7 +25,7 @@ Pre-release: there is no 1.0 yet and the interface still changes. What is planne
 
 ## Install
 
-Packages for Fedora 45, Debian 13, Ubuntu 26.04 and Arch, for x86_64, and for aarch64 except Arch, come with each [release](https://github.com/marcosfariasdevops/kanata-gui/releases). A frontend package (`kanata-gui-kde`) needs the shared one (`kanata-gui-common`), which holds a kanata built from the pinned upstream source, so no other kanata is needed ([ADR 0015](docs/adr/0015-packaging.md)).
+Packages for Fedora 45, Debian 13, Ubuntu 26.04 and Arch, for x86_64, and for aarch64 except Arch, come with each [release](https://github.com/marcosfariasdevops/kanata-gui/releases). A frontend package (`kanata-gui-kde` for KDE Plasma, `kanata-gui-gnome` for GNOME) needs the shared one (`kanata-gui-common`), which holds a kanata built from the pinned upstream source, so no other kanata is needed ([ADR 0015](docs/adr/0015-packaging.md)).
 
 Each release has `SHA256SUMS`, signed with [minisign](https://jedisct1.github.io/minisign/). Check the signature with the key in the repository (`packaging/release/minisign.pub`), then the files:
 

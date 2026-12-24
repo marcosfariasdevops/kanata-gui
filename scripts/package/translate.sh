@@ -31,6 +31,8 @@ if [ "$frontend" = common ]; then
   done
   exit 0
 fi
+# why: scripts/package/frontend.sh reads the frontend from $part, and without it takes kde's identity
+part=$frontend
 . scripts/package/frontend.sh
 # why: --keyword with no word drops msgfmt's default keywords, which include Icon (a file name, no message): the four left are the ones
 # scripts/i18n/extract.sh takes from the file

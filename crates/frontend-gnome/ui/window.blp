@@ -1,0 +1,235 @@
+using Gtk 4.0;
+using Adw 1;
+
+template $KanataGuiWindow: Adw.ApplicationWindow {
+  default-width: 960;
+  default-height: 680;
+  width-request: 360;
+  height-request: 294;
+
+  Adw.Breakpoint {
+    condition ("max-width: 640sp")
+
+    setters {
+      split.collapsed: true;
+    }
+  }
+
+  content: Adw.ToastOverlay toasts {
+    child: Adw.NavigationSplitView split {
+      sidebar: Adw.NavigationPage sidebar_page {
+        tag: "sidebar";
+
+        child: Adw.ToolbarView {
+          [top]
+          Adw.HeaderBar {
+            [end]
+            // why: its menu and tooltip, the shared code's words, are set in Rust (window.rs), as the .blp holds no words
+            MenuButton menu_button {
+              name: "mainMenu";
+              icon-name: "open-menu-symbolic";
+              primary: true;
+            }
+          }
+
+          content: ScrolledWindow {
+            hscrollbar-policy: never;
+            vexpand: true;
+
+            child: ListBox sections {
+              styles [
+                "navigation-sidebar",
+              ]
+            };
+          };
+        };
+      };
+
+      content: Adw.NavigationPage content_page {
+        tag: "content";
+
+        child: Adw.ToolbarView {
+          [top]
+          Adw.HeaderBar {}
+
+          // kanata's state over every page: the unit's state, Start (or Restart) and Stop
+
+          [top]
+          Box kanata_bar {
+            spacing: 6;
+            margin-start: 12;
+            margin-end: 6;
+            margin-top: 3;
+            margin-bottom: 3;
+
+            Image unit_icon {
+              accessible-role: presentation;
+            }
+
+            Adw.Spinner busy {
+              visible: false;
+            }
+
+            Label kanata_label {}
+
+            Label unit_label {
+              xalign: 0;
+              hexpand: true;
+              ellipsize: end;
+
+              styles [
+                "heading",
+              ]
+            }
+
+            Button start {
+              name: "start";
+
+              child: Adw.ButtonContent start_content {
+                use-underline: true;
+              };
+            }
+
+            Button stop {
+              name: "stop";
+
+              child: Adw.ButtonContent stop_content {
+                icon-name: "media-playback-stop-symbolic";
+                use-underline: true;
+              };
+            }
+          }
+
+          // why the unit failed or cannot be reached, with its journal
+
+          [top]
+          Adw.Banner failure {
+            use-markup: false;
+            action-name: "win.show-journal";
+          }
+
+          // the kanata program the app found: a broken installation, or another kanata used in its place
+
+          [top]
+          Adw.Banner notice {
+            use-markup: false;
+          }
+
+          content: Stack stack {
+            transition-type: crossfade;
+            vexpand: true;
+
+            StackPage {
+              name: "checks";
+
+              child: $KanataGuiChecksPage checks {};
+            }
+
+            StackPage {
+              name: "keyboard";
+
+              child: $KanataGuiKeyboardPage keyboard {};
+            }
+
+            StackPage {
+              name: "presets";
+
+              child: $KanataGuiPresetsPage presets {};
+            }
+
+            StackPage {
+              name: "presetSettings";
+
+              child: $KanataGuiPresetSettingsPage preset_settings {};
+            }
+
+            StackPage {
+              name: "settings";
+
+              child: $KanataGuiSettingsPage settings {};
+            }
+
+            StackPage {
+              name: "setup";
+
+              child: $KanataGuiSetupPage setup {};
+            }
+          };
+
+          // the preset's changes: Apply and Discard while they are not applied, Keep and Revert while one runs on trial
+
+          [bottom]
+          ActionBar changes_bar {
+            revealed: false;
+
+            [start]
+            Label changes_label {
+              xalign: 0;
+              wrap: true;
+              hexpand: true;
+            }
+
+            [end]
+            Button apply {
+              name: "applyChanges";
+              use-underline: true;
+
+              styles [
+                "suggested-action",
+              ]
+            }
+
+            [end]
+            Button discard {
+              name: "discardChanges";
+              use-underline: true;
+            }
+
+            [end]
+            Button keep {
+              name: "keepChanges";
+              use-underline: true;
+
+              styles [
+                "suggested-action",
+              ]
+            }
+
+            [end]
+            Button revert {
+              name: "revertChanges";
+              use-underline: true;
+            }
+          }
+        };
+      };
+    };
+  };
+}
+
+// the last journal lines of a unit that failed, as systemd wrote them
+Adw.Dialog journal_dialog {
+  name: "journalDialog";
+  content-width: 640;
+  content-height: 420;
+
+  child: Adw.ToolbarView {
+    [top]
+    Adw.HeaderBar {}
+
+    content: ScrolledWindow {
+      vexpand: true;
+
+      child: TextView journal_view {
+        editable: false;
+        cursor-visible: false;
+        monospace: true;
+        wrap-mode: word_char;
+        top-margin: 12;
+        bottom-margin: 12;
+        left-margin: 12;
+        right-margin: 12;
+      };
+    };
+  };
+}

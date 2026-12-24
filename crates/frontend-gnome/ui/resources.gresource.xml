@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/dev/marcosfarias/KanataGui/Gnome">
+    <file preprocess="xml-stripblanks">window.ui</file>
+    <file preprocess="xml-stripblanks">checks_page.ui</file>
+    <file preprocess="xml-stripblanks">keyboard_page.ui</file>
+    <file preprocess="xml-stripblanks">key_edit_dialog.ui</file>
+    <file preprocess="xml-stripblanks">presets_page.ui</file>
+    <file preprocess="xml-stripblanks">text_editor_dialog.ui</file>
+    <file preprocess="xml-stripblanks">preset_settings_page.ui</file>
+    <file preprocess="xml-stripblanks">settings_page.ui</file>
+    <file preprocess="xml-stripblanks">setup_page.ui</file>
+    <file preprocess="xml-stripblanks">geometry_import_dialog.ui</file>
+    <file>style.css</file>
+  </gresource>
+</gresources>

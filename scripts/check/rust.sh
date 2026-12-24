@@ -1,11 +1,14 @@
 #!/bin/sh
-# The Rust and QML gate, as CI runs it: formatting, clippy with warnings as errors, the tests, rustdoc with warnings as
-# errors, then qmlformat and qmllint on every QML file. Run it in the dev box: sh scripts/dev/box sh scripts/check/rust.sh
+# The Rust, QML and Blueprint gate, as CI runs it: the Blueprint lint, formatting, clippy with warnings as errors, the tests,
+# rustdoc with warnings as errors, then qmlformat and qmllint on every QML file. Run it in the dev box: sh scripts/dev/box sh scripts/check/rust.sh
 # With a scope it checks only those crates, as each CI job runs it in its own image:
 #   sh scripts/check/rust.sh           the whole workspace (the dev box)
 #   sh scripts/check/rust.sh shared    every crate but the ones with a toolkit (crates/frontend-* except frontend-headless),
 #                                      in the base image, which has no Qt
 #   sh scripts/check/rust.sh kde       crates/frontend-kde and the QML, in the kde image
+#   sh scripts/check/rust.sh gnome     crates/frontend-gnome and its Blueprint files (scripts/check/blueprint.sh), in the gnome
+#                                      image; its smoke test opens its windows under xvfb-run itself (ADR 0031)
+# The Blueprint files are checked first in the gnome scope and the whole workspace's, since the crate's build compiles them.
 set -eu
 cd "$(dirname "$0")/../.."
 scope=${1:-}
@@ -19,7 +22,8 @@ case $scope in
       dirs="$dirs $dir"
     done ;;
   kde) dirs=crates/frontend-kde ;;
-  *) echo "usage: rust.sh [shared|kde]" >&2; exit 2 ;;
+  gnome) dirs=crates/frontend-gnome ;;
+  *) echo "usage: rust.sh [shared|kde|gnome]" >&2; exit 2 ;;
 esac
 if [ -z "$scope" ]; then
   set -- --workspace
@@ -28,6 +32,8 @@ else
   set --
   for dir in $dirs; do set -- "$@" -p "$(sed -n 's/^name *= *"\(.*\)"$/\1/p' "$dir/Cargo.toml" | head -n 1)"; done
 fi
+# why: a Blueprint file that does not compile fails the crate's build script with less to go on than blueprint-compiler's own output
+case $scope in '' | gnome) sh scripts/check/blueprint.sh ;; esac
 # why: cargo fmt takes -p but not --workspace; --all is its whole workspace
 if [ -z "$scope" ]; then cargo fmt --all --check; else cargo fmt "$@" --check; fi
 # why: cargo-clippy run directly, not as the cargo subcommand: through `cargo clippy` the build scripts and proc macros get another rustc

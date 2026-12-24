@@ -1,7 +1,7 @@
 name: ci
 
-# The gate (docs/adr/0019-github-only.md): the check and kde jobs, which branch protection requires on dev and master, in the stages of
-# containers/ci.Containerfile, on every pull request into dev or master. A push to dev or master (a merge) runs it again on the
+# The gate (docs/adr/0019-github-only.md): the check and kde jobs, which branch protection requires on dev and master, and the gnome job
+# (ADR 0031), not required yet, in the stages of containers/ci.Containerfile, on every pull request into dev or master. A push to dev or master (a merge) runs it again on the
 # result and fills the cache that pull requests start from: GitHub lets a pull request read its base branch's cache, not another pull
 # request's.
 on:
@@ -47,7 +47,7 @@ jobs:
           # why: the images are named after the repository, and an image name must be lowercase
           [ "$GITHUB_REPOSITORY" = "$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')" ] || { echo "ghcr.io needs a lowercase repository name, not $GITHUB_REPOSITORY" >&2; exit 1; }
 
-  # why: the base and kde stages of containers/ci.Containerfile as ghcr.io/<repository>/ci-<stage>:<tag>, built here and pushed once per
+  # why: the base, kde and gnome stages of containers/ci.Containerfile as ghcr.io/<repository>/ci-<stage>:<tag>, built here and pushed once per
   # tag (the tag changes with the file), so the jobs below pull them instead of building them
   image:
     needs: where
@@ -66,7 +66,7 @@ jobs:
           TOKEN: ${{ github.token }}
         run: |
           printf '%s\n' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for stage in base kde; do
+          for stage in base kde gnome; do
             image=ghcr.io/$GITHUB_REPOSITORY/ci-$stage:$TAG
             if docker manifest inspect "$image" >/dev/null 2>&1; then echo "$image is there"; continue; fi
             docker build --target "$stage" -t "$image" -f containers/ci.Containerfile containers
@@ -251,4 +251,69 @@ jobs:
             ~/.cargo/git
             target
             /github/home/ccache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  # why: the GNOME frontend in the gnome stage (the base with GTK 4, libadwaita and blueprint-compiler, ADR 0031): the Blueprint lint,
+  # its fmt, clippy, tests and the smoke test, which opens its windows under xvfb-run. Not a required check (yet). A pull request that
+  # changes only documentation or another frontend's crate skips its steps (scripts/ci/changes.sh); the job still reports
+  gnome:
+    needs: [where, image]
+    # why: as the kde job: run when a job it needs failed, and fail pulling the image, rather than be skipped
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ghcr.io/${{ github.repository }}/ci-gnome:${{ needs.where.outputs.tag }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    env:
+      CARGO_BUILD_JOBS: '4'
+      LANG: C.UTF-8
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: safe
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: changes
+        id: changes
+        run: |
+          # why: only "nothing to build" (1) skips; any other failure fails the job instead of passing it unbuilt
+          code=0; sh scripts/ci/changes.sh gnome "$GITHUB_EVENT_NAME" "$BASE_REF" || code=$?
+          case $code in 0) echo run=true >> "$GITHUB_OUTPUT" ;; 1) echo run=false >> "$GITHUB_OUTPUT" ;; *) exit "$code" ;; esac
+      # why: the crates and the build of the last run with the same lockfile and image; nothing here publishes
+      - name: cache
+        id: cache
+        if: ${{ steps.changes.outputs.run == 'true' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: gnome-${{ needs.where.outputs.tag }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: gnome-${{ needs.where.outputs.tag }}-
+      - name: rust
+        if: ${{ steps.changes.outputs.run == 'true' }}
+        run: sh scripts/check/rust.sh gnome
+      # why: the cache is for the dependencies (GTK's and libadwaita's crates are most of the build); the workspace's own crates and the
+      # docs are built again by any change to them, so they are left out of the 10 GB the repository's caches share
+      - name: trim cache
+        if: ${{ steps.changes.outputs.run == 'true' && env.SAVE_CACHE == 'true' && steps.cache.outputs.cache-hit != 'true' }}
+        run: rm -rf target/doc target/debug/deps/*kanata_gui* target/debug/deps/smoke-* target/debug/kanata-gui-* target/debug/.fingerprint/kanata-gui-*
+      # why: only when the key missed, as actions/cache does, and only on a push to dev (SAVE_CACHE)
+      - name: save cache
+        if: ${{ steps.changes.outputs.run == 'true' && env.SAVE_CACHE == 'true' && steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
           key: ${{ steps.cache.outputs.cache-primary-key }}

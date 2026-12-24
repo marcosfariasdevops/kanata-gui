@@ -49,7 +49,7 @@ case $mode in
       # why: the builder and its options are words, split on purpose
       # shellcheck disable=SC2086
       echo "builder $(${FLATPAK_BUILDER:-flatpak run --user org.flatpak.Builder} --version)"
-      flatpak list --user --runtime --columns=ref,origin,active | grep -E '^(org\.kde\.(Platform|Sdk)|org\.freedesktop\.(Platform|Sdk)(\.Extension\.rust-stable)?)/' | sort | sed 's/^/runtime /'
+      flatpak list --user --runtime --columns=ref,origin,active | grep -E '^(org\.(kde|gnome)\.(Platform|Sdk)|org\.freedesktop\.(Platform|Sdk)(\.Extension\.rust-stable)?)/' | sort | sed 's/^/runtime /'
       sed 's/^/toolchain /' "build/flatpak-app/files/share/doc/$APP_ID/build-info"
     } > "$out.buildinfo" ;;
   --no-run) ;;
