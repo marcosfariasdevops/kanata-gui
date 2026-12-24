@@ -28,7 +28,7 @@ use crate::text::qt;
 const USER_ROLE: i32 = 0x0100;
 
 /// The role names the QML delegate reads, in role order.
-const ROLES: [&str; 13] = [
+const ROLES: [&str; 15] = [
     "name",
     "active",
     "selected",
@@ -42,6 +42,8 @@ const ROLES: [&str; 13] = [
     "canApply",
     "applyWhy",
     "canEditText",
+    "details",
+    "description",
 ];
 
 #[cxx_qt::bridge]
@@ -64,7 +66,7 @@ mod ffi {
     #[auto_cxx_name]
     unsafe extern "RustQt" {
         /// The presets, a row each, as the store sorts them. A row has its `name` (never translated), whether it is the
-        /// `active` preset (kanata runs it) and the `selected` one (the Keyboard page shows it), its `note` (why the app cannot read it; empty for none) and what it offers: `canSelect`,
+        /// `active` preset (kanata runs it) and the `selected` one (the Keyboard page shows it), its `details` (its kind, and that it is shown), its `note` (why the app cannot read it; empty for none) and what it offers: `canSelect`,
         /// `canDuplicate`, `canRename`, `canDelete`.
         #[qobject]
         #[qml_element]
@@ -261,6 +263,12 @@ pub struct PresetsModelRust {
     list: PresetList,
 }
 
+/// The words of `messages`, with `between` between them.
+fn joined(messages: &[Message], between: &str) -> String {
+    let words: Vec<String> = messages.iter().map(qt).collect();
+    words.join(between)
+}
+
 fn words(message: &Message) -> QString {
     QString::from(qt(message).as_str())
 }
@@ -435,6 +443,16 @@ impl ffi::PresetsModel {
                 Err(refusal) => words(&refusal.message()),
             }),
             12 => QVariant::from(&(item.kind == Kind::Text && list.may_open_text(name).is_ok())),
+            13 => QVariant::from(&QString::from(joined(&item.details(), " \u{b7} ").as_str())),
+            // the row as a screen reader says it: the note, or whether kanata runs the preset, then its details
+            14 => {
+                let mut said: Vec<Message> = item.note().into_iter().collect();
+                if said.is_empty() {
+                    said.extend(item.active.then_some(Message::PresetActive));
+                    said.extend(item.details());
+                }
+                QVariant::from(&QString::from(joined(&said, ", ").as_str()))
+            }
             _ => QVariant::default(),
         }
     }

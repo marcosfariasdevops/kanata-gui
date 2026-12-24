@@ -49,6 +49,19 @@ impl Item {
             }),
         }
     }
+
+    /// What the list says under its name: what kind of preset it is, and that the window shows it.
+    #[must_use]
+    pub fn details(&self) -> Vec<Message> {
+        let mut details = vec![match self.kind {
+            Kind::App => Message::PresetKindApp,
+            Kind::Text => Message::PresetKindText,
+        }];
+        if self.selected {
+            details.push(Message::PresetShown);
+        }
+        details
+    }
 }
 
 /// Why a change of the list was refused; nothing changed.

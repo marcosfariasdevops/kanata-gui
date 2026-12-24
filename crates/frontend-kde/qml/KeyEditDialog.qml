@@ -18,7 +18,7 @@ KirigamiDialogs.Dialog {
     property bool listening: false
 
     objectName: "keyEditDialog"
-    title: Words.keyEditTitle
+    title: dialog.editor.title
     padding: Kirigami.Units.largeSpacing
     preferredWidth: Kirigami.Units.gridUnit * 40
     standardButtons: KirigamiDialogs.Dialog.Cancel
@@ -35,7 +35,7 @@ KirigamiDialogs.Dialog {
         }
     ]
     // the keyboard starts at the chosen action
-    onOpened: (kindButtons.itemAt(dialog.editor.kind) as Controls.RadioButton)?.forceActiveFocus(Qt.TabFocusReason)
+    onOpened: kindBox.forceActiveFocus(Qt.TabFocusReason)
     onClosed: {
         dialog.listening = false;
         if (dialog.editor.opened) {
@@ -64,44 +64,19 @@ KirigamiDialogs.Dialog {
         Kirigami.FormLayout {
             Layout.fillWidth: true
 
-            Controls.Label {
-                Kirigami.FormData.label: Words.labelKey
-                text: dialog.editor.keyLabel
-            }
-
-            Controls.Label {
-                Kirigami.FormData.label: Words.labelKanataName
-                text: dialog.editor.kanataName
-                font: Kirigami.Theme.fixedWidthFont
-            }
-
-            Controls.Label {
-                Kirigami.FormData.label: Words.labelLayer
-                text: dialog.editor.layerName
-            }
-
             // the actions offered, one choice
-            ColumnLayout {
+            Controls.ComboBox {
+                id: kindBox
+
+                // the actions' own names, which the texts translate
+                readonly property list<string> keys: dialog.editor.kindKeys
+
+                objectName: "keyKind"
                 Kirigami.FormData.label: Words.labelAction
-                spacing: 0
-
-                Repeater {
-                    id: kindButtons
-
-                    model: dialog.editor.kindNames
-
-                    delegate: Controls.RadioButton {
-                        id: kind
-
-                        required property int index
-                        required property string modelData
-
-                        objectName: "keyKind" + (dialog.editor.kindKeys[kind.index] ?? "")
-                        text: kind.modelData
-                        checked: dialog.editor.kind === kind.index
-                        onClicked: dialog.editor.chooseKind(kind.index)
-                    }
-                }
+                Accessible.name: Words.labelAction
+                model: dialog.editor.kindNames
+                currentIndex: dialog.editor.kind
+                onActivated: row => dialog.editor.chooseKind(row)
             }
 
             Controls.Label {

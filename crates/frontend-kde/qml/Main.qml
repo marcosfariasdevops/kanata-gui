@@ -2,17 +2,20 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls as Controls
+import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.kirigami.dialogs as KirigamiDialogs
 import dev.marcosfarias.kanatagui
 
-// The shell: kanata's state over every page (KanataHeader), the pages behind a sidebar that becomes a drawer when the window
-// is narrow, and the questions the session asks. A page is a Component below and an action of the drawer.
+// The shell: the pages behind a sidebar that becomes a drawer when the window is narrow, and the questions the session asks. A
+// page is a Component below and an action of the drawer; each has kanata's state at the end of its toolbar (KanataAction).
 Kirigami.ApplicationWindow {
     id: root
 
-    // The page the drawer shows as current: "checks", "keyboard", "presets", "presetSettings", "settings", "setup" or "about".
+    // The page the drawer shows as current: "keyboard", "presets", "presetSettings", "setup", "settings" or "about".
     property string current: ""
+    // True while the main page waits for the checks: the Setup page then leads to it.
+    property bool waiting: false
     // True once the session said to quit, so closing the window then ends the app.
     property bool quitting: false
     // Whether the first show maximizes the window, as the session restored it.
@@ -45,7 +48,7 @@ Kirigami.ApplicationWindow {
 
     // The window's size goes to the session before it closes or quits, which remembers it (state.toml of kanata-gui-kde).
     function reportWindow() {
-        kanata.windowState(root.windowedWidth, root.windowedHeight, root.lastMaximized);
+        kanataStatus.windowState(root.windowedWidth, root.windowedHeight, root.lastMaximized);
     }
 
     function noteSize() {
@@ -82,12 +85,12 @@ Kirigami.ApplicationWindow {
         if (!root.quitting) {
             close.accepted = false;
             root.reportWindow();
-            kanata.windowClosed();
+            kanataStatus.windowClosed();
         }
     }
 
-    Kanata {
-        id: kanata
+    KanataStatus {
+        id: kanataStatus
 
         onRestoreWindow: (width, height, maximized) => {
             if (width > 0 && height > 0) {
@@ -98,7 +101,6 @@ Kirigami.ApplicationWindow {
         }
         onShowWindow: root.raiseWindow()
         onHideWindow: root.hide()
-        onFinished: error => header.lastError = error
         onDiagnosticsReady: report => {
             clipboard.text = report;
             clipboard.selectAll();
@@ -118,14 +120,17 @@ Kirigami.ApplicationWindow {
 
     // The first-run checks: the first ones say which page the window opens on, since the main page waits for them.
     Checks {
-        id: checks
+        id: firstChecks
 
-        onKnownChanged: root.showPage(checks.passed ? "keyboard" : "checks", checks.passed ? keyboardPage : checksPage)
+        onKnownChanged: {
+            root.waiting = !firstChecks.passed;
+            root.showPage(firstChecks.passed ? "keyboard" : "setup", firstChecks.passed ? keyboardPage : setupPage);
+        }
     }
 
     // The settings, which the settings page shows; here from the start, so it hears the session's first events.
     Settings {
-        id: settings
+        id: appSettings
     }
 
     // The settings of the active preset, which its page shows; here from the start, so it hears the session's first events.
@@ -133,20 +138,16 @@ Kirigami.ApplicationWindow {
         id: presetSettings
     }
 
-    // Kirigami moves the header by the sidebar's width to the left (x = -contentItem.x), as it does its own header, which sits in the
-    // content item; this one is in the window, so the slot takes the move and the header stays at the window's left edge
-    header: Item {
-        id: headerSlot
+    // Quit has a key and is in the tray icon's menu; the drawer holds pages only (ADR 0034)
+    Kirigami.Action {
+        id: quitAction
 
-        implicitHeight: header.implicitHeight
-
-        KanataHeader {
-            id: header
-
-            x: -headerSlot.x
-            width: headerSlot.width
-            kanata: kanata
-            onJournalRequested: journalDialog.open()
+        objectName: "quit"
+        text: Words.quit
+        shortcut: StandardKey.Quit
+        onTriggered: {
+            root.reportWindow();
+            kanataStatus.quitChosen();
         }
     }
 
@@ -161,21 +162,10 @@ Kirigami.ApplicationWindow {
 
         actions: [
             Kirigami.Action {
-                objectName: "checks"
-                text: Words.goChecks
-                icon.name: "checkmark"
-                checkable: true
-                checked: root.current === "checks"
-                onTriggered: {
-                    root.showPage("checks", checksPage);
-                    checked = Qt.binding(() => root.current === "checks");
-                }
-            },
-            Kirigami.Action {
                 objectName: "keyboard"
                 text: Words.goKeyboard
                 // the main page waits for the checks
-                enabled: checks.passed
+                enabled: firstChecks.passed
                 icon.name: "input-keyboard"
                 checkable: true
                 checked: root.current === "keyboard"
@@ -198,7 +188,7 @@ Kirigami.ApplicationWindow {
             Kirigami.Action {
                 objectName: "presetSettings"
                 text: presetSettings.goText
-                enabled: checks.passed
+                enabled: firstChecks.passed
                 icon.name: "document-properties"
                 checkable: true
                 checked: root.current === "presetSettings"
@@ -206,60 +196,66 @@ Kirigami.ApplicationWindow {
                     root.showPage("presetSettings", presetSettingsPage);
                     checked = Qt.binding(() => root.current === "presetSettings");
                 }
-            },
-            Kirigami.Action {
-                objectName: "settings"
-                text: Words.goSettings
-                icon.name: "settings-configure"
-                checkable: true
-                checked: root.current === "settings"
-                onTriggered: {
-                    root.showPage("settings", settingsPage);
-                    checked = Qt.binding(() => root.current === "settings");
-                }
-            },
-            Kirigami.Action {
-                objectName: "setup"
-                text: Words.goSetup
-                icon.name: "configure"
-                checkable: true
-                checked: root.current === "setup"
-                onTriggered: {
-                    root.showPage("setup", setupPage);
-                    checked = Qt.binding(() => root.current === "setup");
-                }
-            },
-            Kirigami.Action {
-                separator: true
-            },
-            Kirigami.Action {
-                objectName: "about"
-                text: Words.goAbout
-                icon.name: "help-about"
-                checkable: true
-                checked: root.current === "about"
-                onTriggered: {
-                    root.showPage("about", aboutPage);
-                    checked = Qt.binding(() => root.current === "about");
-                }
-            },
-            Kirigami.Action {
-                objectName: "copyDiagnostics"
-                text: Words.copyDiagnostics
-                icon.name: "edit-copy"
-                onTriggered: kanata.copyDiagnostics()
-            },
-            Kirigami.Action {
-                objectName: "quit"
-                text: Words.quit
-                icon.name: "application-exit"
-                shortcut: StandardKey.Quit
-                onTriggered: {
-                    root.reportWindow();
-                    kanata.quitChosen();
-                }
             }
         ]
+
+        // what is not a page of the keyboard and its presets, at the foot of the drawer
+        footer: ColumnLayout {
+            spacing: 0
+
+            Kirigami.Separator {
+                Layout.fillWidth: true
+            }
+
+            Controls.ItemDelegate {
+                Layout.fillWidth: true
+                highlighted: checked
+                action: Kirigami.Action {
+                    objectName: "setup"
+                    text: Words.pageSetup
+                    icon.name: "tools-wizard"
+                    checkable: true
+                    checked: root.current === "setup"
+                    onTriggered: {
+                        root.showPage("setup", setupPage);
+                        checked = Qt.binding(() => root.current === "setup");
+                    }
+                }
+            }
+
+            Controls.ItemDelegate {
+                Layout.fillWidth: true
+                highlighted: checked
+                action: Kirigami.Action {
+                    objectName: "settings"
+                    text: Words.pageSettings
+                    icon.name: "settings-configure"
+                    shortcut: StandardKey.Preferences
+                    checkable: true
+                    checked: root.current === "settings"
+                    onTriggered: {
+                        root.showPage("settings", settingsPage);
+                        checked = Qt.binding(() => root.current === "settings");
+                    }
+                }
+            }
+
+            Controls.ItemDelegate {
+                Layout.fillWidth: true
+                highlighted: checked
+                action: Kirigami.Action {
+                    objectName: "about"
+                    text: Words.pageAbout
+                    icon.name: "help-about"
+                    checkable: true
+                    checked: root.current === "about"
+                    onTriggered: {
+                        root.showPage("about", aboutPage);
+                        checked = Qt.binding(() => root.current === "about");
+                    }
+                }
+            }
+        }
     }
 
     // Qt Quick has no clipboard of its own: a text edit that copies its text is the way to put the report on it
@@ -272,6 +268,7 @@ Kirigami.ApplicationWindow {
     KirigamiDialogs.PromptDialog {
         id: quitDialog
 
+        maximumWidth: Kirigami.Units.gridUnit * 25
         title: Words.quitTitle
         subtitle: root.quitText
         standardButtons: KirigamiDialogs.PromptDialog.Cancel
@@ -282,58 +279,48 @@ Kirigami.ApplicationWindow {
                 icon.name: "application-exit"
                 onTriggered: {
                     quitDialog.close();
-                    kanata.quitConfirmed();
+                    kanataStatus.quitConfirmed();
                 }
             }
         ]
-    }
-
-    // the journal's last lines of a unit that failed, as systemd wrote them
-    KirigamiDialogs.Dialog {
-        id: journalDialog
-
-        title: kanata.journalTitle
-        standardButtons: KirigamiDialogs.Dialog.Close
-        preferredWidth: Kirigami.Units.gridUnit * 36
-
-        Controls.TextArea {
-            readOnly: true
-            wrapMode: TextEdit.Wrap
-            textFormat: TextEdit.PlainText
-            font: Kirigami.Theme.fixedWidthFont
-            text: kanata.journal
-            Accessible.name: kanata.journalTitle
-        }
-    }
-
-    Component {
-        id: checksPage
-
-        ChecksPage {
-            checks: checks
-            onContinueRequested: root.showPage("keyboard", keyboardPage)
-        }
     }
 
     Component {
         id: keyboardPage
 
         KeyboardPage {
-            kanata: kanata
+            kanata: kanataStatus
         }
     }
 
     Component {
         id: presetsPage
 
-        PresetsPage {}
+        PresetsPage {
+            kanata: kanataStatus
+        }
     }
 
     Component {
         id: presetSettingsPage
 
         PresetSettingsPage {
+            kanata: kanataStatus
             preset: presetSettings
+        }
+    }
+
+    Component {
+        id: setupPage
+
+        SetupPage {
+            kanata: kanataStatus
+            checks: firstChecks
+            leads: root.waiting
+            onContinueRequested: {
+                root.waiting = false;
+                root.showPage("keyboard", keyboardPage);
+            }
         }
     }
 
@@ -341,15 +328,10 @@ Kirigami.ApplicationWindow {
         id: settingsPage
 
         SettingsPage {
-            settings: settings
-            checks: checks
+            kanata: kanataStatus
+            settings: appSettings
+            checks: firstChecks
         }
-    }
-
-    Component {
-        id: setupPage
-
-        SetupPage {}
     }
 
     Component {
@@ -358,6 +340,14 @@ Kirigami.ApplicationWindow {
         Kirigami.AboutPage {
             title: Words.pageAbout
             aboutData: AppAbout.data
+            actions: [
+                KanataAction {
+                    kanata: kanataStatus
+                }
+            ]
+            header: KanataBanners {
+                kanata: kanataStatus
+            }
         }
     }
 }

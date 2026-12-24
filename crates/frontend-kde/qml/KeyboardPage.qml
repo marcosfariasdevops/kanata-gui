@@ -7,13 +7,12 @@ import org.kde.kirigami as Kirigami
 import org.kde.kirigami.dialogs as KirigamiDialogs
 import dev.marcosfarias.kanatagui
 
-// The main page: kanata's connection and its active layer, the tabs of the active preset's layers with what can be done
-// with the shown one, the keyboard with that layer's actions on it, the changes made to it and, while an applied change
-// runs on trial, the question to keep it.
+// The main page: the tabs of the active preset's layers with what can be done with the shown one, the keyboard with that layer's
+// actions on it, the changes made to it and, while an applied change runs on trial, the question to keep it.
 Kirigami.ScrollablePage {
     id: page
 
-    required property Kanata kanata
+    required property KanataStatus kanata
     // the keyboard view the session sends
     readonly property KeyboardModel keyboard: KeyboardModel {}
     // the tabs of the active preset's layers
@@ -34,78 +33,150 @@ Kirigami.ScrollablePage {
 
     title: Words.pageKeyboard
 
+    actions: [
+        KanataAction {
+            kanata: page.kanata
+        }
+    ]
+
+    header: ColumnLayout {
+        spacing: 0
+
+        KanataBanners {
+            Layout.fillWidth: true
+            kanata: page.kanata
+        }
+
+        ChangesBanner {
+            Layout.fillWidth: true
+            changes: page.changes
+        }
+
+        // the layers: a tab each, the base layer first, then the button that adds one and the menu of the shown one. A tab
+        // picked by a click or the arrow keys asks the session to show its layer; the session's shown layer is the tab the bar
+        // shows.
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: Kirigami.Units.smallSpacing
+            Layout.rightMargin: Kirigami.Units.smallSpacing
+            Layout.topMargin: Kirigami.Units.smallSpacing
+            visible: page.layers.count > 0
+            spacing: Kirigami.Units.smallSpacing
+
+            Controls.TabBar {
+                id: tabs
+
+                Layout.fillWidth: true
+                // as wide as its tabs, so that the button that adds one follows the last
+                Layout.maximumWidth: implicitWidth
+                currentIndex: page.layers.current
+                Accessible.name: Words.layers
+                onCurrentIndexChanged: {
+                    if (tabs.currentIndex >= 0 && tabs.currentIndex !== page.layers.current) {
+                        page.layers.showAt(tabs.currentIndex);
+                    }
+                }
+
+                Repeater {
+                    model: page.layers
+
+                    delegate: Controls.TabButton {
+                        id: tab
+
+                        required property string name
+                        // kanata is on this layer, and the preset shown is what kanata runs
+                        required property bool active
+
+                        text: tab.name
+                        width: tab.implicitWidth
+                        icon.name: tab.active ? "media-playback-start" : ""
+                        font.bold: tab.active
+                        Accessible.description: tab.active ? Words.layerActive : ""
+                        Controls.ToolTip.visible: tab.active && tab.hovered
+                        Controls.ToolTip.text: Words.layerActive
+                    }
+                }
+            }
+
+            Controls.ToolButton {
+                display: Controls.AbstractButton.IconOnly
+                action: Kirigami.Action {
+                    objectName: "addLayer"
+                    text: Words.addLayer
+                    icon.name: "list-add"
+                    enabled: page.changes.editable
+                    onTriggered: nameDialog.ask(false)
+                }
+                Controls.ToolTip.text: text
+                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+            }
+
+            Item {
+                Layout.fillWidth: true
+            }
+
+            MoreButton {
+                objectName: "layerMenu"
+                enabled: page.changes.editable && page.layers.currentId >= 0
+
+                Controls.MenuItem {
+                    objectName: "renameLayer"
+                    text: Words.renameLayer
+                    icon.name: "edit-rename"
+                    onTriggered: nameDialog.ask(true)
+                }
+
+                Controls.MenuItem {
+                    objectName: "moveLayerLeft"
+                    text: Words.moveLayerLeft
+                    icon.name: "go-previous"
+                    enabled: page.layers.moveLeftTo >= 0
+                    onTriggered: page.layers.moveTo(page.layers.currentId, page.layers.moveLeftTo)
+                }
+
+                Controls.MenuItem {
+                    objectName: "moveLayerRight"
+                    text: Words.moveLayerRight
+                    icon.name: "go-next"
+                    enabled: page.layers.moveRightTo >= 0
+                    onTriggered: page.layers.moveTo(page.layers.currentId, page.layers.moveRightTo)
+                }
+
+                Controls.MenuSeparator {}
+
+                Controls.MenuItem {
+                    objectName: "deleteLayer"
+                    text: Words.deleteLayer
+                    icon.name: "edit-delete"
+                    enabled: page.layers.deletable
+                    onTriggered: {
+                        if (page.layers.deleteQuestion !== "") {
+                            deleteDialog.open();
+                        } else {
+                            page.layers.remove(page.layers.currentId);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // picking a tab breaks the binding of currentIndex, and new tabs reset it: the session's shown layer sets it again
+    Connections {
+        target: page.layers
+
+        function onCurrentChanged() {
+            tabs.currentIndex = page.layers.current;
+        }
+
+        function onModelReset() {
+            tabs.currentIndex = page.layers.current;
+        }
+    }
+
     ColumnLayout {
         spacing: Kirigami.Units.largeSpacing
-
-        // a change on trial: Keep or Revert before the countdown reverts it
-        Kirigami.InlineMessage {
-            Layout.fillWidth: true
-            type: Kirigami.MessageType.Warning
-            visible: page.changes.onTrial
-            text: page.changes.message
-            actions: [
-                Kirigami.Action {
-                    objectName: "keepChanges"
-                    text: Words.keepChanges
-                    icon.name: "dialog-ok"
-                    enabled: page.changes.canKeep
-                    onTriggered: page.changes.keep()
-                },
-                Kirigami.Action {
-                    objectName: "revertChanges"
-                    text: Words.revertChanges
-                    icon.name: "edit-undo"
-                    enabled: page.changes.canKeep
-                    onTriggered: page.changes.revert()
-                }
-            ]
-        }
-
-        // kanata's way out, while a change on trial may have left the keyboard unusable
-        Controls.Label {
-            Layout.fillWidth: true
-            visible: page.changes.onTrial
-            text: Words.emergencyExit
-            wrapMode: Text.Wrap
-        }
-
-        // changes kanata does not run yet
-        Kirigami.InlineMessage {
-            Layout.fillWidth: true
-            type: Kirigami.MessageType.Information
-            visible: !page.changes.onTrial && page.changes.message !== ""
-            text: page.changes.message
-            actions: [
-                Kirigami.Action {
-                    objectName: "applyChanges"
-                    text: Words.applyChanges
-                    icon.name: "dialog-ok-apply"
-                    enabled: page.changes.canApply
-                    onTriggered: page.changes.apply()
-                },
-                Kirigami.Action {
-                    objectName: "discardChanges"
-                    text: Words.discardChanges
-                    icon.name: "edit-delete-remove"
-                    enabled: page.changes.canApply
-                    onTriggered: page.changes.discard()
-                }
-            ]
-        }
-
-        Kirigami.FormLayout {
-            Layout.fillWidth: true
-
-            Controls.Label {
-                Kirigami.FormData.label: Words.labelConnection
-                text: page.kanata.linkText
-            }
-
-            Controls.Label {
-                Kirigami.FormData.label: Words.labelLayer
-                text: page.kanata.layer
-            }
-        }
 
         Kirigami.InlineMessage {
             Layout.fillWidth: true
@@ -140,103 +211,6 @@ Kirigami.ScrollablePage {
             }
         }
 
-        // the layers: a tab each, the base layer first. A tab picked by a click or the arrow keys asks the session to show
-        // its layer; the session's shown layer is the tab the bar shows.
-        Controls.TabBar {
-            id: tabs
-
-            Layout.fillWidth: true
-            visible: page.layers.count > 0
-            currentIndex: page.layers.current
-            Accessible.name: Words.layers
-            onCurrentIndexChanged: {
-                if (tabs.currentIndex >= 0 && tabs.currentIndex !== page.layers.current) {
-                    page.layers.showAt(tabs.currentIndex);
-                }
-            }
-
-            Repeater {
-                model: page.layers
-
-                delegate: Controls.TabButton {
-                    id: tab
-
-                    required property string name
-                    // kanata is on this layer, and the preset shown is what kanata runs
-                    required property bool active
-
-                    text: tab.name
-                    width: tab.implicitWidth
-                    icon.name: tab.active ? "media-playback-start" : ""
-                    font.bold: tab.active
-                    Accessible.description: tab.active ? Words.layerActive : ""
-                    Controls.ToolTip.visible: tab.active && tab.hovered
-                    Controls.ToolTip.text: Words.layerActive
-                }
-            }
-        }
-
-        // picking a tab breaks the binding of currentIndex, and new tabs reset it: the session's shown layer sets it again
-        Connections {
-            target: page.layers
-
-            function onCurrentChanged() {
-                tabs.currentIndex = page.layers.current;
-            }
-
-            function onModelReset() {
-                tabs.currentIndex = page.layers.current;
-            }
-        }
-
-        Kirigami.ActionToolBar {
-            Layout.fillWidth: true
-            visible: page.layers.count > 0
-            actions: [
-                Kirigami.Action {
-                    objectName: "addLayer"
-                    text: Words.addLayer
-                    icon.name: "list-add"
-                    enabled: page.changes.editable
-                    onTriggered: nameDialog.ask(false)
-                },
-                Kirigami.Action {
-                    objectName: "renameLayer"
-                    text: Words.renameLayer
-                    icon.name: "edit-rename"
-                    enabled: page.changes.editable && page.layers.currentId >= 0
-                    onTriggered: nameDialog.ask(true)
-                },
-                Kirigami.Action {
-                    objectName: "moveLayerLeft"
-                    text: Words.moveLayerLeft
-                    icon.name: "go-previous"
-                    enabled: page.changes.editable && page.layers.moveLeftTo >= 0
-                    onTriggered: page.layers.moveTo(page.layers.currentId, page.layers.moveLeftTo)
-                },
-                Kirigami.Action {
-                    objectName: "moveLayerRight"
-                    text: Words.moveLayerRight
-                    icon.name: "go-next"
-                    enabled: page.changes.editable && page.layers.moveRightTo >= 0
-                    onTriggered: page.layers.moveTo(page.layers.currentId, page.layers.moveRightTo)
-                },
-                Kirigami.Action {
-                    objectName: "deleteLayer"
-                    text: Words.deleteLayer
-                    icon.name: "edit-delete"
-                    enabled: page.changes.editable && page.layers.deletable
-                    onTriggered: {
-                        if (page.layers.deleteQuestion !== "") {
-                            deleteDialog.open();
-                        } else {
-                            page.layers.remove(page.layers.currentId);
-                        }
-                    }
-                }
-            ]
-        }
-
         KeyboardView {
             id: board
 
@@ -269,6 +243,8 @@ Kirigami.ScrollablePage {
     // it refuses is told in the dialog, with the typed text kept (#192).
     KirigamiDialogs.PromptDialog {
         id: nameDialog
+
+        maximumWidth: Kirigami.Units.gridUnit * 25
 
         property bool renaming: false
         // the name was sent and the session has not answered yet
@@ -346,6 +322,8 @@ Kirigami.ScrollablePage {
     // keys point at the shown layer: delete it and reset them, or cancel
     KirigamiDialogs.PromptDialog {
         id: deleteDialog
+
+        maximumWidth: Kirigami.Units.gridUnit * 25
 
         title: Words.deleteLayerTitle
         subtitle: page.layers.deleteQuestion

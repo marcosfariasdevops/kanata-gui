@@ -14,6 +14,10 @@ void choose_icon_theme();
 // it would; false when there is none or it is disabled.
 bool trigger(const QQmlApplicationEngine& engine, const QString& name);
 
+// Picks, in the list named `name`, the entry whose key in the list's `keys` is `key`, as the user does; false when there is no such
+// visible and enabled list or entry.
+bool choose(const QQmlApplicationEngine& engine, const QString& name, const QString& key);
+
 // The visible controls of the engine's windows (buttons, fields, boxes, list items...) that a screen reader would find
 // without a name, neither their own nor a label's, one per line: their class, objectName and role; empty when there is none.
 // It makes accessibility active first, as a screen reader does.

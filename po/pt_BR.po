@@ -445,6 +445,11 @@ msgstr ""
 "como exibida, que pode ser outra."
 
 #: crates/core/src/text/message.rs
+msgctxt "@action:button open the choice of what a new preset starts from"
+msgid "_Add preset"
+msgstr "_Adicionar predefinição"
+
+#: crates/core/src/text/message.rs
 msgctxt "@action:button make a new preset that passes every key through"
 msgid "_New preset"
 msgstr "_Nova predefinição"
@@ -555,6 +560,28 @@ msgstr "Ativa"
 msgctxt "@info:status the mark of the preset the Keyboard page shows"
 msgid "Shown"
 msgstr "Exibida"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status a preset made in the app, key by key"
+msgid "App preset"
+msgstr "Predefinição do app"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status a preset written as a kanata config"
+msgid "Text preset"
+msgstr "Predefinição em texto"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the preset the Keyboard page shows"
+msgid "Shown on the Keyboard page"
+msgstr "Exibida na página Teclado"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:tooltip the button that opens the menu of a row's or a layer's other "
+"actions"
+msgid "More actions"
+msgstr "Mais ações"
 
 #: crates/core/src/text/message.rs
 msgctxt "@info:status a preset this app cannot read, made by a newer one"
@@ -1679,12 +1706,14 @@ msgstr ""
 "inicie o kanata"
 
 #: crates/core/src/text/message.rs
-msgctxt "@title the page that undoes the keyboard access"
+msgctxt ""
+"@title the page of what kanata needs to run: the checks, the keyboard access "
+"and its undo"
 msgid "Setup"
 msgstr "Configuração inicial"
 
 #: crates/core/src/text/message.rs
-msgctxt "@action:inmenu go to the page that undoes the keyboard access"
+msgctxt "@action:inmenu go to the page of what kanata needs to run"
 msgid "_Setup"
 msgstr "_Configuração inicial"
 
@@ -1917,6 +1946,34 @@ msgstr "Outro kanata"
 msgctxt "@label:listbox the physical keyboard layout"
 msgid "_Physical layout"
 msgstr "Layout _físico"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item a row of the Setup page: kanata itself"
+msgid "kanata"
+msgstr "kanata"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item a row of the Setup page: whether kanata can use the keyboards"
+msgid "Keyboard access"
+msgstr "Acesso ao teclado"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item a row of the Setup page: other kanata programs that would fight this "
+"one"
+msgid "Other kanata"
+msgstr "Outro kanata"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item a row of the Setup page: the physical keyboard layout"
+msgid "Physical layout"
+msgstr "Layout físico"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item a row of the Setup page: a config of kanata's own, not the app's"
+msgid "kanata's own config"
+msgstr "Configuração do próprio kanata"
 
 #: crates/core/src/text/message.rs
 msgctxt "@label:state a config of kanata's own, not the app's"
@@ -2500,6 +2557,13 @@ msgstr[1] "{count} teclas apontam para {layer}. Excluir a camada as redefine."
 msgctxt "@title:window the panel that sets what a key does"
 msgid "Change the key"
 msgstr "Alterar a tecla"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@title:window the panel that sets what a key does; {key} is the key's label"
+msgid "Change the key: {key}"
+msgstr "Alterar a tecla: {key}"
 
 #: crates/core/src/text/message.rs
 msgctxt "@action:button set the key's action on the shown layer"

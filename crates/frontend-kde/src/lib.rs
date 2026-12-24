@@ -100,6 +100,15 @@ impl App {
             .is_some_and(|engine| platform::trigger(engine, &QString::from(name)))
     }
 
+    /// Picks the entry whose key is `key` in the visible list whose `objectName` is `name`, as the user does; false when there
+    /// is none.
+    #[must_use]
+    pub fn choose(&self, name: &str, key: &str) -> bool {
+        self.engine.as_ref().is_some_and(|engine| {
+            platform::choose(engine, &QString::from(name), &QString::from(key))
+        })
+    }
+
     /// Presses and releases the key `key` (a `Qt::Key`) in the window, as the keyboard does; false without a window.
     #[must_use]
     pub fn press_key(&self, key: i32) -> bool {

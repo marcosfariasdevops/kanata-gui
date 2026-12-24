@@ -1,6 +1,6 @@
 //! Takes the screenshots of the app's main pages (docs/screenshots, the metainfo's `<screenshots>`): the window's QML run
 //! offscreen on the session's fakes, as the smoke test runs it, and each page written as a PNG by what the window drew.
-//! It starts itself again as a child with `QT_QPA_PLATFORM=offscreen` and a fixed language, size and style, so two runs of one
+//! It starts itself again as a child with `QT_QPA_PLATFORM=offscreen` and a fixed language, size and Breeze style, so two runs of one
 //! commit draw the same. Run it with `sh scripts/dev/screenshots.sh`.
 //!
 //! cargo run -p kanata-gui-kde --example screenshots -- <output directory>
@@ -54,8 +54,10 @@ fn main() -> ExitCode {
         .env("LANGUAGE", "en")
         .env("QT_SCALE_FACTOR", "1")
         .env("QT_ENABLE_HIGHDPI_SCALING", "0")
-        .env_remove("QT_QPA_PLATFORMTHEME")
-        .env_remove("QT_QUICK_CONTROLS_STYLE")
+        // why: Breeze and its icons, what a KDE user sees; without them the buttons that are only an icon would be blank
+        .env("XDG_CURRENT_DESKTOP", "KDE")
+        .env("QT_QPA_PLATFORMTHEME", "kde")
+        .env("QT_QUICK_CONTROLS_STYLE", "org.kde.desktop")
         .status()
         .expect("the child starts");
     if status.success() {
@@ -166,7 +168,7 @@ fn child(out: &Path) -> ! {
         matches!(e, Event::Window(Order::Show))
     });
 
-    // Getting started: the first-run checks
+    // Setup: the first-run checks
     window.press("checkAgain");
     window.until(
         "the checks running again",
@@ -176,7 +178,7 @@ fn child(out: &Path) -> ! {
         "the checks run again",
         |e| matches!(e, Event::Checks(c) if !c.busy),
     );
-    window.shot("getting-started");
+    window.shot("setup");
     window.press("useThisLayout");
     window.until(
         "the checks passed",
@@ -205,7 +207,8 @@ fn child(out: &Path) -> ! {
     // the key edit panel on a key of the keyboard
     window.open_panel();
     window.shot("key-edit");
-    window.press("keyKindDisable");
+    assert!(window.app.choose("keyKind", "Disable"));
+    window.settle();
     window.press("keyEditApply");
     let end = Instant::now() + WAIT;
     while window.app.shown("keyEditDialog") {

@@ -439,6 +439,11 @@ msgid ""
 msgstr ""
 
 #: crates/core/src/text/message.rs
+msgctxt "@action:button open the choice of what a new preset starts from"
+msgid "_Add preset"
+msgstr ""
+
+#: crates/core/src/text/message.rs
 msgctxt "@action:button make a new preset that passes every key through"
 msgid "_New preset"
 msgstr ""
@@ -546,6 +551,28 @@ msgstr ""
 #: crates/core/src/text/message.rs
 msgctxt "@info:status the mark of the preset the Keyboard page shows"
 msgid "Shown"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status a preset made in the app, key by key"
+msgid "App preset"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status a preset written as a kanata config"
+msgid "Text preset"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the preset the Keyboard page shows"
+msgid "Shown on the Keyboard page"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:tooltip the button that opens the menu of a row's or a layer's other "
+"actions"
+msgid "More actions"
 msgstr ""
 
 #: crates/core/src/text/message.rs
@@ -1606,12 +1633,14 @@ msgid ""
 msgstr ""
 
 #: crates/core/src/text/message.rs
-msgctxt "@title the page that undoes the keyboard access"
+msgctxt ""
+"@title the page of what kanata needs to run: the checks, the keyboard access "
+"and its undo"
 msgid "Setup"
 msgstr ""
 
 #: crates/core/src/text/message.rs
-msgctxt "@action:inmenu go to the page that undoes the keyboard access"
+msgctxt "@action:inmenu go to the page of what kanata needs to run"
 msgid "_Setup"
 msgstr ""
 
@@ -1813,6 +1842,34 @@ msgstr ""
 #: crates/core/src/text/message.rs
 msgctxt "@label:listbox the physical keyboard layout"
 msgid "_Physical layout"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item a row of the Setup page: kanata itself"
+msgid "kanata"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item a row of the Setup page: whether kanata can use the keyboards"
+msgid "Keyboard access"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item a row of the Setup page: other kanata programs that would fight this "
+"one"
+msgid "Other kanata"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item a row of the Setup page: the physical keyboard layout"
+msgid "Physical layout"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item a row of the Setup page: a config of kanata's own, not the app's"
+msgid "kanata's own config"
 msgstr ""
 
 #: crates/core/src/text/message.rs
@@ -2365,6 +2422,13 @@ msgstr[1] ""
 #: crates/core/src/text/message.rs
 msgctxt "@title:window the panel that sets what a key does"
 msgid "Change the key"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@title:window the panel that sets what a key does; {key} is the key's label"
+msgid "Change the key: {key}"
 msgstr ""
 
 #: crates/core/src/text/message.rs

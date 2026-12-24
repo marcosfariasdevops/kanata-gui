@@ -61,6 +61,8 @@ pub enum Message {
     PagePresets,
     GoPresets,
     PresetsIntro,
+    /// The button that opens the choice of what a new preset starts from.
+    AddPreset,
     NewPreset,
     /// The name a new preset is given, made unique with a number.
     PresetNewName,
@@ -95,6 +97,12 @@ pub enum Message {
     PresetActive,
     /// The mark of the preset the window shows.
     PresetSelected,
+    /// What a preset is, under its name in the list.
+    PresetKindApp,
+    PresetKindText,
+    PresetShown,
+    /// The button that opens the menu of what a row or a tab offers less often.
+    MoreActions,
     PresetTooNew,
     PresetUnreadable {
         reason: String,
@@ -558,6 +566,12 @@ pub enum Message {
     LabelOthers,
     LabelPhysicalLayout,
     LabelKanataConfig,
+    /// The heads of the Setup page's rows.
+    CheckKanata,
+    CheckAccess,
+    CheckOthers,
+    CheckLayout,
+    CheckConfig,
     ImportConfig,
     UseBundledKanata,
     SetUpAccess,
@@ -783,6 +797,9 @@ pub enum Message {
     },
     // The key edit panel (#19).
     KeyEditTitle,
+    KeyEditTitleOf {
+        key: String,
+    },
     /// The button that sets the key's action.
     KeyEditApply,
     LabelKey,
@@ -1131,6 +1148,7 @@ impl Message {
             Self::PagePresets,
             Self::GoPresets,
             Self::PresetsIntro,
+            Self::AddPreset,
             Self::NewPreset,
             Self::NewFromTemplate,
             Self::TemplatesTitle,
@@ -1141,6 +1159,10 @@ impl Message {
             Self::DeletePreset,
             Self::PresetActive,
             Self::PresetSelected,
+            Self::PresetKindApp,
+            Self::PresetKindText,
+            Self::PresetShown,
+            Self::MoreActions,
             Self::RenameTitle,
             Self::LabelPresetName,
             Self::RenameButton,
@@ -1249,6 +1271,11 @@ impl Message {
             Self::LabelOthers,
             Self::LabelPhysicalLayout,
             Self::LabelKanataConfig,
+            Self::CheckKanata,
+            Self::CheckAccess,
+            Self::CheckOthers,
+            Self::CheckLayout,
+            Self::CheckConfig,
             Self::ImportConfig,
             Self::UseBundledKanata,
             Self::SetUpAccess,
@@ -1377,6 +1404,7 @@ impl Message {
                 "@info what the page of the presets is for; the active one is the one kanata runs, the shown one the one the Keyboard page shows",
                 "kanata runs the active preset. The Keyboard page shows the one marked as shown, which can be another.",
             ),
+            Self::AddPreset => tr("@action:button open the choice of what a new preset starts from", "_Add preset"),
             Self::NewPreset => tr("@action:button make a new preset that passes every key through", "_New preset"),
             Self::PresetNewName => tr("@item the name a new preset is given; a number is added when it is taken", "New preset"),
             Self::NewFromTemplate => tr("@action:button make a new preset from a template, which asks which", "New from _template…"),
@@ -1408,6 +1436,10 @@ impl Message {
             Self::DeletePreset => tr("@action:button delete the preset; asks first", "_Delete…"),
             Self::PresetActive => tr("@info:status the mark of the preset kanata runs", "Active"),
             Self::PresetSelected => tr("@info:status the mark of the preset the Keyboard page shows", "Shown"),
+            Self::PresetKindApp => tr("@info:status a preset made in the app, key by key", "App preset"),
+            Self::PresetKindText => tr("@info:status a preset written as a kanata config", "Text preset"),
+            Self::PresetShown => tr("@info:status the preset the Keyboard page shows", "Shown on the Keyboard page"),
+            Self::MoreActions => tr("@info:tooltip the button that opens the menu of a row's or a layer's other actions", "More actions"),
             Self::PresetTooNew => tr(
                 "@info:status a preset this app cannot read, made by a newer one",
                 "Made by a newer version of the app",
@@ -1999,8 +2031,8 @@ impl Message {
                 "@info:status the setup added the user to the groups",
                 "Your account is in the input and uinput groups now. Log out and back in, then start kanata",
             ),
-            Self::PageSetup => tr("@title the page that undoes the keyboard access", "Setup"),
-            Self::GoSetup => tr("@action:inmenu go to the page that undoes the keyboard access", "_Setup"),
+            Self::PageSetup => tr("@title the page of what kanata needs to run: the checks, the keyboard access and its undo", "Setup"),
+            Self::GoSetup => tr("@action:inmenu go to the page of what kanata needs to run", "_Setup"),
             Self::UndoButton => tr("@action:button open the question before undoing the setup", "_Undo the setup…"),
             Self::UndoTitle => tr("@title:window the question before undoing the setup", "Undo the setup?"),
             Self::UndoQuestion => tr(
@@ -2095,6 +2127,11 @@ impl Message {
             Self::LabelAccess => tr("@label:state whether kanata can use the keyboards", "Keyboard access"),
             Self::LabelOthers => tr("@label:state other kanata programs that would fight this one", "Other kanata"),
             Self::LabelPhysicalLayout => tr("@label:listbox the physical keyboard layout", "_Physical layout"),
+            Self::CheckKanata => tr("@item a row of the Setup page: kanata itself", "kanata"),
+            Self::CheckAccess => tr("@item a row of the Setup page: whether kanata can use the keyboards", "Keyboard access"),
+            Self::CheckOthers => tr("@item a row of the Setup page: other kanata programs that would fight this one", "Other kanata"),
+            Self::CheckLayout => tr("@item a row of the Setup page: the physical keyboard layout", "Physical layout"),
+            Self::CheckConfig => tr("@item a row of the Setup page: a config of kanata's own, not the app's", "kanata's own config"),
             Self::LabelKanataConfig => tr("@label:state a config of kanata's own, not the app's", "kanata's own config"),
             Self::ImportConfig => tr(
                 "@action:button make a text preset of the kanata config found",
@@ -2341,6 +2378,11 @@ impl Message {
             )
             .with("layer", layer),
             Self::KeyEditTitle => tr("@title:window the panel that sets what a key does", "Change the key"),
+            Self::KeyEditTitleOf { key } => tr(
+                "@title:window the panel that sets what a key does; {key} is the key's label",
+                "Change the key: {key}",
+            )
+            .with("key", key),
             Self::KeyEditApply => tr("@action:button set the key's action on the shown layer", "_Change"),
             Self::LabelKey => tr("@label the key being changed", "Key"),
             Self::LabelKanataName => tr("@label kanata's name of the key, as a config names it", "kanata name"),
