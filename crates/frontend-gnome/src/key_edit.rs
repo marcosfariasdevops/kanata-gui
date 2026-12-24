@@ -34,13 +34,7 @@ mod imp {
         #[template_child]
         pub apply: TemplateChild<gtk::Button>,
         #[template_child]
-        pub key_row: TemplateChild<adw::ActionRow>,
-        #[template_child]
-        pub kanata_name_row: TemplateChild<adw::ActionRow>,
-        #[template_child]
-        pub layer_row: TemplateChild<adw::ActionRow>,
-        #[template_child]
-        pub kinds_group: TemplateChild<adw::PreferencesGroup>,
+        pub kind: TemplateChild<adw::ComboRow>,
         #[template_child]
         pub reset_note: TemplateChild<gtk::Label>,
         #[template_child]
@@ -110,6 +104,8 @@ mod imp {
         #[template_child]
         pub press_note: TemplateChild<gtk::Label>,
         #[template_child]
+        pub picker_scroll: TemplateChild<gtk::ScrolledWindow>,
+        #[template_child]
         pub picker: TemplateChild<KeyboardBoard>,
         /// The view the session sent last.
         pub view: RefCell<Option<KeyboardView>>,
@@ -118,7 +114,7 @@ mod imp {
         /// The rows are being set from the panel: what they tell is not the user's choice.
         pub updating: Cell<bool>,
         /// The actions offered, each with its radio button and its row.
-        pub kinds: RefCell<Vec<(Kind, gtk::CheckButton, adw::ActionRow)>>,
+        pub kinds: RefCell<Vec<Kind>>,
         /// A check button per modifier, in the order of the panel's modifiers.
         pub modifiers: RefCell<Vec<gtk::CheckButton>>,
         /// The macro's steps as their rows say them, and the rows.
@@ -238,6 +234,12 @@ fn words(messages: &[Message]) -> Vec<String> {
 fn choose_variant(panel: &mut Panel, at: usize) {
     if let Some(variant) = TapHoldVariant::ALL.get(at) {
         panel.set_variant(*variant);
+    }
+}
+
+fn choose_kind_at(panel: &mut Panel, at: usize) {
+    if let Some(kind) = panel.editor.kinds.get(at).copied() {
+        panel.set_kind(kind);
     }
 }
 
@@ -366,13 +368,9 @@ impl KeyEditDialog {
     /// The words of the dialog's fixed parts.
     fn set_up_words(&self) {
         let imp = self.imp();
-        self.set_title(&text::plain(&Message::KeyEditTitle));
         imp.cancel.set_label(&text::show(&Message::Cancel));
         imp.apply.set_label(&text::show(&Message::KeyEditApply));
-        let titles: [(&adw::PreferencesRow, Message); 17] = [
-            (imp.key_row.upcast_ref(), Message::LabelKey),
-            (imp.kanata_name_row.upcast_ref(), Message::LabelKanataName),
-            (imp.layer_row.upcast_ref(), Message::LabelLayer),
+        let titles: [(&adw::PreferencesRow, Message); 14] = [
             (imp.variant.upcast_ref(), Message::LabelVariant),
             (imp.hold_modifier.upcast_ref(), Message::LabelHoldModifier),
             (imp.target.upcast_ref(), Message::LabelTargetLayer),
@@ -405,8 +403,7 @@ impl KeyEditDialog {
         }
         imp.preset_timings
             .set_title(&text::plain(&Message::ResetTimings));
-        imp.kinds_group
-            .set_title(&text::markup(&Message::LabelAction));
+        imp.kind.set_title(&text::plain(&Message::LabelAction));
         imp.steps_group
             .set_title(&text::markup(&Message::LabelMacroSteps));
         imp.modifiers_group
@@ -488,6 +485,7 @@ impl KeyEditDialog {
                 dialog.accept();
             }
         });
+        self.on_choice(&imp.kind, choose_kind_at);
         self.on_choice(&imp.variant, choose_variant);
         self.on_choice(&imp.hold, choose_hold);
         self.on_choice(&imp.hold_modifier, choose_hold_modifier);
@@ -660,9 +658,9 @@ impl KeyEditDialog {
         };
         let view = imp.view.borrow().clone();
         imp.updating.set(true);
-        imp.key_row.set_subtitle(&text::plain(&panel.label));
-        imp.kanata_name_row.set_subtitle(&panel.kanata_name);
-        imp.layer_row.set_subtitle(&panel.layer);
+        self.set_title(&text::plain(&Message::KeyEditTitleOf {
+            key: text::plain(&panel.label),
+        }));
         imp.reset_note.set_label(&text::plain(&panel.editor.reset));
         imp.reset_note.set_visible(panel.choice.kind == Kind::Reset);
         self.show_kinds(&panel);
@@ -674,49 +672,38 @@ impl KeyEditDialog {
         imp.updating.set(false);
     }
 
-    /// The actions offered, a radio row each, the chosen one checked.
+    /// The actions offered, the chosen one selected.
     fn show_kinds(&self, panel: &Panel) {
         let imp = self.imp();
-        let same = imp.kinds.borrow().iter().map(|(kind, _, _)| *kind).eq(panel
-            .editor
+        if !imp.kinds.borrow().iter().eq(panel.editor.kinds.iter()) {
+            let names: Vec<String> = panel
+                .editor
+                .kinds
+                .iter()
+                .map(|kind| text::plain(&kind.message()))
+                .collect();
+            let names: Vec<&str> = names.iter().map(String::as_str).collect();
+            imp.kind.set_model(Some(&gtk::StringList::new(&names)));
+            imp.kinds.replace(panel.editor.kinds.clone());
+        }
+        let chosen = imp
             .kinds
+            .borrow()
             .iter()
-            .copied());
-        if !same {
-            for (_, _, row) in imp.kinds.take() {
-                imp.kinds_group.remove(&row);
-            }
-            let mut kinds = Vec::new();
-            let mut first: Option<gtk::CheckButton> = None;
-            for kind in panel.editor.kinds.iter().copied() {
-                let check = gtk::CheckButton::builder()
-                    .valign(gtk::Align::Center)
-                    .build();
-                check.set_widget_name(&format!("keyKind{}", key(kind)));
-                if let Some(first) = &first {
-                    check.set_group(Some(first));
-                } else {
-                    first = Some(check.clone());
-                }
-                let row = adw::ActionRow::builder()
-                    .title(text::plain(&kind.message()))
-                    .use_markup(false)
-                    .activatable_widget(&check)
-                    .build();
-                row.add_prefix(&check);
-                let change = changer(self, move |panel| panel.set_kind(kind));
-                check.connect_toggled(move |check| when_active(check, &change));
-                imp.kinds_group.add(&row);
-                kinds.push((kind, check, row));
-            }
-            imp.kinds.replace(kinds);
-        }
-        for (kind, check, _) in imp.kinds.borrow().iter() {
-            let chosen = *kind == panel.choice.kind;
-            if check.is_active() != chosen {
-                check.set_active(chosen);
-            }
-        }
+            .position(|kind| *kind == panel.choice.kind);
+        select(&imp.kind, chosen);
+    }
+
+    /// Chooses the action named `name` ([`key`]), as picking it in the list does; false when it is not offered.
+    pub fn choose_kind(&self, name: &str) -> bool {
+        let imp = self.imp();
+        let at = imp
+            .kinds
+            .borrow()
+            .iter()
+            .position(|kind| key(*kind) == name);
+        select(&imp.kind, at);
+        at.is_some()
     }
 
     /// The fields of a tap-hold (how it decides, what it holds, its timings) and of a one-shot (what it gives the next
@@ -955,15 +942,8 @@ impl KeyEditDialog {
         }
         imp.pick_note.set_visible(wants_key);
         imp.press_note.set_visible(wants_key);
-        imp.picker.set_visible(wants_key);
+        imp.picker_scroll.set_visible(wants_key);
         widgets::label(&*imp.picker, &label);
-    }
-}
-
-/// Runs `change` when `check` is the one now chosen.
-fn when_active(check: &gtk::CheckButton, change: &impl Fn(&gtk::CheckButton)) {
-    if check.is_active() {
-        change(check);
     }
 }
 

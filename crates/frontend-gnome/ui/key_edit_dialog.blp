@@ -1,7 +1,6 @@
 using Gtk 4.0;
 using Adw 1;
-// The key edit dialog (src/key_edit.rs): the key, the action chosen for it and that action's fields. The words, the rows of
-// the actions, the modifiers and the macro's steps are the code's.
+// The key edit dialog (src/key_edit.rs): the action chosen for the key and that action's fields. The words, the modifiers and the macro's steps are the code's.
 template $KanataGuiKeyEditDialog: Adw.Dialog {
   name: "keyEditDialog";
   content-width: 760;
@@ -48,33 +47,11 @@ template $KanataGuiKeyEditDialog: Adw.Dialog {
             spacing: 18;
 
             Adw.PreferencesGroup {
-              Adw.ActionRow key_row {
+              Adw.ComboRow kind {
                 use-markup: false;
-
-                styles [
-                  "property",
-                ]
-              }
-
-              Adw.ActionRow kanata_name_row {
-                use-markup: false;
-                subtitle-selectable: true;
-
-                styles [
-                  "property",
-                ]
-              }
-
-              Adw.ActionRow layer_row {
-                use-markup: false;
-
-                styles [
-                  "property",
-                ]
+                name: "keyKind";
               }
             }
-
-            Adw.PreferencesGroup kinds_group {}
 
             Label reset_note {
               wrap: true;
@@ -320,8 +297,12 @@ template $KanataGuiKeyEditDialog: Adw.Dialog {
           };
         }
 
-        $KanataGuiKeyboardBoard picker {
-          name: "outputPicker";
+        ScrolledWindow picker_scroll {
+          vscrollbar-policy: never;
+
+          child: $KanataGuiKeyboardBoard picker {
+            name: "outputPicker";
+          };
         }
       };
     };

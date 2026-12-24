@@ -1,16 +1,24 @@
-//! The keyboard page (#17): kanata's connection and its active layer, the tabs of the active preset's layers with what can
-//! be done with the shown one (#21), the keyboard with that layer's actions on it, the key edit dialog on a key (#19), and,
-//! while a change runs on trial, kanata's way out. The view, the tabs and every refusal are the session's; this shows them
-//! and sends the user's choices back.
+//! The keyboard page (#17): the tabs of the active preset's layers with a button that adds one and a menu for the shown one
+//! (#21, ADR 0034), the keyboard with that layer's actions on it, and the key edit dialog on a key (#19). The view, the tabs
+//! and every refusal are the session's; this shows them and sends the user's choices back.
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use gtk::glib;
+use gtk::{gio, glib};
 use kanata_gui_core::text::Message;
-use kanata_gui_session::{Changes, Event, KanataState, KeyboardView, LayerTab, LayerText};
+use kanata_gui_session::{Changes, Event, KeyboardView, LayerTab, LayerText};
 
 use crate::key_edit::KeyEditDialog;
 use crate::{hub, text, widgets, window};
+
+/// The names of the actions of the shown layer's menu: nothing shows them.
+const RENAME: &str = "rename";
+const MOVE_LEFT: &str = "move-left";
+const MOVE_RIGHT: &str = "move-right";
+const DELETE: &str = "delete";
+
+/// An entry of the shown layer's menu: its words, its action's name and what it does.
+type LayerEntry<T> = (Message, &'static str, fn(&T));
 
 /// The dialog that asks for a layer's name, while it is open.
 pub struct NameAsk {
@@ -26,7 +34,7 @@ mod imp {
     use std::cell::{Cell, RefCell};
 
     use adw::subclass::prelude::*;
-    use gtk::glib;
+    use gtk::{gio, glib};
     use kanata_gui_session::{KeyboardView, LayerTab};
 
     use super::NameAsk;
@@ -37,11 +45,7 @@ mod imp {
     #[template(resource = "/dev/marcosfarias/KanataGui/Gnome/keyboard_page.ui")]
     pub struct KeyboardPage {
         #[template_child]
-        pub emergency: TemplateChild<gtk::Label>,
-        #[template_child]
-        pub connection_row: TemplateChild<adw::ActionRow>,
-        #[template_child]
-        pub layer_row: TemplateChild<adw::ActionRow>,
+        pub about: TemplateChild<adw::Clamp>,
         #[template_child]
         pub note: TemplateChild<gtk::Label>,
         #[template_child]
@@ -57,13 +61,9 @@ mod imp {
         #[template_child]
         pub add_layer: TemplateChild<gtk::Button>,
         #[template_child]
-        pub rename_layer: TemplateChild<gtk::Button>,
-        #[template_child]
-        pub move_left: TemplateChild<gtk::Button>,
-        #[template_child]
-        pub move_right: TemplateChild<gtk::Button>,
-        #[template_child]
-        pub delete_layer: TemplateChild<gtk::Button>,
+        pub layer_menu: TemplateChild<gtk::MenuButton>,
+        /// The actions of the shown layer's menu.
+        pub layer_actions: gio::SimpleActionGroup,
         #[template_child]
         pub board: TemplateChild<KeyboardBoard>,
         /// The view the session sent last.
@@ -128,53 +128,16 @@ impl KeyboardPage {
     /// The words and the commands of the page's widgets.
     fn set_up(&self) {
         let imp = self.imp();
-        imp.emergency
-            .set_label(&text::plain(&Message::EmergencyExit));
-        imp.connection_row
-            .set_title(&text::plain(&Message::LabelConnection));
-        imp.layer_row.set_title(&text::plain(&Message::LabelLayer));
         widgets::label(&*imp.tabs, &text::plain(&Message::Layers));
         widgets::label(&*imp.board, &text::plain(&Message::PageKeyboard));
-        let buttons: [(&gtk::Button, Message); 5] = [
-            (&*imp.add_layer, Message::AddLayer),
-            (&*imp.rename_layer, Message::RenameLayer),
-            (&*imp.move_left, Message::MoveLayerLeft),
-            (&*imp.move_right, Message::MoveLayerRight),
-            (&*imp.delete_layer, Message::DeleteLayer),
-        ];
-        for (button, message) in buttons {
-            widgets::name(button, &text::plain(&message));
-        }
-        let page = self.downgrade();
-        imp.add_layer.connect_clicked(move |_| {
-            if let Some(page) = page.upgrade() {
-                page.ask_name(false);
-            }
-        });
-        let page = self.downgrade();
-        imp.rename_layer.connect_clicked(move |_| {
-            if let Some(page) = page.upgrade() {
-                page.ask_name(true);
-            }
-        });
-        let page = self.downgrade();
-        imp.move_left.connect_clicked(move |_| {
-            if let Some(page) = page.upgrade() {
-                page.move_shown(true);
-            }
-        });
-        let page = self.downgrade();
-        imp.move_right.connect_clicked(move |_| {
-            if let Some(page) = page.upgrade() {
-                page.move_shown(false);
-            }
-        });
-        let page = self.downgrade();
-        imp.delete_layer.connect_clicked(move |_| {
-            if let Some(page) = page.upgrade() {
-                page.delete_shown();
-            }
-        });
+        widgets::name(&*imp.add_layer, &text::plain(&Message::AddLayer));
+        widgets::name(&*imp.layer_menu, &text::plain(&Message::MoreActions));
+        imp.add_layer.connect_clicked(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_| page.ask_name(false)
+        ));
+        self.set_up_layer_menu();
         let page = self.downgrade();
         imp.board.connect_activated(move |code| {
             if let Some(page) = page.upgrade() {
@@ -183,24 +146,47 @@ impl KeyboardPage {
         });
     }
 
+    /// The menu of the shown layer and its actions.
+    fn set_up_layer_menu(&self) {
+        let imp = self.imp();
+        let actions: [LayerEntry<Self>; 4] = [
+            (Message::RenameLayer, RENAME, |page| page.ask_name(true)),
+            (Message::MoveLayerLeft, MOVE_LEFT, |page| {
+                page.move_shown(true);
+            }),
+            (Message::MoveLayerRight, MOVE_RIGHT, |page| {
+                page.move_shown(false);
+            }),
+            (Message::DeleteLayer, DELETE, Self::delete_shown),
+        ];
+        let (usual, risky) = (gio::Menu::new(), gio::Menu::new());
+        for (words, name, run) in actions {
+            let action = gio::SimpleAction::new(name, None);
+            action.connect_activate(glib::clone!(
+                #[weak(rename_to = page)]
+                self,
+                move |_, _| run(&page)
+            ));
+            imp.layer_actions.add_action(&action);
+            let section = if name == DELETE { &risky } else { &usual };
+            section.append(Some(&text::show(&words)), Some(&format!("layer.{name}")));
+        }
+        let menu = gio::Menu::new();
+        menu.append_section(None, &usual);
+        menu.append_section(None, &risky);
+        imp.layer_menu.set_menu_model(Some(&menu));
+        self.insert_action_group("layer", Some(&imp.layer_actions));
+    }
+
     /// One event of the session's, on the main thread.
     pub fn hear(&self, event: &Event) {
         match event {
             Event::Keyboard(view) => self.show_view(view),
             Event::LayerRefused(message) => self.refused(message),
-            Event::Kanata(state) => self.show_kanata(state),
             Event::LayerText(layer) => self.show_layer_text(layer.as_ref()),
             Event::Changes(changes) => self.show_changes(changes),
             _ => {}
         }
-    }
-
-    /// kanata's connection and its active layer.
-    fn show_kanata(&self, state: &KanataState) {
-        let imp = self.imp();
-        let words = state.words();
-        imp.connection_row.set_subtitle(&text::plain(&words.link));
-        imp.layer_row.set_subtitle(&text::plain(&words.layer));
     }
 
     /// The source of the layer kanata is on, while it runs a text preset: read-only text, not drawn on keys.
@@ -213,15 +199,22 @@ impl KeyboardPage {
         imp.layer_text
             .buffer()
             .set_text(layer.map_or("", |layer| layer.text.as_str()));
+        self.show_about();
     }
 
-    /// Whether the keys and the layers can be changed now, and kanata's way out while a change runs on trial.
+    /// Shows the part over the tabs while it has something to say.
+    fn show_about(&self) {
+        let imp = self.imp();
+        imp.about
+            .set_visible(imp.note.get_visible() || imp.layer_text_box.get_visible());
+    }
+
+    /// Whether the keys and the layers can be changed now.
     fn show_changes(&self, changes: &Changes) {
         let imp = self.imp();
         let on_trial = changes.revert_in.is_some();
         imp.editable
             .set(changes.editable && !on_trial && !changes.busy);
-        imp.emergency.set_visible(on_trial);
         self.show_layer_actions();
     }
 
@@ -233,6 +226,7 @@ impl KeyboardPage {
         let note = view.note.as_ref().map_or_else(String::new, text::plain);
         imp.note.set_visible(!note.is_empty());
         imp.note.set_label(&note);
+        self.show_about();
         imp.view.replace(Some(view.clone()));
         self.show_tabs(&view.layers);
         self.show_layer_actions();
@@ -332,13 +326,27 @@ impl KeyboardPage {
         let editable = imp.editable.get();
         let shown = self.shown_tab();
         imp.add_layer.set_sensitive(editable);
-        imp.rename_layer.set_sensitive(editable && shown.is_some());
-        imp.move_left
-            .set_sensitive(editable && shown.as_ref().is_some_and(|tab| tab.move_left.is_some()));
-        imp.move_right
-            .set_sensitive(editable && shown.as_ref().is_some_and(|tab| tab.move_right.is_some()));
-        imp.delete_layer
-            .set_sensitive(editable && shown.as_ref().is_some_and(|tab| tab.deletable));
+        let offers = [
+            (RENAME, shown.is_some()),
+            (
+                MOVE_LEFT,
+                shown.as_ref().is_some_and(|tab| tab.move_left.is_some()),
+            ),
+            (
+                MOVE_RIGHT,
+                shown.as_ref().is_some_and(|tab| tab.move_right.is_some()),
+            ),
+            (DELETE, shown.as_ref().is_some_and(|tab| tab.deletable)),
+        ];
+        for (name, offered) in offers {
+            if let Some(action) = imp
+                .layer_actions
+                .lookup_action(name)
+                .and_downcast::<gio::SimpleAction>()
+            {
+                action.set_enabled(editable && offered);
+            }
+        }
     }
 
     /// Moves the shown layer one tab to the left, or to the right.
@@ -515,6 +523,12 @@ impl KeyboardPage {
         if !in_dialog {
             window::toast(self, &words);
         }
+    }
+
+    /// Chooses the action named `kind` in the open key edit dialog; false without one.
+    pub fn choose_kind(&self, kind: &str) -> bool {
+        let editor = self.imp().editor.borrow().clone();
+        editor.is_some_and(|editor| editor.choose_kind(kind))
     }
 
     /// Opens the key edit dialog on the key with evdev `code`, while the preset's keys can be changed.

@@ -14,7 +14,7 @@
 // why: the helpers below fail the test the way a #[test] does (clippy holds unwrap, expect and panic to that)
 #![cfg(test)]
 
-mod checks;
+mod first_run;
 mod keyboard;
 mod preset_settings;
 mod presets;
@@ -266,6 +266,12 @@ impl Window {
         self.settle();
     }
 
+    /// Chooses the action named `kind` in the key edit dialog, and lets the window run.
+    pub(crate) fn choose_kind(&self, kind: &str) {
+        assert!(self.app.choose_kind(kind), "no action {kind} is offered");
+        self.settle();
+    }
+
     /// Closes the dialogs on screen, and lets the window run.
     pub(crate) fn close_dialogs(&self) {
         assert!(self.app.close_dialogs() > 0, "no dialog to close");
@@ -276,7 +282,7 @@ impl Window {
 /// The window's own parts: kanata failed with its journal, and the report of it put on the clipboard.
 fn journal_and_diagnostics(window: &mut Window, world: &World) {
     world.systemd.set_crashing(true);
-    window.press("start");
+    window.press("win.start-kanata");
     window.until("the failed start", |e| {
         matches!(e, Event::Started(Err(_))).then_some(())
     });
@@ -359,9 +365,12 @@ fn child() -> ! {
     window.until("the notice of the kanata found", |e| {
         matches!(e, Event::Installation(Some(_))).then_some(())
     });
-    assert!(window.app.shown("checks"), "the checks' row is not shown");
+    assert!(
+        window.app.shown("kanataState"),
+        "kanata's state is not in the top bar"
+    );
 
-    checks::run(&mut window);
+    first_run::run(&mut window);
     every_layout(&mut window);
 
     // a preset that remaps a key, running: the remapped key drawn as such
@@ -372,7 +381,7 @@ fn child() -> ! {
     Store::open(&world.dirs().config)
         .and_then(|store| store.save("caps", &preset))
         .expect("the preset is saved");
-    window.press("start");
+    window.press("win.start-kanata");
     window.state("kanata running", |s| {
         s.unit == Unit::Running && matches!(s.link, Link::Connected { .. })
     });
@@ -380,7 +389,7 @@ fn child() -> ! {
         matches!(e, Event::Keyboard(view) if view.layer.is_some()).then_some(())
     });
     window.named("the keyboard page");
-    window.press("stop");
+    window.press("win.stop-kanata");
     window.state("kanata stopped", |s| s.unit == Unit::Stopped);
 
     journal_and_diagnostics(&mut window, &world);
@@ -390,7 +399,7 @@ fn child() -> ! {
 
     world.systemd.set_crashing(false);
     window.press("keyboard");
-    window.press("start");
+    window.press("win.start-kanata");
     window.state("kanata running again", |s| s.unit == Unit::Running);
 
     presets::run(&mut window);

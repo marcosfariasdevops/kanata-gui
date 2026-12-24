@@ -1,7 +1,7 @@
-//! The Presets page (#23, `ui/presets_page.blp`): a row per preset, the active one (kanata runs it) and the shown one (the
-//! Keyboard page shows it) marked apart. A row shows its preset when activated; its buttons apply it (on trial) and open
-//! the text of a text preset, and its menu copies, exports, renames and deletes it. New presets, from a template or as
-//! text, and imports are the page's own buttons. The questions are the session's (another preset shown over unapplied
+//! The Presets page (#23, `ui/presets_page.blp`): a row per preset, which says what the preset is and shows it on the
+//! Keyboard page when activated. A row ends in Apply (on trial), or the word of the active one, and a menu that edits the
+//! text of a text preset, copies, exports, renames and deletes it (ADR 0034). New presets, from a template or as text, and
+//! imports are the top bar's menu ([`crate::window`]). The questions are the session's (another preset shown over unapplied
 //! changes, a text that uses `cmd`, an imported name that is taken) and the page's (delete, rename). What each row offers
 //! is the session's and core's; this decides nothing.
 //!
@@ -17,8 +17,7 @@ use kanata_gui_core::store::Kind;
 use kanata_gui_core::text::Message;
 use kanata_gui_core::transfer;
 use kanata_gui_session::{
-    DangerAsk, Event, ImportClash, PresetItem, PresetList, PresetRefusal, SelectNote, Session,
-    Template,
+    DangerAsk, Event, ImportClash, PresetItem, PresetList, PresetRefusal, SelectNote, Template,
 };
 
 use crate::text_editor::TextEditorDialog;
@@ -37,24 +36,6 @@ mod imp {
     #[derive(Default, gtk::CompositeTemplate)]
     #[template(resource = "/dev/marcosfarias/KanataGui/Gnome/presets_page.ui")]
     pub struct PresetsPage {
-        #[template_child]
-        pub intro: TemplateChild<gtk::Label>,
-        #[template_child]
-        pub new_preset: TemplateChild<gtk::Button>,
-        #[template_child]
-        pub new_preset_content: TemplateChild<adw::ButtonContent>,
-        #[template_child]
-        pub new_from_template: TemplateChild<gtk::Button>,
-        #[template_child]
-        pub new_from_template_content: TemplateChild<adw::ButtonContent>,
-        #[template_child]
-        pub new_text_preset: TemplateChild<gtk::Button>,
-        #[template_child]
-        pub new_text_preset_content: TemplateChild<adw::ButtonContent>,
-        #[template_child]
-        pub import_preset: TemplateChild<gtk::Button>,
-        #[template_child]
-        pub import_preset_content: TemplateChild<adw::ButtonContent>,
         #[template_child]
         pub list: TemplateChild<gtk::ListBox>,
         /// The list the session sent last.
@@ -100,18 +81,9 @@ glib::wrapper! {
 }
 
 impl PresetsPage {
-    /// The words, the page's buttons, and the actions of a row's menu.
+    /// The words, and the actions of a row's menu.
     fn set_up(&self) {
         let imp = self.imp();
-        imp.intro.set_label(&text::plain(&Message::PresetsIntro));
-        imp.new_preset_content
-            .set_label(&text::show(&Message::NewPreset));
-        imp.new_from_template_content
-            .set_label(&text::show(&Message::NewFromTemplate));
-        imp.new_text_preset_content
-            .set_label(&text::show(&Message::NewTextPreset));
-        imp.import_preset_content
-            .set_label(&text::show(&Message::ImportPreset));
         widgets::label(&*imp.list, &text::plain(&Message::PagePresets));
         let empty = gtk::Label::builder()
             .label(text::plain(&Message::PresetsEmpty))
@@ -124,27 +96,16 @@ impl PresetsPage {
             .build();
         imp.list.set_placeholder(Some(&empty));
 
-        imp.new_preset
-            .connect_clicked(|_| hub::with(Session::create_preset));
-        imp.new_text_preset
-            .connect_clicked(|_| hub::with(Session::create_text_preset));
-        imp.new_from_template.connect_clicked(glib::clone!(
-            #[weak(rename_to = page)]
-            self,
-            move |_| page.choose_template()
-        ));
-        imp.import_preset.connect_clicked(glib::clone!(
-            #[weak(rename_to = page)]
-            self,
-            move |_| page.import()
-        ));
         self.add_row_actions();
     }
 
     /// The actions of a row's menu, each taking the preset's name.
     fn add_row_actions(&self) {
         let group = gio::SimpleActionGroup::new();
-        let actions: [(&str, RowAction<Self>); 4] = [
+        let actions: [(&str, RowAction<Self>); 5] = [
+            ("edit-text", |_, name| {
+                hub::with(|session| session.open_text(name));
+            }),
             ("duplicate", |_, name| {
                 hub::with(|session| session.duplicate_preset(name));
             }),
@@ -257,7 +218,7 @@ impl PresetsPage {
     }
 
     /// The templates a new preset can start from: a choice makes the preset at once.
-    fn choose_template(&self) {
+    pub fn choose_template(&self) {
         let list = gtk::ListBox::builder()
             .selection_mode(gtk::SelectionMode::None)
             .css_classes(["boxed-list"])
@@ -297,7 +258,7 @@ impl PresetsPage {
     }
 
     /// Asks for a file to make a preset of: a JSON preset, or kanata's own config for a text preset.
-    fn import(&self) {
+    pub fn import(&self) {
         let dialog = gtk::FileDialog::builder()
             .title(text::plain(&Message::ImportTitle))
             .modal(true)
@@ -482,8 +443,8 @@ impl PresetsPage {
     }
 }
 
-/// The row of the preset `item`: its name and why the app cannot read it, its marks, Apply (with why not, when it is
-/// offered but cannot be done now), Edit for a text preset, and the menu of what else it offers.
+/// The row of the preset `item`: its name, why the app cannot read it and what it is; Apply (with why not, when it is offered
+/// but cannot be done now) or the word of the active one; and the menu of what else it offers.
 fn row(list: &PresetList, item: &PresetItem) -> adw::ActionRow {
     let name = item.name.as_str();
     // a name is the user's own: shown as it is
@@ -491,9 +452,13 @@ fn row(list: &PresetList, item: &PresetItem) -> adw::ActionRow {
         .title(name)
         .use_markup(false)
         .build();
-    if let Some(note) = item.note() {
-        row.set_subtitle(&text::plain(&note));
-    }
+    let says: Vec<String> = item
+        .note()
+        .into_iter()
+        .chain(item.details())
+        .map(|message| text::plain(&message))
+        .collect();
+    row.set_subtitle(&says.join(" · "));
     let selectable = list.may_select(name).is_ok() && !item.selected;
     row.set_activatable(selectable);
     if selectable {
@@ -504,46 +469,21 @@ fn row(list: &PresetList, item: &PresetItem) -> adw::ActionRow {
         });
     }
     if item.active {
-        row.add_suffix(&mark(&Message::PresetActive, "accent"));
-    }
-    if item.selected {
-        row.add_suffix(&mark(&Message::PresetSelected, "dim-label"));
+        row.add_suffix(
+            &gtk::Label::builder()
+                .label(text::plain(&Message::PresetActive))
+                .valign(gtk::Align::Center)
+                .css_classes(["dim-label"])
+                .build(),
+        );
     }
     if let Some(apply) = apply_button(list, item) {
         row.add_suffix(&apply);
-    }
-    if item.kind == Kind::Text && list.may_open_text(name).is_ok() {
-        let edit = suffix_button(&Message::EditText, "editText");
-        let owned = name.to_owned();
-        edit.connect_clicked(move |_| {
-            let name = owned.clone();
-            hub::with(|session| session.open_text(name));
-        });
-        row.add_suffix(&edit);
     }
     if let Some(menu) = menu(list, item) {
         row.add_suffix(&menu);
     }
     row
-}
-
-/// A mark of a row, in its own words.
-fn mark(message: &Message, style: &str) -> gtk::Label {
-    gtk::Label::builder()
-        .label(text::plain(message))
-        .valign(gtk::Align::Center)
-        .css_classes(["caption-heading", style])
-        .build()
-}
-
-/// A button with words at the end of a row, named `name` for a test.
-fn suffix_button(message: &Message, name: &str) -> gtk::Button {
-    gtk::Button::builder()
-        .label(text::show(message))
-        .use_underline(true)
-        .valign(gtk::Align::Center)
-        .name(name)
-        .build()
 }
 
 /// Apply on a preset kanata does not run: offered while it can be applied, and shown off with why while it cannot;
@@ -559,7 +499,12 @@ fn apply_button(list: &PresetList, item: &PresetItem) -> Option<gtk::Button> {
     if !can && why.is_none() {
         return None;
     }
-    let button = suffix_button(&Message::ApplyPreset, "applyPreset");
+    let button = gtk::Button::builder()
+        .label(text::show(&Message::ApplyPreset))
+        .use_underline(true)
+        .valign(gtk::Align::Center)
+        .name("applyPreset")
+        .build();
     button.set_sensitive(can);
     button.set_tooltip_text(why.as_deref());
     let owned = name.to_owned();
@@ -570,10 +515,15 @@ fn apply_button(list: &PresetList, item: &PresetItem) -> Option<gtk::Button> {
     Some(button)
 }
 
-/// The menu of a row: copy, export, rename and delete, each while the preset offers it; none when it offers none.
+/// The menu of a row: edit the text, copy, export and rename, then delete, each while the preset offers it; none when it offers none.
 fn menu(list: &PresetList, item: &PresetItem) -> Option<gtk::MenuButton> {
     let name = item.name.as_str();
     let entries = [
+        (
+            Message::EditText,
+            "preset.edit-text",
+            item.kind == Kind::Text && list.may_open_text(name).is_ok(),
+        ),
         (
             Message::DuplicatePreset,
             "preset.duplicate",
@@ -595,17 +545,28 @@ fn menu(list: &PresetList, item: &PresetItem) -> Option<gtk::MenuButton> {
             list.may_delete(name).is_ok(),
         ),
     ];
-    let model = gio::Menu::new();
+    let (usual, risky) = (gio::Menu::new(), gio::Menu::new());
+    let mut any = false;
     for (message, action, offered) in entries {
         if offered {
             let entry = gio::MenuItem::new(Some(&text::show(&message)), None);
             entry.set_action_and_target_value(Some(action), Some(&name.to_variant()));
-            model.append_item(&entry);
+            // why: deleting is set apart from the rest, which can be done again
+            let section = if action == "preset.delete" {
+                &risky
+            } else {
+                &usual
+            };
+            section.append_item(&entry);
+            any = true;
         }
     }
-    if model.n_items() == 0 {
+    if !any {
         return None;
     }
+    let model = gio::Menu::new();
+    model.append_section(None, &usual);
+    model.append_section(None, &risky);
     let button = gtk::MenuButton::builder()
         .icon_name("view-more-symbolic")
         .menu_model(&model)

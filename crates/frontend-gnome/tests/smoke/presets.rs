@@ -26,7 +26,7 @@ pub fn run(window: &mut Window) {
         .expect("an active preset");
     window.named("the presets page");
     new_from_template(window);
-    window.press("newPreset");
+    window.press("win.new-preset");
     window.until("the new preset", |e| {
         matches!(e, Event::Presets(l) if l.get("New preset").is_some()).then_some(())
     });
@@ -71,7 +71,7 @@ pub fn run(window: &mut Window) {
 /// The templates (#36): the dialog the button opens lists each one with its line, and a choice makes the preset, shown on
 /// the list under the template's name.
 fn new_from_template(window: &mut Window) {
-    window.press("newFromTemplate");
+    window.press("win.new-from-template");
     assert!(
         window.app.shown("templateDialog"),
         "the button opens no dialog"
@@ -90,7 +90,7 @@ fn new_from_template(window: &mut Window) {
 /// The text editor (#29): a new text preset opened in the editor, kanata's answer to its text, the text saved, and the
 /// editor closed.
 fn text_editor(window: &mut Window) {
-    window.press("newTextPreset");
+    window.press("win.new-text-preset");
     window.until("the new text preset", |e| {
         matches!(e, Event::Presets(l) if l.get("New text preset").is_some()).then_some(())
     });

@@ -15,7 +15,11 @@ use kanata_gui_session::{KeyView, KeyboardView, Neighbours};
 use crate::{text, widgets};
 
 /// The smallest size of one key unit, in pixels: a wider keyboard scrolls.
-const MIN_UNIT: f64 = 40.0;
+const MIN_UNIT: f64 = 32.0;
+/// The letters per key unit above which a label is drawn smaller (`ui/style.css`), and smaller again, so `Home` and
+/// `Num Lock` are read whole on the smallest key.
+const CROWDED: f64 = 3.2;
+const PACKED: f64 = 5.5;
 /// The largest size of one key unit, in pixels: a comfortable key.
 const MAX_UNIT: f64 = 54.0;
 /// The space on each side of a cap, in pixels.
@@ -340,7 +344,12 @@ impl KeyboardBoard {
 fn show_key(cap: &mut Cap, key: &KeyView, plain: bool) {
     let marked = key.remapped && !plain;
     let faded = key.transparent && !plain;
-    cap.label.set_label(&text::plain(&key.label));
+    let words = text::plain(&key.label);
+    let crowd = f64::from(u16::try_from(words.chars().count()).unwrap_or(u16::MAX))
+        / f64::from(key.rect.w).max(1.0);
+    mark(&cap.button, "crowded", crowd > CROWDED);
+    mark(&cap.button, "packed", crowd > PACKED);
+    cap.label.set_label(&words);
     cap.action
         .set_label(&key.action.as_ref().map_or_else(String::new, text::plain));
     cap.action.set_visible(marked && key.action.is_some());

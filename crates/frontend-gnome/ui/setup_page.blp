@@ -1,26 +1,105 @@
 using Gtk 4.0;
 using Adw 1;
-// The keyboard access, and the way back from it: undoing the setup, after a question. The words are set from Rust
-// (src/setup.rs).
+// What kanata needs to run: each check a row with its state, the session's words for it and a way forward. The words are
+// set from Rust (src/setup.rs).
 template $KanataGuiSetupPage: Adw.Bin {
-  Adw.PreferencesPage {
-    Adw.PreferencesGroup {
+  Adw.PreferencesPage page {
+    Adw.PreferencesGroup checks_group {
+      Adw.ActionRow kanata_row {
+        subtitle-selectable: true;
+
+        [prefix]
+        Image kanata_icon {
+          accessible-role: presentation;
+        }
+
+        [suffix]
+        Button use_bundled {
+          valign: center;
+          use-underline: true;
+          visible: false;
+        }
+      }
+
       Adw.ActionRow access_row {
-        use-markup: false;
-        title-selectable: true;
+        subtitle-selectable: true;
+
+        [prefix]
+        Image access_icon {
+          accessible-role: presentation;
+        }
+
+        [suffix]
+        Adw.Spinner access_busy {
+          visible: false;
+        }
+
+        [suffix]
+        Button set_up_access {
+          valign: center;
+          use-underline: true;
+          visible: false;
+
+          styles [
+            "suggested-action",
+          ]
+        }
+      }
+
+      // that no other kanata runs; the ones found have a group of their own
+      Adw.ActionRow others_row {
         visible: false;
 
         [prefix]
-        Image {
-          icon-name: "dialog-information-symbolic";
+        Image others_icon {
           accessible-role: presentation;
         }
       }
 
+      Adw.ComboRow layout_row {
+        name: "checksLayout";
+        use-underline: true;
+
+        model: StringList layout_names {};
+
+        [prefix]
+        Image layout_icon {
+          accessible-role: presentation;
+        }
+
+        [suffix]
+        Button use_this_layout {
+          name: "useThisLayout";
+          valign: center;
+          use-underline: true;
+          visible: false;
+        }
+      }
+
+      // a config of kanata's own, offered and never needed
+      Adw.ActionRow config_row {
+        subtitle-selectable: true;
+        visible: false;
+
+        [suffix]
+        Button import_found {
+          name: "importFoundConfig";
+          valign: center;
+          use-underline: true;
+          visible: false;
+        }
+      }
+    }
+
+    Adw.PreferencesGroup others_group {}
+
+    // what undoing the setup did
+    Adw.PreferencesGroup result_group {
+      visible: false;
+
       Adw.ActionRow result_row {
         use-markup: false;
         title-selectable: true;
-        visible: false;
 
         [prefix]
         Image result_icon {
@@ -29,15 +108,19 @@ template $KanataGuiSetupPage: Adw.Bin {
       }
     }
 
-    Adw.PreferencesGroup {
-      Button undo {
-        name: "undoSetup";
+    // only while the window opened here because a check failed
+    Adw.PreferencesGroup continue_group {
+      visible: false;
+
+      Button checks_continue {
+        name: "checksContinue";
         halign: center;
         use-underline: true;
+        sensitive: false;
 
         styles [
           "pill",
-          "destructive-action",
+          "suggested-action",
         ]
       }
     }

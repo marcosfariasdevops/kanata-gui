@@ -8,7 +8,6 @@ use kanata_gui_core::service::Systemd;
 use kanata_gui_session::{Event, Parts};
 
 mod board;
-mod checks;
 mod choose;
 mod geometry;
 mod hub;
@@ -89,15 +88,15 @@ impl App {
     }
 
     /// Presses what `name` names, as a click on it would: the widget of that name (`name:` in its Blueprint file, or set
-    /// in Rust) that is on screen and sensitive, in the window or a dialog, or the action `win.<name>` or `app.<name>`
-    /// when `name` holds a dot. False when there is none, or it is disabled.
+    /// in Rust) that is on screen and sensitive, in the window or a dialog, or the action `win.<name>`, `app.<name>` or a
+    /// shown widget's `<group>.<name>` when `name` holds a dot. False when there is none, or it is disabled.
     #[must_use]
     pub fn trigger(&self, name: &str) -> bool {
         if let Some((group, action)) = name.split_once('.') {
             return match group {
                 "win" => activate(&self.window, action),
                 "app" => activate(&self.application, action),
-                _ => false,
+                _ => widgets::activate_shown(name),
             };
         }
         widgets::find_shown(name).is_some_and(|widget| widgets::press(&widget))
@@ -133,6 +132,13 @@ impl App {
     #[must_use]
     pub fn type_text(&self, name: &str, text: &str) -> bool {
         widgets::find_shown(name).is_some_and(|widget| widgets::type_text(&widget, text))
+    }
+
+    /// Chooses the action named `kind` in the open key edit dialog, as picking it in the list does; false when it is not
+    /// offered or no dialog is open.
+    #[must_use]
+    pub fn choose_kind(&self, kind: &str) -> bool {
+        self.window.choose_kind(kind)
     }
 
     /// The words of the last toast the window showed, if it showed any.
@@ -176,7 +182,8 @@ fn register_resources() {
     }
 }
 
-/// The application's actions and their shortcuts: Quit, About and the diagnostic report, in the window's main menu.
+/// The application's actions and their shortcuts: About and the diagnostic report, in the window's main menu,
+/// and Quit, which has its key alone (ADR 0034).
 fn add_actions(app: &adw::Application) {
     let quit = gio::ActionEntry::builder("quit")
         .activate(|app: &adw::Application, _, _| {
@@ -198,5 +205,6 @@ fn add_actions(app: &adw::Application) {
         .build();
     app.add_action_entries([quit, about, diagnostics]);
     app.set_accels_for_action("app.quit", &["<Control>q"]);
+    app.set_accels_for_action("win.preferences", &["<Control>comma"]);
     app.set_accels_for_action("window.close", &["<Control>w"]);
 }

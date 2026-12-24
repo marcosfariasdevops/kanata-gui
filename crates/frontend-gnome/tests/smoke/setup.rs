@@ -9,7 +9,7 @@ use super::Window;
 pub fn run(window: &mut Window) {
     window.press("setup");
     window.named("the Setup page");
-    window.press("undoSetup");
+    window.press("win.undo-setup");
     window.named("the undo question");
     window.answer("undoConfirmed");
     // the unit's state is told before the end of the undo

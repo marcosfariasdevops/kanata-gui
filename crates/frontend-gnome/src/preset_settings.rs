@@ -33,8 +33,6 @@ mod imp {
         #[template_child]
         pub intro_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
-        pub emergency: TemplateChild<gtk::Label>,
-        #[template_child]
         pub unmapped: TemplateChild<adw::SwitchRow>,
         #[template_child]
         pub timings_group: TemplateChild<adw::PreferencesGroup>,
@@ -184,8 +182,6 @@ impl PresetSettingsPage {
             .set_title(&text::plain(&Message::NoPresetSettings));
         imp.intro_group
             .set_description(Some(&text::markup(&Message::PresetSettingsIntro)));
-        imp.emergency
-            .set_label(&text::plain(&Message::EmergencyExit));
         titled(&*imp.unmapped, &Message::ProcessUnmappedKeys);
         heading(
             &imp.timings_group,
@@ -440,7 +436,6 @@ impl PresetSettingsPage {
             Event::PresetSettings(view) => self.show(view.as_deref()),
             Event::Changes(changes) => {
                 let imp = self.imp();
-                imp.emergency.set_visible(changes.revert_in.is_some());
                 imp.editable
                     .set(changes.editable && changes.revert_in.is_none() && !changes.busy);
                 self.gate();

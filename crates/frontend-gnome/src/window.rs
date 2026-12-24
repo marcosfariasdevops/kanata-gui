@@ -1,7 +1,7 @@
 //! The main window (`ui/window.blp`): the pages in a sidebar beside the page shown, which collapse into one column in a
-//! narrow window; kanata's state over every page with Start (or Restart) and Stop, why the unit failed with its journal,
-//! the notice of the kanata found; the preset's changes with Apply and Discard, Keep and Revert; and what the session
-//! orders the window to do. Each page hears every event of the session's after the window ([`Window::handle`]).
+//! narrow window; the top bar with the shown page's own buttons and, on every page, kanata's state with Start (or Restart)
+//! and Stop in its menu (ADR 0034); why the unit failed with its journal, the notice of the kanata found; the preset's
+//! changes with Apply and Discard, Keep and Revert; the preferences; and what the session orders the window to do. Each page hears every event of the session's after the window ([`Window::handle`]).
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -17,21 +17,17 @@ use crate::{hub, text, widgets};
 /// A page of the window, a row of the sidebar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
-    Checks,
     Keyboard,
     Presets,
     PresetSettings,
-    Settings,
     Setup,
 }
 
 impl Section {
-    const ALL: [Self; 6] = [
-        Self::Checks,
+    const ALL: [Self; 4] = [
         Self::Keyboard,
         Self::Presets,
         Self::PresetSettings,
-        Self::Settings,
         Self::Setup,
     ];
 
@@ -39,35 +35,19 @@ impl Section {
     /// shows, and what a test presses.
     const fn name(self) -> &'static str {
         match self {
-            Self::Checks => "checks",
             Self::Keyboard => "keyboard",
             Self::Presets => "presets",
             Self::PresetSettings => "presetSettings",
-            Self::Settings => "settings",
             Self::Setup => "setup",
         }
     }
 
-    /// Its row's words.
-    const fn go(self) -> Message {
-        match self {
-            Self::Checks => Message::GoChecks,
-            Self::Keyboard => Message::GoKeyboard,
-            Self::Presets => Message::GoPresets,
-            Self::PresetSettings => Message::GoPresetSettings,
-            Self::Settings => Message::GoSettings,
-            Self::Setup => Message::GoSetup,
-        }
-    }
-
-    /// Its page's title.
+    /// Its page's title, and its row's words.
     const fn title(self) -> Message {
         match self {
-            Self::Checks => Message::PageChecks,
             Self::Keyboard => Message::PageKeyboard,
             Self::Presets => Message::PagePresets,
             Self::PresetSettings => Message::PagePresetSettings,
-            Self::Settings => Message::PageSettings,
             Self::Setup => Message::PageSetup,
         }
     }
@@ -75,11 +55,9 @@ impl Section {
     /// Its row's icon, from the icon theme: a key of this frontend's (ADR 0011), not words.
     const fn icon(self) -> &'static str {
         match self {
-            Self::Checks => "checkbox-checked-symbolic",
             Self::Keyboard => "input-keyboard-symbolic",
             Self::Presets => "view-list-symbolic",
             Self::PresetSettings => "document-properties-symbolic",
-            Self::Settings => "preferences-system-symbolic",
             Self::Setup => "system-run-symbolic",
         }
     }
@@ -90,13 +68,22 @@ impl Section {
     }
 }
 
+/// The names of the window's actions that its code offers or shows off: nothing shows them.
+const LINK: &str = "kanata-link";
+const START: &str = "start-kanata";
+const STOP: &str = "stop-kanata";
+const UNDO_SETUP: &str = "undo-setup";
+
+/// An action of the window: its name and what it does.
+type Entry<T> = (&'static str, fn(&T));
+
 mod imp {
     use std::cell::{Cell, RefCell};
 
     use adw::subclass::prelude::*;
-    use gtk::glib;
+    use gtk::{gio, glib};
 
-    #[derive(Default, gtk::CompositeTemplate)]
+    #[derive(gtk::CompositeTemplate, Default)]
     #[template(resource = "/dev/marcosfarias/KanataGui/Gnome/window.ui")]
     pub struct Window {
         #[template_child]
@@ -112,21 +99,19 @@ mod imp {
         #[template_child]
         pub content_page: TemplateChild<adw::NavigationPage>,
         #[template_child]
-        pub unit_icon: TemplateChild<gtk::Image>,
+        pub add_preset: TemplateChild<gtk::MenuButton>,
+        #[template_child]
+        pub check_again: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub state_button: TemplateChild<gtk::MenuButton>,
+        #[template_child]
+        pub state_icon: TemplateChild<gtk::Image>,
         #[template_child]
         pub busy: TemplateChild<adw::Spinner>,
         #[template_child]
-        pub kanata_label: TemplateChild<gtk::Label>,
+        pub state_label: TemplateChild<gtk::Label>,
         #[template_child]
-        pub unit_label: TemplateChild<gtk::Label>,
-        #[template_child]
-        pub start: TemplateChild<gtk::Button>,
-        #[template_child]
-        pub start_content: TemplateChild<adw::ButtonContent>,
-        #[template_child]
-        pub stop: TemplateChild<gtk::Button>,
-        #[template_child]
-        pub stop_content: TemplateChild<adw::ButtonContent>,
+        pub setup_menu: TemplateChild<gtk::MenuButton>,
         #[template_child]
         pub failure: TemplateChild<adw::Banner>,
         #[template_child]
@@ -134,13 +119,13 @@ mod imp {
         #[template_child]
         pub stack: TemplateChild<gtk::Stack>,
         #[template_child]
-        pub checks: TemplateChild<crate::checks::ChecksPage>,
-        #[template_child]
         pub keyboard: TemplateChild<crate::keyboard::KeyboardPage>,
         #[template_child]
         pub presets: TemplateChild<crate::presets::PresetsPage>,
         #[template_child]
         pub preset_settings: TemplateChild<crate::preset_settings::PresetSettingsPage>,
+        #[template_child]
+        pub preferences_dialog: TemplateChild<adw::Dialog>,
         #[template_child]
         pub settings: TemplateChild<crate::settings::SettingsPage>,
         #[template_child]
@@ -149,6 +134,8 @@ mod imp {
         pub changes_bar: TemplateChild<gtk::ActionBar>,
         #[template_child]
         pub changes_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub emergency: TemplateChild<gtk::Label>,
         #[template_child]
         pub apply: TemplateChild<gtk::Button>,
         #[template_child]
@@ -167,6 +154,9 @@ mod imp {
         pub checks_known: Cell<bool>,
         /// Whether the first show maximizes the window, as the session restored it.
         pub start_maximized: Cell<bool>,
+        /// The state's menu, and what it says now: its items change in place, so an open menu stays open.
+        pub state_menu: gio::Menu,
+        pub state_items: RefCell<Vec<(String, &'static str)>>,
         /// The words of the last toast, for a test.
         pub told: RefCell<Option<String>>,
     }
@@ -178,7 +168,6 @@ mod imp {
         type ParentType = adw::ApplicationWindow;
 
         fn class_init(klass: &mut Self::Class) {
-            <crate::checks::ChecksPage as gtk::prelude::StaticType>::static_type();
             <crate::keyboard::KeyboardPage as gtk::prelude::StaticType>::static_type();
             <crate::presets::PresetsPage as gtk::prelude::StaticType>::static_type();
             <crate::preset_settings::PresetSettingsPage as gtk::prelude::StaticType>::static_type();
@@ -239,7 +228,7 @@ impl Window {
             let icon = gtk::Image::from_icon_name(section.icon());
             icon.set_accessible_role(gtk::AccessibleRole::Presentation);
             row.append(&icon);
-            row.append(&gtk::Label::new(Some(&text::plain(&section.go()))));
+            row.append(&gtk::Label::new(Some(&text::plain(&section.title()))));
             let entry = gtk::ListBoxRow::builder()
                 .name(section.name())
                 .child(&row)
@@ -259,24 +248,15 @@ impl Window {
             }
         ));
 
-        let menu = gio::Menu::new();
-        menu.append(
-            Some(&text::show(&Message::CopyDiagnostics)),
-            Some("app.diagnostics"),
-        );
-        menu.append(Some(&text::show(&Message::GoAbout)), Some("app.about"));
-        menu.append(Some(&text::show(&Message::Quit)), Some("app.quit"));
-        imp.menu_button.set_menu_model(Some(&menu));
-        widgets::name(&*imp.menu_button, &text::plain(&Message::MainMenu));
-
-        imp.kanata_label
-            .set_label(&text::plain(&Message::LabelKanata));
+        self.set_up_menus();
+        widgets::name(&*imp.check_again, &text::plain(&Message::CheckAgain));
         widgets::label(&*imp.busy, &text::plain(&Message::LabelWorking));
-        imp.stop_content.set_label(&text::show(&Message::Stop));
-        imp.start
-            .connect_clicked(|_| hub::with(Session::start_kanata));
-        imp.stop
-            .connect_clicked(|_| hub::with(Session::stop_kanata));
+        imp.check_again
+            .connect_clicked(|_| hub::with(Session::check_again));
+        imp.preferences_dialog
+            .set_title(&text::plain(&Message::PagePreferences));
+        imp.emergency
+            .set_label(&text::plain(&Message::EmergencyExit));
         imp.failure
             .set_button_label(Some(&text::show(&Message::ShowJournal)));
         imp.failure.set_use_markup(false);
@@ -296,14 +276,95 @@ impl Window {
             .connect_clicked(|_| hub::with(Session::revert_changes));
         self.show_changes(&Changes::default());
 
-        let journal = gio::ActionEntry::builder("show-journal")
-            .activate(|window: &Self, _, _| {
-                window.imp().journal_dialog.present(Some(window));
-            })
-            .build();
-        self.add_action_entries([journal]);
         self.show_kanata(&KanataState::default());
-        self.show_section(Section::Checks);
+        self.show_section(Section::Setup);
+    }
+
+    /// The menus of the top bars, whose items are the window's and the application's actions.
+    fn set_up_menus(&self) {
+        let imp = self.imp();
+        let menu = |items: &[(&Message, &str)]| {
+            let menu = gio::Menu::new();
+            for (words, action) in items {
+                menu.append(Some(&text::show(words)), Some(action));
+            }
+            menu
+        };
+        let main = gio::Menu::new();
+        main.append_section(
+            None,
+            &menu(&[(&Message::CopyDiagnostics, "app.diagnostics")]),
+        );
+        main.append_section(
+            None,
+            &menu(&[
+                (&Message::GoPreferences, "win.preferences"),
+                (&Message::GoAbout, "app.about"),
+            ]),
+        );
+        imp.menu_button.set_menu_model(Some(&main));
+        widgets::name(&*imp.menu_button, &text::plain(&Message::MainMenu));
+
+        let add = gio::Menu::new();
+        add.append_section(
+            None,
+            &menu(&[
+                (&Message::NewPreset, "win.new-preset"),
+                (&Message::NewFromTemplate, "win.new-from-template"),
+                (&Message::NewTextPreset, "win.new-text-preset"),
+            ]),
+        );
+        add.append_section(
+            None,
+            &menu(&[(&Message::ImportPreset, "win.import-preset")]),
+        );
+        imp.add_preset.set_menu_model(Some(&add));
+        widgets::name(&*imp.add_preset, &text::plain(&Message::AddPreset));
+
+        imp.setup_menu
+            .set_menu_model(Some(&menu(&[(&Message::UndoButton, "win.undo-setup")])));
+        widgets::name(&*imp.setup_menu, &text::plain(&Message::MoreActions));
+        imp.state_button.set_menu_model(Some(&imp.state_menu));
+
+        let actions: [Entry<Self>; 9] = [
+            ("show-journal", |window| {
+                window.imp().journal_dialog.present(Some(window));
+            }),
+            ("preferences", |window| {
+                window.imp().preferences_dialog.present(Some(window));
+            }),
+            (START, |_| hub::with(Session::start_kanata)),
+            (STOP, |_| hub::with(Session::stop_kanata)),
+            ("new-preset", |_| hub::with(Session::create_preset)),
+            ("new-from-template", |window| {
+                window.imp().presets.choose_template();
+            }),
+            ("new-text-preset", |_| {
+                hub::with(Session::create_text_preset);
+            }),
+            ("import-preset", |window| window.imp().presets.import()),
+            (UNDO_SETUP, |window| window.imp().setup.ask_undo()),
+        ];
+        for (name, run) in actions {
+            let action = gio::SimpleAction::new(name, None);
+            action.connect_activate(glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_, _| run(&window)
+            ));
+            self.add_action(&action);
+        }
+        // the menu's line that says the link to kanata: to read, not to choose
+        let link = gio::SimpleAction::new(LINK, None);
+        link.set_enabled(false);
+        self.add_action(&link);
+    }
+
+    /// Offers the window's action `name`, or shows it off.
+    fn offer(&self, name: &str, offered: bool) {
+        if let Some(action) = self.lookup_action(name).and_downcast::<gio::SimpleAction>() {
+            action.set_enabled(offered);
+        }
     }
 
     /// One event of the session's, on the main thread: the window's part, then every page's.
@@ -325,11 +386,14 @@ impl Window {
                     self.toast(&text::plain(&message));
                 }
             }
-            Event::Checks(checks) => self.gate(checks),
+            Event::Checks(checks) => {
+                self.imp().check_again.set_sensitive(!checks.busy);
+                self.gate(checks);
+            }
+            Event::Access(access) => self.offer(UNDO_SETUP, !access.busy),
             _ => {}
         }
         let imp = self.imp();
-        imp.checks.hear(event);
         imp.keyboard.hear(event);
         imp.presets.hear(event);
         imp.preset_settings.hear(event);
@@ -337,25 +401,40 @@ impl Window {
         imp.setup.hear(event);
     }
 
-    /// kanata's state: the unit's words and icon, a spinner while a start or stop runs, what is offered, and why the unit
-    /// failed.
+    /// kanata's state: the button's words and icon, a spinner while a start or stop runs, what its menu says and offers,
+    /// and why the unit failed.
     fn show_kanata(&self, state: &KanataState) {
         let imp = self.imp();
         let words = state.words();
-        imp.unit_label.set_label(&text::plain(&words.unit));
-        imp.unit_icon.set_icon_name(Some(unit_icon(&state.unit)));
-        imp.unit_icon.set_visible(!state.busy);
+        let unit = text::plain(&words.unit);
+        let link = text::plain(&words.link);
+        imp.state_label.set_label(&unit);
+        imp.state_button.set_tooltip_text(Some(&link));
+        for named in [
+            Some(imp.state_button.get().upcast::<gtk::Widget>()),
+            imp.state_button.first_child(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            widgets::label(&named, &unit);
+        }
+        imp.state_icon.set_icon_name(Some(unit_icon(&state.unit)));
+        imp.state_icon.set_visible(!state.busy);
         imp.busy.set_visible(state.busy);
         let offer = state.offer();
-        let (start, icon) = if offer.restarts {
-            (Message::Restart, "view-refresh-symbolic")
+        let start = if offer.restarts {
+            Message::Restart
         } else {
-            (Message::Start, "media-playback-start-symbolic")
+            Message::Start
         };
-        imp.start_content.set_label(&text::show(&start));
-        imp.start_content.set_icon_name(icon);
-        imp.start.set_sensitive(offer.start);
-        imp.stop.set_sensitive(offer.stop);
+        self.show_state_menu(vec![
+            (link.replace('_', "__"), LINK),
+            (text::show(&start), START),
+            (text::show(&Message::Stop), STOP),
+        ]);
+        self.offer(START, offer.start);
+        self.offer(STOP, offer.stop);
         imp.failure
             .set_title(&words.failure.as_ref().map_or_else(String::new, text::plain));
         imp.failure.set_revealed(words.failure.is_some());
@@ -372,6 +451,23 @@ impl Window {
         imp.journal_view
             .buffer()
             .set_text(&words.journal.join("\n"));
+    }
+
+    /// The state's menu, changed only when it says something else.
+    fn show_state_menu(&self, items: Vec<(String, &'static str)>) {
+        let imp = self.imp();
+        if *imp.state_items.borrow() == items {
+            return;
+        }
+        imp.state_menu.remove_all();
+        let (link, offered) = (gio::Menu::new(), gio::Menu::new());
+        for (words, action) in &items {
+            let section = if *action == LINK { &link } else { &offered };
+            section.append(Some(words), Some(&format!("win.{action}")));
+        }
+        imp.state_menu.append_section(None, &link);
+        imp.state_menu.append_section(None, &offered);
+        imp.state_items.replace(items);
     }
 
     /// What the search for the kanata program found: the notice and its reason, or nothing.
@@ -396,6 +492,7 @@ impl Window {
             .set_label(&message.as_ref().map_or_else(String::new, text::plain));
         imp.changes_bar.set_revealed(message.is_some());
         let on_trial = changes.revert_in.is_some();
+        imp.emergency.set_visible(on_trial);
         imp.apply.set_visible(!on_trial);
         imp.discard.set_visible(!on_trial);
         imp.keep.set_visible(on_trial);
@@ -424,7 +521,7 @@ impl Window {
             self.show_section(if passed {
                 Section::Keyboard
             } else {
-                Section::Checks
+                Section::Setup
             });
         }
     }
@@ -446,6 +543,9 @@ impl Window {
         imp.sections.select_row(row.as_ref());
         imp.stack.set_visible_child_name(section.name());
         imp.content_page.set_title(&text::plain(&section.title()));
+        imp.add_preset.set_visible(section == Section::Presets);
+        imp.check_again.set_visible(section == Section::Setup);
+        imp.setup_menu.set_visible(section == Section::Setup);
         imp.split.set_show_content(true);
     }
 
@@ -455,7 +555,7 @@ impl Window {
         Section::ALL
             .get(self.imp().section.get())
             .copied()
-            .unwrap_or(Section::Checks)
+            .unwrap_or(Section::Setup)
     }
 
     /// Says `words` in passing.
@@ -483,6 +583,12 @@ impl Window {
     #[must_use]
     pub fn told(&self) -> Option<String> {
         self.imp().told.borrow().clone()
+    }
+
+    /// Chooses the action named `kind` in the open key edit dialog; false without one.
+    #[must_use]
+    pub fn choose_kind(&self, kind: &str) -> bool {
+        self.imp().keyboard.choose_kind(kind)
     }
 
     /// Tells the session the window's size and whether it is maximized, before it closes or quits; the size is the one
@@ -560,9 +666,9 @@ impl Window {
 /// say the same.
 const fn unit_icon(unit: &Unit) -> &'static str {
     match unit {
-        Unit::Running => "emblem-ok-symbolic",
+        Unit::Running => "media-playback-start-symbolic",
         Unit::Starting | Unit::Stopping => "emblem-synchronizing-symbolic",
-        Unit::Stopped | Unit::NotInstalled => "media-playback-pause-symbolic",
+        Unit::Stopped | Unit::NotInstalled => "media-playback-stop-symbolic",
         Unit::Unknown => "dialog-question-symbolic",
         Unit::Unreachable(_) | Unit::Broken { .. } | Unit::Failed { .. } => "dialog-error-symbolic",
     }

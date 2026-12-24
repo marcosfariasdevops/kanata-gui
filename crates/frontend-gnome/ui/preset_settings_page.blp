@@ -18,19 +18,6 @@ template $KanataGuiPresetSettingsPage: Adw.Bin {
       name: "settings";
 
       child: Adw.PreferencesPage {
-        // kanata's way out, while a change on trial may have left the keyboard unusable
-        Adw.PreferencesGroup {
-          Label emergency {
-            wrap: true;
-            xalign: 0;
-            visible: false;
-
-            styles [
-              "warning",
-            ]
-          }
-        }
-
         Adw.PreferencesGroup intro_group {
           Adw.SwitchRow unmapped {
             use-markup: false;

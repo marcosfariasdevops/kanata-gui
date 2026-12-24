@@ -70,7 +70,7 @@ fn unapplied(window: &mut Window) {
 
 /// A layer added by its name, renamed, and deleted (no key points at it, so nothing is asked).
 fn layers(window: &mut Window) {
-    for (button, name) in [("addLayer", "nav"), ("renameLayer", "nav2")] {
+    for (button, name) in [("addLayer", "nav"), ("layer.rename", "nav2")] {
         window.press(button);
         assert!(
             window.app.shown("layerNameDialog"),
@@ -88,7 +88,7 @@ fn layers(window: &mut Window) {
         });
     }
     window.named("the layers");
-    window.press("deleteLayer");
+    window.press("layer.delete");
     window.until("the layer deleted", |e| {
         matches!(e, Event::Keyboard(v) if v.layers.len() == 1).then_some(())
     });
@@ -118,7 +118,7 @@ fn wait_closed(window: &Window) {
 /// Opens the dialog, chooses the action `kind` (the dialog's name of it) and sets it.
 fn edit_key(window: &mut Window, kind: &str) {
     open_panel(window);
-    window.press(&format!("keyKind{kind}"));
+    window.choose_kind(kind);
     window.press("keyEditApply");
     wait_closed(window);
 }
@@ -126,7 +126,7 @@ fn edit_key(window: &mut Window, kind: &str) {
 /// A tap-hold (#33), whose fields are all named: with no tap key picked there is nothing to apply.
 fn look_at_tap_hold(window: &mut Window) {
     open_panel(window);
-    window.press("keyKindTapHold");
+    window.choose_kind("TapHold");
     window.named("the tap-hold fields");
     assert!(
         !window.app.trigger("keyEditApply"),
@@ -139,7 +139,7 @@ fn look_at_tap_hold(window: &mut Window) {
 /// there are steps to move, change and remove.
 fn look_at_macro(window: &mut Window) {
     open_panel(window);
-    window.press("keyKindMacro");
+    window.choose_kind("Macro");
     window.named("the macro fields");
     assert!(
         !window.app.trigger("keyEditApply"),
@@ -162,7 +162,7 @@ fn look_at_macro(window: &mut Window) {
 /// A one-shot (#34), whose fields are all named.
 fn look_at_one_shot(window: &mut Window) {
     open_panel(window);
-    window.press("keyKindOneShot");
+    window.choose_kind("OneShot");
     window.named("the one-shot fields");
     leave(window);
 }
@@ -171,7 +171,7 @@ fn look_at_one_shot(window: &mut Window) {
 /// delay to add.
 fn look_at_tap_dance_and_caps_word(window: &mut Window) {
     open_panel(window);
-    window.press("keyKindTapDance");
+    window.choose_kind("TapDance");
     window.named("the tap-dance fields");
     assert!(
         !window.app.trigger("keyEditApply"),
@@ -181,7 +181,7 @@ fn look_at_tap_dance_and_caps_word(window: &mut Window) {
         !window.app.shown("macroAddDelay"),
         "a tap-dance offers a delay step"
     );
-    window.press("keyKindCapsWord");
+    window.choose_kind("CapsWord");
     window.named("the caps-word fields");
     leave(window);
 }
@@ -191,7 +191,7 @@ fn look_at_tap_dance_and_caps_word(window: &mut Window) {
 fn look_at_unicode_and_mouse(window: &mut Window) {
     open_panel(window);
     for kind in ["Unicode", "MouseButton", "MouseWheel", "MouseMove"] {
-        window.press(&format!("keyKind{kind}"));
+        window.choose_kind(kind);
         window.named(&format!("the {kind} fields"));
     }
     leave(window);

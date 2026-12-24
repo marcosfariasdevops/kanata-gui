@@ -84,6 +84,13 @@ pub fn find_shown(name: &str) -> Option<gtk::Widget> {
         .find(|widget| widget.widget_name().as_str() == name)
 }
 
+/// Activates the action `name` (`<group>.<name>`) of a widget on screen, as its menu would; false when none has it.
+pub fn activate_shown(name: &str) -> bool {
+    on_screen()
+        .iter()
+        .any(|widget| widget.activate_action(name, None).is_ok())
+}
+
 /// Presses `widget` as a click or the keyboard would: a button is clicked, anything else activated (a row, a switch, a
 /// check button). False when it is not sensitive or cannot be activated.
 pub fn press(widget: &gtk::Widget) -> bool {

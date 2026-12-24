@@ -13,7 +13,7 @@ use kanata_gui_session::{
 };
 
 use crate::geometry::GeometryImportDialog;
-use crate::{checks, choose, hub, text};
+use crate::{choose, hub, setup, text};
 
 mod imp {
     use std::cell::{Cell, RefCell};
@@ -178,7 +178,7 @@ impl SettingsPage {
             if let Some(page) = page.upgrade()
                 && !page.imp().quiet.get()
             {
-                checks::pick(row.selected(), &page.imp().custom_ids.borrow());
+                setup::pick(row.selected(), &page.imp().custom_ids.borrow());
             }
         });
         imp.import_keyboard.connect_clicked(|button| {
@@ -319,17 +319,17 @@ impl SettingsPage {
         });
     }
 
-    /// The physical layout and the kanata check, as the checks page has them.
+    /// The physical layout and the kanata check, as the Setup page has them.
     fn show_checks(&self, checks: &Checks) {
         let imp = self.imp();
         quietly(&imp.quiet, || {
-            checks::set_custom_names(&imp.layout_names, checks);
+            setup::set_custom_names(&imp.layout_names, checks);
             imp.layout_picker
-                .set_selected(u32::try_from(checks::layout_index(checks)).unwrap_or(0));
+                .set_selected(u32::try_from(setup::layout_index(checks)).unwrap_or(0));
         });
         imp.custom_ids
             .replace(checks.custom_layouts.iter().map(|c| c.id.clone()).collect());
-        checks::state(&imp.kanata_icon, checks.kanata.passed());
+        setup::state(&imp.kanata_icon, checks.kanata.passed());
         imp.kanata_check
             .set_subtitle(&text::plain(&checks.kanata_message()));
     }

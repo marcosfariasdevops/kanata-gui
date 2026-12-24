@@ -4,6 +4,17 @@
   min-height: 0;
   padding: 0 2px;
   border-radius: 6px;
+  font-size: 0.85em;
+  font-weight: normal;
+}
+
+/* a label with many letters for its key's width, and one with many more (src/board.rs) */
+.keycap.crowded .keycap-label {
+  font-size: 0.75em;
+}
+
+.keycap.packed .keycap-label {
+  font-size: 0.6em;
 }
 
 /* the other part of an L-shaped key, a box drawn as its button is */

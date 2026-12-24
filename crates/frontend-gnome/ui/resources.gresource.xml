@@ -2,7 +2,6 @@
 <gresources>
   <gresource prefix="/dev/marcosfarias/KanataGui/Gnome">
     <file preprocess="xml-stripblanks">window.ui</file>
-    <file preprocess="xml-stripblanks">checks_page.ui</file>
     <file preprocess="xml-stripblanks">keyboard_page.ui</file>
     <file preprocess="xml-stripblanks">key_edit_dialog.ui</file>
     <file preprocess="xml-stripblanks">presets_page.ui</file>
