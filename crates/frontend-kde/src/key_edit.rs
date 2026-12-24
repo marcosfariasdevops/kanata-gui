@@ -55,7 +55,7 @@ mod ffi {
         #[qobject]
         #[qml_element]
         #[qproperty(bool, opened)]
-        #[qproperty(QString, key_label)]
+        #[qproperty(QString, title)]
         #[qproperty(QString, kanata_name)]
         #[qproperty(QString, layer_name)]
         #[qproperty(QStringList, kind_names)]
@@ -277,7 +277,7 @@ mod ffi {
 )]
 pub struct KeyEditorRust {
     opened: bool,
-    key_label: QString,
+    title: QString,
     kanata_name: QString,
     layer_name: QString,
     kind_names: QStringList,
@@ -371,7 +371,7 @@ impl Default for KeyEditorRust {
     fn default() -> Self {
         Self {
             opened: false,
-            key_label: QString::default(),
+            title: QString::default(),
             kanata_name: QString::default(),
             layer_name: QString::default(),
             kind_names: QStringList::default(),
@@ -751,7 +751,9 @@ impl ffi::KeyEditor {
             .enumerate()
             .filter(|(_, m)| panel.choice.mods.contains(m))
             .fold(0, |bits, (at, _)| bits | (1 << at));
-        self.as_mut().set_key_label(words(&panel.label));
+        self.as_mut().set_title(words(&Message::KeyEditTitleOf {
+            key: qt(&panel.label),
+        }));
         self.as_mut()
             .set_kanata_name(QString::from(panel.kanata_name.as_str()));
         self.as_mut()

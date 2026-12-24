@@ -52,6 +52,7 @@ mod ffi {
         #[qproperty(QString, page_presets, cxx_name = "pagePresets", READ, CONSTANT)]
         #[qproperty(QString, go_presets, cxx_name = "goPresets", READ, CONSTANT)]
         #[qproperty(QString, presets_intro, cxx_name = "presetsIntro", READ, CONSTANT)]
+        #[qproperty(QString, add_preset, cxx_name = "addPreset", READ, CONSTANT)]
         #[qproperty(QString, new_preset, cxx_name = "newPreset", READ, CONSTANT)]
         #[qproperty(
             QString,
@@ -74,6 +75,10 @@ mod ffi {
         #[qproperty(QString, delete_preset, cxx_name = "deletePreset", READ, CONSTANT)]
         #[qproperty(QString, preset_active, cxx_name = "presetActive", READ, CONSTANT)]
         #[qproperty(QString, preset_selected, cxx_name = "presetSelected", READ, CONSTANT)]
+        #[qproperty(QString, preset_kind_app, cxx_name = "presetKindApp", READ, CONSTANT)]
+        #[qproperty(QString, preset_kind_text, cxx_name = "presetKindText", READ, CONSTANT)]
+        #[qproperty(QString, preset_shown, cxx_name = "presetShown", READ, CONSTANT)]
+        #[qproperty(QString, more_actions, cxx_name = "moreActions", READ, CONSTANT)]
         #[qproperty(QString, rename_title, cxx_name = "renameTitle", READ, CONSTANT)]
         #[qproperty(
             QString,
@@ -342,6 +347,11 @@ mod ffi {
             READ,
             CONSTANT
         )]
+        #[qproperty(QString, check_kanata, cxx_name = "checkKanata", READ, CONSTANT)]
+        #[qproperty(QString, check_access, cxx_name = "checkAccess", READ, CONSTANT)]
+        #[qproperty(QString, check_others, cxx_name = "checkOthers", READ, CONSTANT)]
+        #[qproperty(QString, check_layout, cxx_name = "checkLayout", READ, CONSTANT)]
+        #[qproperty(QString, check_config, cxx_name = "checkConfig", READ, CONSTANT)]
         #[qproperty(QString, import_config, cxx_name = "importConfig", READ, CONSTANT)]
         #[qproperty(
             QString,
@@ -489,6 +499,7 @@ pub struct WordsRust {
     page_presets: QString,
     go_presets: QString,
     presets_intro: QString,
+    add_preset: QString,
     new_preset: QString,
     new_from_template: QString,
     templates_title: QString,
@@ -499,6 +510,10 @@ pub struct WordsRust {
     delete_preset: QString,
     preset_active: QString,
     preset_selected: QString,
+    preset_kind_app: QString,
+    preset_kind_text: QString,
+    preset_shown: QString,
+    more_actions: QString,
     rename_title: QString,
     label_preset_name: QString,
     rename_button: QString,
@@ -599,6 +614,11 @@ pub struct WordsRust {
     label_others: QString,
     label_physical_layout: QString,
     label_kanata_config: QString,
+    check_kanata: QString,
+    check_access: QString,
+    check_others: QString,
+    check_layout: QString,
+    check_config: QString,
     import_config: QString,
     use_bundled_kanata: QString,
     set_up_access: QString,
@@ -655,6 +675,7 @@ impl Default for WordsRust {
             page_presets: say(&Message::PagePresets),
             go_presets: say(&Message::GoPresets),
             presets_intro: say(&Message::PresetsIntro),
+            add_preset: say(&Message::AddPreset),
             new_preset: say(&Message::NewPreset),
             new_from_template: say(&Message::NewFromTemplate),
             templates_title: say(&Message::TemplatesTitle),
@@ -665,6 +686,10 @@ impl Default for WordsRust {
             delete_preset: say(&Message::DeletePreset),
             preset_active: say(&Message::PresetActive),
             preset_selected: say(&Message::PresetSelected),
+            preset_kind_app: say(&Message::PresetKindApp),
+            preset_kind_text: say(&Message::PresetKindText),
+            preset_shown: say(&Message::PresetShown),
+            more_actions: say(&Message::MoreActions),
             rename_title: say(&Message::RenameTitle),
             label_preset_name: say(&Message::LabelPresetName),
             rename_button: say(&Message::RenameButton),
@@ -765,6 +790,11 @@ impl Default for WordsRust {
             label_others: say(&Message::LabelOthers),
             label_physical_layout: say(&Message::LabelPhysicalLayout),
             label_kanata_config: say(&Message::LabelKanataConfig),
+            check_kanata: say(&Message::CheckKanata),
+            check_access: say(&Message::CheckAccess),
+            check_others: say(&Message::CheckOthers),
+            check_layout: say(&Message::CheckLayout),
+            check_config: say(&Message::CheckConfig),
             import_config: say(&Message::ImportConfig),
             use_bundled_kanata: say(&Message::UseBundledKanata),
             set_up_access: say(&Message::SetUpAccess),
