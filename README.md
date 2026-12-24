@@ -25,7 +25,7 @@ Pre-release: there is no 1.0 yet and the interface still changes. What is planne
 
 ## Install
 
-Packages for Fedora 45, Debian 13, Ubuntu 26.04 and Arch, for x86_64 and aarch64, come with each [release](https://github.com/marcosfariasdevops/kanata-gui/releases). A frontend package (`kanata-gui-kde`) needs the shared one (`kanata-gui-common`), which holds a kanata built from the pinned upstream source, so no other kanata is needed ([ADR 0015](docs/adr/0015-packaging.md)).
+Packages for Fedora 45, Debian 13, Ubuntu 26.04 and Arch, for x86_64, and for aarch64 except Arch, come with each [release](https://github.com/marcosfariasdevops/kanata-gui/releases). A frontend package (`kanata-gui-kde` for KDE Plasma, `kanata-gui-gnome` for GNOME) needs the shared one (`kanata-gui-common`), which holds a kanata built from the pinned upstream source, so no other kanata is needed ([ADR 0015](docs/adr/0015-packaging.md)).
 
 Each release has `SHA256SUMS`, signed with [minisign](https://jedisct1.github.io/minisign/). Check the signature with the key in the repository (`packaging/release/minisign.pub`), then the files:
 
@@ -68,6 +68,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT
 
 ## Licence
 
-GPL-3.0-or-later: see [LICENSE](LICENSE). The bundled kanata is LGPL-3.0-only ([ADR 0015](docs/adr/0015-packaging.md)).
+GPL-3.0-or-later: see [LICENSE](LICENSE). The bundled kanata is LGPL-3.0-only ([ADR 0015](docs/adr/0015-packaging.md)), and so is its parser, which the frontends link to convert a text preset to an app preset: a frontend's binary is GPL-3.0-or-later AND LGPL-3.0-only ([ADR 0030](docs/adr/0030-convert-text-presets-with-kanata-parser.md)).
 
 Kanata GUI exists because of [kanata](https://github.com/jtroo/kanata), by jtroo and its contributors.

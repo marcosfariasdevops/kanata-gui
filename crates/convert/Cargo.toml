@@ -1,0 +1,19 @@
+[package]
+name = "kanata-gui-convert"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+kanata-gui-core = { path = "../core" }
+# why: upstream's own parser, from the submodule (ADR 0030): the only crate of the workspace that links it, with no features
+# (`cmd` and `zippychord` off), so a text that uses them is refused here as kanata's bundled build refuses it. It is LGPL-3.0-only.
+kanata-parser = { path = "../../third_party/kanata/parser" }
+# why: the compiled layout's actions are keyberon's types, which the parser does not re-export; the same crate and version the parser builds on
+kanata-keyberon = { path = "../../third_party/kanata/keyberon" }
+# why: the parser reports an error as a miette report, whose help text is kanata's message; the version the parser builds on
+miette = "5"
+
+[lints]
+workspace = true

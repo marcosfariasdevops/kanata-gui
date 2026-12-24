@@ -10,9 +10,12 @@ import org.kde.kirigami.dialogs as KirigamiDialogs
 import dev.marcosfarias.kanatagui
 
 // The presets: a row each, with the active one (kanata runs it) and the shown one (the Keyboard page shows it) marked apart.
-// A click on a row shows that preset; the row's buttons apply it (kanata runs it, on trial), copy, rename and delete it. What each row offers is the session's.
+// A click on a row shows that preset; its button applies it (kanata runs it, on trial), and its menu holds the rest. What each
+// row offers is the session's.
 Kirigami.ScrollablePage {
     id: page
+
+    required property KanataStatus kanata
 
     // the session's list and the answers to the page's commands
     readonly property PresetsModel presets: PresetsModel {
@@ -80,6 +83,11 @@ Kirigami.ScrollablePage {
             dangerDialog.subtitle = text;
             dangerDialog.open();
         }
+        // the text preset cannot become an app preset: the dialog lists what blocks it
+        onConvertRefused: text => {
+            convertReasons.text = text;
+            convertRefusedDialog.open();
+        }
         onTextSaved: text => page.tell(text)
         onTextWarned: text => page.tell(text)
     }
@@ -91,36 +99,45 @@ Kirigami.ScrollablePage {
     title: Words.pagePresets
 
     actions: [
+        // what a new preset starts from
         Kirigami.Action {
-            objectName: "newPreset"
-            text: Words.newPreset
+            text: Words.addPreset
             icon.name: "list-add"
-            onTriggered: page.presets.create()
-        },
-        Kirigami.Action {
-            objectName: "newFromTemplate"
-            text: Words.newFromTemplate
-            icon.name: "document-new"
-            onTriggered: templateDialog.open()
-        },
-        Kirigami.Action {
-            objectName: "newTextPreset"
-            text: Words.newTextPreset
-            icon.name: "document-new"
-            onTriggered: page.presets.createText()
+
+            Kirigami.Action {
+                objectName: "newPreset"
+                text: Words.newPreset
+                icon.name: "document-new"
+                onTriggered: page.presets.create()
+            }
+
+            Kirigami.Action {
+                objectName: "newFromTemplate"
+                text: Words.newFromTemplate
+                icon.name: "document-new-from-template"
+                onTriggered: templateDialog.open()
+            }
+
+            Kirigami.Action {
+                objectName: "newTextPreset"
+                text: Words.newTextPreset
+                icon.name: "document-edit"
+                onTriggered: page.presets.createText()
+            }
         },
         Kirigami.Action {
             objectName: "importPreset"
             text: Words.importPreset
             icon.name: "document-import"
             onTriggered: importDialog.open()
+        },
+        KanataAction {
+            kanata: page.kanata
         }
     ]
 
-    header: Controls.Label {
-        padding: Kirigami.Units.largeSpacing
-        text: Words.presetsIntro
-        wrapMode: Text.Wrap
+    header: KanataBanners {
+        kanata: page.kanata
     }
 
     ListView {
@@ -133,6 +150,7 @@ Kirigami.ScrollablePage {
             anchors.centerIn: parent
             width: parent.width - Kirigami.Units.gridUnit * 4
             visible: list.count === 0
+            icon.name: "document-multiple"
             text: Words.presetsEmpty
         }
 
@@ -143,6 +161,8 @@ Kirigami.ScrollablePage {
             required property string name
             required property bool active
             required property bool selected
+            required property string details
+            required property string description
             required property string note
             required property bool canSelect
             required property bool canDuplicate
@@ -160,7 +180,7 @@ Kirigami.ScrollablePage {
             hoverEnabled: row.canSelect
             text: row.name
             Accessible.name: row.name
-            Accessible.description: row.note
+            Accessible.description: row.description
             onClicked: {
                 if (row.canSelect && !row.selected) {
                     page.presets.select(row.name);
@@ -168,7 +188,15 @@ Kirigami.ScrollablePage {
             }
 
             contentItem: RowLayout {
-                spacing: Kirigami.Units.smallSpacing
+                spacing: Kirigami.Units.largeSpacing
+
+                Kirigami.Icon {
+                    implicitWidth: Kirigami.Units.iconSizes.smallMedium
+                    implicitHeight: Kirigami.Units.iconSizes.smallMedium
+                    source: row.note !== "" ? "dialog-warning" : row.canEditText ? "text-plain" : "input-keyboard"
+                    // the line under the name says the same
+                    Accessible.ignored: true
+                }
 
                 ColumnLayout {
                     Layout.fillWidth: true
@@ -178,37 +206,36 @@ Kirigami.ScrollablePage {
                         Layout.fillWidth: true
                         text: row.name
                         elide: Text.ElideRight
+                        font.bold: row.active
+                        color: row.highlighted ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
                         // a name is the user's own: shown as it is
                         textFormat: Text.PlainText
                     }
 
                     Controls.Label {
                         Layout.fillWidth: true
-                        visible: row.note !== ""
-                        text: row.note
+                        text: row.note !== "" ? row.note : row.details
                         wrapMode: Text.Wrap
-                        color: Kirigami.Theme.negativeTextColor
+                        color: row.highlighted ? Kirigami.Theme.highlightedTextColor : row.note !== "" ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.disabledTextColor
                         font: Kirigami.Theme.smallFont
                     }
                 }
 
-                // the two marks, each in its own words
-                Kirigami.Chip {
+                // kanata runs this one: the mark stands where the others have Apply
+                Kirigami.Icon {
                     visible: row.active
-                    text: Words.presetActive
-                    icon.name: "media-playback-start"
-                    checkable: false
-                    closable: false
-                    activeFocusOnTab: false
+                    implicitWidth: Kirigami.Units.iconSizes.small
+                    implicitHeight: Kirigami.Units.iconSizes.small
+                    source: "checkmark"
+                    color: row.highlighted ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.positiveTextColor
+                    isMask: true
+                    Accessible.ignored: true
                 }
 
-                Kirigami.Chip {
-                    visible: row.selected
-                    text: Words.presetSelected
-                    icon.name: "view-visible"
-                    checkable: false
-                    closable: false
-                    activeFocusOnTab: false
+                Controls.Label {
+                    visible: row.active
+                    text: Words.presetActive
+                    color: row.highlighted ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.positiveTextColor
                 }
 
                 Controls.Button {
@@ -217,38 +244,49 @@ Kirigami.ScrollablePage {
                     visible: row.canApply || row.applyWhy !== ""
                     enabled: row.canApply
                     text: Words.applyPreset
-                    icon.name: "media-playback-start"
+                    icon.name: "dialog-ok-apply"
                     onClicked: page.presets.applyTo(row.name)
                     Controls.ToolTip.text: row.applyWhy
                     Controls.ToolTip.visible: hovered && row.applyWhy !== ""
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 }
 
-                Controls.Button {
-                    objectName: "editText"
-                    // only a text preset has a text
-                    visible: row.canEditText
-                    text: Words.editText
-                    icon.name: "document-edit"
-                    onClicked: page.presets.editText(row.name)
-                }
+                MoreButton {
+                    objectName: "presetMenu:" + row.name
 
-                Controls.ToolButton {
-                    display: Controls.AbstractButton.IconOnly
-                    action: Kirigami.Action {
+                    // only a text preset has a text, and only it converts, after a question
+                    Controls.MenuItem {
+                        objectName: "editText"
+                        visible: row.canEditText
+                        height: visible ? implicitHeight : 0
+                        text: Words.editText
+                        icon.name: "document-edit"
+                        onTriggered: page.presets.editText(row.name)
+                    }
+
+                    Controls.MenuItem {
+                        objectName: "convertText"
+                        visible: row.canEditText
+                        height: visible ? implicitHeight : 0
+                        text: Words.convertPreset
+                        icon.name: "go-next"
+                        onTriggered: {
+                            convertDialog.name = row.name;
+                            convertDialog.subtitle = page.presets.convertQuestion(row.name);
+                            convertDialog.open();
+                        }
+                    }
+
+                    Controls.MenuItem {
+                        objectName: "duplicatePreset"
                         text: Words.duplicatePreset
                         icon.name: "edit-copy"
                         enabled: row.canDuplicate
                         onTriggered: page.presets.duplicate(row.name)
                     }
-                    Controls.ToolTip.text: text
-                    Controls.ToolTip.visible: hovered
-                    Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
-                }
 
-                Controls.ToolButton {
-                    display: Controls.AbstractButton.IconOnly
-                    action: Kirigami.Action {
+                    Controls.MenuItem {
+                        objectName: "exportPreset"
                         text: Words.exportPreset
                         icon.name: "document-export"
                         enabled: row.canExport
@@ -258,14 +296,9 @@ Kirigami.ScrollablePage {
                             exportDialog.open();
                         }
                     }
-                    Controls.ToolTip.text: text
-                    Controls.ToolTip.visible: hovered
-                    Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
-                }
 
-                Controls.ToolButton {
-                    display: Controls.AbstractButton.IconOnly
-                    action: Kirigami.Action {
+                    Controls.MenuItem {
+                        objectName: "renamePreset"
                         text: Words.renamePreset
                         icon.name: "edit-rename"
                         enabled: row.canRename
@@ -277,14 +310,11 @@ Kirigami.ScrollablePage {
                             nameField.forceActiveFocus();
                         }
                     }
-                    Controls.ToolTip.text: text
-                    Controls.ToolTip.visible: hovered
-                    Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
-                }
 
-                Controls.ToolButton {
-                    display: Controls.AbstractButton.IconOnly
-                    action: Kirigami.Action {
+                    Controls.MenuSeparator {}
+
+                    Controls.MenuItem {
+                        objectName: "deletePreset"
                         text: Words.deletePreset
                         icon.name: "edit-delete"
                         enabled: row.canDelete
@@ -294,9 +324,6 @@ Kirigami.ScrollablePage {
                             deleteDialog.open();
                         }
                     }
-                    Controls.ToolTip.text: text
-                    Controls.ToolTip.visible: hovered
-                    Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 }
             }
         }
@@ -388,6 +415,8 @@ Kirigami.ScrollablePage {
     KirigamiDialogs.PromptDialog {
         id: clashDialog
 
+        maximumWidth: Kirigami.Units.gridUnit * 25
+
         // the file, and whether a name sent is waiting for the session's answer
         property string path: ""
         property bool asking: false
@@ -428,6 +457,8 @@ Kirigami.ScrollablePage {
     KirigamiDialogs.PromptDialog {
         id: renameDialog
 
+        maximumWidth: Kirigami.Units.gridUnit * 25
+
         // the preset renamed
         property string from: ""
 
@@ -465,6 +496,8 @@ Kirigami.ScrollablePage {
     KirigamiDialogs.PromptDialog {
         id: deleteDialog
 
+        maximumWidth: Kirigami.Units.gridUnit * 25
+
         // the preset to delete
         property string name: ""
 
@@ -481,6 +514,52 @@ Kirigami.ScrollablePage {
                 }
             }
         ]
+    }
+
+    // the question before a text preset becomes an app preset: the text preset stays, and the app preset keeps only the model
+    KirigamiDialogs.PromptDialog {
+        id: convertDialog
+
+        maximumWidth: Kirigami.Units.gridUnit * 25
+
+        // the text preset to convert
+        property string name: ""
+
+        objectName: "convertDialog"
+        title: Words.convertTitle
+        standardButtons: KirigamiDialogs.PromptDialog.Cancel
+        customFooterActions: [
+            Kirigami.Action {
+                objectName: "convertConfirmed"
+                text: Words.convertButton
+                icon.name: "go-next"
+                onTriggered: {
+                    convertDialog.close();
+                    page.presets.convert(convertDialog.name);
+                }
+            }
+        ]
+    }
+
+    // why a text preset cannot become an app preset: every construct that blocks it, which the dialog scrolls when they are many
+    KirigamiDialogs.Dialog {
+        id: convertRefusedDialog
+
+        objectName: "convertRefusedDialog"
+        title: Words.convertRefusedTitle
+        standardButtons: KirigamiDialogs.Dialog.Close
+        preferredWidth: Kirigami.Units.gridUnit * 30
+
+        ColumnLayout {
+            Controls.Label {
+                id: convertReasons
+
+                Layout.fillWidth: true
+                // kanata's words in it are the user's own config's: shown as they are
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+            }
+        }
     }
 
     // the text of a text preset: kanata's own config, written here and checked by kanata before it runs; the text is only
@@ -592,6 +671,8 @@ Kirigami.ScrollablePage {
     KirigamiDialogs.PromptDialog {
         id: dangerDialog
 
+        maximumWidth: Kirigami.Units.gridUnit * 25
+
         // the preset, and the draft to run (the stored text runs when it is not a draft)
         property string name: ""
         property string draft: ""
@@ -616,6 +697,8 @@ Kirigami.ScrollablePage {
     // the session asks before the changes of the shown preset go
     KirigamiDialogs.PromptDialog {
         id: selectDialog
+
+        maximumWidth: Kirigami.Units.gridUnit * 25
 
         // the preset the user picked
         property string name: ""

@@ -124,6 +124,8 @@ pub struct ChecksRust {
     import_result: QString,
     /// An import this page started is under way, so its name clash is answered here.
     importing: bool,
+    /// The ids of the imported geometries the picker lists after the built-in layouts.
+    custom_ids: Vec<String>,
 }
 
 impl Default for ChecksRust {
@@ -156,6 +158,7 @@ impl Default for ChecksRust {
             config_path: QString::default(),
             import_result: QString::default(),
             importing: false,
+            custom_ids: Vec::new(),
         }
     }
 }
@@ -211,11 +214,18 @@ impl ffi::Checks {
     }
 
     fn pick_layout(self: Pin<&mut Self>, index: i32) {
-        if let Some(layout) = usize::try_from(index)
-            .ok()
-            .and_then(|i| LayoutId::ALL.get(i))
-        {
+        let Ok(index) = usize::try_from(index) else {
+            return;
+        };
+        if let Some(layout) = LayoutId::ALL.get(index) {
             hub::with(|session| session.pick_layout(*layout));
+        } else if let Some(id) = self
+            .rust()
+            .custom_ids
+            .get(index - LayoutId::ALL.len())
+            .cloned()
+        {
+            hub::with(|session| session.pick_custom_layout(id));
         }
     }
 
@@ -259,7 +269,26 @@ impl ffi::Checks {
             .set_stop_failed(optional(checks.stop_failed.as_ref()));
         self.as_mut().set_layout_passed(checks.layout.passed());
         let current = checks.layout.current();
-        let index = LayoutId::ALL.iter().position(|id| *id == current);
+        let index = checks
+            .custom_chosen
+            .as_ref()
+            .and_then(|id| checks.custom_layouts.iter().position(|c| &c.id == id))
+            .map(|at| LayoutId::ALL.len() + at)
+            .or_else(|| LayoutId::ALL.iter().position(|id| *id == current));
+        self.as_mut().set_layout_names(
+            LayoutId::ALL
+                .iter()
+                .map(|id| text(&Message::PhysicalLayout(*id)))
+                .chain(
+                    checks
+                        .custom_layouts
+                        .iter()
+                        .map(|c| QString::from(c.name.as_str())),
+                )
+                .collect(),
+        );
+        self.as_mut().rust_mut().custom_ids =
+            checks.custom_layouts.iter().map(|c| c.id.clone()).collect();
         self.as_mut()
             .set_layout_index(index.and_then(|i| i32::try_from(i).ok()).unwrap_or(0));
         self.as_mut()

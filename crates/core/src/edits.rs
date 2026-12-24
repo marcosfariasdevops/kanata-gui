@@ -111,6 +111,7 @@ impl Edits {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::defcfg_options::DefcfgOptions;
     use crate::layout::LayoutId;
 
     const KEY_A: u16 = 30;
@@ -188,6 +189,20 @@ mod tests {
         assert!(e.change_settings(|p| p.set_device_excluded("Keychron K2", true)));
         assert!(e.change_settings(|p| p.set_device_excluded("Keychron K2", false)));
         assert!(e.change_settings(|p| p.set_process_unmapped_keys(false)));
+        assert!(!e.is_dirty());
+    }
+
+    #[test]
+    fn the_defcfg_options_are_a_change_until_they_are_put_back() {
+        let mut e = edits();
+        let options = DefcfgOptions {
+            block_unmapped_keys: true,
+            ..DefcfgOptions::default()
+        };
+        assert!(e.change_settings(|p| p.set_defcfg_options(options.clone())));
+        assert!(e.is_dirty());
+        assert!(!e.change_settings(|p| p.set_defcfg_options(options.clone())));
+        assert!(e.change_settings(|p| p.set_defcfg_options(DefcfgOptions::default())));
         assert!(!e.is_dirty());
     }
 

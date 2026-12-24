@@ -18,7 +18,7 @@ KirigamiDialogs.Dialog {
     property bool listening: false
 
     objectName: "keyEditDialog"
-    title: Words.keyEditTitle
+    title: dialog.editor.title
     padding: Kirigami.Units.largeSpacing
     preferredWidth: Kirigami.Units.gridUnit * 40
     standardButtons: KirigamiDialogs.Dialog.Cancel
@@ -35,7 +35,7 @@ KirigamiDialogs.Dialog {
         }
     ]
     // the keyboard starts at the chosen action
-    onOpened: (kindButtons.itemAt(dialog.editor.kind) as Controls.RadioButton)?.forceActiveFocus(Qt.TabFocusReason)
+    onOpened: kindBox.forceActiveFocus(Qt.TabFocusReason)
     onClosed: {
         dialog.listening = false;
         if (dialog.editor.opened) {
@@ -64,44 +64,19 @@ KirigamiDialogs.Dialog {
         Kirigami.FormLayout {
             Layout.fillWidth: true
 
-            Controls.Label {
-                Kirigami.FormData.label: Words.labelKey
-                text: dialog.editor.keyLabel
-            }
-
-            Controls.Label {
-                Kirigami.FormData.label: Words.labelKanataName
-                text: dialog.editor.kanataName
-                font: Kirigami.Theme.fixedWidthFont
-            }
-
-            Controls.Label {
-                Kirigami.FormData.label: Words.labelLayer
-                text: dialog.editor.layerName
-            }
-
             // the actions offered, one choice
-            ColumnLayout {
+            Controls.ComboBox {
+                id: kindBox
+
+                // the actions' own names, which the texts translate
+                readonly property list<string> keys: dialog.editor.kindKeys
+
+                objectName: "keyKind"
                 Kirigami.FormData.label: Words.labelAction
-                spacing: 0
-
-                Repeater {
-                    id: kindButtons
-
-                    model: dialog.editor.kindNames
-
-                    delegate: Controls.RadioButton {
-                        id: kind
-
-                        required property int index
-                        required property string modelData
-
-                        objectName: "keyKind" + (dialog.editor.kindKeys[kind.index] ?? "")
-                        text: kind.modelData
-                        checked: dialog.editor.kind === kind.index
-                        onClicked: dialog.editor.chooseKind(kind.index)
-                    }
-                }
+                Accessible.name: Words.labelAction
+                model: dialog.editor.kindNames
+                currentIndex: dialog.editor.kind
+                onActivated: row => dialog.editor.chooseKind(row)
             }
 
             Controls.Label {
@@ -192,6 +167,77 @@ KirigamiDialogs.Dialog {
                 }
             }
 
+            // a tap-hold can wait for typing to pause: a key pressed this recently before it makes it a tap (0 is off)
+            Controls.SpinBox {
+                id: priorIdle
+
+                objectName: "tapHoldPriorIdle"
+                visible: dialog.editor.tapHold
+                Kirigami.FormData.label: dialog.editor.labelPriorIdle
+                Accessible.name: dialog.editor.labelPriorIdle
+                editable: true
+                from: 0
+                to: 65535
+                stepSize: 10
+                onValueModified: dialog.editor.setPriorIdleMs(priorIdle.value)
+
+                Binding {
+                    target: priorIdle
+                    property: "value"
+                    value: dialog.editor.priorIdle
+                }
+            }
+
+            Controls.SpinBox {
+                id: danceTimeout
+
+                objectName: "tapDanceTimeout"
+                visible: dialog.editor.tapDance
+                Kirigami.FormData.label: dialog.editor.labelDanceTimeout
+                Accessible.name: dialog.editor.labelDanceTimeout
+                editable: true
+                from: 1
+                to: 65535
+                stepSize: 10
+                onValueModified: dialog.editor.setDanceTimeoutMs(danceTimeout.value)
+
+                Binding {
+                    target: danceTimeout
+                    property: "value"
+                    value: dialog.editor.danceTimeout
+                }
+            }
+
+            Controls.CheckBox {
+                id: capsToggle
+
+                objectName: "capsWordToggle"
+                visible: dialog.editor.capsWord
+                text: dialog.editor.capsToggleText
+                checked: dialog.editor.capsToggle
+                onToggled: dialog.editor.setCapsToggleOn(capsToggle.checked)
+            }
+
+            Controls.SpinBox {
+                id: capsTimeout
+
+                objectName: "capsWordTimeout"
+                visible: dialog.editor.capsWord
+                Kirigami.FormData.label: dialog.editor.labelCapsTimeout
+                Accessible.name: dialog.editor.labelCapsTimeout
+                editable: true
+                from: 1
+                to: 65535
+                stepSize: 100
+                onValueModified: dialog.editor.setCapsTimeoutMs(capsTimeout.value)
+
+                Binding {
+                    target: capsTimeout
+                    property: "value"
+                    value: dialog.editor.capsTimeout
+                }
+            }
+
             Controls.SpinBox {
                 id: oneShotTimeout
 
@@ -214,10 +260,103 @@ KirigamiDialogs.Dialog {
 
             Controls.Button {
                 objectName: "tapHoldPresetTimings"
-                visible: dialog.editor.tapHold || dialog.editor.oneShot
+                visible: dialog.editor.tapHold || dialog.editor.oneShot || dialog.editor.pointerKind || dialog.editor.tapDance || dialog.editor.capsWord
                 text: dialog.editor.resetTimings
                 enabled: dialog.editor.ownTimings
                 onClicked: dialog.editor.usePresetTimings()
+            }
+
+            // a Unicode character: typed as itself or as its U+ code, with what the application it goes to must support
+            Controls.TextField {
+                id: unicodeText
+
+                objectName: "unicodeText"
+                visible: dialog.editor.unicodeKind
+                Kirigami.FormData.label: dialog.editor.labelUnicode
+                Accessible.name: dialog.editor.labelUnicode
+                // every edit counts, so Apply (and Enter) sees what is typed; the panel's text is shown back once the field loses the focus
+                onTextEdited: dialog.editor.typeUnicode(unicodeText.text)
+
+                Binding {
+                    target: unicodeText
+                    property: "text"
+                    when: !unicodeText.activeFocus
+                    value: dialog.editor.unicodeText
+                }
+            }
+
+            Controls.Label {
+                visible: dialog.editor.unicodeKind
+                text: dialog.editor.unicodeCode
+                font: Kirigami.Theme.fixedWidthFont
+            }
+
+            Controls.Label {
+                Layout.fillWidth: true
+                visible: dialog.editor.unicodeKind
+                text: dialog.editor.unicodeLimitation
+                wrapMode: Text.Wrap
+                font: Kirigami.Theme.smallFont
+            }
+
+            // a mouse button
+            Controls.ComboBox {
+                objectName: "mouseButton"
+                visible: dialog.editor.mouseButtonKind
+                Kirigami.FormData.label: dialog.editor.labelMouseButton
+                Accessible.name: dialog.editor.labelMouseButton
+                model: dialog.editor.buttonNames
+                currentIndex: dialog.editor.button
+                onActivated: row => dialog.editor.chooseButton(row)
+            }
+
+            // the wheel or the pointer: a direction, and the interval and the distance of each step
+            Controls.ComboBox {
+                objectName: "mouseDirection"
+                visible: dialog.editor.pointerKind
+                Kirigami.FormData.label: dialog.editor.labelMouseDirection
+                Accessible.name: dialog.editor.labelMouseDirection
+                model: dialog.editor.directionNames
+                currentIndex: dialog.editor.direction
+                onActivated: row => dialog.editor.chooseDirection(row)
+            }
+
+            Controls.SpinBox {
+                id: mouseInterval
+
+                objectName: "mouseInterval"
+                visible: dialog.editor.pointerKind
+                Kirigami.FormData.label: dialog.editor.labelMouseInterval
+                Accessible.name: dialog.editor.labelMouseInterval
+                editable: true
+                from: 1
+                to: 65535
+                onValueModified: dialog.editor.setMouseIntervalMs(mouseInterval.value)
+
+                Binding {
+                    target: mouseInterval
+                    property: "value"
+                    value: dialog.editor.mouseInterval
+                }
+            }
+
+            Controls.SpinBox {
+                id: mouseDistance
+
+                objectName: "mouseDistance"
+                visible: dialog.editor.pointerKind
+                Kirigami.FormData.label: dialog.editor.labelMouseDistance
+                Accessible.name: dialog.editor.labelMouseDistance
+                editable: true
+                from: 1
+                to: dialog.editor.maxMouseDistance
+                onValueModified: dialog.editor.setMouseDistanceUnits(mouseDistance.value)
+
+                Binding {
+                    target: mouseDistance
+                    property: "value"
+                    value: dialog.editor.mouseDistance
+                }
             }
 
             // a macro: its steps, each moved, changed or removed; the output key below, with the modifiers, or a delay is added as
@@ -314,7 +453,7 @@ KirigamiDialogs.Dialog {
                 id: macroDelay
 
                 objectName: "macroDelay"
-                visible: dialog.editor.macroKind
+                visible: dialog.editor.macroKind && dialog.editor.hasDelays
                 Kirigami.FormData.label: dialog.editor.labelDelay
                 Accessible.name: dialog.editor.labelDelay
                 editable: true
@@ -345,6 +484,7 @@ KirigamiDialogs.Dialog {
 
                 Controls.Button {
                     objectName: "macroAddDelay"
+                    visible: dialog.editor.hasDelays
                     text: dialog.editor.addDelay
                     icon.name: "chronometer"
                     enabled: dialog.editor.opened && !dialog.editor.macroFull

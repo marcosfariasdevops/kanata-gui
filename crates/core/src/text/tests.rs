@@ -45,6 +45,12 @@ fn diagnostic() -> Vec<Message> {
 
 /// What the preset list says (#23) beside its fixed words.
 fn the_presets() -> Vec<Message> {
+    let mut all = the_presets_and_their_files();
+    all.extend(the_presets_converted_and_geometry());
+    all
+}
+
+fn the_presets_and_their_files() -> Vec<Message> {
     let s = |text: &str| text.to_owned();
     vec![
         Message::PresetNewName,
@@ -99,6 +105,67 @@ fn the_presets() -> Vec<Message> {
         Message::ImportInclude,
         Message::ExportKind { name: s("work") },
         Message::ExportInStore,
+    ]
+}
+
+/// Converting a text preset (#47) and importing a keyboard geometry (#46).
+fn the_presets_converted_and_geometry() -> Vec<Message> {
+    let s = |text: &str| text.to_owned();
+    vec![
+        Message::ConvertQuestion { name: s("work") },
+        Message::PresetConverted {
+            from: s("work"),
+            name: s("work 2"),
+        },
+        Message::ConvertRefusedIntro { name: s("work") },
+        Message::ConvertInvalid {
+            reason: s("unknown key"),
+        },
+        Message::ConvertForm { form: s("defseq") },
+        Message::ConvertOption {
+            option: s("sequence-timeout"),
+        },
+        Message::ConvertKey { key: s("kp5") },
+        Message::ConvertAction {
+            what: s("tap-dance"),
+            layer: s("nav"),
+            key: s("f"),
+        },
+        Message::GeometryUnreadable {
+            reason: s("expected value"),
+        },
+        Message::GeometryNoKeys,
+        Message::GeometryChooseLayout {
+            available: s("A, B"),
+        },
+        Message::GeometryNoSuchLayout {
+            name: s("C"),
+            available: s("A, B"),
+        },
+        Message::GeometryNameEmpty,
+        Message::GeometryUnassigned {
+            keys: s("#1 \"Q\""),
+        },
+        Message::GeometryDoubled {
+            keys: s("w: #1, #2"),
+        },
+        Message::GeometryNoName {
+            key: s("#1"),
+            code: 0,
+        },
+        Message::GeometryBadSize { key: s("#1") },
+        Message::GeometryOverlap {
+            a: s("#1"),
+            b: s("#2"),
+        },
+        Message::GeometryInvalid { reason: s("x") },
+        Message::GeometryUnwritable {
+            reason: s("denied"),
+        },
+        Message::GeometryNameTaken { name: s("Corne") },
+        Message::GeometryTemplateKeys {
+            keys: s("caps, esc"),
+        },
     ]
 }
 
@@ -200,7 +267,18 @@ fn every() -> Vec<Message> {
     all.extend(about_the_kanata_program());
     all.extend(the_settings());
     all.extend(outside_the_window());
+    all.extend(the_gnome_frontend());
     all
+}
+
+/// The words only the GNOME frontend shows: its menus and its dialogs' own buttons.
+const fn the_gnome_frontend() -> [Message; 4] {
+    [
+        Message::PresetMenu,
+        Message::Cancel,
+        Message::Close,
+        Message::MainMenu,
+    ]
 }
 
 /// What the keyboard says of the layers (#20).
@@ -227,6 +305,18 @@ fn the_settings() -> Vec<Message> {
     let s = |text: &str| text.to_owned();
     vec![
         Message::PortHint { port: 5829 },
+        Message::RawOptionOwned {
+            name: s("linux-dev"),
+        },
+        Message::RawOptionDanger {
+            name: s("danger-enable-cmd"),
+        },
+        Message::RawOptionNamed {
+            name: s("rapid-event-delay"),
+        },
+        Message::RawOptionName { name: s("a b") },
+        Message::RawOptionValue { name: s("x") },
+        Message::RawOptionTwice { name: s("x") },
         Message::SettingsUnreadable {
             path: s("/home/u/.config/kanata-gui/settings.toml"),
             reason: s("denied"),
@@ -576,6 +666,35 @@ fn a_one_shot_says_what_it_gives_the_next_key() {
 }
 
 #[test]
+fn the_unicode_and_mouse_actions_say_what_they_do() {
+    let say = |message: Message| english(&message);
+    assert_eq!(
+        say(Message::ActionUnicode {
+            character: "🚆".to_owned()
+        }),
+        "Types 🚆"
+    );
+    assert_eq!(
+        say(Message::ActionMouseButton {
+            button: english(&Message::MouseButtonLeft)
+        }),
+        "Mouse: Left button"
+    );
+    assert_eq!(
+        say(Message::ActionMouseWheel {
+            direction: english(&Message::DirectionDown)
+        }),
+        "Scroll: Down"
+    );
+    assert_eq!(
+        say(Message::ActionMouseMove {
+            direction: english(&Message::DirectionLeft)
+        }),
+        "Move pointer: Left"
+    );
+}
+
+#[test]
 fn a_tap_hold_says_its_tap_and_its_hold() {
     assert_eq!(
         english(&Message::ActionTapHold {
@@ -603,5 +722,18 @@ fn a_macro_says_its_steps_and_its_limits() {
             delay: 5000
         }),
         "A macro has 1 to 32 steps; a delay is 1 to 5000 ms."
+    );
+}
+
+#[test]
+fn a_tap_dance_and_a_caps_word_say_what_they_do_and_their_limits() {
+    assert_eq!(
+        english(&Message::ActionTapDance { count: 3 }),
+        "Tap dance of 3 taps"
+    );
+    assert_eq!(english(&Message::ActionCapsWord), "Caps word");
+    assert_eq!(
+        english(&Message::TapDanceLimits { min: 2, max: 8 }),
+        "A tap dance has 2 to 8 taps, each a key, and waits at least 1 ms."
     );
 }

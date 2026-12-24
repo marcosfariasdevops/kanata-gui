@@ -13,6 +13,7 @@ import dev.marcosfarias.kanatagui
 Kirigami.ScrollablePage {
     id: page
 
+    required property KanataStatus kanata
     required property PresetSettingsModel preset
     // the preset's changes and the countdown of an applied one
     readonly property Changes changes: Changes {
@@ -20,6 +21,26 @@ Kirigami.ScrollablePage {
     }
 
     title: page.preset.title
+
+    actions: [
+        KanataAction {
+            kanata: page.kanata
+        }
+    ]
+
+    header: ColumnLayout {
+        spacing: 0
+
+        KanataBanners {
+            Layout.fillWidth: true
+            kanata: page.kanata
+        }
+
+        ChangesBanner {
+            Layout.fillWidth: true
+            changes: page.changes
+        }
+    }
 
     // the keyboards are read when the page opens
     Component.onCompleted: page.preset.refresh()
@@ -43,66 +64,64 @@ Kirigami.ScrollablePage {
         function onOneShotTimeoutChanged() {
             oneShotTimeout.value = page.preset.oneShotTimeout;
         }
+
+        function onContinueNoDevsChanged() {
+            continueNoDevs.checked = page.preset.continueNoDevs;
+        }
+
+        function onDetectModeChanged() {
+            detectMode.currentIndex = page.preset.detectMode;
+        }
+
+        function onBlockUnmappedChanged() {
+            blockUnmapped.checked = page.preset.blockUnmapped;
+        }
+
+        function onRapidEventDelayChanged() {
+            rapidEventDelay.value = page.preset.rapidEventDelay;
+        }
+
+        function onHardwareRepeatChanged() {
+            hardwareRepeat.checked = page.preset.hardwareRepeat;
+        }
+
+        function onX11RepeatChanged() {
+            x11Repeat.checked = page.preset.x11Repeat;
+        }
+
+        function onX11DelayChanged() {
+            x11Delay.value = page.preset.x11Delay;
+        }
+
+        function onX11RateChanged() {
+            x11Rate.value = page.preset.x11Rate;
+        }
+
+        // the raw list as the session has it, which also shows a change the session dropped (Discard)
+        function onRawTextChanged() {
+            rawArea.text = page.preset.rawText;
+            rawRefused.text = "";
+        }
+
+        function onWheelIntervalChanged() {
+            wheelInterval.value = page.preset.wheelInterval;
+        }
+
+        function onWheelDistanceChanged() {
+            wheelDistance.value = page.preset.wheelDistance;
+        }
+
+        function onMoveIntervalChanged() {
+            moveInterval.value = page.preset.moveInterval;
+        }
+
+        function onMoveDistanceChanged() {
+            moveDistance.value = page.preset.moveDistance;
+        }
     }
 
     ColumnLayout {
         spacing: Kirigami.Units.largeSpacing
-
-        // a change on trial: Keep or Revert before the countdown reverts it
-        Kirigami.InlineMessage {
-            Layout.fillWidth: true
-            type: Kirigami.MessageType.Warning
-            visible: page.changes.onTrial
-            text: page.changes.message
-            actions: [
-                Kirigami.Action {
-                    objectName: "keepChanges"
-                    text: Words.keepChanges
-                    icon.name: "dialog-ok"
-                    enabled: page.changes.canKeep
-                    onTriggered: page.changes.keep()
-                },
-                Kirigami.Action {
-                    objectName: "revertChanges"
-                    text: Words.revertChanges
-                    icon.name: "edit-undo"
-                    enabled: page.changes.canKeep
-                    onTriggered: page.changes.revert()
-                }
-            ]
-        }
-
-        // kanata's way out, while a change on trial may have left the keyboard unusable
-        Controls.Label {
-            Layout.fillWidth: true
-            visible: page.changes.onTrial
-            text: Words.emergencyExit
-            wrapMode: Text.Wrap
-        }
-
-        // changes kanata does not run yet
-        Kirigami.InlineMessage {
-            Layout.fillWidth: true
-            type: Kirigami.MessageType.Information
-            visible: !page.changes.onTrial && page.changes.message !== ""
-            text: page.changes.message
-            actions: [
-                Kirigami.Action {
-                    objectName: "applyChanges"
-                    text: Words.applyChanges
-                    icon.name: "dialog-ok-apply"
-                    enabled: page.changes.canApply
-                    onTriggered: page.changes.apply()
-                },
-                Kirigami.Action {
-                    objectName: "discardChanges"
-                    text: Words.discardChanges
-                    icon.name: "edit-delete-remove"
-                    enabled: page.changes.canApply
-                    onTriggered: page.changes.discard()
-                }
-            ]
-        }
 
         Kirigami.PlaceholderMessage {
             Layout.fillWidth: true
@@ -200,6 +219,244 @@ Kirigami.ScrollablePage {
                     value: page.preset.oneShotTimeout
                     enabled: page.changes.editable
                     onValueModified: page.preset.changeOneShotTimeout(oneShotTimeout.value)
+                }
+
+                Kirigami.Separator {
+                    Kirigami.FormData.isSection: true
+                    Kirigami.FormData.label: page.preset.mouseTitle
+                }
+
+                Controls.Label {
+                    Layout.fillWidth: true
+                    text: page.preset.mouseIntro
+                    wrapMode: Text.Wrap
+                    font: Kirigami.Theme.smallFont
+                }
+
+                Controls.SpinBox {
+                    id: wheelInterval
+
+                    Kirigami.FormData.label: page.preset.wheelIntervalLabel
+                    objectName: "wheelInterval"
+                    Accessible.name: page.preset.wheelIntervalLabel
+                    from: 1
+                    to: 65535
+                    editable: true
+                    value: page.preset.wheelInterval
+                    enabled: page.changes.editable
+                    onValueModified: page.preset.changeMouse(wheelInterval.value, wheelDistance.value, moveInterval.value, moveDistance.value)
+                }
+
+                Controls.SpinBox {
+                    id: wheelDistance
+
+                    Kirigami.FormData.label: page.preset.wheelDistanceLabel
+                    objectName: "wheelDistance"
+                    Accessible.name: page.preset.wheelDistanceLabel
+                    from: 1
+                    to: 30000
+                    editable: true
+                    value: page.preset.wheelDistance
+                    enabled: page.changes.editable
+                    onValueModified: page.preset.changeMouse(wheelInterval.value, wheelDistance.value, moveInterval.value, moveDistance.value)
+                }
+
+                Controls.SpinBox {
+                    id: moveInterval
+
+                    Kirigami.FormData.label: page.preset.moveIntervalLabel
+                    objectName: "moveInterval"
+                    Accessible.name: page.preset.moveIntervalLabel
+                    from: 1
+                    to: 65535
+                    editable: true
+                    value: page.preset.moveInterval
+                    enabled: page.changes.editable
+                    onValueModified: page.preset.changeMouse(wheelInterval.value, wheelDistance.value, moveInterval.value, moveDistance.value)
+                }
+
+                Controls.SpinBox {
+                    id: moveDistance
+
+                    Kirigami.FormData.label: page.preset.moveDistanceLabel
+                    objectName: "moveDistance"
+                    Accessible.name: page.preset.moveDistanceLabel
+                    from: 1
+                    to: 30000
+                    editable: true
+                    value: page.preset.moveDistance
+                    enabled: page.changes.editable
+                    onValueModified: page.preset.changeMouse(wheelInterval.value, wheelDistance.value, moveInterval.value, moveDistance.value)
+                }
+
+                Kirigami.Separator {
+                    Kirigami.FormData.isSection: true
+                    Kirigami.FormData.label: page.preset.defcfgTitle
+                }
+
+                Controls.Label {
+                    Layout.fillWidth: true
+                    text: page.preset.defcfgIntro
+                    wrapMode: Text.Wrap
+                    font: Kirigami.Theme.smallFont
+                }
+
+                Controls.CheckBox {
+                    id: continueNoDevs
+
+                    Kirigami.FormData.label: ""
+                    objectName: "continueNoDevs"
+                    text: page.preset.continueNoDevsLabel
+                    checked: page.preset.continueNoDevs
+                    enabled: page.changes.editable
+                    onToggled: page.preset.changeContinueNoDevs(checked)
+                }
+
+                Controls.ComboBox {
+                    id: detectMode
+
+                    Kirigami.FormData.label: page.preset.detectModeLabel
+                    objectName: "detectMode"
+                    Accessible.name: page.preset.detectModeLabel
+                    model: [page.preset.detectDefault, page.preset.detectKeyboardOnly, page.preset.detectKeyboardMice, page.preset.detectAny]
+                    currentIndex: page.preset.detectMode
+                    enabled: page.changes.editable
+                    onActivated: index => page.preset.changeDetectMode(index)
+                }
+
+                Controls.CheckBox {
+                    id: blockUnmapped
+
+                    Kirigami.FormData.label: ""
+                    objectName: "blockUnmapped"
+                    text: page.preset.blockUnmappedLabel
+                    checked: page.preset.blockUnmapped
+                    enabled: page.changes.editable
+                    onToggled: page.preset.changeBlockUnmapped(checked)
+                }
+
+                Controls.SpinBox {
+                    id: rapidEventDelay
+
+                    Kirigami.FormData.label: page.preset.rapidEventDelayLabel
+                    objectName: "rapidEventDelay"
+                    Accessible.name: page.preset.rapidEventDelayLabel
+                    from: 0
+                    to: 65535
+                    editable: true
+                    value: page.preset.rapidEventDelay
+                    enabled: page.changes.editable
+                    onValueModified: page.preset.changeRapidEventDelay(rapidEventDelay.value)
+                }
+
+                Controls.CheckBox {
+                    id: hardwareRepeat
+
+                    Kirigami.FormData.label: ""
+                    objectName: "hardwareRepeat"
+                    text: page.preset.hardwareRepeatLabel
+                    checked: page.preset.hardwareRepeat
+                    enabled: page.changes.editable
+                    onToggled: page.preset.changeHardwareRepeat(checked)
+                }
+
+                Controls.CheckBox {
+                    id: x11Repeat
+
+                    Kirigami.FormData.label: ""
+                    objectName: "x11Repeat"
+                    text: page.preset.x11RepeatLabel
+                    checked: page.preset.x11Repeat
+                    enabled: page.changes.editable
+                    onToggled: page.preset.changeX11Repeat(checked, x11Delay.value, x11Rate.value)
+                }
+
+                Controls.Label {
+                    Layout.fillWidth: true
+                    text: page.preset.x11Note
+                    wrapMode: Text.Wrap
+                    font: Kirigami.Theme.smallFont
+                }
+
+                Controls.SpinBox {
+                    id: x11Delay
+
+                    Kirigami.FormData.label: page.preset.x11DelayLabel
+                    objectName: "x11Delay"
+                    Accessible.name: page.preset.x11DelayLabel
+                    from: 0
+                    to: 65535
+                    editable: true
+                    value: page.preset.x11Delay
+                    enabled: page.changes.editable && page.preset.x11Repeat
+                    onValueModified: page.preset.changeX11Repeat(true, x11Delay.value, x11Rate.value)
+                }
+
+                Controls.SpinBox {
+                    id: x11Rate
+
+                    Kirigami.FormData.label: page.preset.x11RateLabel
+                    objectName: "x11Rate"
+                    Accessible.name: page.preset.x11RateLabel
+                    from: 0
+                    to: 65535
+                    editable: true
+                    value: page.preset.x11Rate
+                    enabled: page.changes.editable && page.preset.x11Repeat
+                    onValueModified: page.preset.changeX11Repeat(true, x11Delay.value, x11Rate.value)
+                }
+            }
+
+            Kirigami.Heading {
+                Layout.fillWidth: true
+                level: 3
+                text: page.preset.rawTitle
+            }
+
+            Controls.Label {
+                Layout.fillWidth: true
+                text: page.preset.rawIntro
+                wrapMode: Text.Wrap
+                font: Kirigami.Theme.smallFont
+            }
+
+            Controls.TextArea {
+                id: rawArea
+
+                Layout.fillWidth: true
+                Layout.preferredHeight: Kirigami.Units.gridUnit * 6
+                objectName: "rawOptions"
+                Accessible.name: page.preset.rawTitle
+                font: Kirigami.Theme.fixedWidthFont
+                text: page.preset.rawText
+                wrapMode: TextEdit.NoWrap
+                enabled: page.changes.editable
+            }
+
+            Kirigami.InlineMessage {
+                id: rawRefused
+
+                Layout.fillWidth: true
+                objectName: "rawRefused"
+                type: Kirigami.MessageType.Error
+                visible: text !== ""
+            }
+
+            Controls.Label {
+                Layout.fillWidth: true
+                visible: rawArea.text !== page.preset.rawText
+                text: page.preset.rawUnset
+                wrapMode: Text.Wrap
+                font: Kirigami.Theme.smallFont
+            }
+
+            Controls.Button {
+                enabled: page.changes.editable
+                action: Kirigami.Action {
+                    objectName: "setRawOptions"
+                    text: page.preset.rawSetText
+                    icon.name: "dialog-ok-apply"
+                    onTriggered: rawRefused.text = page.preset.changeRaw(rawArea.text)
                 }
             }
 

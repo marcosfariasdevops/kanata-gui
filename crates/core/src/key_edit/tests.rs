@@ -49,6 +49,7 @@ fn every_action(nav: LayerId) -> Vec<Action> {
             },
             tap_timeout: Some(150),
             hold_timeout: None,
+            prior_idle: None,
         },
         Action::TapHold {
             variant: TapHoldVariant::TapHoldRelease,
@@ -56,6 +57,43 @@ fn every_action(nav: LayerId) -> Vec<Action> {
             hold: Hold::Layer { layer: nav },
             tap_timeout: None,
             hold_timeout: Some(300),
+            prior_idle: None,
+        },
+        Action::TapHold {
+            variant: TapHoldVariant::TapHoldOppositeHand,
+            tap: KEY_A,
+            hold: Hold::Modifier {
+                modifier: Modifier::LeftShift,
+            },
+            tap_timeout: None,
+            hold_timeout: Some(180),
+            prior_idle: Some(150),
+        },
+        Action::TapHold {
+            variant: TapHoldVariant::TapHoldOppositeHandRelease,
+            tap: KEY_A,
+            hold: Hold::Layer { layer: nav },
+            tap_timeout: Some(0),
+            hold_timeout: None,
+            prior_idle: None,
+        },
+        Action::TapDance {
+            steps: vec![
+                MacroStep::Key { code: KEY_A },
+                MacroStep::KeyWithMods {
+                    mods: [Modifier::LeftCtrl].into(),
+                    code: KEY_B,
+                },
+            ],
+            timeout: Some(300),
+        },
+        Action::CapsWord {
+            toggle: false,
+            timeout: None,
+        },
+        Action::CapsWord {
+            toggle: true,
+            timeout: Some(1200),
         },
         Action::Macro {
             steps: vec![
@@ -76,6 +114,20 @@ fn every_action(nav: LayerId) -> Vec<Action> {
         Action::OneShot {
             effect: Hold::Layer { layer: nav },
             timeout: Some(900),
+        },
+        Action::Unicode { codepoint: 0x1F686 },
+        Action::MouseButton {
+            button: MouseButton::Forward,
+        },
+        Action::MouseWheel {
+            direction: MouseDirection::Left,
+            interval: None,
+            distance: Some(240),
+        },
+        Action::MouseMove {
+            direction: MouseDirection::Down,
+            interval: Some(3),
+            distance: None,
         },
         Action::Passthrough,
     ]
@@ -137,6 +189,12 @@ fn layer_actions_are_offered_only_with_another_layer() {
             Kind::TapHold,
             Kind::Macro,
             Kind::OneShot,
+            Kind::TapDance,
+            Kind::CapsWord,
+            Kind::Unicode,
+            Kind::MouseButton,
+            Kind::MouseWheel,
+            Kind::MouseMove,
             Kind::Disable,
             Kind::Reset
         ]
@@ -150,7 +208,7 @@ fn layer_actions_are_offered_only_with_another_layer() {
             .editor
             .kinds
             .len(),
-        9
+        15
     );
 }
 
@@ -268,6 +326,7 @@ fn a_tap_hold_needs_a_tap_key_and_what_it_holds() {
             },
             tap_timeout: None,
             hold_timeout: None,
+            prior_idle: None,
         })
     );
     assert!(!panel.wants_layer());
@@ -288,6 +347,7 @@ fn a_tap_hold_needs_a_tap_key_and_what_it_holds() {
             hold: Hold::Layer { layer: nav },
             tap_timeout: Some(0),
             hold_timeout: Some(1),
+            prior_idle: None,
         })
     );
     // the timings go back to the preset's
@@ -530,5 +590,218 @@ fn own_timings_are_those_of_the_kind_only() {
     panel.set_one_shot_timeout(None);
     assert!(!panel.has_own_timings());
     panel.set_kind(Kind::Key);
+    assert!(!panel.has_own_timings());
+}
+
+#[test]
+fn a_tap_hold_can_be_an_opposite_hand_that_waits_for_typing_to_pause() {
+    let (p, _) = preset();
+    let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    panel.set_kind(Kind::TapHold);
+    assert!(panel.pick(KEY_A));
+    panel.set_variant(TapHoldVariant::TapHoldOppositeHand);
+    panel.set_prior_idle(150);
+    assert!(panel.has_own_timings());
+    assert!(matches!(
+        panel.action(),
+        Some(Action::TapHold {
+            variant: TapHoldVariant::TapHoldOppositeHand,
+            prior_idle: Some(150),
+            ..
+        })
+    ));
+    // 0 turns it off, which is not a time of its own
+    panel.set_prior_idle(0);
+    assert_eq!(panel.choice.prior_idle, None);
+    assert!(!panel.has_own_timings());
+    assert_eq!(
+        variant_message(TapHoldVariant::TapHoldOppositeHand),
+        Message::VariantTapHoldOppositeHand
+    );
+}
+
+#[test]
+fn a_tap_dance_is_built_from_two_or_more_keys_and_no_delay() {
+    let (p, _) = preset();
+    let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    panel.set_kind(Kind::TapDance);
+    assert!(!panel.has_delays());
+    assert_eq!(panel.action(), None, "no steps yet");
+    assert!(panel.pick(KEY_A));
+    assert!(panel.add_key_step());
+    assert_eq!(panel.action(), None, "one tap is no dance");
+    assert!(panel.pick(KEY_B));
+    panel.toggle(Modifier::LeftCtrl);
+    assert!(panel.add_key_step());
+    assert_eq!(
+        panel.action(),
+        Some(Action::TapDance {
+            steps: vec![
+                MacroStep::Key { code: KEY_A },
+                MacroStep::KeyWithMods {
+                    mods: [Modifier::LeftCtrl].into(),
+                    code: KEY_B
+                }
+            ],
+            timeout: None,
+        })
+    );
+    assert!(!panel.add_delay_step(), "a tap-dance has no delays");
+    assert_eq!(panel.dance_timeout(), crate::preset::TAP_DANCE_TIMEOUT);
+    panel.set_dance_timeout(Some(0));
+    assert_eq!(panel.dance_timeout(), 1);
+    assert!(panel.has_own_timings());
+    // moved and cut like a macro's, and apart from the macro's own steps
+    assert!(panel.move_step(0, true));
+    assert_eq!(panel.choice.steps, []);
+    assert!(panel.remove_step(0));
+    assert_eq!(panel.action(), None);
+    // it stops at its most
+    for _ in 0..TAP_DANCE_MAX_STEPS {
+        panel.add_key_step();
+    }
+    assert!(panel.macro_is_full());
+    assert!(!panel.add_key_step());
+    assert_eq!(panel.choice.dance.len(), TAP_DANCE_MAX_STEPS);
+}
+
+#[test]
+fn a_caps_word_is_complete_and_keeps_its_toggle_and_timeout() {
+    let (p, _) = preset();
+    let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    panel.set_kind(Kind::CapsWord);
+    assert!(!panel.wants_layer() && !Kind::CapsWord.wants_key());
+    assert_eq!(
+        panel.action(),
+        Some(Action::CapsWord {
+            toggle: false,
+            timeout: None
+        })
+    );
+    assert_eq!(panel.caps_timeout(), crate::preset::CAPS_WORD_TIMEOUT);
+    panel.set_caps_toggle(true);
+    panel.set_caps_timeout(Some(0));
+    assert_eq!(
+        panel.action(),
+        Some(Action::CapsWord {
+            toggle: true,
+            timeout: Some(1)
+        })
+    );
+    assert!(panel.has_own_timings());
+}
+
+#[test]
+fn a_unicode_action_needs_a_character_a_key_may_type() {
+    let (p, _) = preset();
+    let mut panel = Panel::open(&view(&p, None), KEY_B).unwrap();
+    panel.set_kind(Kind::Unicode);
+    assert!(!panel.choice.kind.wants_key());
+    assert_eq!(panel.action(), None, "no character yet");
+    assert_eq!(
+        (panel.unicode_text(), panel.unicode_code()),
+        (String::new(), String::new())
+    );
+    assert!(panel.set_unicode_text("🚆"));
+    assert_eq!(panel.action(), Some(Action::Unicode { codepoint: 0x1F686 }));
+    assert_eq!(
+        (panel.unicode_text(), panel.unicode_code()),
+        ("🚆".to_owned(), "U+1F686".to_owned())
+    );
+    // the code works as well, and a bad text leaves none chosen
+    assert!(panel.set_unicode_text("U+e1"));
+    assert_eq!(panel.action(), Some(Action::Unicode { codepoint: 0xE1 }));
+    assert_eq!(panel.unicode_code(), "U+00E1");
+    assert!(!panel.set_unicode_text("ab"));
+    assert_eq!(panel.action(), None);
+    assert!(!panel.set_unicode_text("U+D800"));
+    assert_eq!(panel.action(), None);
+    // the panel opens on an existing one
+    let mut p = p;
+    p.layers[0]
+        .keys
+        .insert(KEY_B, Action::Unicode { codepoint: 0x263A });
+    let opened = Panel::open(&view(&p, None), KEY_B).unwrap();
+    assert_eq!(opened.choice.kind, Kind::Unicode);
+    assert_eq!(opened.unicode_text(), "☺");
+    assert!(!opened.has_own_timings());
+}
+
+#[test]
+fn the_panel_says_what_a_unicode_action_needs() {
+    assert_eq!(Panel::unicode_limitation(), Message::UnicodeLimitation);
+}
+
+#[test]
+fn a_mouse_button_needs_nothing_but_the_button() {
+    let (p, _) = preset();
+    let mut panel = Panel::open(&view(&p, None), KEY_B).unwrap();
+    panel.set_kind(Kind::MouseButton);
+    assert_eq!(
+        panel.action(),
+        Some(Action::MouseButton {
+            button: MouseButton::Left
+        })
+    );
+    for button in MouseButton::ALL {
+        panel.set_button(button);
+        assert_eq!(panel.action(), Some(Action::MouseButton { button }));
+    }
+    assert!(!Kind::MouseButton.is_pointer());
+}
+
+#[test]
+fn a_wheel_and_a_pointer_action_take_the_presets_values_or_their_own() {
+    let mut p = Preset::new(LayoutId::Ansi);
+    p.mouse = MouseTimings {
+        wheel_interval: 40,
+        wheel_distance: 360,
+        move_interval: 7,
+        move_distance: 5,
+    };
+    let mut panel = Panel::open(&view(&p, None), KEY_B).unwrap();
+    panel.set_kind(Kind::MouseWheel);
+    assert!(panel.choice.kind.is_pointer());
+    assert_eq!((panel.mouse_interval(), panel.mouse_distance()), (40, 360));
+    assert!(!panel.has_own_timings());
+    panel.set_direction(MouseDirection::Right);
+    assert_eq!(
+        panel.action(),
+        Some(Action::MouseWheel {
+            direction: MouseDirection::Right,
+            interval: None,
+            distance: None,
+        })
+    );
+    panel.set_mouse_interval(Some(0));
+    panel.set_mouse_distance(Some(u16::MAX));
+    assert_eq!(
+        (panel.mouse_interval(), panel.mouse_distance()),
+        (1, MOUSE_MAX_DISTANCE),
+        "kanata takes no interval of 0, and no distance past the limit"
+    );
+    assert!(panel.has_own_timings());
+    // the pointer has values of its own kind
+    panel.set_kind(Kind::MouseMove);
+    assert_eq!((panel.mouse_interval(), panel.mouse_distance()), (7, 5));
+    assert!(!panel.has_own_timings());
+    panel.set_mouse_distance(Some(12));
+    assert_eq!(
+        panel.action(),
+        Some(Action::MouseMove {
+            direction: MouseDirection::Right,
+            interval: None,
+            distance: Some(12),
+        })
+    );
+    // back to the preset's
+    panel.clear_mouse_timings();
+    assert!(!panel.has_own_timings());
+    assert_eq!((panel.mouse_interval(), panel.mouse_distance()), (7, 5));
+    panel.set_kind(Kind::MouseWheel);
+    assert_eq!((panel.mouse_interval(), panel.mouse_distance()), (40, 360));
+    // a kind that is not a pointer takes none
+    panel.set_kind(Kind::Key);
+    panel.set_mouse_interval(Some(9));
     assert!(!panel.has_own_timings());
 }

@@ -1482,3 +1482,70 @@ fn a_keep_in_a_session_that_read_the_state_before_a_switch_marks_the_switched_pr
     assert_eq!(answer, crate::Answered::Kept, "{:#?}", b.seen);
     kept_becomes(&world.dirs(), "kept = [\"default\", \"work\"]");
 }
+
+#[test]
+fn an_imported_geometry_is_saved_picked_and_used_by_a_new_preset() {
+    let world = World::new(hold);
+    let dirs = world.dirs();
+    fs::create_dir_all(&dirs.config).unwrap();
+    let file = dirs.config.join("corne-info.json");
+    fs::write(
+        &file,
+        include_str!("../../core/src/geometry/fixtures/corne-info.json"),
+    )
+    .unwrap();
+    let mut ui = Ui::start(world.parts());
+
+    ui.session.import_geometry(file, None);
+    let draft = ui.until("the draft", |e| match e {
+        Event::GeometryDraft(draft) => Some((**draft).clone()),
+        _ => None,
+    });
+    assert_eq!(draft.name, "Corne");
+    assert_eq!(draft.keys.len(), 42);
+
+    // the keys the legends do not name are refused, and the draft is kept
+    let suggested: Vec<Option<u16>> = draft.keys.iter().map(|k| k.suggested).collect();
+    ui.session
+        .save_geometry("Corne".to_owned(), suggested.clone());
+    let refusal = ui.until("the refusal", |e| match e {
+        Event::GeometryRefused(message) => Some(message.clone()),
+        _ => None,
+    });
+    assert!(
+        matches!(refusal, Message::GeometryUnassigned { .. }),
+        "{refusal:?}"
+    );
+
+    let mut spare = [42, 54, 125, 29, 97, 100].into_iter();
+    let codes = suggested
+        .into_iter()
+        .map(|c| c.or_else(|| spare.next()))
+        .collect();
+    ui.session.save_geometry("Corne".to_owned(), codes);
+    let saved = ui.until("the geometry saved", |e| match e {
+        Event::GeometrySaved(saved) => Some(saved.clone()),
+        _ => None,
+    });
+    assert_eq!((saved.id.as_str(), saved.name.as_str()), ("corne", "Corne"));
+
+    ui.session.pick_custom_layout(saved.id);
+    ui.until("the checks with the geometry chosen", |e| match e {
+        Event::Checks(checks) => (checks.custom_chosen.as_deref() == Some("corne")
+            && checks.custom_layouts.len() == 1)
+            .then_some(()),
+        _ => None,
+    });
+
+    // a new preset is on the imported geometry
+    ui.session.create_preset();
+    ui.until("the new preset", |e| {
+        matches!(e, Event::Presets(list) if !list.items.is_empty()).then_some(())
+    });
+    let store = Store::open(&dirs.config).unwrap();
+    let entries = store.list().unwrap();
+    let Loaded::App(preset) = store.load(&entries[0].name).unwrap() else {
+        panic!("not an app preset");
+    };
+    assert_eq!(preset.geometry().keys.len(), 42);
+}

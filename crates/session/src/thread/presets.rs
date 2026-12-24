@@ -17,8 +17,8 @@ use kanata_gui_core::text_preset;
 
 use super::{Input, Runner, SwitchFrom};
 use crate::state::{
-    DangerAsk, Event, ImportClash, SelectNote, StartError, TextChecked, TextOpened, TextWarned,
-    Verdict,
+    ConvertRefused, DangerAsk, Event, ImportClash, SelectNote, StartError, TextChecked, TextOpened,
+    TextWarned, Verdict,
 };
 
 /// The name of the file the draft is copied to for `kanata --check`, in the state directory beside active.kbd.
@@ -36,6 +36,7 @@ where
             Input::CreatePreset => self.create(),
             Input::CreateFromTemplate(template) => self.create_from_template(template),
             Input::DuplicatePreset(name) => self.duplicate(&name),
+            Input::ConvertPreset(name) => self.convert(&name),
             Input::RenamePreset(from, to) => self.rename(&from, to),
             Input::DeletePreset(name) => self.delete(&name),
             Input::SwitchPreset(name) => self.switch(name, false),
@@ -218,7 +219,11 @@ where
     fn create(&mut self) -> Result<(), Refusal> {
         let base = text::show(&Message::PresetNewName).text;
         let layout = self.layout_check().current();
-        let name = self.on_store(|store, list| presets::create(store, list, &base, layout))?;
+        let custom = self.custom_geometry();
+        let name = self.on_store(|store, list| match &custom {
+            Some(geometry) => presets::create_on_geometry(store, list, &base, geometry, None),
+            None => presets::create(store, list, &base, layout),
+        })?;
         log::info(&format!("made the preset {name}"));
         Ok(())
     }
@@ -376,8 +381,12 @@ where
     fn create_from_template(&mut self, template: Template) -> Result<(), Refusal> {
         let base = text::show(&template.name()).text;
         let layout = self.layout_check().current();
-        let name = self.on_store(|store, list| {
-            presets::create_from_template(store, list, &base, layout, template)
+        let custom = self.custom_geometry();
+        let name = self.on_store(|store, list| match &custom {
+            Some(geometry) => {
+                presets::create_on_geometry(store, list, &base, geometry, Some(template))
+            }
+            None => presets::create_from_template(store, list, &base, layout, template),
         })?;
         log::info(&format!("made the preset {name} from a template"));
         Ok(())
@@ -390,6 +399,36 @@ where
         .text;
         let name = self.on_store(|store, list| presets::duplicate(store, list, source, &base))?;
         log::info(&format!("copied the preset {source} to {name}"));
+        Ok(())
+    }
+
+    /// Makes an app preset of the text preset `name`, or says what blocks it (ADR 0030). The text is read by upstream's parser
+    /// alone ([`kanata_gui_convert`]); nothing is run, and the text preset stays as it was.
+    fn convert(&mut self, name: &str) -> Result<(), Refusal> {
+        let text = self.on_store(|store, list| presets::open_text(store, list, name))?;
+        let layout = self.layout_check().current();
+        match kanata_gui_convert::convert(&text, layout) {
+            Ok(preset) => {
+                let created = self.on_store(|store, list| {
+                    presets::create_converted(store, list, name, &preset)
+                })?;
+                log::info(&format!("converted the text preset {name} to {created}"));
+                (self.emit)(Event::PresetConverted {
+                    from: name.to_owned(),
+                    name: created,
+                });
+            }
+            Err(refusal) => {
+                log::info(&format!(
+                    "the text preset {name} cannot be converted: {} reasons",
+                    refusal.reasons.len()
+                ));
+                (self.emit)(Event::ConvertRefused(ConvertRefused {
+                    name: name.to_owned(),
+                    reasons: refusal.messages(),
+                }));
+            }
+        }
         Ok(())
     }
 

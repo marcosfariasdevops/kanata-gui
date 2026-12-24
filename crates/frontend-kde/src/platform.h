@@ -14,6 +14,10 @@ void choose_icon_theme();
 // it would; false when there is none or it is disabled.
 bool trigger(const QQmlApplicationEngine& engine, const QString& name);
 
+// Picks, in the list named `name`, the entry whose key in the list's `keys` is `key`, as the user does; false when there is no such
+// visible and enabled list or entry.
+bool choose(const QQmlApplicationEngine& engine, const QString& name, const QString& key);
+
 // The visible controls of the engine's windows (buttons, fields, boxes, list items...) that a screen reader would find
 // without a name, neither their own nor a label's, one per line: their class, objectName and role; empty when there is none.
 // It makes accessibility active first, as a screen reader does.
@@ -39,3 +43,7 @@ bool shown(const QQmlApplicationEngine& engine, const QString& name);
 
 // Whether the engine made a root object, the window: false when its QML failed to load.
 bool loaded(const QQmlApplicationEngine& engine);
+
+// Writes what the engine's window shows to `path` as a PNG, as the window drew it; false when there is no window or the file is not
+// written. For the screenshots of docs/screenshots (scripts/dev/screenshots.sh).
+bool grab(const QQmlApplicationEngine& engine, const QString& path);

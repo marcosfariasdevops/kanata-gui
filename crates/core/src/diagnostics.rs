@@ -200,6 +200,7 @@ mod tests {
                 port: Some(6000),
                 kanata: Some(PathBuf::from("/opt/kanata")),
                 layout: Some(LayoutId::Ansi),
+                custom_layout: None,
                 follow_layer: false,
             },
             ..failed()

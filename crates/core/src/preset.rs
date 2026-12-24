@@ -8,20 +8,35 @@
 //! Every type here refuses unknown fields, so a file written by a newer app fails to load instead
 //! of silently losing data. Adding a field to the file format therefore bumps [`SCHEMA`], with a
 //! migration in the store. Schema 2 (#33) added the tap-hold action and the preset's tap-hold timings, schema 3 (#34) the
-//! one-shot action and the preset's one-shot timeout, schema 4 (#35) the macro action, and schema 5 (#31) the preset's
-//! `process-unmapped-keys` setting and its keyboards to leave alone: an older app sees a file of a newer schema as too
-//! new and offers it read-only, where it would otherwise call it invalid.
+//! one-shot action and the preset's one-shot timeout, schema 4 (#35) the macro action, schema 5 (#31) the preset's
+//! `process-unmapped-keys` setting and its keyboards to leave alone, schema 6 (#41, #42) the Unicode and the mouse
+//! actions and the preset's mouse timings, schema 7 (#48) the preset's other `defcfg` options, schema 8 (#46) the preset's own imported keyboard geometry, `custom_layout`, and schema 9 (#68, #71) the
+//! opposite-hand tap-holds, a tap-hold's prior-idle time, the tap-dance action and the caps-word action: an older
+//! app sees a file of a newer schema as too new and offers it read-only, where it would otherwise call it invalid.
 
+use crate::defcfg_options::DefcfgOptions;
 use crate::devices;
-use crate::layout::LayoutId;
+use crate::layout::{Layout, LayoutId};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The schema version `Preset::new` writes.
-pub const SCHEMA: u32 = 5;
+pub const SCHEMA: u32 = 9;
 
 /// The preset's one-shot timeout when it sets none, in milliseconds (kanata's own example value, #34).
 pub const ONE_SHOT_TIMEOUT: u16 = 500;
+
+/// How long a tap-dance waits for the next tap when the key sets none, in milliseconds (#71).
+pub const TAP_DANCE_TIMEOUT: u16 = 200;
+
+/// How long caps-word lasts without a key when the key sets none, in milliseconds (kanata's own example, #71).
+pub const CAPS_WORD_TIMEOUT: u16 = 2000;
+
+/// The fewest steps a tap-dance has: one is no dance.
+pub const TAP_DANCE_MIN_STEPS: usize = 2;
+
+/// The most steps a tap-dance has: more taps than that are not something to remember.
+pub const TAP_DANCE_MAX_STEPS: usize = 8;
 
 /// A layer's identity: stable across renames, so actions that point at a layer survive one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -95,14 +110,22 @@ pub enum TapHoldVariant {
     TapHoldPress,
     /// `tap-hold-release`: another key pressed and released while it is down makes it a hold.
     TapHoldRelease,
+    /// `tap-hold-opposite-hand` (#68): a key of the other hand pressed while it is down makes it a hold, a key of the
+    /// same hand a tap. Which key belongs to which hand is `defhands`, which the generator writes from the layout.
+    TapHoldOppositeHand,
+    /// `tap-hold-opposite-hand-release` (#68): like [`TapHoldVariant::TapHoldOppositeHand`], but waits for the other
+    /// hand's key to be released too, so a fast roll over both hands stays a tap.
+    TapHoldOppositeHandRelease,
 }
 
 impl TapHoldVariant {
     /// The variants, in the order the panel lists them.
-    pub const ALL: [TapHoldVariant; 3] = [
+    pub const ALL: [TapHoldVariant; 5] = [
         TapHoldVariant::TapHold,
         TapHoldVariant::TapHoldPress,
         TapHoldVariant::TapHoldRelease,
+        TapHoldVariant::TapHoldOppositeHand,
+        TapHoldVariant::TapHoldOppositeHandRelease,
     ];
 
     /// The action's name in a config.
@@ -112,7 +135,19 @@ impl TapHoldVariant {
             TapHoldVariant::TapHold => "tap-hold",
             TapHoldVariant::TapHoldPress => "tap-hold-press",
             TapHoldVariant::TapHoldRelease => "tap-hold-release",
+            TapHoldVariant::TapHoldOppositeHand => "tap-hold-opposite-hand",
+            TapHoldVariant::TapHoldOppositeHandRelease => "tap-hold-opposite-hand-release",
         }
+    }
+
+    /// The variant decides by the hand of the other key, which needs the config's `defhands` (#68), and takes its
+    /// timings as options after the action and not as the two leading numbers of `tap-hold`.
+    #[must_use]
+    pub const fn needs_hands(self) -> bool {
+        matches!(
+            self,
+            TapHoldVariant::TapHoldOppositeHand | TapHoldVariant::TapHoldOppositeHandRelease
+        )
     }
 
     /// The variant decides on other keys' presses and releases, which kanata sees only for the keys it processes: a
@@ -218,6 +253,173 @@ pub fn macro_fits(steps: &[MacroStep]) -> bool {
     !steps.is_empty() && steps.len() <= MACRO_MAX_STEPS && steps.iter().all(MacroStep::fits)
 }
 
+/// Whether `steps` is a tap-dance the model allows (#71): [`TAP_DANCE_MIN_STEPS`] to [`TAP_DANCE_MAX_STEPS`] steps, each a
+/// key or a key with modifiers (a delay is not an action of a tap count).
+#[must_use]
+pub fn dance_fits(steps: &[MacroStep]) -> bool {
+    (TAP_DANCE_MIN_STEPS..=TAP_DANCE_MAX_STEPS).contains(&steps.len())
+        && steps
+            .iter()
+            .all(|step| !matches!(step, MacroStep::Delay { .. }))
+}
+
+/// A mouse button a key can press (#42), by kanata's name for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MouseButton {
+    /// `mlft`
+    Left,
+    /// `mrgt`
+    Right,
+    /// `mmid`
+    Middle,
+    /// `mfwd`
+    Forward,
+    /// `mbck`
+    Back,
+}
+
+impl MouseButton {
+    /// The buttons, in the order the panel lists them.
+    pub const ALL: [MouseButton; 5] = [
+        MouseButton::Left,
+        MouseButton::Right,
+        MouseButton::Middle,
+        MouseButton::Forward,
+        MouseButton::Back,
+    ];
+
+    /// The action's name in a config: the button is held while the key is.
+    #[must_use]
+    pub const fn kanata_name(self) -> &'static str {
+        match self {
+            MouseButton::Left => "mlft",
+            MouseButton::Right => "mrgt",
+            MouseButton::Middle => "mmid",
+            MouseButton::Forward => "mfwd",
+            MouseButton::Back => "mbck",
+        }
+    }
+}
+
+/// A direction of the mouse wheel or the pointer (#42).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MouseDirection {
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
+impl MouseDirection {
+    /// The directions, in the order the panel lists them.
+    pub const ALL: [MouseDirection; 4] = [
+        MouseDirection::Up,
+        MouseDirection::Down,
+        MouseDirection::Left,
+        MouseDirection::Right,
+    ];
+
+    /// The end of the action's name in a config (`mwheel-up`, `movemouse-up`).
+    #[must_use]
+    pub const fn kanata_name(self) -> &'static str {
+        match self {
+            MouseDirection::Up => "up",
+            MouseDirection::Down => "down",
+            MouseDirection::Left => "left",
+            MouseDirection::Right => "right",
+        }
+    }
+}
+
+/// The greatest distance of a wheel or a pointer step; kanata takes up to 65535 but its own message says 30000.
+pub const MOUSE_MAX_DISTANCE: u16 = 30000;
+
+/// The interval and the distance of the mouse wheel and of the pointer for every key of a preset that scrolls or moves
+/// it, which a key may override (#42). The interval is in milliseconds, at least 1; the distance is 1 to
+/// [`MOUSE_MAX_DISTANCE`]: for the wheel 120 is one notch, for the pointer it is pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MouseTimings {
+    pub wheel_interval: u16,
+    pub wheel_distance: u16,
+    pub move_interval: u16,
+    pub move_distance: u16,
+}
+
+impl Default for MouseTimings {
+    /// The values of kanata's own sample for the wheel and the pointer.
+    fn default() -> Self {
+        Self {
+            wheel_interval: 50,
+            wheel_distance: 120,
+            move_interval: 1,
+            move_distance: 1,
+        }
+    }
+}
+
+impl MouseTimings {
+    // why: serde's skip_serializing_if passes a reference
+    #[expect(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "serde's skip_serializing_if passes a reference"
+    )]
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// The values as kanata can run them: an interval of at least 1, a distance from 1 to [`MOUSE_MAX_DISTANCE`].
+    #[must_use]
+    pub fn clamped(self) -> Self {
+        Self {
+            wheel_interval: self.wheel_interval.max(1),
+            wheel_distance: self.wheel_distance.clamp(1, MOUSE_MAX_DISTANCE),
+            move_interval: self.move_interval.max(1),
+            move_distance: self.move_distance.clamp(1, MOUSE_MAX_DISTANCE),
+        }
+    }
+
+    /// Whether the values are as kanata can run them.
+    #[must_use]
+    pub fn fits(self) -> bool {
+        self == self.clamped()
+    }
+}
+
+/// Whether `distance` is one kanata takes and the model allows.
+#[must_use]
+pub fn mouse_distance_fits(distance: u16) -> bool {
+    (1..=MOUSE_MAX_DISTANCE).contains(&distance)
+}
+
+/// The Unicode character of `codepoint`, if a key may type it (#41): a scalar value that is not a control character.
+#[must_use]
+pub fn unicode_char(codepoint: u32) -> Option<char> {
+    char::from_u32(codepoint).filter(|c| !c.is_control())
+}
+
+/// The codepoint a user's text names: one character, or `U+` and a hexadecimal number as kanata reads it. `None` for
+/// anything else, or a codepoint [`unicode_char`] refuses.
+#[must_use]
+pub fn parse_codepoint(text: &str) -> Option<u32> {
+    let text = text.trim();
+    let mut chars = text.chars();
+    let first = chars.next()?;
+    if chars.next().is_none() {
+        return unicode_char(u32::from(first)).map(u32::from);
+    }
+    let hex = text
+        .strip_prefix("U+")
+        .or_else(|| text.strip_prefix("u+"))?;
+    if !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let codepoint = u32::from_str_radix(hex, 16).ok()?;
+    unicode_char(codepoint).map(u32::from)
+}
+
 /// What a physical key does on a layer.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
@@ -248,6 +450,10 @@ pub enum Action {
         tap_timeout: Option<u16>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         hold_timeout: Option<u16>,
+        /// kanata's `(require-prior-idle <ms>)` (#68): another key pressed this long or less before this one makes it
+        /// a tap at once, so fast typing sets off no hold. `None` writes none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        prior_idle: Option<u16>,
     },
     /// The steps in order, each tapped (`macro`, #35). The limits ([`macro_fits`]) are checked when the config is generated,
     /// so a hand-edited or imported file that breaks them is refused there, not when it is read.
@@ -258,6 +464,47 @@ pub enum Action {
         effect: Hold,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         timeout: Option<u16>,
+    },
+    /// A key for each count of taps in a row (`tap-dance`, #71): the first step on one tap, the second on two. A step is
+    /// a key or a key with modifiers ([`dance_fits`], checked when the config is generated). A timeout of `None` is
+    /// [`TAP_DANCE_TIMEOUT`].
+    TapDance {
+        steps: Vec<MacroStep>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        timeout: Option<u16>,
+    },
+    /// Capitalises the letters typed until a key that is not part of a word ends it, or no key comes for the timeout
+    /// (`caps-word`, #71). With `toggle` (`caps-word-toggle`), pressing it while it is on ends it. A timeout of `None` is
+    /// [`CAPS_WORD_TIMEOUT`].
+    CapsWord {
+        #[serde(default, skip_serializing_if = "is_false")]
+        toggle: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        timeout: Option<u16>,
+    },
+    /// One Unicode character, by codepoint (`unicode`, #41). kanata types it through the Ctrl+Shift+U input method
+    /// of Linux, which the focused application must take: on Wayland it may not work at all. Checked by
+    /// [`unicode_char`] when the config is generated.
+    Unicode { codepoint: u32 },
+    /// A mouse button held while the key is (`mlft` and the others, #42).
+    MouseButton { button: MouseButton },
+    /// The wheel scrolling while the key is held (`mwheel-up` and the others, #42). A value of `None` is the preset's
+    /// [`MouseTimings`].
+    MouseWheel {
+        direction: MouseDirection,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        interval: Option<u16>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        distance: Option<u16>,
+    },
+    /// The pointer moving while the key is held (`movemouse-up` and the others, #42). A value of `None` is the preset's
+    /// [`MouseTimings`].
+    MouseMove {
+        direction: MouseDirection,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        interval: Option<u16>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        distance: Option<u16>,
     },
 }
 
@@ -302,6 +549,11 @@ pub struct Preset {
     /// The schema version of this file, ADR 0004.
     pub schema: u32,
     pub layout: LayoutId,
+    /// An imported keyboard geometry (#46) the preset is on, in place of `layout`: the preset carries it, so it needs
+    /// no library to be drawn or generated. Left out of the file while there is none, which keeps the file of every
+    /// built-in layout as it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_layout: Option<Layout>,
     /// The first layer is the base layer.
     pub layers: Vec<Layer>,
     /// The timings of the tap-holds (#33); left out of the file while they are the defaults.
@@ -324,6 +576,14 @@ pub struct Preset {
         skip_serializing_if = "is_default_one_shot_timeout"
     )]
     pub one_shot_timeout: u16,
+    /// The interval and the distance of the mouse wheel and the pointer (#42); left out of the file while they are the
+    /// defaults.
+    #[serde(default, skip_serializing_if = "MouseTimings::is_default")]
+    pub mouse: MouseTimings,
+    /// The other `defcfg` options (#48): six with a control of their own and a raw list; left out of the file while
+    /// they are all kanata's own behaviour.
+    #[serde(default, skip_serializing_if = "DefcfgOptions::is_default")]
+    pub defcfg: DefcfgOptions,
 }
 
 // why: serde's skip_serializing_if passes a reference
@@ -342,6 +602,7 @@ impl Preset {
         Preset {
             schema: SCHEMA,
             layout,
+            custom_layout: None,
             layers: vec![Layer {
                 id: LayerId(0),
                 name: "base".to_owned(),
@@ -351,7 +612,17 @@ impl Preset {
             process_unmapped_keys: false,
             excluded_devices: BTreeSet::new(),
             one_shot_timeout: ONE_SHOT_TIMEOUT,
+            mouse: MouseTimings::default(),
+            defcfg: DefcfgOptions::default(),
         }
+    }
+
+    /// The physical layout the preset is on: its own imported geometry, or the built-in one `layout` names.
+    #[must_use]
+    pub fn geometry(&self) -> Layout {
+        self.custom_layout
+            .clone()
+            .unwrap_or_else(|| Layout::builtin(self.layout))
     }
 
     /// Whether a key decides on other keys' presses and releases (`tap-hold-press`, `tap-hold-release`), which kanata
@@ -366,10 +637,38 @@ impl Preset {
             })
     }
 
+    /// Whether a key is a tap-hold that decides by the hand of the other key: the config needs `defhands` (#68).
+    #[must_use]
+    pub fn needs_hands(&self) -> bool {
+        self.layers
+            .iter()
+            .flat_map(|layer| layer.keys.values())
+            .any(
+                |action| matches!(action, Action::TapHold { variant, .. } if variant.needs_hands()),
+            )
+    }
+
     /// Whether the generated config has `process-unmapped-keys yes`: the setting, or a key that needs it.
     #[must_use]
     pub fn processes_unmapped_keys(&self) -> bool {
-        self.process_unmapped_keys || self.needs_unmapped_keys()
+        self.process_unmapped_keys || self.needs_unmapped_keys() || self.defcfg.block_unmapped_keys
+    }
+
+    /// Whether `process-unmapped-keys` cannot be turned off: a key decides on other keys, or `block-unmapped-keys` is on,
+    /// which works only with it.
+    #[must_use]
+    pub fn forces_unmapped_keys(&self) -> bool {
+        self.needs_unmapped_keys() || self.defcfg.block_unmapped_keys
+    }
+
+    /// Sets the other `defcfg` options (#48); whether that changed the preset. Options whose raw list kanata-gui refuses
+    /// ([`DefcfgOptions::check`]) are not taken.
+    pub fn set_defcfg_options(&mut self, options: DefcfgOptions) -> bool {
+        if options.check().is_err() || self.defcfg == options {
+            return false;
+        }
+        self.defcfg = options;
+        true
     }
 
     /// Sets `process-unmapped-keys`; whether that changed the preset.
@@ -381,6 +680,13 @@ impl Preset {
     pub fn set_one_shot_timeout(&mut self, timeout: u16) -> bool {
         let timeout = timeout.max(1);
         std::mem::replace(&mut self.one_shot_timeout, timeout) != timeout
+    }
+
+    /// Sets the interval and the distance every mouse wheel and pointer key takes that has none of its own, out-of-range
+    /// values brought into range; whether that changed the preset.
+    pub fn set_mouse(&mut self, mouse: MouseTimings) -> bool {
+        let mouse = mouse.clamped();
+        std::mem::replace(&mut self.mouse, mouse) != mouse
     }
 
     /// Sets the timings every tap-hold takes that has none of its own, a hold timeout of 0 raised to 1; whether that
@@ -405,6 +711,42 @@ impl Preset {
 mod tests {
     use super::*;
 
+    /// The other `defcfg` options (#48) are left out of the file while they are kanata's own, and a refused raw list is
+    /// never taken.
+    #[test]
+    fn the_defcfg_options_are_a_setting_that_a_refused_list_does_not_change() {
+        use crate::defcfg_options::{RawOption, RepeatRate};
+        let mut p = Preset::new(LayoutId::Iso);
+        assert!(!serde_json::to_string(&p).unwrap().contains("defcfg"));
+        let options = DefcfgOptions {
+            x11_repeat: Some(RepeatRate {
+                delay: 200,
+                rate: 25,
+            }),
+            ..DefcfgOptions::default()
+        };
+        assert!(p.set_defcfg_options(options.clone()));
+        assert!(!p.set_defcfg_options(options.clone()));
+        let json = serde_json::to_string(&p).unwrap();
+        assert!(
+            json.contains(r#""defcfg":{"x11_repeat":{"delay":200,"rate":25}}"#),
+            "{json}"
+        );
+        assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
+
+        let refused = DefcfgOptions {
+            raw: vec![RawOption {
+                name: "danger-enable-cmd".to_owned(),
+                value: "yes".to_owned(),
+            }],
+            ..options.clone()
+        };
+        assert!(!p.set_defcfg_options(refused));
+        assert_eq!(p.defcfg, options);
+        assert!(p.set_defcfg_options(DefcfgOptions::default()));
+        assert!(!serde_json::to_string(&p).unwrap().contains("defcfg"));
+    }
+
     #[test]
     fn json_has_the_schema_and_round_trips() {
         let mut p = Preset::new(LayoutId::Iso);
@@ -419,7 +761,7 @@ mod tests {
             .keys
             .insert(31, Action::LayerSwitch { layer: LayerId(0) });
         let json = serde_json::to_string(&p).unwrap();
-        assert!(json.starts_with(r#"{"schema":5,"layout":"iso","#), "{json}");
+        assert!(json.starts_with(r#"{"schema":9,"layout":"iso","#), "{json}");
         assert!(json.contains(r#""type":"key_with_mods""#), "{json}");
         assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
     }
@@ -442,6 +784,7 @@ mod tests {
                     },
                     tap_timeout: None,
                     hold_timeout: Some(300),
+                    prior_idle: Some(150),
                 },
             );
         }
@@ -453,10 +796,16 @@ mod tests {
                 hold: Hold::Layer { layer: LayerId(0) },
                 tap_timeout: Some(0),
                 hold_timeout: None,
+                prior_idle: None,
             },
         );
         let json = serde_json::to_string(&p).unwrap();
         assert!(json.contains(r#""variant":"tap_hold_release""#), "{json}");
+        assert!(
+            json.contains(r#""variant":"tap_hold_opposite_hand_release""#),
+            "{json}"
+        );
+        assert!(json.contains(r#""prior_idle":150"#), "{json}");
         assert!(
             json.contains(r#""hold":{"type":"layer","layer":0}"#),
             "{json}"
@@ -533,10 +882,90 @@ mod tests {
                 },
                 tap_timeout: None,
                 hold_timeout: None,
+                prior_idle: None,
             },
         );
         assert!(p.needs_unmapped_keys() && p.processes_unmapped_keys());
         assert!(!p.process_unmapped_keys);
+    }
+
+    #[test]
+    fn only_the_opposite_hand_variants_need_the_hands() {
+        let mut p = Preset::new(LayoutId::Iso);
+        assert!(!p.needs_hands());
+        let with = |variant| Action::TapHold {
+            variant,
+            tap: 31,
+            hold: Hold::Modifier {
+                modifier: Modifier::LeftCtrl,
+            },
+            tap_timeout: None,
+            hold_timeout: None,
+            prior_idle: None,
+        };
+        p.layers[0]
+            .keys
+            .insert(30, with(TapHoldVariant::TapHoldRelease));
+        assert!(!p.needs_hands());
+        for variant in [
+            TapHoldVariant::TapHoldOppositeHand,
+            TapHoldVariant::TapHoldOppositeHandRelease,
+        ] {
+            p.layers[0].keys.insert(30, with(variant));
+            assert!(p.needs_hands() && p.needs_unmapped_keys(), "{variant:?}");
+        }
+    }
+
+    #[test]
+    fn a_tap_dance_and_a_caps_word_round_trip_and_leave_out_their_defaults() {
+        let mut p = Preset::new(LayoutId::Iso);
+        p.layers[0].keys.insert(
+            30,
+            Action::TapDance {
+                steps: vec![
+                    MacroStep::Key { code: 30 },
+                    MacroStep::KeyWithMods {
+                        mods: [Modifier::LeftCtrl].into(),
+                        code: 46,
+                    },
+                ],
+                timeout: None,
+            },
+        );
+        p.layers[0].keys.insert(
+            58,
+            Action::CapsWord {
+                toggle: false,
+                timeout: None,
+            },
+        );
+        p.layers[0].keys.insert(
+            59,
+            Action::CapsWord {
+                toggle: true,
+                timeout: Some(900),
+            },
+        );
+        let json = serde_json::to_string(&p).unwrap();
+        assert!(json.contains(r#"{"type":"tap_dance","steps":["#), "{json}");
+        assert!(json.contains(r#"{"type":"caps_word"}"#), "{json}");
+        assert!(
+            json.contains(r#"{"type":"caps_word","toggle":true,"timeout":900}"#),
+            "{json}"
+        );
+        assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
+    }
+
+    #[test]
+    fn a_tap_dance_has_two_to_eight_steps_none_of_them_a_delay() {
+        let key = MacroStep::Key { code: 30 };
+        assert!(!dance_fits(&[]));
+        assert!(!dance_fits(std::slice::from_ref(&key)));
+        assert!(dance_fits(&[key.clone(), key.clone()]));
+        let steps = |n| std::iter::repeat_n(key.clone(), n).collect::<Vec<_>>();
+        assert!(dance_fits(&steps(TAP_DANCE_MAX_STEPS)));
+        assert!(!dance_fits(&steps(TAP_DANCE_MAX_STEPS + 1)));
+        assert!(!dance_fits(&[key, MacroStep::Delay { ms: 10 }]));
     }
 
     #[test]
@@ -616,6 +1045,104 @@ mod tests {
                 .one_shot_timeout,
             ONE_SHOT_TIMEOUT
         );
+    }
+
+    #[test]
+    fn the_unicode_and_mouse_actions_round_trip_through_json() {
+        let mut p = Preset::new(LayoutId::Iso);
+        p.mouse = MouseTimings {
+            wheel_interval: 30,
+            wheel_distance: 240,
+            move_interval: 5,
+            move_distance: 3,
+        };
+        let actions = [
+            Action::Unicode { codepoint: 0x1F686 },
+            Action::MouseButton {
+                button: MouseButton::Back,
+            },
+            Action::MouseWheel {
+                direction: MouseDirection::Down,
+                interval: None,
+                distance: None,
+            },
+            Action::MouseMove {
+                direction: MouseDirection::Left,
+                interval: Some(2),
+                distance: Some(9),
+            },
+        ];
+        for (n, action) in (30..).zip(actions) {
+            p.layers[0].keys.insert(n, action);
+        }
+        let json = serde_json::to_string(&p).unwrap();
+        for want in [
+            r#""type":"unicode""#,
+            r#""codepoint":128646"#,
+            r#""type":"mouse_button""#,
+            r#""button":"back""#,
+            r#""type":"mouse_wheel""#,
+            r#""type":"mouse_move""#,
+            r#""wheel_distance":240"#,
+        ] {
+            assert!(json.contains(want), "{want} in {json}");
+        }
+        assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
+        // the default mouse timings are left out
+        let plain = serde_json::to_string(&Preset::new(LayoutId::Iso)).unwrap();
+        assert!(!plain.contains("mouse"), "{plain}");
+    }
+
+    #[test]
+    fn mouse_timings_are_brought_into_range() {
+        let mut p = Preset::new(LayoutId::Iso);
+        assert!(!p.set_mouse(MouseTimings::default()));
+        assert!(p.set_mouse(MouseTimings {
+            wheel_interval: 0,
+            wheel_distance: 0,
+            move_interval: 0,
+            move_distance: u16::MAX,
+        }));
+        assert_eq!(
+            p.mouse,
+            MouseTimings {
+                wheel_interval: 1,
+                wheel_distance: 1,
+                move_interval: 1,
+                move_distance: MOUSE_MAX_DISTANCE,
+            }
+        );
+        assert!(p.mouse.fits());
+        assert!(
+            !MouseTimings {
+                move_interval: 0,
+                ..MouseTimings::default()
+            }
+            .fits()
+        );
+        assert!(!mouse_distance_fits(0));
+        assert!(mouse_distance_fits(1) && mouse_distance_fits(MOUSE_MAX_DISTANCE));
+        assert!(!mouse_distance_fits(MOUSE_MAX_DISTANCE + 1));
+    }
+
+    #[test]
+    fn a_codepoint_is_one_character_or_u_plus_hex() {
+        assert_eq!(parse_codepoint("á"), Some(0xE1));
+        assert_eq!(parse_codepoint(" 🚆 "), Some(0x1F686));
+        assert_eq!(parse_codepoint("U+1F686"), Some(0x1F686));
+        assert_eq!(parse_codepoint("u+e1"), Some(0xE1));
+        // not a character, a composed one, a surrogate, past the end, a control character, nothing
+        assert_eq!(parse_codepoint("1F686"), None);
+        assert_eq!(parse_codepoint("ab"), None);
+        assert_eq!(parse_codepoint("U+D800"), None);
+        assert_eq!(parse_codepoint("U+110000"), None);
+        assert_eq!(parse_codepoint("U+0"), None);
+        assert_eq!(parse_codepoint("U+"), None);
+        assert_eq!(parse_codepoint("U+zz"), None);
+        assert_eq!(parse_codepoint("\n"), None);
+        assert_eq!(parse_codepoint(""), None);
+        assert_eq!(unicode_char(0x41), Some('A'));
+        assert_eq!(unicode_char(0x7F), None);
     }
 
     #[test]

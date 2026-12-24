@@ -64,7 +64,7 @@ impl LayoutId {
 }
 
 /// A rectangle in key units: 1.0 is the width or height of a standard key.
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Rect {
     pub x: f32,
@@ -72,6 +72,9 @@ pub struct Rect {
     pub w: f32,
     pub h: f32,
 }
+
+// why: a layout that is read passes `Layout::validate`, which refuses a position or size that is not finite (and a size that is not positive), so no NaN is in one and equality is reflexive; a preset that carries a layout can be `Eq`
+impl Eq for Rect {}
 
 impl Rect {
     /// Whether the two rectangles share area; touching edges do not count.
@@ -86,7 +89,7 @@ impl Rect {
 }
 
 /// One key: its main rectangle, an optional second one, and its evdev code.
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Key {
     /// Linux evdev code (KEY_* of linux/input-event-codes.h).
@@ -96,9 +99,12 @@ pub struct Key {
     pub w: f32,
     pub h: f32,
     /// The second rectangle of an L-shaped key (the ISO Enter), in the same units.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extra: Option<Rect>,
 }
+
+// why: as for `Rect`
+impl Eq for Key {}
 
 impl Key {
     /// The main rectangle.
@@ -125,13 +131,16 @@ impl Key {
 }
 
 /// A keyboard layout.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Layout {
     pub name: String,
     /// In row-major order.
     pub keys: Vec<Key>,
 }
+
+// why: as for `Rect`
+impl Eq for Layout {}
 
 /// Why a layout was refused.
 #[derive(Debug)]
@@ -146,6 +155,8 @@ pub enum LayoutError {
     NoKanataName(u16),
     /// The keys with these codes share area.
     Overlap(u16, u16),
+    /// The layout has no keys.
+    NoKeys,
 }
 
 impl std::fmt::Display for LayoutError {
@@ -158,6 +169,7 @@ impl std::fmt::Display for LayoutError {
             LayoutError::DuplicateCode(c) => write!(f, "evdev code {c} appears twice"),
             LayoutError::NoKanataName(c) => write!(f, "evdev code {c} has no kanata name"),
             LayoutError::Overlap(a, b) => write!(f, "keys {a} and {b} overlap"),
+            LayoutError::NoKeys => write!(f, "the layout has no keys"),
         }
     }
 }
@@ -185,15 +197,19 @@ impl Layout {
         Ok(layout)
     }
 
-    /// Checks that every rectangle has a positive width and height, no code appears twice, every
+    /// Checks that there is a key, every rectangle has finite numbers and a positive width and height, no code appears twice, every
     /// code has a kanata name, and no two keys overlap (every rectangle of an L-shaped key counts).
     ///
     /// # Errors
     /// The first problem found.
     pub fn validate(&self) -> Result<(), LayoutError> {
+        if self.keys.is_empty() {
+            return Err(LayoutError::NoKeys);
+        }
         let mut seen = HashSet::new();
         for k in &self.keys {
-            if k.rects().any(|r| r.w <= 0.0 || r.h <= 0.0) {
+            let finite = |r: &Rect| [r.x, r.y, r.w, r.h].iter().all(|v| v.is_finite());
+            if k.rects().any(|r| !finite(&r) || r.w <= 0.0 || r.h <= 0.0) {
                 return Err(LayoutError::BadSize(k.code));
             }
             if !seen.insert(k.code) {

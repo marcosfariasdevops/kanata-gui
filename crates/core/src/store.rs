@@ -194,7 +194,9 @@ pub type Step = fn(Value) -> Result<Value, String>;
 
 /// The steps from schema N to N+1, at index N-1. Changing the model in a way an old reader cannot read bumps `SCHEMA`
 /// and appends a step here, in the same change.
-const STEPS: &[Step] = &[v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5];
+const STEPS: &[Step] = &[
+    v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8, v8_to_v9,
+];
 
 /// Schema 2 added the tap-hold action and the tap-hold timings (#33), which a document of schema 1 does not have and
 /// needs nothing for: the bump only makes an older app call a file with a tap-hold too new.
@@ -234,6 +236,48 @@ fn v3_to_v4(v: Value) -> Result<Value, String> {
     reason = "a migration step returns a result"
 )]
 fn v4_to_v5(v: Value) -> Result<Value, String> {
+    Ok(v)
+}
+
+/// Schema 6 added the Unicode and the mouse actions and the preset's mouse timings (#41, #42), which a document of
+/// schema 5 does not have and needs nothing for: the bump only makes an older app call a file that has them too new.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "a migration step returns a result"
+)]
+fn v5_to_v6(v: Value) -> Result<Value, String> {
+    Ok(v)
+}
+
+/// Schema 7 added the preset's other `defcfg` options and its raw list of them (#48), which a document of schema 6 does
+/// not have and needs nothing for (all of them default to kanata's own behaviour): the bump only makes an older app
+/// call a file that has them too new.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "a migration step returns a result"
+)]
+fn v6_to_v7(v: Value) -> Result<Value, String> {
+    Ok(v)
+}
+
+/// Schema 8 added the preset's own imported keyboard geometry, `custom_layout` (#46), which a document of schema 7 does not
+/// have and needs nothing for: the bump only makes an older app call a file that has one too new.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "a migration step returns a result"
+)]
+fn v7_to_v8(v: Value) -> Result<Value, String> {
+    Ok(v)
+}
+
+/// Schema 9 added the opposite-hand tap-holds and a tap-hold's prior-idle time (#68), the tap-dance action and the
+/// caps-word action (#71), which a document of schema 8 does not have and needs nothing for: the bump only makes an
+/// older app call a file that has them too new.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "a migration step returns a result"
+)]
+fn v8_to_v9(v: Value) -> Result<Value, String> {
     Ok(v)
 }
 
@@ -331,7 +375,14 @@ fn read_app(path: &Path, steps: &[Step], current: u64) -> Result<Preset, Fail> {
 fn parse_app_with(bytes: &[u8], steps: &[Step], current: u64) -> Result<Preset, Fail> {
     let v: Value = serde_json::from_slice(bytes).map_err(|e| Fail::Invalid(e.to_string()))?;
     let v = migrate_with(v, steps, current)?;
-    serde_json::from_value(v).map_err(|e| Fail::Invalid(e.to_string()))
+    let preset: Preset = serde_json::from_value(v).map_err(|e| Fail::Invalid(e.to_string()))?;
+    // why: a layout the preset carries (#46) is held to the checks of every layout, since the file may have been edited by hand
+    if let Some(layout) = &preset.custom_layout {
+        layout.validate().map_err(|e| {
+            Fail::Invalid(format!("the preset's keyboard layout is not valid: {e}"))
+        })?;
+    }
+    Ok(preset)
 }
 
 /// Reads a text preset through the open file, at most [`text_preset::MAX_BYTES`] of it: a file larger than that is not
@@ -1235,10 +1286,196 @@ mod tests {
         );
 
         let newer = include_str!("../tests/fixtures/presets/app-v5-settings.json")
-            .replace("\"schema\": 5", "\"schema\": 6");
+            .replace("\"schema\": 5", "\"schema\": 99");
         assert!(matches!(
-            parse_app("v6", newer.as_bytes()),
-            Err(Error::TooNew { found: 6, .. })
+            parse_app("newer", newer.as_bytes()),
+            Err(Error::TooNew { found: 99, .. })
+        ));
+    }
+
+    #[test]
+    fn a_preset_with_unicode_and_mouse_actions_reads_and_a_newer_one_is_too_new() {
+        let v6 = parse_app(
+            "v6",
+            include_bytes!("../tests/fixtures/presets/app-v6-unicode-mouse.json"),
+        )
+        .unwrap();
+        assert_eq!(v6.schema, SCHEMA);
+        assert_eq!(
+            v6.layers[0].keys[&30],
+            Action::Unicode { codepoint: 0x1F686 }
+        );
+        assert!(matches!(
+            v6.layers[0].keys[&31],
+            Action::MouseButton {
+                button: crate::preset::MouseButton::Left
+            }
+        ));
+        assert!(matches!(
+            v6.layers[0].keys[&32],
+            Action::MouseWheel {
+                interval: None,
+                distance: Some(240),
+                ..
+            }
+        ));
+        assert!(matches!(
+            v6.layers[0].keys[&33],
+            Action::MouseMove {
+                interval: Some(2),
+                distance: None,
+                ..
+            }
+        ));
+        assert_eq!(v6.mouse.wheel_interval, 30);
+        assert_eq!(
+            parse_app("again", serde_json::to_string(&v6).unwrap().as_bytes()).unwrap(),
+            v6
+        );
+
+        let newer = include_str!("../tests/fixtures/presets/app-v6-unicode-mouse.json")
+            .replace("\"schema\": 6", "\"schema\": 99");
+        assert!(matches!(
+            parse_app("newer", newer.as_bytes()),
+            Err(Error::TooNew { found: 99, .. })
+        ));
+    }
+
+    /// A preset of schema 7 holds its other `defcfg` options and its raw list, and reads back as it was written.
+    #[test]
+    fn a_preset_with_defcfg_options_reads_and_a_newer_one_is_too_new() {
+        let v7 = parse_app(
+            "v7",
+            include_bytes!("../tests/fixtures/presets/app-v7-defcfg.json"),
+        )
+        .unwrap();
+        assert_eq!(v7.schema, SCHEMA);
+        assert!(v7.defcfg.continue_if_no_devs_found && v7.defcfg.block_unmapped_keys);
+        assert_eq!(
+            v7.defcfg.device_detect_mode,
+            Some(crate::defcfg_options::DetectMode::KeyboardOnly)
+        );
+        assert_eq!(v7.defcfg.rapid_event_delay, 12);
+        assert!(v7.defcfg.drop_hardware_repeat);
+        assert_eq!(
+            v7.defcfg.x11_repeat,
+            Some(crate::defcfg_options::RepeatRate {
+                delay: 400,
+                rate: 50
+            })
+        );
+        assert_eq!(v7.defcfg.raw.len(), 1);
+        assert_eq!(
+            parse_app("again", serde_json::to_string(&v7).unwrap().as_bytes()).unwrap(),
+            v7
+        );
+
+        let newer = include_str!("../tests/fixtures/presets/app-v7-defcfg.json")
+            .replace("\"schema\": 7", "\"schema\": 99");
+        assert!(matches!(
+            parse_app("newer", newer.as_bytes()),
+            Err(Error::TooNew { found: 99, .. })
+        ));
+    }
+
+    const V8: &str = include_str!("../tests/fixtures/presets/app-v8-custom-layout.json");
+
+    #[test]
+    fn a_preset_with_its_own_keyboard_reads_and_a_newer_one_is_too_new() {
+        let p = parse_app("v8", V8.as_bytes()).unwrap();
+        assert_eq!(p.schema, SCHEMA);
+        let layout = p.custom_layout.as_ref().unwrap();
+        assert_eq!(layout.name, "Split 2x2");
+        assert_eq!(layout.keys.len(), 4);
+        assert_eq!(
+            parse_app("again", serde_json::to_string(&p).unwrap().as_bytes()).unwrap(),
+            p
+        );
+        // an older preset has none
+        let old = parse_app(
+            "v5",
+            include_bytes!("../tests/fixtures/presets/app-v5-settings.json"),
+        )
+        .unwrap();
+        assert!(old.custom_layout.is_none());
+        let newer = V8.replace("\"schema\": 8", "\"schema\": 99");
+        assert!(matches!(
+            parse_app("newer", newer.as_bytes()),
+            Err(Error::TooNew { found: 99, .. })
+        ));
+    }
+
+    #[test]
+    fn a_preset_whose_keyboard_is_not_a_layout_is_refused_with_the_reason() {
+        let key =
+            |code: u16, x: f32, w: f32| format!(r#"{{"code":{code},"x":{x},"y":0,"w":{w},"h":1}}"#);
+        let with = |keys: &str| {
+            let doc = format!(
+                r#"{{"schema":8,"layout":"ansi","custom_layout":{{"name":"x","keys":[{keys}]}},"layers":[{{"id":0,"name":"base","keys":{{}}}}]}}"#
+            );
+            parse_app("hand-edited", doc.as_bytes())
+        };
+        assert!(with(&key(30, 0.0, 1.0)).is_ok());
+        let cases = [
+            (String::new(), "no keys"),
+            (
+                format!("{},{}", key(30, 0.0, 1.0), key(31, 0.5, 1.0)),
+                "overlap",
+            ),
+            (
+                format!("{},{}", key(30, 0.0, 1.0), key(30, 2.0, 1.0)),
+                "appears twice",
+            ),
+            (key(0, 0.0, 1.0), "no kanata name"),
+            (key(30, 0.0, 0.0), "not positive"),
+        ];
+        for (keys, why) in cases {
+            let Err(Error::Invalid { why: reason, .. }) = with(&keys) else {
+                panic!("{why}: accepted");
+            };
+            assert!(reason.contains(why), "{why}: {reason}");
+            assert!(reason.contains("keyboard layout"), "{reason}");
+        }
+    }
+
+    #[test]
+    fn a_preset_with_the_tap_variants_reads_and_a_newer_one_is_too_new() {
+        let v9 = parse_app(
+            "v9",
+            include_bytes!("../tests/fixtures/presets/app-v9-tap-variants.json"),
+        )
+        .unwrap();
+        assert_eq!(v9.schema, SCHEMA);
+        assert!(matches!(
+            v9.layers[0].keys[&33],
+            Action::TapHold {
+                variant: crate::preset::TapHoldVariant::TapHoldOppositeHand,
+                prior_idle: Some(150),
+                ..
+            }
+        ));
+        assert!(matches!(
+            &v9.layers[0].keys[&30],
+            Action::TapDance { steps, timeout: Some(250) } if steps.len() == 3
+        ));
+        assert_eq!(
+            v9.layers[0].keys[&58],
+            Action::CapsWord {
+                toggle: true,
+                timeout: None
+            }
+        );
+        assert!(v9.needs_hands());
+        assert_eq!(
+            parse_app("again", serde_json::to_string(&v9).unwrap().as_bytes()).unwrap(),
+            v9
+        );
+
+        let newer = include_str!("../tests/fixtures/presets/app-v9-tap-variants.json")
+            .replace("\"schema\": 9", "\"schema\": 99");
+        assert!(matches!(
+            parse_app("newer", newer.as_bytes()),
+            Err(Error::TooNew { found: 99, .. })
         ));
     }
 

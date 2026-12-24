@@ -13,8 +13,9 @@ use kanata_gui_core::keyboard::{KeyboardView, Mappings};
 use kanata_gui_core::layout::Layout;
 use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::{
-    Action, Hold, Layer, LayerId, MACRO_MAX_DELAY_MS, MACRO_MAX_STEPS, MacroStep, Modifier, Preset,
-    TapHoldTimings, TapHoldVariant,
+    Action, Hold, Layer, LayerId, MACRO_MAX_DELAY_MS, MACRO_MAX_STEPS, MOUSE_MAX_DISTANCE,
+    MacroStep, Modifier, MouseButton, MouseDirection, MouseTimings, Preset, TapHoldTimings,
+    TapHoldVariant,
 };
 use kanata_gui_core::presets;
 use kanata_gui_core::store::Store;
@@ -185,6 +186,12 @@ fn every_action_of_the_key_edit_panel_passes_kanata_check() {
         Kind::KeyWithMods,
         Kind::Macro,
         Kind::OneShot,
+        Kind::TapDance,
+        Kind::CapsWord,
+        Kind::Unicode,
+        Kind::MouseButton,
+        Kind::MouseWheel,
+        Kind::MouseMove,
         Kind::Disable,
         Kind::LayerWhileHeld,
         Kind::LayerSwitch,
@@ -207,6 +214,12 @@ fn every_action_of_the_key_edit_panel_passes_kanata_check() {
             if kind == Kind::Macro {
                 assert!(panel.add_key_step() && panel.add_delay_step());
             }
+            if kind == Kind::TapDance {
+                assert!(panel.add_key_step() && panel.add_key_step());
+            }
+            if kind == Kind::Unicode {
+                assert!(panel.set_unicode_text("U+1F686"));
+            }
             let action = panel.action().unwrap();
             // a reset of a key that has no action yet changes nothing
             assert!(
@@ -228,7 +241,70 @@ fn every_action_of_the_key_edit_panel_passes_kanata_check() {
             );
         }
     }
-    assert_eq!(edits.edited().layers[1].keys.len(), 7);
+    assert_eq!(edits.edited().layers[1].keys.len(), 13);
+}
+
+/// A Unicode character (a letter, a symbol kanata would have to quote, an emoji, the greatest codepoint) and every mouse
+/// action, with the preset's values, with a key's own and with the least and the greatest of each, passes kanata --check
+/// on every layout, and survives JSON.
+#[test]
+fn every_unicode_and_mouse_action_passes_kanata_check() {
+    let mut actions = Vec::new();
+    for codepoint in [
+        0x20, 0x22, 0x28, 0x29, 0x3B, 0xE1, 0x263A, 0x1F686, 0x10_FFFF,
+    ] {
+        actions.push(Action::Unicode { codepoint });
+    }
+    for button in MouseButton::ALL {
+        actions.push(Action::MouseButton { button });
+    }
+    for direction in MouseDirection::ALL {
+        for (interval, distance) in [
+            (None, None),
+            (Some(1), Some(1)),
+            (Some(u16::MAX), Some(MOUSE_MAX_DISTANCE)),
+        ] {
+            actions.push(Action::MouseWheel {
+                direction,
+                interval,
+                distance,
+            });
+            actions.push(Action::MouseMove {
+                direction,
+                interval,
+                distance,
+            });
+        }
+    }
+    for id in LayoutId::ALL {
+        for mouse in [
+            MouseTimings::default(),
+            MouseTimings {
+                wheel_interval: 1,
+                wheel_distance: MOUSE_MAX_DISTANCE,
+                move_interval: u16::MAX,
+                move_distance: 1,
+            },
+        ] {
+            let mut p = Preset::new(id);
+            p.mouse = mouse;
+            let layout = Layout::builtin(id);
+            assert!(layout.keys.len() >= actions.len(), "{id:?}");
+            for (key, action) in layout.keys.iter().zip(&actions) {
+                p.layers[0].keys.insert(key.code, action.clone());
+            }
+            let json = serde_json::to_string(&p).unwrap();
+            assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
+            let text = generate(&p).unwrap();
+            assert!(
+                matches!(
+                    check_text(kanata(), &text).unwrap(),
+                    CheckOutcome::Valid { .. }
+                ),
+                "{id:?} {mouse:?}:\n{text}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -344,28 +420,38 @@ fn tap_hold_on_j(variant: TapHoldVariant, hold: Hold) -> Preset {
             },
             tap_timeout: None,
             hold_timeout: None,
+            prior_idle: None,
         },
     );
     p.layers[1].keys.insert(37, Action::Key { code: 45 });
     p
 }
 
+/// The variants that decide by time and by the keys pressed and released, which the simulator tests below tell apart
+/// by K's press and release; the opposite-hand ones are told apart by the hand of the key ([`TapHoldVariant::needs_hands`]).
+const BY_KEYS: [TapHoldVariant; 3] = [
+    TapHoldVariant::TapHold,
+    TapHoldVariant::TapHoldPress,
+    TapHoldVariant::TapHoldRelease,
+];
+
 /// Checks the tap-hold on J of `tap_hold_on_j` on `layout`, with the key's own timings, and that it survives JSON.
 fn check_tap_hold(
     layout: LayoutId,
     variant: TapHoldVariant,
     hold: Hold,
-    own: (Option<u16>, Option<u16>),
+    own: (Option<u16>, Option<u16>, Option<u16>),
 ) {
     let mut p = tap_hold_on_j(variant, hold);
     p.layout = layout;
     if let Some(Action::TapHold {
         tap_timeout,
         hold_timeout,
+        prior_idle,
         ..
     }) = p.layers[0].keys.get_mut(&36)
     {
-        (*tap_timeout, *hold_timeout) = own;
+        (*tap_timeout, *hold_timeout, *prior_idle) = own;
     }
     p.tap_hold = TapHoldTimings {
         tap_timeout: 150,
@@ -393,7 +479,11 @@ fn every_tap_hold_passes_kanata_check() {
         },
         Hold::Layer { layer: LayerId(1) },
     ];
-    let timings = [(None, None), (Some(0), Some(1)), (Some(65535), Some(65535))];
+    let timings = [
+        (None, None, None),
+        (Some(0), Some(1), Some(0)),
+        (Some(65535), Some(65535), Some(65535)),
+    ];
     for id in LayoutId::ALL {
         for variant in TapHoldVariant::ALL {
             for hold in holds {
@@ -443,7 +533,7 @@ fn simulate(name: &str, text: &str, script: &str) -> Vec<String> {
 fn a_tap_gives_the_tap_action_and_a_hold_the_hold_action_in_kanatas_simulator() {
     // J taps A or holds nav, where K is an X. The decision is what each variant does with K's press
     let layer = Hold::Layer { layer: LayerId(1) };
-    for variant in TapHoldVariant::ALL {
+    for variant in BY_KEYS {
         let text = generate(&tap_hold_on_j(variant, layer)).unwrap();
         let tap = simulate("tap", &text, "d:j t:50 u:j t:300");
         assert_eq!(tap, ["↓A", "↑A"], "{variant:?} tapped: {text}");
@@ -494,6 +584,198 @@ fn a_tap_gives_the_tap_action_and_a_hold_the_hold_action_in_kanatas_simulator() 
         held.iter().any(|e| e == "↓‹⎈") && !held.iter().any(|e| e == "↓A"),
         "{held:?}\n{text}"
     );
+}
+
+/// A preset with the layers base and nav on ISO. J (36), a key of the right hand, is a tap-hold of `variant` that taps A and
+/// holds nav, with `prior_idle`; nav makes D (32), a key of the left hand, and K (37), another of the right, an X (45).
+fn by_hand_on_j(variant: TapHoldVariant, prior_idle: Option<u16>) -> Preset {
+    let mut p = tap_hold_on_j(variant, Hold::Layer { layer: LayerId(1) });
+    if let Some(Action::TapHold {
+        prior_idle: idle, ..
+    }) = p.layers[0].keys.get_mut(&36)
+    {
+        *idle = prior_idle;
+    }
+    p.layers[1].keys.insert(32, Action::Key { code: 45 });
+    p
+}
+
+/// The opposite-hand variants hold for a key of the other hand, taken from the layout's halves, and tap for one of the
+/// same hand, in kanata's simulator; and the config of each passes kanata --check on every layout.
+#[test]
+fn an_opposite_hand_holds_for_the_other_hand_and_taps_for_the_same_hand_in_kanatas_simulator() {
+    for variant in [
+        TapHoldVariant::TapHoldOppositeHand,
+        TapHoldVariant::TapHoldOppositeHandRelease,
+    ] {
+        for id in LayoutId::ALL {
+            let mut p = by_hand_on_j(variant, Some(120));
+            p.layout = id;
+            let text = generate(&p).unwrap();
+            assert!(text.contains("(defhands\n"), "{id:?}:\n{text}");
+            assert!(
+                matches!(
+                    check_text(kanata(), &text).unwrap(),
+                    CheckOutcome::Valid { .. }
+                ),
+                "{id:?} {variant:?}:\n{text}"
+            );
+        }
+        let text = generate(&by_hand_on_j(variant, None)).unwrap();
+        // D is the left hand's: J holds
+        let other = simulate("other-hand", &text, "d:j t:20 d:d t:20 u:d t:20 u:j t:300");
+        assert_eq!(pressed(&other), ["X"], "{variant:?}: {other:?}\n{text}");
+        // K is the right hand's, with J: J taps
+        let same = simulate("same-hand", &text, "d:j t:20 d:k t:20 u:k t:20 u:j t:300");
+        assert_eq!(pressed(&same), ["A", "K"], "{variant:?}: {same:?}\n{text}");
+    }
+}
+
+/// A key pressed shortly before the tap-hold makes it a tap at once, so a roll over a release-variant does not hold; with no
+/// prior-idle time the same keys are a hold.
+#[test]
+fn a_prior_idle_makes_a_key_typed_just_before_a_tap_in_kanatas_simulator() {
+    let roll = "d:k t:20 u:k t:20 d:j t:20 d:k t:20 u:k t:20 u:j t:300";
+    let with = generate(&by_hand_on_j(TapHoldVariant::TapHoldRelease, Some(150))).unwrap();
+    let events = simulate("idle", &with, roll);
+    assert_eq!(pressed(&events), ["K", "A", "K"], "{events:?}\n{with}");
+    let without = generate(&by_hand_on_j(TapHoldVariant::TapHoldRelease, None)).unwrap();
+    let events = simulate("no-idle", &without, roll);
+    assert_eq!(pressed(&events), ["K", "X"], "{events:?}\n{without}");
+}
+
+/// A tap-dance on J of a preset on `layout`.
+fn tap_dance_on_j(layout: LayoutId, steps: Vec<MacroStep>, timeout: Option<u16>) -> Preset {
+    let mut p = Preset::new(layout);
+    p.layers[0]
+        .keys
+        .insert(36, Action::TapDance { steps, timeout });
+    p
+}
+
+/// A tap-dance of the fewest and of the most steps, with modifiers and digits, and with the least and the longest timeout,
+/// passes kanata --check on every layout and survives JSON.
+#[test]
+fn every_tap_dance_passes_kanata_check() {
+    let key = |code| MacroStep::Key { code };
+    let cases = [
+        ("two keys", vec![key(30), key(48)]),
+        (
+            "modifiers",
+            vec![
+                MacroStep::KeyWithMods {
+                    mods: [Modifier::LeftCtrl, Modifier::RightShift].into(),
+                    code: 46,
+                },
+                key(1),
+            ],
+        ),
+        ("digits", (2..=9).map(key).collect()),
+    ];
+    for id in LayoutId::ALL {
+        for (label, steps) in &cases {
+            for timeout in [None, Some(1), Some(65535)] {
+                let p = tap_dance_on_j(id, steps.clone(), timeout);
+                let json = serde_json::to_string(&p).unwrap();
+                assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
+                let text = generate(&p).unwrap();
+                assert!(
+                    matches!(
+                        check_text(kanata(), &text).unwrap(),
+                        CheckOutcome::Valid { .. }
+                    ),
+                    "{id:?} {label} {timeout:?}:\n{text}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_tap_dance_types_the_key_of_its_count_of_taps_in_kanatas_simulator() {
+    let text = generate(&tap_dance_on_j(
+        LayoutId::Iso,
+        vec![
+            MacroStep::Key { code: 30 },
+            MacroStep::Key { code: 48 },
+            MacroStep::KeyWithMods {
+                mods: [Modifier::LeftShift].into(),
+                code: 46,
+            },
+        ],
+        None,
+    ))
+    .unwrap();
+    let once = simulate("dance-1", &text, "d:j t:20 u:j t:400");
+    assert_eq!(pressed(&once), ["A"], "{once:?}\n{text}");
+    let twice = simulate("dance-2", &text, "d:j t:20 u:j t:20 d:j t:20 u:j t:400");
+    assert_eq!(pressed(&twice), ["B"], "{twice:?}\n{text}");
+    let thrice = simulate(
+        "dance-3",
+        &text,
+        "d:j t:20 u:j t:20 d:j t:20 u:j t:20 d:j t:20 u:j t:400",
+    );
+    assert_eq!(pressed(&thrice), ["C"], "{thrice:?}\n{text}");
+    assert!(thrice.iter().any(|e| e == "↓‹⇧"), "{thrice:?}");
+}
+
+/// A caps-word on J of a preset on `layout`.
+fn caps_word_on_j(layout: LayoutId, toggle: bool, timeout: Option<u16>) -> Preset {
+    let mut p = Preset::new(layout);
+    p.layers[0]
+        .keys
+        .insert(36, Action::CapsWord { toggle, timeout });
+    p
+}
+
+#[test]
+fn every_caps_word_passes_kanata_check() {
+    for id in LayoutId::ALL {
+        for toggle in [false, true] {
+            for timeout in [None, Some(1), Some(65535)] {
+                let p = caps_word_on_j(id, toggle, timeout);
+                let json = serde_json::to_string(&p).unwrap();
+                assert_eq!(serde_json::from_str::<Preset>(&json).unwrap(), p);
+                let text = generate(&p).unwrap();
+                assert!(
+                    matches!(
+                        check_text(kanata(), &text).unwrap(),
+                        CheckOutcome::Valid { .. }
+                    ),
+                    "{id:?} {toggle} {timeout:?}:\n{text}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_caps_word_shifts_the_letters_until_it_ends_in_kanatas_simulator() {
+    let shifted = |events: &[String]| events.iter().any(|e| e == "↓‹⇧");
+    // the letter after it has Shift, and a space ends it
+    let text = generate(&caps_word_on_j(LayoutId::Iso, false, None)).unwrap();
+    let events = simulate("caps-on", &text, "d:j t:20 u:j t:50 d:a t:20 u:a t:200");
+    assert!(shifted(&events), "{events:?}\n{text}");
+    let ended = simulate(
+        "caps-space",
+        &text,
+        "d:j t:20 u:j t:50 d:spc t:20 u:spc t:50 d:a t:20 u:a t:200",
+    );
+    assert!(!shifted(&ended), "{ended:?}\n{text}");
+    // pressing it again keeps it on, or with the toggle ends it
+    let again = "d:j t:20 u:j t:50 d:j t:20 u:j t:50 d:a t:20 u:a t:200";
+    assert!(shifted(&simulate("caps-again", &text, again)));
+    let toggle = generate(&caps_word_on_j(LayoutId::Iso, true, None)).unwrap();
+    let events = simulate("caps-toggle", &toggle, again);
+    assert!(!shifted(&events), "{events:?}\n{toggle}");
+    // with no key for its timeout it ends
+    let short = generate(&caps_word_on_j(LayoutId::Iso, false, Some(100))).unwrap();
+    let events = simulate(
+        "caps-timeout",
+        &short,
+        "d:j t:20 u:j t:600 d:a t:20 u:a t:200",
+    );
+    assert!(!shifted(&events), "{events:?}\n{short}");
 }
 
 /// A preset with the layers base and nav on ISO. J (36) is a one-shot of `effect`; nav makes K (37) an X (45).
@@ -1061,4 +1343,126 @@ fn a_name_in_a_plain_string_would_break_the_config() {
         ),
         "{name}: {naive}"
     );
+}
+
+/// The other `defcfg` options (#48): each named option reaches the generated config on its own and passes `--check`, and
+/// all of them together do, with a raw option beside them.
+#[test]
+fn the_named_defcfg_options_reach_the_config_and_pass_kanata_check() {
+    use kanata_gui_core::defcfg_options::{DefcfgOptions, DetectMode, RawOption, RepeatRate};
+    let with = |options: DefcfgOptions| {
+        let mut p = busy(LayoutId::Iso);
+        p.defcfg = options;
+        generate(&p).unwrap()
+    };
+    let one = |options: DefcfgOptions, line: &str| {
+        let text = with(options);
+        assert!(text.contains(&format!("\n  {line}\n")), "{line}: {text}");
+        passes(&text, line);
+    };
+    one(
+        DefcfgOptions {
+            continue_if_no_devs_found: true,
+            ..DefcfgOptions::default()
+        },
+        "linux-continue-if-no-devs-found yes",
+    );
+    for mode in DetectMode::ALL {
+        one(
+            DefcfgOptions {
+                device_detect_mode: Some(mode),
+                ..DefcfgOptions::default()
+            },
+            &format!("linux-device-detect-mode {}", mode.kanata_name()),
+        );
+    }
+    one(
+        DefcfgOptions {
+            block_unmapped_keys: true,
+            ..DefcfgOptions::default()
+        },
+        "block-unmapped-keys yes",
+    );
+    one(
+        DefcfgOptions {
+            rapid_event_delay: 20,
+            ..DefcfgOptions::default()
+        },
+        "rapid-event-delay 20",
+    );
+    one(
+        DefcfgOptions {
+            drop_hardware_repeat: true,
+            ..DefcfgOptions::default()
+        },
+        "allow-hardware-repeat no",
+    );
+    one(
+        DefcfgOptions {
+            x11_repeat: Some(RepeatRate {
+                delay: 400,
+                rate: 50,
+            }),
+            ..DefcfgOptions::default()
+        },
+        "linux-x11-repeat-delay-rate 400,50",
+    );
+    one(
+        DefcfgOptions {
+            raw: vec![RawOption {
+                name: "linux-use-trackpoint-property".to_owned(),
+                value: "yes".to_owned(),
+            }],
+            ..DefcfgOptions::default()
+        },
+        "linux-use-trackpoint-property yes",
+    );
+
+    let all = with(DefcfgOptions {
+        continue_if_no_devs_found: true,
+        device_detect_mode: Some(DetectMode::KeyboardMice),
+        block_unmapped_keys: true,
+        rapid_event_delay: 12,
+        drop_hardware_repeat: true,
+        x11_repeat: Some(RepeatRate {
+            delay: 250,
+            rate: 30,
+        }),
+        raw: vec![RawOption {
+            name: "linux-use-trackpoint-property".to_owned(),
+            value: "yes".to_owned(),
+        }],
+    });
+    passes(&all, "all of them");
+}
+
+/// A raw option kanata does not know, or a value it cannot read, makes the config invalid and `--check` says why (which
+/// the apply shows and does not apply); one it knows passes. A value that tries to end the `defcfg` is refused before
+/// the config is written (`defcfg_options`), so it never reaches kanata.
+#[test]
+fn a_raw_defcfg_option_is_for_kanata_check_to_judge() {
+    use kanata_gui_core::defcfg_options::{DefcfgOptions, RawOption};
+    let with = |name: &str, value: &str| {
+        let mut p = busy(LayoutId::Iso);
+        p.defcfg = DefcfgOptions {
+            raw: vec![RawOption {
+                name: name.to_owned(),
+                value: value.to_owned(),
+            }],
+            ..DefcfgOptions::default()
+        };
+        generate(&p).unwrap()
+    };
+    passes(&with("log-layer-changes", "no"), "a known option");
+    for (name, value) in [
+        ("no-such-option", "yes"),
+        ("log-layer-changes", "perhaps"),
+        ("linux-use-trackpoint-property", "maybe"),
+    ] {
+        let text = with(name, value);
+        let CheckOutcome::Invalid { diagnostics } = check_text(kanata(), &text).unwrap() else {
+            panic!("{name} {value} passed:\n{text}");
+        };
+        assert!(!diagnostics.trim().is_empty(), "{name} {value}");
+    }
 }

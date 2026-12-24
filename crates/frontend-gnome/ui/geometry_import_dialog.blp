@@ -1,0 +1,87 @@
+using Gtk 4.0;
+using Adw 1;
+// The import of a keyboard geometry: a file, then each key's code picked from a list, and a name. The words are set from
+// Rust (src/geometry.rs).
+template $KanataGuiGeometryImportDialog: Adw.Dialog {
+  name: "geometryImportDialog";
+  content-width: 560;
+  content-height: 640;
+
+  child: Adw.ToolbarView {
+    [top]
+    Adw.HeaderBar {
+      show-start-title-buttons: false;
+      show-end-title-buttons: false;
+
+      [start]
+      Button cancel {
+        use-underline: true;
+      }
+
+      [end]
+      Button save {
+        name: "saveKeyboard";
+        use-underline: true;
+        sensitive: false;
+
+        styles [
+          "suggested-action",
+        ]
+      }
+    }
+
+    [top]
+    Adw.Banner refusal {
+      name: "geometryRefusal";
+      use-markup: false;
+    }
+
+    content: Stack steps {
+      StackPage {
+        name: "file";
+
+        child: Adw.PreferencesPage {
+          Adw.PreferencesGroup file_group {
+            Button choose_file {
+              name: "chooseKeyboardFile";
+              halign: start;
+              use-underline: true;
+
+              styles [
+                "pill",
+              ]
+            }
+          }
+
+          Adw.PreferencesGroup choices_group {
+            visible: false;
+
+            Adw.ComboRow layout_choice {
+              name: "keyboardLayoutChoice";
+              use-markup: false;
+
+              model: StringList choices {};
+            }
+          }
+        };
+      }
+
+      StackPage {
+        name: "keys";
+
+        child: Adw.PreferencesPage {
+          Adw.PreferencesGroup keys_intro {
+            Adw.EntryRow name_field {
+              name: "keyboardName";
+              use-markup: false;
+            }
+          }
+
+          Adw.PreferencesGroup keys_group {
+            name: "keyboardKeys";
+          }
+        };
+      }
+    };
+  };
+}

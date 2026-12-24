@@ -13,7 +13,6 @@ pub enum Message {
     Restart,
     Stop,
     LabelKanata,
-    LabelConnection,
     LabelLayer,
     LabelWorking,
     /// The heading of the journal's last `count` lines.
@@ -25,6 +24,16 @@ pub enum Message {
     QuitButton,
     QuitKeepsRunning,
     QuitMayKeepRunning,
+    // GNOME presets
+    /// The tooltip of a preset row's menu button, whose menu copies, exports, renames and deletes the preset.
+    PresetMenu,
+    // The words of a toolkit that has no catalog of its own for them: GNOME's dialogs (ADR 0031).
+    /// The response that closes a question and changes nothing.
+    Cancel,
+    /// The button that closes a dialog that asks nothing.
+    Close,
+    /// The tooltip of the window's main menu button.
+    MainMenu,
     /// The Quit question while the preset has changes that are not applied.
     QuitUnapplied,
     // Changing a preset and applying it with a revert countdown (#65, ADR 0012).
@@ -60,7 +69,8 @@ pub enum Message {
     // The preset list (#23).
     PagePresets,
     GoPresets,
-    PresetsIntro,
+    /// The button that opens the choice of what a new preset starts from.
+    AddPreset,
     NewPreset,
     /// The name a new preset is given, made unique with a number.
     PresetNewName,
@@ -84,8 +94,6 @@ pub enum Message {
     PresetCopyName {
         name: String,
     },
-    /// Make the preset the one the window shows.
-    ShowPreset,
     /// Make the preset the one kanata runs, on trial behind the revert countdown.
     ApplyPreset,
     DuplicatePreset,
@@ -93,8 +101,12 @@ pub enum Message {
     DeletePreset,
     /// The mark of the preset kanata runs.
     PresetActive,
-    /// The mark of the preset the window shows.
-    PresetSelected,
+    /// What a preset is, under its name in the list.
+    PresetKindApp,
+    PresetKindText,
+    PresetShown,
+    /// The button that opens the menu of what a row or a tab offers less often.
+    MoreActions,
     PresetTooNew,
     PresetUnreadable {
         reason: String,
@@ -144,6 +156,19 @@ pub enum Message {
         name: String,
     },
     ImportButton,
+    /// The import of a keyboard geometry (#46): the button, the dialog and its words.
+    ImportKeyboard,
+    ImportKeyboardTitle,
+    ChooseKeyboardFile,
+    KeyboardFileTitle,
+    FilterKeyboardFile,
+    LabelKeyboardName,
+    LabelKeyboardLayout,
+    KeyboardChooseIntro,
+    KeyboardAssignIntro,
+    NoKeyCode,
+    SaveKeyboard,
+    KeyboardSaved,
     PresetImported {
         name: String,
     },
@@ -163,6 +188,87 @@ pub enum Message {
         name: String,
     },
     ExportInStore,
+    // Converting a text preset to an app preset (#47, ADR 0030).
+    /// The action on a text preset: turn it into an app preset the visual editor opens.
+    ConvertPreset,
+    ConvertTitle,
+    ConvertQuestion {
+        name: String,
+    },
+    ConvertButton,
+    PresetConverted {
+        from: String,
+        name: String,
+    },
+    ConvertRefusedTitle,
+    /// Over the list of what blocks a conversion; `name` is the text preset.
+    ConvertRefusedIntro {
+        name: String,
+    },
+    /// kanata does not accept the text; `reason` is its own message.
+    ConvertInvalid {
+        reason: String,
+    },
+    /// The text has a form the model has no place for; `form` is kanata's word for it.
+    ConvertForm {
+        form: String,
+    },
+    /// The text sets a `defcfg` option the model has no place for; `option` is kanata's word for it.
+    ConvertOption {
+        option: String,
+    },
+    /// The text maps a key the physical layout has not; `key` is kanata's name of it.
+    ConvertKey {
+        key: String,
+    },
+    /// A key's action has no place in the model; `what` is kanata's word for it, `layer` and `key` where it is.
+    ConvertAction {
+        what: String,
+        layer: String,
+        key: String,
+    },
+    /// Why importing a keyboard geometry (#46) was refused; the values are what the file or the user gave.
+    GeometryUnreadable {
+        reason: String,
+    },
+    GeometryNoKeys,
+    GeometryChooseLayout {
+        available: String,
+    },
+    GeometryNoSuchLayout {
+        name: String,
+        available: String,
+    },
+    GeometryNameEmpty,
+    GeometryUnassigned {
+        keys: String,
+    },
+    GeometryDoubled {
+        keys: String,
+    },
+    GeometryNoName {
+        key: String,
+        code: u32,
+    },
+    GeometryBadSize {
+        key: String,
+    },
+    GeometryOverlap {
+        a: String,
+        b: String,
+    },
+    GeometryInvalid {
+        reason: String,
+    },
+    GeometryUnwritable {
+        reason: String,
+    },
+    GeometryNameTaken {
+        name: String,
+    },
+    GeometryTemplateKeys {
+        keys: String,
+    },
     /// The page of the presets while the store has none.
     PresetsEmpty,
     // The text presets (#29).
@@ -457,13 +563,14 @@ pub enum Message {
         unit: String,
     },
     // The first-run checks (#15).
-    PageChecks,
-    GoChecks,
     ChecksIntro,
-    LabelAccess,
-    LabelOthers,
     LabelPhysicalLayout,
-    LabelKanataConfig,
+    /// The heads of the Setup page's rows.
+    CheckKanata,
+    CheckAccess,
+    CheckOthers,
+    CheckLayout,
+    CheckConfig,
     ImportConfig,
     UseBundledKanata,
     SetUpAccess,
@@ -487,7 +594,9 @@ pub enum Message {
     CheckLayoutGuessed,
     // The settings page (#32).
     PageSettings,
-    GoSettings,
+    /// The app's settings where the desktop calls them preferences and shows them in a dialog (GNOME).
+    PagePreferences,
+    GoPreferences,
     LabelPort,
     /// What a screen reader calls the port's field.
     PortName,
@@ -638,6 +747,12 @@ pub enum Message {
     ActionOneShot {
         effect: String,
     },
+    /// The action of a key that is a different key for each count of taps in a row (#71): the number of taps it has.
+    ActionTapDance {
+        count: u32,
+    },
+    /// The action of a key that capitalises the word being typed (#71).
+    ActionCapsWord,
     /// What a screen reader says of a remapped key: the key and its action, both already in words.
     KeyRemapped {
         key: String,
@@ -682,11 +797,11 @@ pub enum Message {
         count: u32,
     },
     // The key edit panel (#19).
-    KeyEditTitle,
+    KeyEditTitleOf {
+        key: String,
+    },
     /// The button that sets the key's action.
     KeyEditApply,
-    LabelKey,
-    LabelKanataName,
     LabelAction,
     LabelOutputKey,
     LabelModifiers,
@@ -719,6 +834,11 @@ pub enum Message {
     VariantTapHold,
     VariantTapHoldPress,
     VariantTapHoldRelease,
+    /// The tap-hold variants that look at which hand the other key is typed with (#68), and the field of a tap-hold's
+    /// prior-idle time.
+    VariantTapHoldOppositeHand,
+    VariantTapHoldOppositeHandRelease,
+    LabelPriorIdle,
     LabelTapKey,
     LabelHold,
     HoldModifier,
@@ -747,6 +867,45 @@ pub enum Message {
     TimingsTitle,
     TimingsIntro,
     NoPresetSettings,
+    /// The other `defcfg` options of the preset settings page (#48).
+    DefcfgTitle,
+    DefcfgIntro,
+    LabelContinueNoDevs,
+    LabelDetectMode,
+    DetectModeDefault,
+    DetectKeyboardOnly,
+    DetectKeyboardMice,
+    DetectAny,
+    LabelBlockUnmapped,
+    LabelRapidEventDelay,
+    LabelHardwareRepeat,
+    LabelX11Repeat,
+    LabelX11Delay,
+    LabelX11Rate,
+    /// The raw list of option and value, and why an entry of it is refused.
+    RawOptionsTitle,
+    RawOptionsIntro,
+    RawOptionsSet,
+    RawOptionsUnset,
+    X11RepeatNote,
+    RawOptionOwned {
+        name: String,
+    },
+    RawOptionDanger {
+        name: String,
+    },
+    RawOptionNamed {
+        name: String,
+    },
+    RawOptionName {
+        name: String,
+    },
+    RawOptionValue {
+        name: String,
+    },
+    RawOptionTwice {
+        name: String,
+    },
     /// The kind of action that taps a list of keys and delays (#35), and the words of its editor.
     KindMacro,
     LabelMacroSteps,
@@ -774,6 +933,67 @@ pub enum Message {
     LabelOneShotTimeout,
     /// A one-shot's timeout is 0, which this app does not write (#34).
     OneShotTimeoutZero,
+    /// The kind of action that is a key for each count of taps (#71), and the words of its fields.
+    KindTapDance,
+    LabelTapDanceTimeout,
+    /// What a tap-dance is limited to: `min` to `max` taps, a timeout of at least 1 ms; also why a start failed with one
+    /// outside them.
+    TapDanceLimits {
+        min: u32,
+        max: u32,
+    },
+    /// The kind of action that capitalises a word (#71), and the words of its fields.
+    KindCapsWord,
+    LabelCapsWordTimeout,
+    CapsWordToggle,
+    /// A caps-word's timeout is 0, which this app does not write (#71).
+    CapsWordTimeoutZero,
+    // The Unicode and the mouse actions (#41, #42).
+    /// The action of a key that types one Unicode character: the character, already in words.
+    ActionUnicode {
+        character: String,
+    },
+    /// The action of a key that holds a mouse button: its name, already in words.
+    ActionMouseButton {
+        button: String,
+    },
+    /// The action of a key that scrolls the wheel: the direction, already in words.
+    ActionMouseWheel {
+        direction: String,
+    },
+    /// The action of a key that moves the pointer: the direction, already in words.
+    ActionMouseMove {
+        direction: String,
+    },
+    /// The kinds of action of the Unicode and the mouse, and the words of their fields.
+    KindUnicode,
+    KindMouseButton,
+    KindMouseWheel,
+    KindMouseMove,
+    LabelUnicodeCharacter,
+    /// What a Unicode action needs from the application that gets the character.
+    UnicodeLimitation,
+    LabelMouseButton,
+    LabelMouseDirection,
+    MouseButtonLeft,
+    MouseButtonRight,
+    MouseButtonMiddle,
+    MouseButtonForward,
+    MouseButtonBack,
+    DirectionUp,
+    DirectionDown,
+    DirectionLeft,
+    DirectionRight,
+    LabelWheelInterval,
+    LabelWheelDistance,
+    LabelMoveInterval,
+    LabelMoveDistance,
+    /// A Unicode action's character cannot be typed, which this app does not write.
+    UnicodeInvalid,
+    /// A mouse interval is 0 or a distance is out of range, which this app does not write.
+    MouseTimingInvalid,
+    MouseTitle,
+    MouseIntro,
 }
 
 /// A key that types no text, by what its cap says: the left and right keys of a pair share a cap, and a modifier held
@@ -925,17 +1145,19 @@ impl Message {
             Self::ApplyPending,
             Self::PagePresets,
             Self::GoPresets,
-            Self::PresetsIntro,
+            Self::AddPreset,
             Self::NewPreset,
             Self::NewFromTemplate,
             Self::TemplatesTitle,
-            Self::ShowPreset,
             Self::ApplyPreset,
             Self::DuplicatePreset,
             Self::RenamePreset,
             Self::DeletePreset,
             Self::PresetActive,
-            Self::PresetSelected,
+            Self::PresetKindApp,
+            Self::PresetKindText,
+            Self::PresetShown,
+            Self::MoreActions,
             Self::RenameTitle,
             Self::LabelPresetName,
             Self::RenameButton,
@@ -961,11 +1183,26 @@ impl Message {
             Self::FilterKbdFile,
             Self::ImportClashTitle,
             Self::ImportButton,
+            Self::ConvertPreset,
+            Self::ConvertTitle,
+            Self::ConvertButton,
+            Self::ConvertRefusedTitle,
+            Self::ImportKeyboard,
+            Self::ImportKeyboardTitle,
+            Self::ChooseKeyboardFile,
+            Self::KeyboardFileTitle,
+            Self::FilterKeyboardFile,
+            Self::LabelKeyboardName,
+            Self::LabelKeyboardLayout,
+            Self::KeyboardChooseIntro,
+            Self::KeyboardAssignIntro,
+            Self::NoKeyCode,
+            Self::SaveKeyboard,
+            Self::KeyboardSaved,
             Self::Start,
             Self::Restart,
             Self::Stop,
             Self::LabelKanata,
-            Self::LabelConnection,
             Self::LabelLayer,
             Self::LabelWorking,
             Self::QuitTitle,
@@ -1008,10 +1245,7 @@ impl Message {
             Self::DeleteLayerConfirm,
             Self::LayerNameEmpty,
             Self::LayerNotChanged,
-            Self::KeyEditTitle,
             Self::KeyEditApply,
-            Self::LabelKey,
-            Self::LabelKanataName,
             Self::LabelAction,
             Self::LabelOutputKey,
             Self::LabelModifiers,
@@ -1021,13 +1255,13 @@ impl Message {
             Self::PressIt,
             Self::PressItWaiting,
             Self::PressItNote,
-            Self::PageChecks,
-            Self::GoChecks,
             Self::ChecksIntro,
-            Self::LabelAccess,
-            Self::LabelOthers,
             Self::LabelPhysicalLayout,
-            Self::LabelKanataConfig,
+            Self::CheckKanata,
+            Self::CheckAccess,
+            Self::CheckOthers,
+            Self::CheckLayout,
+            Self::CheckConfig,
             Self::ImportConfig,
             Self::UseBundledKanata,
             Self::SetUpAccess,
@@ -1040,7 +1274,8 @@ impl Message {
             Self::CheckOthersPartial,
             Self::CheckLayoutGuessed,
             Self::PageSettings,
-            Self::GoSettings,
+            Self::PagePreferences,
+            Self::GoPreferences,
             Self::LabelPort,
             Self::PortName,
             Self::FollowLayer,
@@ -1077,7 +1312,6 @@ impl Message {
             Self::Restart => tr("@action:button start kanata again, it already runs", "_Restart"),
             Self::Stop => tr("@action:button stop kanata", "S_top"),
             Self::LabelKanata => tr("@label:state the state of kanata", "kanata"),
-            Self::LabelConnection => tr("@label:state the app's link to kanata", "Connection"),
             Self::LabelLayer => tr("@label:state the layer kanata is on", "Layer"),
             Self::LabelWorking => tr("@label:state a start or stop is under way", "Working"),
             Self::JournalTitle { count } => trn(
@@ -1088,6 +1322,10 @@ impl Message {
             ),
             Self::QuitTitle => tr("@title:window the question before quitting", "Quit Kanata?"),
             Self::QuitButton => tr("@action:button quit the app, kanata stays as it is", "_Quit"),
+            Self::Cancel => tr("@action:button close the question and change nothing", "_Cancel"),
+            Self::Close => tr("@action:button close the dialog", "_Close"),
+            Self::MainMenu => tr("@info:tooltip the button that opens the window's main menu", "Main menu"),
+            Self::PresetMenu => tr("@info:tooltip the button that opens a preset's menu: copy, export, rename, delete", "Preset menu"),
             Self::ShowJournal => tr("@action:button show the last lines of kanata's journal", "Show _journal"),
             Self::PageKeyboard => tr("@title the main page: kanata's layer and keyboard", "Keyboard"),
             Self::PageAbout => tr("@title the page about the app", "About Kanata"),
@@ -1152,10 +1390,7 @@ impl Message {
             .with("detail", detail),
             Self::PagePresets => tr("@title the page of the list of presets", "Presets"),
             Self::GoPresets => tr("@action:inmenu go to the page of the list of presets", "_Presets"),
-            Self::PresetsIntro => tr(
-                "@info what the page of the presets is for; the active one is the one kanata runs, the shown one the one the Keyboard page shows",
-                "kanata runs the active preset. The Keyboard page shows the one marked as shown, which can be another.",
-            ),
+            Self::AddPreset => tr("@action:button open the choice of what a new preset starts from", "_Add preset"),
             Self::NewPreset => tr("@action:button make a new preset that passes every key through", "_New preset"),
             Self::PresetNewName => tr("@item the name a new preset is given; a number is added when it is taken", "New preset"),
             Self::NewFromTemplate => tr("@action:button make a new preset from a template, which asks which", "New from _template…"),
@@ -1180,13 +1415,15 @@ impl Message {
                 "Copy of {name}",
             )
             .with("name", name),
-            Self::ShowPreset => tr("@action:button show this preset on the Keyboard page; kanata keeps running the active one", "_Show"),
             Self::ApplyPreset => tr("@action:button make this preset the one kanata runs", "_Apply"),
             Self::DuplicatePreset => tr("@action:button make a copy of the preset", "D_uplicate"),
             Self::RenamePreset => tr("@action:button give the preset another name", "_Rename…"),
             Self::DeletePreset => tr("@action:button delete the preset; asks first", "_Delete…"),
             Self::PresetActive => tr("@info:status the mark of the preset kanata runs", "Active"),
-            Self::PresetSelected => tr("@info:status the mark of the preset the Keyboard page shows", "Shown"),
+            Self::PresetKindApp => tr("@info:status a preset made in the app, key by key", "App preset"),
+            Self::PresetKindText => tr("@info:status a preset written as a kanata config", "Text preset"),
+            Self::PresetShown => tr("@info:status the preset the Keyboard page shows", "Shown on the Keyboard page"),
+            Self::MoreActions => tr("@info:tooltip the button that opens the menu of a row's or a layer's other actions", "More actions"),
             Self::PresetTooNew => tr(
                 "@info:status a preset this app cannot read, made by a newer one",
                 "Made by a newer version of the app",
@@ -1284,6 +1521,54 @@ impl Message {
                 "A preset named {name} already exists. Choose another name:",
             )
             .with("name", name),
+            Self::ImportKeyboard => tr(
+                "@action:button choose a keyboard layout file to add to the physical layouts",
+                "Import keyboard…",
+            ),
+            Self::ImportKeyboardTitle => tr(
+                "@title:window the dialog that imports a keyboard geometry",
+                "Import a keyboard",
+            ),
+            Self::ChooseKeyboardFile => tr(
+                "@action:button choose the file to import a keyboard from",
+                "Choose file…",
+            ),
+            Self::KeyboardFileTitle => tr(
+                "@title:window the dialog that picks the keyboard file",
+                "Choose a keyboard layout file",
+            ),
+            Self::FilterKeyboardFile => tr(
+                "@item file filter of the keyboard import dialog",
+                "Keyboard layout (*.json)",
+            ),
+            Self::LabelKeyboardName => tr(
+                "@label:textbox the name of an imported keyboard",
+                "Name",
+            ),
+            Self::LabelKeyboardLayout => tr(
+                "@label:listbox the layout of a QMK file that has several",
+                "Layout in the file",
+            ),
+            Self::KeyboardChooseIntro => tr(
+                "@info the first step of the keyboard import",
+                "Choose a keyboard-layout-editor file or a QMK info.json. It has the keys' positions; the next step gives each key its code.",
+            ),
+            Self::KeyboardAssignIntro => tr(
+                "@info the second step of the keyboard import",
+                "Pick the key code each key sends. Keys whose legend names the key are filled in; check them and pick the rest. Every key needs a different code.",
+            ),
+            Self::NoKeyCode => tr(
+                "@item:inlistbox no key code is picked for a key",
+                "None",
+            ),
+            Self::SaveKeyboard => tr(
+                "@action:button save the imported keyboard",
+                "Save",
+            ),
+            Self::KeyboardSaved => tr(
+                "@info:status the imported keyboard was saved",
+                "Saved. Pick it as the physical layout in the settings.",
+            ),
             Self::ImportButton => tr(
                 "@action:button import the preset under the name typed",
                 "_Import",
@@ -1325,6 +1610,136 @@ impl Message {
                 "@info:status why a preset was not exported",
                 "Choose a place outside the presets folder.",
             ),
+            Self::ConvertPreset => tr(
+                "@action:button turn a text preset into an app preset",
+                "_Convert to app preset…",
+            ),
+            Self::ConvertTitle => tr(
+                "@title:window the dialog that asks before a text preset is converted",
+                "Convert to app preset",
+            ),
+            Self::ConvertQuestion { name } => tr(
+                "@info the question before a text preset is converted; {name} is its name",
+                "Make an app preset from the text preset {name}? The text preset stays as it is. The app preset keeps only what the visual editor can hold: names of aliases, comments and the layout of the text are lost.",
+            )
+            .with("name", name),
+            Self::ConvertButton => tr(
+                "@action:button convert the text preset to an app preset",
+                "_Convert",
+            ),
+            Self::PresetConverted { from, name } => tr(
+                "@info:status a text preset was converted; {from} is its name, {name} the new app preset's",
+                "Converted {from} to the app preset {name}.",
+            )
+            .with("from", from)
+            .with("name", name),
+            Self::ConvertRefusedTitle => tr(
+                "@title:window the dialog that says why a text preset cannot be converted",
+                "Cannot convert",
+            ),
+            Self::ConvertRefusedIntro { name } => tr(
+                "@info over the list of what blocks a conversion; {name} is the text preset",
+                "{name} cannot become an app preset: the visual editor has no place for what follows. Keep it as a text preset.",
+            )
+            .with("name", name),
+            Self::ConvertInvalid { reason } => tr(
+                "@info one reason a text cannot be converted; {reason} is kanata's own message",
+                "kanata does not accept the text: {reason}",
+            )
+            .with("reason", reason),
+            Self::ConvertForm { form } => tr(
+                "@info one reason a text cannot be converted; {form} is kanata's word for a part of a config",
+                "It has {form}, which an app preset cannot hold.",
+            )
+            .with("form", form),
+            Self::ConvertOption { option } => tr(
+                "@info one reason a text cannot be converted; {option} is kanata's name of a defcfg option",
+                "It sets the option {option}, which an app preset cannot hold.",
+            )
+            .with("option", option),
+            Self::ConvertKey { key } => tr(
+                "@info one reason a text cannot be converted; {key} is kanata's name of a key",
+                "It maps the key {key}, which the keyboard layout does not have.",
+            )
+            .with("key", key),
+            Self::ConvertAction { what, layer, key } => tr(
+                "@info one reason a text cannot be converted; {what} is kanata's word for an action, {layer} a layer's name and {key} kanata's name of a key",
+                "It has {what} on the key {key} of the layer {layer}, which an app preset cannot hold.",
+            )
+            .with("what", what)
+            .with("layer", layer)
+            .with("key", key),
+            Self::GeometryUnreadable { reason } => tr(
+                "@info:status why a keyboard geometry was not imported; {reason} says what is wrong with the file",
+                "This is not a keyboard-layout-editor file or a QMK info.json: {reason}.",
+            )
+            .with("reason", reason),
+            Self::GeometryNoKeys => tr(
+                "@info:status why a keyboard geometry was not imported",
+                "The file has no keys.",
+            ),
+            Self::GeometryChooseLayout { available } => tr(
+                "@info:status a QMK file holds several layouts; {available} lists their names",
+                "The file has several layouts: {available}. Pick one.",
+            )
+            .with("available", available),
+            Self::GeometryNoSuchLayout { name, available } => tr(
+                "@info:status a QMK file has no layout of the chosen name; {name} is it, {available} lists the names it has",
+                "The file has no layout called {name}; it has {available}.",
+            )
+            .with("name", name)
+            .with("available", available),
+            Self::GeometryNameEmpty => tr(
+                "@info:status why a keyboard geometry was not saved",
+                "Give the keyboard a name with at least one letter or digit.",
+            ),
+            Self::GeometryUnassigned { keys } => tr(
+                "@info:status why a keyboard geometry was not saved; {keys} lists the keys with no key code, by their place in the file and their legend",
+                "These keys have no key code yet: {keys}.",
+            )
+            .with("keys", keys),
+            Self::GeometryDoubled { keys } => tr(
+                "@info:status why a keyboard geometry was not saved; {keys} lists each kanata key name used twice with the keys that share it",
+                "A key code is on more than one key: {keys}.",
+            )
+            .with("keys", keys),
+            Self::GeometryNoName { key, code } => tr(
+                "@info:status why a keyboard geometry was not saved; {key} is a key, {code} its key code",
+                "{key} has key code {code}, which kanata has no name for.",
+            )
+            .with("key", key)
+            .with("code", code),
+            Self::GeometryBadSize { key } => tr(
+                "@info:status why a keyboard geometry was not saved; {key} is a key",
+                "{key} has no width or no height.",
+            )
+            .with("key", key),
+            Self::GeometryOverlap { a, b } => tr(
+                "@info:status why a keyboard geometry was not saved; {a} and {b} are two keys",
+                "{a} and {b} overlap.",
+            )
+            .with("a", a)
+            .with("b", b),
+            Self::GeometryNameTaken { name } => tr(
+                "@info:status why a keyboard geometry was not saved; {name} is the name given",
+                "A keyboard named {name} is already saved. Give this one another name.",
+            )
+            .with("name", name),
+            Self::GeometryTemplateKeys { keys } => tr(
+                "@info:status why a preset was not made from a template on an imported keyboard; {keys} lists the kanata names of the keys the keyboard lacks",
+                "The template needs keys this keyboard does not have: {keys}.",
+            )
+            .with("keys", keys),
+            Self::GeometryUnwritable { reason } => tr(
+                "@info:status why a keyboard geometry was not saved; {reason} is the system's message",
+                "The keyboard cannot be saved: {reason}.",
+            )
+            .with("reason", reason),
+            Self::GeometryInvalid { reason } => tr(
+                "@info:status why a keyboard geometry was not saved; {reason} is the check's message",
+                "The layout is not valid: {reason}.",
+            )
+            .with("reason", reason),
             Self::PresetsEmpty => tr(
                 "@info the page of the presets while there is none; New preset is the page's button",
                 "No presets yet. The first start of kanata makes the default one, and New preset makes another.",
@@ -1600,8 +2015,8 @@ impl Message {
                 "@info:status the setup added the user to the groups",
                 "Your account is in the input and uinput groups now. Log out and back in, then start kanata",
             ),
-            Self::PageSetup => tr("@title the page that undoes the keyboard access", "Setup"),
-            Self::GoSetup => tr("@action:inmenu go to the page that undoes the keyboard access", "_Setup"),
+            Self::PageSetup => tr("@title the page of what kanata needs to run: the checks, the keyboard access and its undo", "Setup"),
+            Self::GoSetup => tr("@action:inmenu go to the page of what kanata needs to run", "_Setup"),
             Self::UndoButton => tr("@action:button open the question before undoing the setup", "_Undo the setup…"),
             Self::UndoTitle => tr("@title:window the question before undoing the setup", "Undo the setup?"),
             Self::UndoQuestion => tr(
@@ -1687,16 +2102,16 @@ impl Message {
                 "Your user unit {unit} runs another kanata, or starts one at login. Stop and disable it so it does not fight this one for the keyboard.",
             )
             .with("unit", unit),
-            Self::PageChecks => tr("@title the page of what kanata needs before it can run", "Getting started"),
-            Self::GoChecks => tr("@action:inmenu go to the page of what kanata needs", "_Getting started"),
             Self::ChecksIntro => tr(
                 "@info what the page of the checks is for",
                 "kanata needs these before it can remap the keyboard. Each one says what is missing and how to fix it.",
             ),
-            Self::LabelAccess => tr("@label:state whether kanata can use the keyboards", "Keyboard access"),
-            Self::LabelOthers => tr("@label:state other kanata programs that would fight this one", "Other kanata"),
             Self::LabelPhysicalLayout => tr("@label:listbox the physical keyboard layout", "_Physical layout"),
-            Self::LabelKanataConfig => tr("@label:state a config of kanata's own, not the app's", "kanata's own config"),
+            Self::CheckKanata => tr("@item a row of the Setup page: kanata itself", "kanata"),
+            Self::CheckAccess => tr("@item a row of the Setup page: whether kanata can use the keyboards", "Keyboard access"),
+            Self::CheckOthers => tr("@item a row of the Setup page: other kanata programs that would fight this one", "Other kanata"),
+            Self::CheckLayout => tr("@item a row of the Setup page: the physical keyboard layout", "Physical layout"),
+            Self::CheckConfig => tr("@item a row of the Setup page: a config of kanata's own, not the app's", "kanata's own config"),
             Self::ImportConfig => tr(
                 "@action:button make a text preset of the kanata config found",
                 "Make a _preset of it",
@@ -1740,7 +2155,8 @@ impl Message {
             )
             .with("path", path),
             Self::PageSettings => tr("@title the page of the app's settings", "Settings"),
-            Self::GoSettings => tr("@action:inmenu go to the page of the app's settings", "_Settings"),
+            Self::PagePreferences => tr("@title:window the dialog of the app's settings", "Preferences"),
+            Self::GoPreferences => tr("@action:inmenu open the dialog of the app's settings", "_Preferences"),
             Self::LabelPort => tr("@label:textbox the TCP port kanata listens on", "TCP _port"),
             Self::FollowLayer => tr("@option:check keyboard view switches to the layer kanata is on", "Follow the active layer"),
             Self::LayerActive => tr("@info:tooltip a layer's tab while kanata is on that layer", "Active in kanata"),
@@ -1873,6 +2289,32 @@ impl Message {
                 "{effect} on the next key",
             )
             .with("effect", effect),
+            Self::ActionTapDance { count } => tr(
+                "@item the action of a key: a tap dance; {count} is the taps it tells apart",
+                "Tap dance of {count} taps",
+            )
+            .with("count", count),
+            Self::ActionCapsWord => tr("@item the action of a key: it capitalises the word typed next", "Caps word"),
+            Self::ActionUnicode { character } => tr(
+                "@item the action of a key: it types the character {character}",
+                "Types {character}",
+            )
+            .with("character", character),
+            Self::ActionMouseButton { button } => tr(
+                "@item the action of a key: it presses the mouse button {button}, a button's name",
+                "Mouse: {button}",
+            )
+            .with("button", button),
+            Self::ActionMouseWheel { direction } => tr(
+                "@item the action of a key: it scrolls the mouse wheel; {direction} is up, down, left or right",
+                "Scroll: {direction}",
+            )
+            .with("direction", direction),
+            Self::ActionMouseMove { direction } => tr(
+                "@item the action of a key: it moves the pointer; {direction} is up, down, left or right",
+                "Move pointer: {direction}",
+            )
+            .with("direction", direction),
             Self::KeyRemapped { key, action } => tr(
                 "@info what a screen reader says of a remapped key; {key} is the key, {action} its action",
                 "{key}, remapped to {action}",
@@ -1915,10 +2357,12 @@ impl Message {
                 *count,
             )
             .with("layer", layer),
-            Self::KeyEditTitle => tr("@title:window the panel that sets what a key does", "Change the key"),
+            Self::KeyEditTitleOf { key } => tr(
+                "@title:window the panel that sets what a key does; {key} is the key's label",
+                "Change the key: {key}",
+            )
+            .with("key", key),
             Self::KeyEditApply => tr("@action:button set the key's action on the shown layer", "_Change"),
-            Self::LabelKey => tr("@label the key being changed", "Key"),
-            Self::LabelKanataName => tr("@label kanata's name of the key, as a config names it", "kanata name"),
             Self::LabelAction => tr("@label:listbox what the key does", "_Action"),
             Self::LabelOutputKey => tr("@label the key the changed key sends", "Output key"),
             Self::LabelModifiers => tr("@label the modifiers held with the output key", "Modifiers"),
@@ -1959,6 +2403,9 @@ impl Message {
             Self::VariantTapHold => tr("@item:inlistbox a tap-hold variant: it decides by time alone", "Time alone"),
             Self::VariantTapHoldPress => tr("@item:inlistbox a tap-hold variant: decides on another key's press", "When another key is pressed"),
             Self::VariantTapHoldRelease => tr("@item:inlistbox a tap-hold variant: decides on another key's release", "When another key is released"),
+            Self::VariantTapHoldOppositeHand => tr("@item:inlistbox a tap-hold variant: decides on a press of a key typed with the other hand", "When a key of the other hand is pressed"),
+            Self::VariantTapHoldOppositeHandRelease => tr("@item:inlistbox a tap-hold variant: decides on a release of a key typed with the other hand", "When a key of the other hand is released"),
+            Self::LabelPriorIdle => tr("@label a time in ms; a key pressed within it before this one makes it a tap; 0 is off", "Tap if another key came within (ms, 0 is off)"),
             Self::LabelTapKey => tr("@label the key a tap-hold sends when tapped", "Tap key"),
             Self::LabelHold => tr("@label:listbox what a tap-hold does when held", "Hold"),
             Self::HoldModifier => tr("@item:inlistbox what a tap-hold does when held: a modifier", "A modifier"),
@@ -1972,7 +2419,7 @@ impl Message {
             Self::GoPresetSettings => tr("@action:inmenu go to the page of the active preset's settings", "Preset settings"),
             Self::PresetSettingsIntro => tr("@info what the page of the preset's settings is for", "These settings belong to the preset and apply with it."),
             Self::ProcessUnmappedKeys => tr("@option:check also process the keys the layout does not have", "Also process keys the layout does not have"),
-            Self::UnmappedKeysNeeded => tr("@info:status why process-unmapped-keys cannot be turned off", "A tap-hold that decides on another key needs it."),
+            Self::UnmappedKeysNeeded => tr("@info:status why process-unmapped-keys cannot be turned off", "A tap-hold that decides on another key, or blocking those keys, needs it."),
             Self::DevicesTitle => tr("@title:group the keyboards kanata leaves alone", "Keyboards to leave alone"),
             Self::DevicesIntro => tr("@info what leaving a keyboard alone does", "kanata ignores the keyboards checked here. A change restarts kanata."),
             Self::DeviceNotConnected => tr("@info:status a keyboard on the list that is not plugged in", "Not connected"),
@@ -1982,6 +2429,31 @@ impl Message {
             Self::RefreshDevices => tr("@action:button read the list of keyboards again", "Read the list again"),
             Self::TimingsTitle => tr("@title:group the tap-hold timings of the preset", "Tap-hold timings"),
             Self::TimingsIntro => tr("@info what the tap-hold timings of the preset are for", "Each tap-hold uses these unless it has timings of its own."),
+            Self::DefcfgTitle => tr("@title:group more options of the config's defcfg", "More options"),
+            Self::DefcfgIntro => tr("@info what the more options do", "kanata reads some of these only when it starts, so a change to them restarts it."),
+            Self::LabelContinueNoDevs => tr("@option:check keep kanata running when it finds no keyboard", "Keep running when no keyboard is found"),
+            Self::LabelDetectMode => tr("@label:listbox which devices kanata grabs when none is named", "Devices to grab"),
+            Self::DetectModeDefault => tr("@item:inlistbox kanata picks the devices to grab by its own rule", "kanata decides"),
+            Self::DetectKeyboardOnly => tr("@item:inlistbox grab keyboards only", "Keyboards only"),
+            Self::DetectKeyboardMice => tr("@item:inlistbox grab keyboards and devices that are both keyboard and mouse", "Keyboards and keyboard-mouse devices"),
+            Self::DetectAny => tr("@item:inlistbox grab every keyboard-like and mouse-like device", "Every keyboard and mouse"),
+            Self::LabelBlockUnmapped => tr("@option:check keys the layout does not have do nothing", "Keys the layout does not have do nothing"),
+            Self::LabelRapidEventDelay => tr("@label the pause after a rapid event, in ms", "Pause after rapid events (ms)"),
+            Self::LabelHardwareRepeat => tr("@option:check pass on the key repeat the keyboard or system makes", "Pass on the keyboard's own key repeat"),
+            Self::LabelX11Repeat => tr("@option:check set the X11 key repeat when kanata starts", "Set the X11 key repeat"),
+            Self::LabelX11Delay => tr("@label the X11 key repeat delay, in ms", "X11 repeat delay (ms)"),
+            Self::LabelX11Rate => tr("@label the X11 key repeat rate, repeats per second", "X11 repeat rate (per second)"),
+            Self::RawOptionsTitle => tr("@title:group any other option of the config's defcfg", "Other options of kanata"),
+            Self::RawOptionsIntro => tr("@info how the other options are written", "One option and its value per line, written as given. kanata checks them when you apply."),
+            Self::RawOptionsSet => tr("@action:button take the options written in the box", "Set the options"),
+            Self::RawOptionsUnset => tr("@info the raw options box holds text that is not set yet", "These lines are not set yet, and Apply leaves them out. Press Set the options first."),
+            Self::X11RepeatNote => tr("@info what the X11 key repeat option needs and does", "Needs xset. Turning this off leaves the X server's key repeat as it was."),
+            Self::RawOptionOwned { name } => tr("@info:status why an option is refused; {name} is its name", "{name} is set by this app and cannot be set here.").with("name", name),
+            Self::RawOptionDanger { name } => tr("@info:status why an option is refused; {name} is its name", "{name} is dangerous and this app does not write it.").with("name", name),
+            Self::RawOptionNamed { name } => tr("@info:status why an option is refused; {name} is its name", "{name} has a setting of its own above.").with("name", name),
+            Self::RawOptionName { name } => tr("@info:status why a line is refused; {name} is what was written", "{name} is not the name of an option.").with("name", name),
+            Self::RawOptionValue { name } => tr("@info:status why an option is refused; {name} is its name", "{name} needs one value: a word, a quoted text or a list in parentheses.").with("name", name),
+            Self::RawOptionTwice { name } => tr("@info:status why an option is refused; {name} is its name", "{name} is listed twice.").with("name", name),
             Self::NoPresetSettings => tr("@info:status why the page of a preset's settings is empty", "A config written as text has no settings here."),
             Self::KindMacro => tr("@item:inlistbox an action: a sequence of keys and delays", "Macro"),
             Self::LabelMacroSteps => tr("@label the steps of a macro", "Steps"),
@@ -2004,6 +2476,46 @@ impl Message {
             Self::LabelOneShotEffect => tr("@label:listbox what a one-shot gives the next key", "Next key gets"),
             Self::LabelOneShotTimeout => tr("@label the time a one-shot waits for the next key, in ms", "Waits for next key (ms)"),
             Self::OneShotTimeoutZero => tr("@info:status why a start failed: a one-shot timeout is 0", "A one-shot needs a timeout of at least 1 ms."),
+            Self::KindTapDance => tr("@item:inlistbox an action: a different key for each count of taps in a row", "Tap dance"),
+            Self::LabelTapDanceTimeout => tr("@label the time a tap dance waits for the next tap, in ms", "Waits for next tap (ms)"),
+            Self::TapDanceLimits { min, max } => tr(
+                "@info tap dance limits; {min} and {max} are numbers",
+                "A tap dance has {min} to {max} taps, each a key, and waits at least 1 ms.",
+            )
+            .with("min", min)
+            .with("max", max),
+            Self::KindCapsWord => tr("@item:inlistbox an action: capitals for the word typed next", "Caps word"),
+            Self::LabelCapsWordTimeout => tr("@label the idle time after which caps word ends, in ms", "Ends after no key for (ms)"),
+            Self::CapsWordToggle => tr("@option:check pressing the key again ends caps word", "Pressing it again ends it"),
+            Self::CapsWordTimeoutZero => tr("@info:status why a start failed: a caps word timeout is 0", "A caps word needs a timeout of at least 1 ms."),
+            Self::KindUnicode => tr("@item:inlistbox an action: types one Unicode character", "Unicode character"),
+            Self::KindMouseButton => tr("@item:inlistbox an action: presses a mouse button", "Mouse button"),
+            Self::KindMouseWheel => tr("@item:inlistbox an action: scrolls the mouse wheel", "Mouse wheel"),
+            Self::KindMouseMove => tr("@item:inlistbox an action: moves the pointer", "Move the pointer"),
+            Self::LabelUnicodeCharacter => tr("@label:textbox the character a key types, or its code", "Character or code (U+1F686)"),
+            Self::UnicodeLimitation => tr(
+                "@info what a Unicode action needs; it is typed with the Ctrl+Shift+U input method",
+                "kanata types it with the Ctrl+Shift+U input method, which the focused application must support. On Wayland it may not work at all.",
+            ),
+            Self::LabelMouseButton => tr("@label:listbox which mouse button a key presses", "Button"),
+            Self::LabelMouseDirection => tr("@label:listbox the direction of the wheel or the pointer", "Direction"),
+            Self::MouseButtonLeft => tr("@item:inlistbox the left mouse button", "Left button"),
+            Self::MouseButtonRight => tr("@item:inlistbox the right mouse button", "Right button"),
+            Self::MouseButtonMiddle => tr("@item:inlistbox the middle mouse button", "Middle button"),
+            Self::MouseButtonForward => tr("@item:inlistbox the forward mouse button", "Forward button"),
+            Self::MouseButtonBack => tr("@item:inlistbox the back mouse button", "Back button"),
+            Self::DirectionUp => tr("@item:inlistbox a direction", "Up"),
+            Self::DirectionDown => tr("@item:inlistbox a direction", "Down"),
+            Self::DirectionLeft => tr("@item:inlistbox a direction", "Left"),
+            Self::DirectionRight => tr("@item:inlistbox a direction", "Right"),
+            Self::LabelWheelInterval => tr("@label the time between wheel steps, in ms", "Wheel interval (ms)"),
+            Self::LabelWheelDistance => tr("@label how far the wheel goes in each step; 120 is one notch", "Wheel distance (120 is a notch)"),
+            Self::LabelMoveInterval => tr("@label the time between pointer steps, in ms", "Pointer interval (ms)"),
+            Self::LabelMoveDistance => tr("@label how far the pointer goes in each step, in pixels", "Pointer distance (pixels)"),
+            Self::UnicodeInvalid => tr("@info:status why a start failed: a Unicode action holds a character that cannot be typed", "A Unicode action needs a character that can be typed."),
+            Self::MouseTimingInvalid => tr("@info:status why a start failed: a mouse interval or distance is out of range", "A mouse interval is at least 1 ms and a distance is 1 to 30000."),
+            Self::MouseTitle => tr("@title:group the mouse wheel and pointer values of the preset", "Mouse wheel and pointer"),
+            Self::MouseIntro => tr("@info what the mouse values of the preset are for", "Each key that scrolls or moves the pointer uses these unless it has values of its own."),
             Self::KeyboardTextPreset => tr(
                 "@info the active preset is a config written as text",
                 "The active preset is a config written as text, so the keyboard shows no actions.",

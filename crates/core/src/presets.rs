@@ -14,7 +14,8 @@ use std::path::Path;
 
 use crate::fsutil;
 use crate::kbd;
-use crate::layout::LayoutId;
+use crate::keys;
+use crate::layout::{Layout, LayoutId};
 use crate::preset::Preset;
 use crate::store::{self, Kind, Loaded, MAX_NAME_BYTES, Status, Store};
 use crate::templates::Template;
@@ -47,6 +48,19 @@ impl Item {
                 reason: reason.clone(),
             }),
         }
+    }
+
+    /// What the list says under its name: what kind of preset it is, and that the window shows it.
+    #[must_use]
+    pub fn details(&self) -> Vec<Message> {
+        let mut details = vec![match self.kind {
+            Kind::App => Message::PresetKindApp,
+            Kind::Text => Message::PresetKindText,
+        }];
+        if self.selected {
+            details.push(Message::PresetShown);
+        }
+        details
     }
 }
 
@@ -89,6 +103,8 @@ pub enum Refusal {
     NotText(String),
     /// The text is larger than a text preset can be.
     TextTooBig,
+    /// A template needs keys the imported keyboard does not have (#46): their kanata names.
+    TemplateNeedsKeys(Vec<String>),
 }
 
 impl Refusal {
@@ -120,6 +136,9 @@ impl Refusal {
             Self::ExportInStore => Message::ExportInStore,
             Self::NotText(name) => Message::PresetNotText { name: name.clone() },
             Self::TextTooBig => Message::TextTooBig,
+            Self::TemplateNeedsKeys(keys) => Message::GeometryTemplateKeys {
+                keys: keys.join(", "),
+            },
         }
     }
 
@@ -331,6 +350,15 @@ impl List {
         self.text_item(name).map(drop)
     }
 
+    /// Whether the text preset `name` can be converted to an app preset (#47): it is a text preset the app can read. The
+    /// list may be locked, since converting only adds a preset.
+    ///
+    /// # Errors
+    /// The rule it breaks.
+    pub fn may_convert(&self, name: &str) -> Result<(), Refusal> {
+        self.text_item(name).map(drop)
+    }
+
     /// Whether the text of `name` can be saved: it can be opened and the list is not locked, since a change on trial
     /// may be running it.
     ///
@@ -418,6 +446,45 @@ pub fn create_from_template(
     Ok(name)
 }
 
+/// Creates a preset named after `base` ([`List::unique`]) on an imported keyboard geometry (#46): the identity preset, or
+/// `template`'s keys, with `geometry` in the preset. Returns its name.
+///
+/// # Errors
+/// `InvalidName`, `Store`, or `TemplateNeedsKeys` naming the keys when the template needs keys the geometry does not have.
+pub fn create_on_geometry(
+    store: &Store,
+    list: &List,
+    base: &str,
+    geometry: &Layout,
+    template: Option<Template>,
+) -> Result<String, Refusal> {
+    let name = list.unique(base);
+    let mut preset =
+        template.map_or_else(|| Preset::new(LayoutId::Ansi), |t| t.preset(LayoutId::Ansi));
+    preset.custom_layout = Some(geometry.clone());
+    let mut missing: Vec<u16> = preset
+        .layers
+        .iter()
+        .flat_map(|layer| layer.keys.keys().copied())
+        .filter(|code| geometry.keys.iter().all(|k| k.code != *code))
+        .collect();
+    missing.sort_unstable();
+    missing.dedup();
+    if !missing.is_empty() {
+        return Err(Refusal::TemplateNeedsKeys(
+            missing
+                .iter()
+                .map(|code| {
+                    keys::kanata_name(*code).map_or_else(|| code.to_string(), str::to_owned)
+                })
+                .collect(),
+        ));
+    }
+    kbd::generate(&preset).map_err(|e| Refusal::Store(e.to_string()))?;
+    store.save(&name, &preset).map_err(Refusal::of)?;
+    Ok(name)
+}
+
 /// Creates a text preset named after `base` ([`List::unique`]), with [`text_preset::STARTER`]. Returns its name.
 ///
 /// # Errors
@@ -454,6 +521,23 @@ pub fn save_text(store: &Store, list: &List, name: &str, text: &str) -> Result<(
         return Err(Refusal::TextTooBig);
     }
     store.save_text(name, text).map_err(Refusal::of)
+}
+
+/// Saves `preset`, the conversion of the text preset `source` (#47, ADR 0030), as a new app preset named after `source`
+/// ([`List::unique`], so the first free suffix: the text preset stays as it was). Returns its name.
+///
+/// # Errors
+/// `NotFound`, `Unusable`, `NotText` when `source` is not a text preset the app can read, `InvalidName`, or `Store`.
+pub fn create_converted(
+    store: &Store,
+    list: &List,
+    source: &str,
+    preset: &Preset,
+) -> Result<String, Refusal> {
+    list.may_convert(source)?;
+    let name = list.unique(source);
+    store.save(&name, preset).map_err(Refusal::of)?;
+    Ok(name)
 }
 
 /// Copies the preset `source`, as it is stored, to a preset named after `base` ([`List::unique`]). Returns its name.

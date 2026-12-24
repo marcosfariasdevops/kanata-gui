@@ -1,0 +1,92 @@
+# The GNOME frontend's Flatpak (docs/adr/0031-gnome-frontend-stack.md, docs/adr/0015-packaging.md, docs/adr/0006-flatpak-sandbox.md), built by
+# scripts/package/flatpak.sh gnome, which first writes build/flatpak-input (the version, the epoch and kanata's source offer). The id is
+# GNOME_APP_ID of packaging/package.env.
+id: dev.marcosfarias.KanataGui.Gnome
+runtime: org.gnome.Platform
+# why: GNOME 50 sits on the freedesktop 25.08 base, as the KDE Flatpak's 6.11 does, so both build with the same rust-stable; its GTK 4.20 and
+# libadwaita 1.8 are above what the frontend needs (gtk v4_18, libadwaita v1_7), and its SDK ships blueprint-compiler (0.20), which the
+# build script runs, so no module builds it
+runtime-version: '50'
+sdk: org.gnome.Sdk
+# The SDK's extension point pins the freedesktop branch (25.08 for GNOME 50); flatpak-builder rejects a //branch here
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: kanata-gui-gnome
+# why: by default flatpak-builder moves share/locale into a separate .Locale extension, which only exists on a system that has installed
+# it for the user's language; the app reads its catalog from one directory (KANATA_GUI_LOCALEDIR below), so it stays in /app/share/locale
+separate-locales: false
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # kanata's TCP port is the host's loopback, which the sandbox reaches only through the host's network (ADR 0006)
+  - --share=network
+  # the host's user manager, and the unit the app writes into its config directory; ExecStart points into this Flatpak's files (ADR 0006)
+  - --talk-name=org.freedesktop.systemd1
+  - --filesystem=xdg-config/systemd:create
+  # no KDE layout source (org.kde.keyboard, kxkbrc): the GNOME layout comes through the Settings portal, which needs no permission
+  # (ADR 0013, ADR 0031)
+  # the data every frontend shares, native or Flatpak: presets and settings, active.kbd and the state (ADR 0009; Flatpak 1.18 has no
+  # xdg-state keyword)
+  - --filesystem=xdg-config/kanata-gui:create
+  - --filesystem=~/.local/state/kanata-gui:create
+  # the background name (ADR 0009), shared by every frontend and so outside this app id
+  - --own-name=dev.marcosfarias.KanataGui.Background
+  # the tray registers its item with the watcher (ADR 0020, #25)
+  - --talk-name=org.kde.StatusNotifierWatcher
+  # the notification when kanata fails (ADR 0020, #28)
+  - --talk-name=org.freedesktop.Notifications
+  # where the catalog is (frontend-gnome's main.rs reads it from the package's data directory otherwise)
+  - --env=KANATA_GUI_LOCALEDIR=/app/share/locale
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+modules:
+  - name: kanata-gui
+    buildsystem: simple
+    build-options:
+      env:
+        # why: cargo-sources.json (scripts/package/cargo-sources.sh) lays the crates out as cargo/vendor and a cargo/config that points cargo at
+        # them, so the builds need no network
+        CARGO_HOME: /run/build/kanata-gui/cargo
+        # why: where the program looks for the bundled kanata (crates/session/src/parts.rs); the unit names the host's path to it
+        # (core's sandbox module)
+        KANATA_GUI_BUNDLED_KANATA: /app/libexec/kanata-gui/kanata
+    build-commands:
+      # why: the release's version, as the native packages' build sets it (scripts/package/stage.sh), and the commit's date, which
+      # cargo and the tools it runs stamp in
+      - export CARGO_BUILD_JOBS="$(cat input/jobs)" KANATA_GUI_VERSION="$(cat input/version)" SOURCE_DATE_EPOCH="$(cat input/epoch)" && cargo build --release --locked --offline -p kanata-gui-gnome -p kanata-gui-ctl
+      # why: kanata is a workspace of its own and builds against its own lock, with its default features (tcp_server in, cmd out:
+      # docs/adr/0015-packaging.md)
+      - export CARGO_BUILD_JOBS="$(cat input/jobs)" SOURCE_DATE_EPOCH="$(cat input/epoch)" && cd third_party/kanata && cargo build --release --locked --offline --bin kanata --target-dir /run/build/kanata-gui/kanata-target
+      # the compiler the build ran, which is the extension's (docs/adr/0024-flatpak-toolchain.md); scripts/package/flatpak.sh publishes it in the build record
+      - install -d /app/share/doc/dev.marcosfarias.KanataGui.Gnome && { rustc --version; cargo --version; } > /app/share/doc/dev.marcosfarias.KanataGui.Gnome/build-info
+      - install -Dm755 target/release/kanata-gui-gnome /app/bin/kanata-gui-gnome
+      - install -Dm755 target/release/kanata-gui-ctl /app/libexec/kanata-gui/kanata-gui-ctl
+      - install -Dm755 /run/build/kanata-gui/kanata-target/release/kanata /app/libexec/kanata-gui/kanata
+      # the catalog (ADR 0011), which the frontend reads from KANATA_GUI_LOCALEDIR
+      - sh scripts/package/catalog.sh /app/share/locale
+      # the desktop file and metainfo with the catalog's translations and the release's entry, whose version and date are the build's
+      # inputs (the sandbox has no git to read them from)
+      - export APP_VERSION="$(cat input/version)" SOURCE_DATE_EPOCH="$(cat input/epoch)" && sh scripts/package/translate.sh gnome translated
+      - install -Dm644 translated/dev.marcosfarias.KanataGui.Gnome.desktop /app/share/applications/dev.marcosfarias.KanataGui.Gnome.desktop
+      - install -Dm644 translated/dev.marcosfarias.KanataGui.Gnome.metainfo.xml /app/share/metainfo/dev.marcosfarias.KanataGui.Gnome.metainfo.xml
+      - install -Dm644 packaging/gnome/dev.marcosfarias.KanataGui.Gnome.svg /app/share/icons/hicolor/scalable/apps/dev.marcosfarias.KanataGui.Gnome.svg
+      # kanata is LGPL-3.0-only: its licence, the app's, and the source offer (docs/adr/0015-packaging.md)
+      - install -Dm644 LICENSE /app/share/licenses/dev.marcosfarias.KanataGui.Gnome/LICENSE
+      - install -Dm644 third_party/kanata/LICENSE /app/share/licenses/dev.marcosfarias.KanataGui.Gnome/kanata-LICENSE
+      - install -Dm644 input/kanata-SOURCE /app/share/licenses/dev.marcosfarias.KanataGui.Gnome/kanata-SOURCE
+    sources:
+      - type: dir
+        path: ../..
+        # why: each entry is resolved against this directory and compared as a whole path (flatpak-builder's builder-source-dir.c), so it skips
+        # the repository's own .git, target, build and dist and not a directory of that name deeper in the tree
+        skip:
+          - .git
+          - target
+          - build
+          - dist
+      - cargo-sources.json
+      - type: dir
+        path: ../../build/flatpak-input
+        dest: input

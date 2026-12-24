@@ -12,6 +12,7 @@ use kanata_gui_session::{Event, Parts};
 
 mod changes;
 mod checks;
+mod geometry;
 mod hub;
 mod identity;
 mod kanata;
@@ -99,6 +100,15 @@ impl App {
             .is_some_and(|engine| platform::trigger(engine, &QString::from(name)))
     }
 
+    /// Picks the entry whose key is `key` in the visible list whose `objectName` is `name`, as the user does; false when there
+    /// is none.
+    #[must_use]
+    pub fn choose(&self, name: &str, key: &str) -> bool {
+        self.engine.as_ref().is_some_and(|engine| {
+            platform::choose(engine, &QString::from(name), &QString::from(key))
+        })
+    }
+
     /// Presses and releases the key `key` (a `Qt::Key`) in the window, as the keyboard does; false without a window.
     #[must_use]
     pub fn press_key(&self, key: i32) -> bool {
@@ -133,6 +143,15 @@ impl App {
                 .map(str::to_owned)
                 .collect()
         })
+    }
+
+    /// Writes what the window shows to the PNG `path` (`examples/screenshots.rs`); false without a window or when the file is not
+    /// written.
+    #[must_use]
+    pub fn grab(&self, path: &str) -> bool {
+        self.engine
+            .as_ref()
+            .is_some_and(|engine| platform::grab(engine, &QString::from(path)))
     }
 
     /// Runs `command` on the session, once it is started, as a bridge does.

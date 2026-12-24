@@ -1,6 +1,6 @@
 # 0010: Settings and state are versioned TOML files that only the shared crates touch
 
-Status: accepted, 2026-12-08. Supersedes the Settings section of [ADR 0004](0004-config-ownership.md) (KConfig in the app crate). Builds on [ADR 0002](0002-stack.md) (core has no Qt), [ADR 0008](0008-session-and-frontends.md) (one session, thin frontends) and [ADR 0009](0009-frontend-identity.md) (which directory is shared). #93 asked for it.
+Status: accepted, 2026-12-08. Supersedes the Settings section of [ADR 0004](0004-config-ownership.md) (KConfig in the app crate). Builds on [ADR 0002](0002-stack.md) (core has no Qt), [ADR 0008](0008-session-and-frontends.md) (one session, thin frontends) and [ADR 0009](0009-frontend-identity.md) (which directory is shared). #93 asked for it. Amended by [ADR 0029](0029-a-preset-per-keyboard.md): `settings.toml` (version 2) holds the claimed keyboards with their ports, and `state.toml` the preset each instance last ran.
 
 ## Context
 [ADR 0004](0004-config-ownership.md) put the settings in KConfig (`kanata-guirc`), owned by the app crate. KConfig is KDE's. A GNOME frontend, or the headless one, would have to read the same values another way or keep its own copy, and the TCP port and the kanata binary are not a frontend's business: they end up in the one unit ([ADR 0007](0007-user-unit-and-foreign-kanata.md)) that every frontend shares.

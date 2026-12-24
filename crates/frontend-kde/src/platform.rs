@@ -16,12 +16,14 @@ mod ffi {
         fn choose_icon_theme();
         fn keep_running_without_window();
         fn trigger(engine: &QQmlApplicationEngine, name: &QString) -> bool;
+        fn choose(engine: &QQmlApplicationEngine, name: &QString, key: &QString) -> bool;
         fn loaded(engine: &QQmlApplicationEngine) -> bool;
         fn unnamed_controls(engine: &QQmlApplicationEngine) -> QString;
         fn set_activation_token(token: &QString);
         fn press_key(engine: &QQmlApplicationEngine, key: i32) -> bool;
         fn focused(engine: &QQmlApplicationEngine) -> QString;
         fn shown(engine: &QQmlApplicationEngine, name: &QString) -> bool;
+        fn grab(engine: &QQmlApplicationEngine, path: &QString) -> bool;
     }
 }
 
@@ -73,4 +75,14 @@ pub fn shown(engine: &QQmlApplicationEngine, name: &QString) -> bool {
 /// Triggers the action whose `objectName` is `name` in the engine's windows; false when there is none or it is disabled.
 pub fn trigger(engine: &QQmlApplicationEngine, name: &QString) -> bool {
     ffi::trigger(engine, name)
+}
+
+/// Picks the entry `key` of the list whose `objectName` is `name`; false when no visible list has it.
+pub fn choose(engine: &QQmlApplicationEngine, name: &QString, key: &QString) -> bool {
+    ffi::choose(engine, name, key)
+}
+
+/// Writes what the window shows to the PNG `path`; false when there is no window or the file is not written.
+pub fn grab(engine: &QQmlApplicationEngine, path: &QString) -> bool {
+    ffi::grab(engine, path)
 }

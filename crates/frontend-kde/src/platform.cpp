@@ -83,6 +83,21 @@ bool trigger(const QQmlApplicationEngine& engine, const QString& name)
     return false;
 }
 
+bool choose(const QQmlApplicationEngine& engine, const QString& name, const QString& key)
+{
+    for (QObject* root : engine.rootObjects()) {
+        auto* window = qobject_cast<QQuickWindow*>(root);
+        QQuickItem* list = window != nullptr ? find_item(window->contentItem(), name) : nullptr;
+        if (list == nullptr || !list->isEnabled()) {
+            continue;
+        }
+        const auto row = static_cast<int>(list->property("keys").toStringList().indexOf(key));
+        return row >= 0 && list->setProperty("currentIndex", row)
+            && QMetaObject::invokeMethod(list, "activated", Q_ARG(int, row));
+    }
+    return false;
+}
+
 namespace {
 
 // The roles a user acts on: each needs a name a screen reader says.
@@ -227,4 +242,10 @@ bool shown(const QQmlApplicationEngine& engine, const QString& name)
 bool loaded(const QQmlApplicationEngine& engine)
 {
     return !engine.rootObjects().isEmpty();
+}
+
+bool grab(const QQmlApplicationEngine& engine, const QString& path)
+{
+    QQuickWindow* window = window_of(engine);
+    return window != nullptr && window->grabWindow().save(path, "PNG");
 }

@@ -12,10 +12,42 @@ import dev.marcosfarias.kanatagui
 Kirigami.ScrollablePage {
     id: page
 
+    required property KanataStatus kanata
     required property Settings settings
     required property Checks checks
 
     title: Words.pageSettings
+
+    actions: [
+        KanataAction {
+            kanata: page.kanata
+        }
+    ]
+
+    header: ColumnLayout {
+        spacing: 0
+
+        KanataBanners {
+            Layout.fillWidth: true
+            kanata: page.kanata
+        }
+
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            position: Kirigami.InlineMessage.Position.Header
+            type: Kirigami.MessageType.Warning
+            visible: page.settings.problem !== ""
+            text: page.settings.problem
+        }
+
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            position: Kirigami.InlineMessage.Position.Header
+            type: Kirigami.MessageType.Error
+            visible: page.settings.refused !== ""
+            text: page.settings.refused
+        }
+    }
 
     // A field the user edited, or a change the session refused, shows the settings again.
     Connections {
@@ -32,31 +64,33 @@ Kirigami.ScrollablePage {
     ColumnLayout {
         spacing: Kirigami.Units.largeSpacing
 
-        Kirigami.InlineMessage {
-            Layout.fillWidth: true
-            type: Kirigami.MessageType.Warning
-            visible: page.settings.problem !== ""
-            text: page.settings.problem
-        }
-
-        Kirigami.InlineMessage {
-            Layout.fillWidth: true
-            type: Kirigami.MessageType.Error
-            visible: page.settings.refused !== ""
-            text: page.settings.refused
-        }
-
         Kirigami.FormLayout {
             Layout.fillWidth: true
 
-            Controls.ComboBox {
+            RowLayout {
                 Kirigami.FormData.label: Words.labelPhysicalLayout
-                model: page.checks.layoutNames
-                currentIndex: page.checks.layoutIndex
-                onActivated: index => page.checks.pickLayout(index)
+                Kirigami.FormData.buddyFor: layoutPicker
+                spacing: Kirigami.Units.smallSpacing
+
+                Controls.ComboBox {
+                    id: layoutPicker
+
+                    objectName: "layoutPicker"
+                    Accessible.name: Words.labelPhysicalLayout
+                    model: page.checks.layoutNames
+                    currentIndex: page.checks.layoutIndex
+                    onActivated: index => page.checks.pickLayout(index)
+                }
+
+                Controls.Button {
+                    objectName: "importKeyboard"
+                    text: Words.importKeyboard
+                    icon.name: "document-import"
+                    onClicked: geometryDialog.open()
+                }
             }
 
-            Controls.CheckBox {
+            Controls.Switch {
                 id: followLayer
 
                 objectName: "followLayer"
@@ -73,7 +107,7 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 spacing: Kirigami.Units.smallSpacing
 
-                Controls.CheckBox {
+                Controls.Switch {
                     id: autostart
 
                     objectName: "autostart"
@@ -90,7 +124,7 @@ Kirigami.ScrollablePage {
                     font: Kirigami.Theme.smallFont
                 }
 
-                Controls.CheckBox {
+                Controls.Switch {
                     id: kanataAtLogin
 
                     objectName: "kanataAtLogin"
@@ -223,5 +257,9 @@ Kirigami.ScrollablePage {
         title: Words.chooseKanataTitle
         fileMode: Dialogs.FileDialog.OpenFile
         onAccepted: page.settings.chooseKanata(selectedFile)
+    }
+
+    GeometryImportDialog {
+        id: geometryDialog
     }
 }

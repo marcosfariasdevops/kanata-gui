@@ -12,10 +12,12 @@ The words the UI uses, spelled as this table spells them: in a message ([ADR 001
 | **Shown preset** | The preset the Keyboard page shows. The user picks it on the Presets page; it may be another than the active one, and picking it does not change what kanata runs. | Selected preset, Open preset | predefinição exibida |
 | **Config** | The text kanata reads: a file in its own language ([kanata](kanata.md)). A preset made by the app generates one; a preset written as text is one. | Script, Settings file | configuração |
 | **Layer** | A set of keys that is active at a time; kanata holds one active layer and the app shows its name. A preset's layers are tabs above the keyboard, the base layer first: the one kanata starts in. The name is the user's own and is shown as it is. | Mode, Page, Level | camada |
-| **Action** | What a key does when pressed: a key code, a layer change, a tap-hold, a macro. | Function, Command, Binding | ação |
+| **Action** | What a key does when pressed: a key code, a layer change, a tap-hold, a macro, a Unicode character, a mouse button, the wheel or the pointer. | Function, Command, Binding | ação |
 | **Tap** | A press that is released before the hold time: the first of the two actions of a tap-hold. | Click, Press (alone), Short press | toque |
 | **Hold** | A press kept down past the hold time: the second action of a tap-hold. | Long press, Press and hold | manter pressionada |
 | **One-shot** | A key that gives the next key press a modifier, or puts it on a layer, without being held; it ends after that press or its timeout. | Sticky key | só na próxima tecla |
+| **Tap dance** | A key that does a different thing for each count of taps in a row: one tap, two taps, and so on, within a short wait. | Multi-tap, Double tap | dança de toques |
+| **Caps word** | An action that capitalises the letters of the word being typed, and ends at a key that is no part of a word or after a pause. | Caps lock (it ends by itself) | maiúsculas na palavra |
 | **Transparent** | A key of a layer that does nothing there, so the key of the layer below acts. | Empty, Blank, Passthrough, Inherit | transparente |
 | **Apply** | Make kanata run a preset: write its config, check it and start or restart kanata. It is the Keyboard page's action for the changed preset and the Presets page's action for another preset; after the second, Keep saves nothing, since the preset that runs is the stored one. | Activate, Load, Deploy, Switch to | aplicar |
 | **Revert** | Go back to the preset that ran before an Apply, which the app does by itself when the user does not confirm the new one in time. | Undo, Rollback, Cancel (a cancel stops a dialog) | reverter |

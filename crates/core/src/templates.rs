@@ -175,6 +175,7 @@ fn tap_hold_timed(
         hold: Hold::Modifier { modifier },
         tap_timeout,
         hold_timeout,
+        prior_idle: None,
     }
 }
 

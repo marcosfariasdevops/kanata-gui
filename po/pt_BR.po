@@ -236,11 +236,6 @@ msgid "kanata"
 msgstr "kanata"
 
 #: crates/core/src/text/message.rs
-msgctxt "@label:state the app's link to kanata"
-msgid "Connection"
-msgstr "Conexão"
-
-#: crates/core/src/text/message.rs
 msgctxt "@label:state the layer kanata is on"
 msgid "Layer"
 msgstr "Camada"
@@ -267,6 +262,28 @@ msgstr "Sair do Kanata?"
 msgctxt "@action:button quit the app, kanata stays as it is"
 msgid "_Quit"
 msgstr "_Sair"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button close the question and change nothing"
+msgid "_Cancel"
+msgstr "_Cancelar"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button close the dialog"
+msgid "_Close"
+msgstr "_Fechar"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:tooltip the button that opens the window's main menu"
+msgid "Main menu"
+msgstr "Menu principal"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:tooltip the button that opens a preset's menu: copy, export, rename, "
+"delete"
+msgid "Preset menu"
+msgstr "Menu da predefinição"
 
 #: crates/core/src/text/message.rs
 msgctxt "@action:button show the last lines of kanata's journal"
@@ -434,15 +451,9 @@ msgid "_Presets"
 msgstr "_Predefinições"
 
 #: crates/core/src/text/message.rs
-msgctxt ""
-"@info what the page of the presets is for; the active one is the one kanata "
-"runs, the shown one the one the Keyboard page shows"
-msgid ""
-"kanata runs the active preset. The Keyboard page shows the one marked as "
-"shown, which can be another."
-msgstr ""
-"O kanata executa a predefinição ativa. A página Teclado mostra a marcada "
-"como exibida, que pode ser outra."
+msgctxt "@action:button open the choice of what a new preset starts from"
+msgid "_Add preset"
+msgstr "_Adicionar predefinição"
 
 #: crates/core/src/text/message.rs
 msgctxt "@action:button make a new preset that passes every key through"
@@ -520,13 +531,6 @@ msgid "Copy of {name}"
 msgstr "Cópia de {name}"
 
 #: crates/core/src/text/message.rs
-msgctxt ""
-"@action:button show this preset on the Keyboard page; kanata keeps running "
-"the active one"
-msgid "_Show"
-msgstr "_Exibir"
-
-#: crates/core/src/text/message.rs
 msgctxt "@action:button make this preset the one kanata runs"
 msgid "_Apply"
 msgstr "_Aplicar"
@@ -552,9 +556,26 @@ msgid "Active"
 msgstr "Ativa"
 
 #: crates/core/src/text/message.rs
-msgctxt "@info:status the mark of the preset the Keyboard page shows"
-msgid "Shown"
-msgstr "Exibida"
+msgctxt "@info:status a preset made in the app, key by key"
+msgid "App preset"
+msgstr "Predefinição do app"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status a preset written as a kanata config"
+msgid "Text preset"
+msgstr "Predefinição em texto"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the preset the Keyboard page shows"
+msgid "Shown on the Keyboard page"
+msgstr "Exibida na página Teclado"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:tooltip the button that opens the menu of a row's or a layer's other "
+"actions"
+msgid "More actions"
+msgstr "Mais ações"
 
 #: crates/core/src/text/message.rs
 msgctxt "@info:status a preset this app cannot read, made by a newer one"
@@ -714,6 +735,81 @@ msgctxt "@info an imported preset has another's name; {name} is that name"
 msgid "A preset named {name} already exists. Choose another name:"
 msgstr "Já existe uma predefinição chamada {name}. Escolha outro nome:"
 
+#
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@action:button choose a keyboard layout file to add to the physical layouts"
+msgid "Import keyboard…"
+msgstr "Importar teclado…"
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the dialog that imports a keyboard geometry"
+msgid "Import a keyboard"
+msgstr "Importar um teclado"
+
+#
+#: crates/core/src/text/message.rs
+msgctxt "@action:button choose the file to import a keyboard from"
+msgid "Choose file…"
+msgstr "Escolher arquivo…"
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the dialog that picks the keyboard file"
+msgid "Choose a keyboard layout file"
+msgstr "Escolher um arquivo de layout de teclado"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item file filter of the keyboard import dialog"
+msgid "Keyboard layout (*.json)"
+msgstr "Layout de teclado (*.json)"
+
+#
+#: crates/core/src/text/message.rs
+msgctxt "@label:textbox the name of an imported keyboard"
+msgid "Name"
+msgstr "Nome"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox the layout of a QMK file that has several"
+msgid "Layout in the file"
+msgstr "Layout no arquivo"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info the first step of the keyboard import"
+msgid ""
+"Choose a keyboard-layout-editor file or a QMK info.json. It has the keys' "
+"positions; the next step gives each key its code."
+msgstr ""
+"Escolha um arquivo do keyboard-layout-editor ou um info.json do QMK. Ele tem "
+"as posições das teclas; o próximo passo dá a cada tecla o seu código."
+
+#: crates/core/src/text/message.rs
+msgctxt "@info the second step of the keyboard import"
+msgid ""
+"Pick the key code each key sends. Keys whose legend names the key are filled "
+"in; check them and pick the rest. Every key needs a different code."
+msgstr ""
+"Escolha o código de tecla que cada tecla envia. As teclas cuja legenda "
+"nomeia a tecla já vêm preenchidas; confira-as e escolha as demais. Cada "
+"tecla precisa de um código diferente."
+
+#
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox no key code is picked for a key"
+msgid "None"
+msgstr "Nenhum"
+
+#
+#: crates/core/src/text/message.rs
+msgctxt "@action:button save the imported keyboard"
+msgid "Save"
+msgstr "Salvar"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the imported keyboard was saved"
+msgid "Saved. Pick it as the physical layout in the settings."
+msgstr "Salvo. Escolha-o como layout físico nas configurações."
+
 #: crates/core/src/text/message.rs
 msgctxt "@action:button import the preset under the name typed"
 msgid "_Import"
@@ -767,6 +863,206 @@ msgstr ""
 msgctxt "@info:status why a preset was not exported"
 msgid "Choose a place outside the presets folder."
 msgstr "Escolha um local fora da pasta das predefinições."
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button turn a text preset into an app preset"
+msgid "_Convert to app preset…"
+msgstr "_Converter em predefinição do aplicativo…"
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the dialog that asks before a text preset is converted"
+msgid "Convert to app preset"
+msgstr "Converter em predefinição do aplicativo"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info the question before a text preset is converted; {name} is its name"
+msgid ""
+"Make an app preset from the text preset {name}? The text preset stays as it "
+"is. The app preset keeps only what the visual editor can hold: names of "
+"aliases, comments and the layout of the text are lost."
+msgstr ""
+"Criar uma predefinição do aplicativo a partir da predefinição de texto "
+"{name}? A predefinição de texto continua como está. A do aplicativo guarda "
+"só o que o editor visual comporta: nomes de aliases, comentários e a "
+"disposição do texto se perdem."
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button convert the text preset to an app preset"
+msgid "_Convert"
+msgstr "_Converter"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a text preset was converted; {from} is its name, {name} the new "
+"app preset's"
+msgid "Converted {from} to the app preset {name}."
+msgstr "{from} convertida na predefinição do aplicativo {name}."
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@title:window the dialog that says why a text preset cannot be converted"
+msgid "Cannot convert"
+msgstr "Não é possível converter"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info over the list of what blocks a conversion; {name} is the text preset"
+msgid ""
+"{name} cannot become an app preset: the visual editor has no place for what "
+"follows. Keep it as a text preset."
+msgstr ""
+"{name} não pode virar uma predefinição do aplicativo: o editor visual não "
+"comporta o que segue. Mantenha-a como predefinição de texto."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info one reason a text cannot be converted; {reason} is kanata's own message"
+msgid "kanata does not accept the text: {reason}"
+msgstr "O kanata não aceita o texto: {reason}"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info one reason a text cannot be converted; {form} is kanata's word for a "
+"part of a config"
+msgid "It has {form}, which an app preset cannot hold."
+msgstr "Tem {form}, que uma predefinição do aplicativo não comporta."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info one reason a text cannot be converted; {option} is kanata's name of a "
+"defcfg option"
+msgid "It sets the option {option}, which an app preset cannot hold."
+msgstr ""
+"Define a opção {option}, que uma predefinição do aplicativo não comporta."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info one reason a text cannot be converted; {key} is kanata's name of a key"
+msgid "It maps the key {key}, which the keyboard layout does not have."
+msgstr "Mapeia a tecla {key}, que o layout do teclado não tem."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info one reason a text cannot be converted; {what} is kanata's word for an "
+"action, {layer} a layer's name and {key} kanata's name of a key"
+msgid ""
+"It has {what} on the key {key} of the layer {layer}, which an app preset "
+"cannot hold."
+msgstr ""
+"Tem {what} na tecla {key} da camada {layer}, que uma predefinição do "
+"aplicativo não comporta."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a keyboard geometry was not imported; {reason} says what is "
+"wrong with the file"
+msgid "This is not a keyboard-layout-editor file or a QMK info.json: {reason}."
+msgstr ""
+"Este não é um arquivo do keyboard-layout-editor nem um info.json do QMK: "
+"{reason}."
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why a keyboard geometry was not imported"
+msgid "The file has no keys."
+msgstr "O arquivo não tem teclas."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a QMK file holds several layouts; {available} lists their names"
+msgid "The file has several layouts: {available}. Pick one."
+msgstr "O arquivo tem vários layouts: {available}. Escolha um."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a QMK file has no layout of the chosen name; {name} is it, "
+"{available} lists the names it has"
+msgid "The file has no layout called {name}; it has {available}."
+msgstr "O arquivo não tem um layout chamado {name}; ele tem {available}."
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why a keyboard geometry was not saved"
+msgid "Give the keyboard a name with at least one letter or digit."
+msgstr "Dê ao teclado um nome com pelo menos uma letra ou um dígito."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a keyboard geometry was not saved; {keys} lists the keys "
+"with no key code, by their place in the file and their legend"
+msgid "These keys have no key code yet: {keys}."
+msgstr "Estas teclas ainda não têm código de tecla: {keys}."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a keyboard geometry was not saved; {keys} lists each kanata "
+"key name used twice with the keys that share it"
+msgid "A key code is on more than one key: {keys}."
+msgstr "Um código de tecla está em mais de uma tecla: {keys}."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a keyboard geometry was not saved; {key} is a key, {code} "
+"its key code"
+msgid "{key} has key code {code}, which kanata has no name for."
+msgstr "{key} tem o código de tecla {code}, para o qual o kanata não tem nome."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why a keyboard geometry was not saved; {key} is a key"
+msgid "{key} has no width or no height."
+msgstr "{key} não tem largura ou não tem altura."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a keyboard geometry was not saved; {a} and {b} are two keys"
+msgid "{a} and {b} overlap."
+msgstr "{a} e {b} se sobrepõem."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a keyboard geometry was not saved; {name} is the name given"
+msgid "A keyboard named {name} is already saved. Give this one another name."
+msgstr "Já existe um teclado salvo chamado {name}. Dê outro nome a este."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a preset was not made from a template on an imported "
+"keyboard; {keys} lists the kanata names of the keys the keyboard lacks"
+msgid "The template needs keys this keyboard does not have: {keys}."
+msgstr "O modelo precisa de teclas que este teclado não tem: {keys}."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a keyboard geometry was not saved; {reason} is the system's "
+"message"
+msgid "The keyboard cannot be saved: {reason}."
+msgstr "Não foi possível salvar o teclado: {reason}."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status why a keyboard geometry was not saved; {reason} is the check's "
+"message"
+msgid "The layout is not valid: {reason}."
+msgstr "O layout não é válido: {reason}."
 
 #: crates/core/src/text/message.rs
 msgctxt ""
@@ -900,33 +1196,33 @@ msgstr "{name}"
 #: crates/core/src/text/message.rs
 msgctxt "@action:inmenu copy the diagnostic report to the clipboard"
 msgid "Copy _diagnostics"
-msgstr ""
+msgstr "Copiar _diagnóstico"
 
 #: crates/core/src/text/message.rs
 msgctxt "@info the diagnostic report is on the clipboard"
 msgid "Diagnostic information copied"
-msgstr ""
+msgstr "Informações de diagnóstico copiadas"
 
 #: crates/core/src/text/message.rs
 msgctxt "@info the first line of the diagnostic report"
 msgid "kanata-gui diagnostic information"
-msgstr ""
+msgstr "Informações de diagnóstico do kanata-gui"
 
 #: crates/core/src/text/message.rs
 #, rust-format
 msgctxt "@info a line of the diagnostic report: the app's version"
 msgid "App: kanata-gui {version}"
-msgstr ""
+msgstr "Aplicativo: kanata-gui {version}"
 
 #: crates/core/src/text/message.rs
 msgctxt "@info a line of the diagnostic report: the app runs in a Flatpak"
 msgid "Runs in: a Flatpak"
-msgstr ""
+msgstr "Executando em: um Flatpak"
 
 #: crates/core/src/text/message.rs
 msgctxt "@info a line of the diagnostic report: the app runs in no sandbox"
 msgid "Runs in: no sandbox"
-msgstr ""
+msgstr "Executando em: sem sandbox"
 
 #: crates/core/src/text/message.rs
 #, rust-format
@@ -934,7 +1230,7 @@ msgctxt ""
 "@info a line of the diagnostic report: the kanata program the app found; "
 "{state} says which"
 msgid "kanata: {state}"
-msgstr ""
+msgstr "kanata: {state}"
 
 #: crates/core/src/text/message.rs
 #, rust-format
@@ -942,38 +1238,38 @@ msgctxt ""
 "@info the kanata program the app found, in the diagnostic report; {path} is "
 "a file, {version} its version"
 msgid "{path}, version {version}"
-msgstr ""
+msgstr "{path}, versão {version}"
 
 #: crates/core/src/text/message.rs
 msgctxt ""
 "@info the search for the kanata program has not ended, in the diagnostic "
 "report"
 msgid "still looking"
-msgstr ""
+msgstr "ainda procurando"
 
 #: crates/core/src/text/message.rs
 #, rust-format
 msgctxt "@info a line of the diagnostic report: the state of kanata's unit"
 msgid "Unit: {state}"
-msgstr ""
+msgstr "Unidade: {state}"
 
 #: crates/core/src/text/message.rs
 #, rust-format
 msgctxt "@info a line of the diagnostic report: why the unit failed"
 msgid "Why it failed: {reason}"
-msgstr ""
+msgstr "Por que falhou: {reason}"
 
 #: crates/core/src/text/message.rs
 #, rust-format
 msgctxt "@info a line of the diagnostic report: the app's link to kanata"
 msgid "Connection: {state}"
-msgstr ""
+msgstr "Conexão: {state}"
 
 #: crates/core/src/text/message.rs
 #, rust-format
 msgctxt "@info a line of the diagnostic report: the active layer"
 msgid "Layer: {layer}"
-msgstr ""
+msgstr "Camada: {layer}"
 
 #: crates/core/src/text/message.rs
 #, rust-format
@@ -981,30 +1277,30 @@ msgctxt ""
 "@info a line of the diagnostic report: whether this login session can use "
 "the keyboards for kanata"
 msgid "Keyboard access: {state}"
-msgstr ""
+msgstr "Acesso ao teclado: {state}"
 
 #: crates/core/src/text/message.rs
 msgctxt "@info the keyboard access is in order, in the diagnostic report"
 msgid "ready"
-msgstr ""
+msgstr "pronto"
 
 #: crates/core/src/text/message.rs
 #, rust-format
 msgctxt "@info a line of the diagnostic report: the active preset"
 msgid "Active preset: {name}"
-msgstr ""
+msgstr "Predefinição ativa: {name}"
 
 #: crates/core/src/text/message.rs
 msgctxt "@info there is none, in the diagnostic report"
 msgid "none"
-msgstr ""
+msgstr "nenhuma"
 
 #: crates/core/src/text/message.rs
 msgctxt ""
 "@info the setting is not set and the default applies, in the diagnostic "
 "report"
 msgid "default"
-msgstr ""
+msgstr "padrão"
 
 #: crates/core/src/text/message.rs
 #, rust-format
@@ -1013,32 +1309,33 @@ msgctxt ""
 "{kanata} a file and {layout} a physical keyboard layout"
 msgid "Settings: port {port}, kanata {kanata}, keyboard layout {layout}"
 msgstr ""
+"Configurações: porta {port}, kanata {kanata}, layout do teclado {layout}"
 
 #: crates/core/src/text/message.rs
 #, rust-format
 msgctxt "@info a line of the diagnostic report: where the key labels come from"
 msgid "Key labels from: {source}"
-msgstr ""
+msgstr "Rótulos das teclas de: {source}"
 
 #: crates/core/src/text/message.rs
 msgctxt "@info where the key labels come from: KDE's keyboard layout"
 msgid "KDE"
-msgstr ""
+msgstr "KDE"
 
 #: crates/core/src/text/message.rs
 msgctxt "@info where the key labels come from: GNOME's input sources"
 msgid "GNOME"
-msgstr ""
+msgstr "GNOME"
 
 #: crates/core/src/text/message.rs
 msgctxt "@info where the key labels come from: the system's default keymap"
 msgid "the system's default keymap"
-msgstr ""
+msgstr "o mapa de teclado padrão do sistema"
 
 #: crates/core/src/text/message.rs
 msgctxt "@info where the key labels come from: nothing answered"
 msgid "nothing, the US layout"
-msgstr ""
+msgstr "nada, o layout US"
 
 #: crates/core/src/text/message.rs
 msgctxt "@info:status kanata's unit is not known yet"
@@ -1403,12 +1700,14 @@ msgstr ""
 "inicie o kanata"
 
 #: crates/core/src/text/message.rs
-msgctxt "@title the page that undoes the keyboard access"
+msgctxt ""
+"@title the page of what kanata needs to run: the checks, the keyboard access "
+"and its undo"
 msgid "Setup"
 msgstr "Configuração inicial"
 
 #: crates/core/src/text/message.rs
-msgctxt "@action:inmenu go to the page that undoes the keyboard access"
+msgctxt "@action:inmenu go to the page of what kanata needs to run"
 msgid "_Setup"
 msgstr "_Configuração inicial"
 
@@ -1609,16 +1908,6 @@ msgstr ""
 "na sessão. Pare-a e desative-a para que não dispute o teclado com este."
 
 #: crates/core/src/text/message.rs
-msgctxt "@title the page of what kanata needs before it can run"
-msgid "Getting started"
-msgstr "Primeiros passos"
-
-#: crates/core/src/text/message.rs
-msgctxt "@action:inmenu go to the page of what kanata needs"
-msgid "_Getting started"
-msgstr "_Primeiros passos"
-
-#: crates/core/src/text/message.rs
 msgctxt "@info what the page of the checks is for"
 msgid ""
 "kanata needs these before it can remap the keyboard. Each one says what is "
@@ -1628,22 +1917,35 @@ msgstr ""
 "o que falta e como corrigir."
 
 #: crates/core/src/text/message.rs
-msgctxt "@label:state whether kanata can use the keyboards"
-msgid "Keyboard access"
-msgstr "Acesso ao teclado"
-
-#: crates/core/src/text/message.rs
-msgctxt "@label:state other kanata programs that would fight this one"
-msgid "Other kanata"
-msgstr "Outro kanata"
-
-#: crates/core/src/text/message.rs
 msgctxt "@label:listbox the physical keyboard layout"
 msgid "_Physical layout"
 msgstr "Layout _físico"
 
 #: crates/core/src/text/message.rs
-msgctxt "@label:state a config of kanata's own, not the app's"
+msgctxt "@item a row of the Setup page: kanata itself"
+msgid "kanata"
+msgstr "kanata"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item a row of the Setup page: whether kanata can use the keyboards"
+msgid "Keyboard access"
+msgstr "Acesso ao teclado"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item a row of the Setup page: other kanata programs that would fight this "
+"one"
+msgid "Other kanata"
+msgstr "Outro kanata"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item a row of the Setup page: the physical keyboard layout"
+msgid "Physical layout"
+msgstr "Layout físico"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item a row of the Setup page: a config of kanata's own, not the app's"
 msgid "kanata's own config"
 msgstr "Configuração do próprio kanata"
 
@@ -1744,9 +2046,14 @@ msgid "Settings"
 msgstr "Configurações"
 
 #: crates/core/src/text/message.rs
-msgctxt "@action:inmenu go to the page of the app's settings"
-msgid "_Settings"
-msgstr "_Configurações"
+msgctxt "@title:window the dialog of the app's settings"
+msgid "Preferences"
+msgstr "Preferências"
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:inmenu open the dialog of the app's settings"
+msgid "_Preferences"
+msgstr "_Preferências"
 
 #: crates/core/src/text/message.rs
 msgctxt "@label:textbox the TCP port kanata listens on"
@@ -2069,6 +2376,48 @@ msgstr "{effect} na próxima tecla"
 #: crates/core/src/text/message.rs
 #, rust-format
 msgctxt ""
+"@item the action of a key: a tap dance; {count} is the taps it tells apart"
+msgid "Tap dance of {count} taps"
+msgstr "Dança de {count} toques"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item the action of a key: it capitalises the word typed next"
+msgid "Caps word"
+msgstr "Maiúsculas na palavra"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@item the action of a key: it types the character {character}"
+msgid "Types {character}"
+msgstr "Digita {character}"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@item the action of a key: it presses the mouse button {button}, a button's "
+"name"
+msgid "Mouse: {button}"
+msgstr "Mouse: {button}"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@item the action of a key: it scrolls the mouse wheel; {direction} is up, "
+"down, left or right"
+msgid "Scroll: {direction}"
+msgstr "Rolar: {direction}"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@item the action of a key: it moves the pointer; {direction} is up, down, "
+"left or right"
+msgid "Move pointer: {direction}"
+msgstr "Mover o ponteiro: {direction}"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
 "@info what a screen reader says of a remapped key; {key} is the key, "
 "{action} its action"
 msgid "{key}, remapped to {action}"
@@ -2179,24 +2528,16 @@ msgstr[0] "{count} tecla aponta para {layer}. Excluir a camada a redefine."
 msgstr[1] "{count} teclas apontam para {layer}. Excluir a camada as redefine."
 
 #: crates/core/src/text/message.rs
-msgctxt "@title:window the panel that sets what a key does"
-msgid "Change the key"
-msgstr "Alterar a tecla"
+#, rust-format
+msgctxt ""
+"@title:window the panel that sets what a key does; {key} is the key's label"
+msgid "Change the key: {key}"
+msgstr "Alterar a tecla: {key}"
 
 #: crates/core/src/text/message.rs
 msgctxt "@action:button set the key's action on the shown layer"
 msgid "_Change"
 msgstr "_Alterar"
-
-#: crates/core/src/text/message.rs
-msgctxt "@label the key being changed"
-msgid "Key"
-msgstr "Tecla"
-
-#: crates/core/src/text/message.rs
-msgctxt "@label kanata's name of the key, as a config names it"
-msgid "kanata name"
-msgstr "Nome no kanata"
 
 #: crates/core/src/text/message.rs
 msgctxt "@label:listbox what the key does"
@@ -2244,6 +2585,8 @@ msgid ""
 "While kanata runs it holds the keyboard: a key pressed here is what kanata "
 "sends for it, not the physical key."
 msgstr ""
+"Enquanto o kanata executa, ele segura o teclado: uma tecla pressionada aqui "
+"é o que o kanata envia por ela, não a tecla física."
 
 #: crates/core/src/text/message.rs
 msgctxt "@item:inlistbox an action: the key sends another key"
@@ -2313,6 +2656,27 @@ msgid "When another key is released"
 msgstr "Quando outra tecla é solta"
 
 #: crates/core/src/text/message.rs
+msgctxt ""
+"@item:inlistbox a tap-hold variant: decides on a press of a key typed with "
+"the other hand"
+msgid "When a key of the other hand is pressed"
+msgstr "Quando uma tecla da outra mão é pressionada"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item:inlistbox a tap-hold variant: decides on a release of a key typed with "
+"the other hand"
+msgid "When a key of the other hand is released"
+msgstr "Quando uma tecla da outra mão é solta"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@label a time in ms; a key pressed within it before this one makes it a tap; "
+"0 is off"
+msgid "Tap if another key came within (ms, 0 is off)"
+msgstr "Toque se outra tecla veio em até (ms, 0 desliga)"
+
+#: crates/core/src/text/message.rs
 msgctxt "@label the key a tap-hold sends when tapped"
 msgid "Tap key"
 msgstr "Tecla do toque"
@@ -2379,8 +2743,11 @@ msgstr "Processar também as teclas que o layout não tem"
 
 #: crates/core/src/text/message.rs
 msgctxt "@info:status why process-unmapped-keys cannot be turned off"
-msgid "A tap-hold that decides on another key needs it."
-msgstr "Um toque e manter que decide por outra tecla exige isso."
+msgid ""
+"A tap-hold that decides on another key, or blocking those keys, needs it."
+msgstr ""
+"Um toque e manter que decide por outra tecla, ou o bloqueio dessas teclas, "
+"exige isso."
 
 #: crates/core/src/text/message.rs
 msgctxt "@title:group the keyboards kanata leaves alone"
@@ -2426,6 +2793,154 @@ msgstr "Tempos de toque e manter"
 msgctxt "@info what the tap-hold timings of the preset are for"
 msgid "Each tap-hold uses these unless it has timings of its own."
 msgstr "Cada toque e manter usa estes tempos, salvo se tiver os seus."
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:group more options of the config's defcfg"
+msgid "More options"
+msgstr "Mais opções"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the more options do"
+msgid ""
+"kanata reads some of these only when it starts, so a change to them restarts "
+"it."
+msgstr ""
+"O kanata lê algumas destas só ao iniciar, então uma mudança nelas o reinicia."
+
+#: crates/core/src/text/message.rs
+msgctxt "@option:check keep kanata running when it finds no keyboard"
+msgid "Keep running when no keyboard is found"
+msgstr "Continuar rodando quando nenhum teclado for encontrado"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox which devices kanata grabs when none is named"
+msgid "Devices to grab"
+msgstr "Dispositivos a capturar"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox kanata picks the devices to grab by its own rule"
+msgid "kanata decides"
+msgstr "O kanata decide"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox grab keyboards only"
+msgid "Keyboards only"
+msgstr "Só teclados"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item:inlistbox grab keyboards and devices that are both keyboard and mouse"
+msgid "Keyboards and keyboard-mouse devices"
+msgstr "Teclados e dispositivos de teclado e mouse"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox grab every keyboard-like and mouse-like device"
+msgid "Every keyboard and mouse"
+msgstr "Todo teclado e mouse"
+
+#: crates/core/src/text/message.rs
+msgctxt "@option:check keys the layout does not have do nothing"
+msgid "Keys the layout does not have do nothing"
+msgstr "Teclas que o layout não tem não fazem nada"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the pause after a rapid event, in ms"
+msgid "Pause after rapid events (ms)"
+msgstr "Pausa após eventos rápidos (ms)"
+
+#: crates/core/src/text/message.rs
+msgctxt "@option:check pass on the key repeat the keyboard or system makes"
+msgid "Pass on the keyboard's own key repeat"
+msgstr "Repassar a repetição de tecla do próprio teclado"
+
+#: crates/core/src/text/message.rs
+msgctxt "@option:check set the X11 key repeat when kanata starts"
+msgid "Set the X11 key repeat"
+msgstr "Definir a repetição de tecla do X11"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the X11 key repeat delay, in ms"
+msgid "X11 repeat delay (ms)"
+msgstr "Atraso da repetição no X11 (ms)"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the X11 key repeat rate, repeats per second"
+msgid "X11 repeat rate (per second)"
+msgstr "Taxa de repetição no X11 (por segundo)"
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:group any other option of the config's defcfg"
+msgid "Other options of kanata"
+msgstr "Outras opções do kanata"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info how the other options are written"
+msgid ""
+"One option and its value per line, written as given. kanata checks them when "
+"you apply."
+msgstr ""
+"Uma opção e seu valor por linha, escritos como estão. O kanata as verifica "
+"quando você aplica."
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button take the options written in the box"
+msgid "Set the options"
+msgstr "Definir as opções"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info the raw options box holds text that is not set yet"
+msgid ""
+"These lines are not set yet, and Apply leaves them out. Press Set the "
+"options first."
+msgstr ""
+"Estas linhas ainda não foram definidas, e Aplicar as deixa de fora. Use "
+"antes Definir as opções."
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the X11 key repeat option needs and does"
+msgid ""
+"Needs xset. Turning this off leaves the X server's key repeat as it was."
+msgstr ""
+"Precisa do xset. Desligar isto deixa a repetição de tecla do servidor X como "
+"estava."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why an option is refused; {name} is its name"
+msgid "{name} is set by this app and cannot be set here."
+msgstr "{name} é definida por este aplicativo e não pode ser definida aqui."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why an option is refused; {name} is its name"
+msgid "{name} is dangerous and this app does not write it."
+msgstr "{name} é perigosa e este aplicativo não a escreve."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why an option is refused; {name} is its name"
+msgid "{name} has a setting of its own above."
+msgstr "{name} tem uma configuração própria acima."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why a line is refused; {name} is what was written"
+msgid "{name} is not the name of an option."
+msgstr "{name} não é o nome de uma opção."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why an option is refused; {name} is its name"
+msgid "{name} needs one value: a word, a quoted text or a list in parentheses."
+msgstr ""
+"{name} precisa de um valor: uma palavra, um texto entre aspas ou uma lista "
+"entre parênteses."
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info:status why an option is refused; {name} is its name"
+msgid "{name} is listed twice."
+msgstr "{name} aparece duas vezes."
 
 #: crates/core/src/text/message.rs
 msgctxt "@info:status why the page of a preset's settings is empty"
@@ -2515,6 +3030,186 @@ msgid "A one-shot needs a timeout of at least 1 ms."
 msgstr "O tempo de espera deve ser de pelo menos 1 ms."
 
 #: crates/core/src/text/message.rs
+msgctxt ""
+"@item:inlistbox an action: a different key for each count of taps in a row"
+msgid "Tap dance"
+msgstr "Dança de toques"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the time a tap dance waits for the next tap, in ms"
+msgid "Waits for next tap (ms)"
+msgstr "Espera o próximo toque (ms)"
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt "@info tap dance limits; {min} and {max} are numbers"
+msgid ""
+"A tap dance has {min} to {max} taps, each a key, and waits at least 1 ms."
+msgstr ""
+"Uma dança de toques tem de {min} a {max} toques, cada um uma tecla, e espera "
+"pelo menos 1 ms."
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox an action: capitals for the word typed next"
+msgid "Caps word"
+msgstr "Maiúsculas na palavra"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the idle time after which caps word ends, in ms"
+msgid "Ends after no key for (ms)"
+msgstr "Termina sem teclas por (ms)"
+
+#: crates/core/src/text/message.rs
+msgctxt "@option:check pressing the key again ends caps word"
+msgid "Pressing it again ends it"
+msgstr "Pressioná-la de novo a encerra"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status why a start failed: a caps word timeout is 0"
+msgid "A caps word needs a timeout of at least 1 ms."
+msgstr ""
+"Maiúsculas na palavra precisa de um tempo de espera de pelo menos 1 ms."
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox an action: types one Unicode character"
+msgid "Unicode character"
+msgstr "Caractere Unicode"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox an action: presses a mouse button"
+msgid "Mouse button"
+msgstr "Botão do mouse"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox an action: scrolls the mouse wheel"
+msgid "Mouse wheel"
+msgstr "Roda do mouse"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox an action: moves the pointer"
+msgid "Move the pointer"
+msgstr "Mover o ponteiro"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:textbox the character a key types, or its code"
+msgid "Character or code (U+1F686)"
+msgstr "Caractere ou código (U+1F686)"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info what a Unicode action needs; it is typed with the Ctrl+Shift+U input "
+"method"
+msgid ""
+"kanata types it with the Ctrl+Shift+U input method, which the focused "
+"application must support. On Wayland it may not work at all."
+msgstr ""
+"kanata o digita pelo método de entrada Ctrl+Shift+U, que o aplicativo em "
+"foco precisa aceitar. No Wayland pode não funcionar."
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox which mouse button a key presses"
+msgid "Button"
+msgstr "Botão"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label:listbox the direction of the wheel or the pointer"
+msgid "Direction"
+msgstr "Direção"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the left mouse button"
+msgid "Left button"
+msgstr "Botão esquerdo"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the right mouse button"
+msgid "Right button"
+msgstr "Botão direito"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the middle mouse button"
+msgid "Middle button"
+msgstr "Botão do meio"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the forward mouse button"
+msgid "Forward button"
+msgstr "Botão avançar"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the back mouse button"
+msgid "Back button"
+msgstr "Botão voltar"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a direction"
+msgid "Up"
+msgstr "Para cima"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a direction"
+msgid "Down"
+msgstr "Para baixo"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a direction"
+msgid "Left"
+msgstr "Para a esquerda"
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox a direction"
+msgid "Right"
+msgstr "Para a direita"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the time between wheel steps, in ms"
+msgid "Wheel interval (ms)"
+msgstr "Intervalo da roda (ms)"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label how far the wheel goes in each step; 120 is one notch"
+msgid "Wheel distance (120 is a notch)"
+msgstr "Distância da roda (120 é um passo)"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the time between pointer steps, in ms"
+msgid "Pointer interval (ms)"
+msgstr "Intervalo do ponteiro (ms)"
+
+#: crates/core/src/text/message.rs
+msgctxt "@label how far the pointer goes in each step, in pixels"
+msgid "Pointer distance (pixels)"
+msgstr "Distância do ponteiro (pixels)"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:status why a start failed: a Unicode action holds a character that "
+"cannot be typed"
+msgid "A Unicode action needs a character that can be typed."
+msgstr "Uma ação Unicode precisa de um caractere que possa ser digitado."
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:status why a start failed: a mouse interval or distance is out of range"
+msgid "A mouse interval is at least 1 ms and a distance is 1 to 30000."
+msgstr ""
+"O intervalo do mouse deve ser de pelo menos 1 ms e a distância de 1 a 30000."
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:group the mouse wheel and pointer values of the preset"
+msgid "Mouse wheel and pointer"
+msgstr "Roda do mouse e ponteiro"
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the mouse values of the preset are for"
+msgid ""
+"Each key that scrolls or moves the pointer uses these unless it has values "
+"of its own."
+msgstr ""
+"Cada tecla que rola ou move o ponteiro usa estes valores, salvo se tiver os "
+"seus."
+
+#: crates/core/src/text/message.rs
 msgctxt "@info the active preset is a config written as text"
 msgid ""
 "The active preset is a config written as text, so the keyboard shows no "
@@ -2555,22 +3250,27 @@ msgctxt "@action:button on a notification: show the window with the journal"
 msgid "Show"
 msgstr "Mostrar"
 
+#: packaging/gnome/dev.marcosfarias.KanataGui.Gnome.desktop
 #: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
 msgid "Kanata"
 msgstr "Kanata"
 
+#: packaging/gnome/dev.marcosfarias.KanataGui.Gnome.desktop
 #: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
 msgid "Keyboard Remapper"
 msgstr "Remapeador de teclado"
 
+#: packaging/gnome/dev.marcosfarias.KanataGui.Gnome.desktop
 #: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
 msgid "Remap the keyboard with kanata"
 msgstr "Remapeie o teclado com o kanata"
 
+#: packaging/gnome/dev.marcosfarias.KanataGui.Gnome.desktop
 #: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
 msgid "keyboard;remap;layer;tap-hold;kanata;"
 msgstr "teclado;remapear;camada;tap-hold;kanata;"
 
+#: packaging/gnome/dev.marcosfarias.KanataGui.Gnome.metainfo.xml
 #: packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
 msgid ""
 "Keep your keyboard remappings as presets, apply one with a click, and see "
@@ -2582,6 +3282,26 @@ msgstr ""
 "clique e veja qual camada está ativa. O aplicativo escreve a configuração, a "
 "verifica com o kanata e executa o kanata em uma unidade de usuário do "
 "systemd. Uma nova predefinição que você não confirmar a tempo é revertida."
+
+#: packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
+msgid "The keyboard view of a running preset"
+msgstr "O teclado de uma predefinição em execução"
+
+#: packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
+msgid "Editing what a key does"
+msgstr "Editando o que uma tecla faz"
+
+#: packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
+msgid "A change on trial, kept or reverted"
+msgstr "Uma alteração em teste, mantida ou revertida"
+
+#: packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
+msgid "The presets"
+msgstr "As predefinições"
+
+#: packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
+msgid "The first-run checks"
+msgstr "As verificações da primeira execução"
 
 #: packaging/common/dev.marcosfarias.KanataGui.policy
 msgid "Change whether your account can use the keyboards for kanata"
