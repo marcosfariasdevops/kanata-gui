@@ -1249,6 +1249,146 @@ fn the_navigation_layer_on(id: LayoutId) {
     }
 }
 
+/// What kanata sends for a tap of `key` while `hold` is held, down before it and up after it.
+fn tapped_while_held(text: &str, hold: &str, key: &str) -> Vec<String> {
+    simulate(
+        &format!("held-{hold}"),
+        text,
+        &format!("d:{hold} t:20 d:{key} t:20 u:{key} t:20 u:{hold} t:300"),
+    )
+}
+
+#[test]
+fn caps_and_esc_are_swapped_in_kanatas_simulator() {
+    for id in SIMULATED_LAYOUTS {
+        let text = generate(&Template::SwapCapsEsc.preset(id)).unwrap();
+        let caps = simulate("swap-caps", &text, "d:caps t:20 u:caps t:50");
+        assert_eq!(caps, ["↓⎋", "↑⎋"], "{text}");
+        let esc = simulate("swap-esc", &text, "d:esc t:20 u:esc t:50");
+        assert_eq!(esc, ["↓⇪", "↑⇪"], "{text}");
+    }
+}
+
+#[test]
+fn caps_word_capitalises_one_word_and_no_more_in_kanatas_simulator() {
+    for id in SIMULATED_LAYOUTS {
+        let text = generate(&Template::CapsWord.preset(id)).unwrap();
+        let shifts = |script: &str| {
+            let events = simulate("caps-word", &text, script);
+            assert!(!events.iter().any(|e| e == "↓⇪"), "{events:?}\n{text}");
+            events.iter().filter(|e| *e == "↓‹⇧").count()
+        };
+        // two letters after it are capitals, and the one after the space is not
+        assert_eq!(
+            shifts(
+                "d:caps t:20 u:caps t:20 d:x t:20 u:x t:20 d:y t:20 u:y t:20 d:spc t:20 u:spc t:20 d:z t:20 u:z t:50"
+            ),
+            2,
+            "{text}"
+        );
+        // a second press ends it
+        assert_eq!(
+            shifts("d:caps t:20 u:caps t:20 d:caps t:20 u:caps t:20 d:x t:20 u:x t:50"),
+            0,
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn a_tapped_shift_reaches_one_key_and_a_held_one_every_key_in_kanatas_simulator() {
+    for id in SIMULATED_LAYOUTS {
+        let text = generate(&Template::OneShotShift.preset(id)).unwrap();
+        for (key, down, up) in [("lsft", "↓‹⇧", "↑‹⇧"), ("rsft", "↓⇧›", "↑⇧›")]
+        {
+            let run = |script: &str| {
+                let events = simulate("shift", &text, script);
+                let at = |event: &str| {
+                    events
+                        .iter()
+                        .position(|e| e == event)
+                        .unwrap_or_else(|| panic!("no {event}: {events:?}\n{text}"))
+                };
+                (at(down), at("↓X"), at(up), at("↓Y"))
+            };
+            let (shift, x, end, y) = run(&format!(
+                "d:{key} t:20 u:{key} t:20 d:x t:20 u:x t:20 d:y t:20 u:y t:50"
+            ));
+            assert!(shift < x && x < end && end < y, "{key} tapped\n{text}");
+            let (shift, x, end, y) = run(&format!(
+                "d:{key} t:20 d:x t:20 u:x t:20 d:y t:20 u:y t:20 u:{key} t:50"
+            ));
+            assert!(shift < x && x < y && y < end, "{key} held\n{text}");
+        }
+    }
+}
+
+#[test]
+fn the_space_layer_moves_and_has_the_function_keys_in_kanatas_simulator() {
+    for id in SIMULATED_LAYOUTS {
+        let text = generate(&Template::SpaceLayer.preset(id)).unwrap();
+        // the base layer's Space types a space
+        let tap = simulate("space-tap", &text, "d:spc t:50 u:spc t:300");
+        assert_eq!(tap, ["↓␠", "↑␠"], "{text}");
+        for (key, output) in [
+            ("i", "▲"),
+            ("j", "◀"),
+            ("k", "▼"),
+            ("l", "▶"),
+            ("u", "⇤"),
+            ("o", "⇥"),
+            ("h", "⇞"),
+            ("n", "⇟"),
+            ("1", "F1"),
+            ("0", "F10"),
+            ("min", "F11"),
+            ("eql", "F12"),
+        ] {
+            let held = tapped_while_held(&text, "spc", key);
+            assert_eq!(
+                held,
+                [format!("↓{output}"), format!("↑{output}")],
+                "{key}: {text}"
+            );
+        }
+        // typed fast, a letter pressed before Space is let go is a space and the letter
+        let roll = simulate(
+            "space-roll",
+            &text,
+            "d:spc t:30 d:i t:20 u:spc t:20 u:i t:300",
+        );
+        assert_eq!(roll, ["↓␠", "↓I", "↑␠", "↑I"], "{text}");
+    }
+}
+
+#[test]
+fn the_numbers_layer_has_a_numpad_under_the_right_hand_in_kanatas_simulator() {
+    for id in SIMULATED_LAYOUTS {
+        let text = generate(&Template::NumbersLayer.preset(id)).unwrap();
+        let tap = simulate("tab-tap", &text, "d:tab t:50 u:tab t:300");
+        assert_eq!(tap, ["↓⭾", "↑⭾"], "{text}");
+        for (key, digit) in [
+            ("u", 7),
+            ("i", 8),
+            ("o", 9),
+            ("j", 4),
+            ("k", 5),
+            ("l", 6),
+            ("m", 1),
+            ("comm", 2),
+            (".", 3),
+            ("spc", 0),
+        ] {
+            let held = tapped_while_held(&text, "tab", key);
+            assert_eq!(
+                held,
+                [format!("↓{digit}"), format!("↑{digit}")],
+                "{key}: {text}"
+            );
+        }
+    }
+}
+
 #[test]
 fn an_exported_kbd_passes_kanata_check() {
     let dir = Scratch::new("export");

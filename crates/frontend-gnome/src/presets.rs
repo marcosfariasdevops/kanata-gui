@@ -229,7 +229,13 @@ impl PresetsPage {
             .build();
         let view = adw::ToolbarView::new();
         view.add_top_bar(&adw::HeaderBar::new());
-        view.set_content(Some(&list));
+        // why: the list is longer than a small window, and without the natural height the dialog would open as one row
+        let scrolled = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .propagate_natural_height(true)
+            .child(&list)
+            .build();
+        view.set_content(Some(&scrolled));
         let dialog = adw::Dialog::builder()
             .title(text::plain(&Message::TemplatesTitle))
             .content_width(480)

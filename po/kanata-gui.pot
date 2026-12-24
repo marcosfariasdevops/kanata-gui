@@ -504,6 +504,50 @@ msgstr ""
 
 #: crates/core/src/text/message.rs
 msgctxt ""
+"@item a template of a new preset, and the name the preset is given; Esc and "
+"Caps are keys"
+msgid "Caps and Esc swapped"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info what the template of the swapped Caps Lock and Esc does; the capital "
+"letters are keys"
+msgid "Caps Lock is Esc, and Esc is Caps Lock."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item a template of a new preset, and the name the preset is given; Caps "
+"Lock is a key; caps word is the action of the same name"
+msgid "Caps word on Caps Lock"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info what the template of the caps word does; the capital letters are keys"
+msgid ""
+"Caps Lock puts only the word you type next in capitals. Press it again to "
+"stop earlier."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item a template of a new preset, and the name the preset is given; Shift is "
+"a key; one-shot is the action of the same name"
+msgid "One-shot Shift"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info what the template of the one-shot Shift does; the capital letters are "
+"keys"
+msgid ""
+"Tap Shift and it applies to the next key only. Held, it is Shift as usual."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
 "@item a template of a new preset, and the name the preset is given; the "
 "layer has the arrows"
 msgid "Navigation layer"
@@ -514,6 +558,37 @@ msgctxt ""
 "@info what the template of the navigation layer does; H J K L and Caps Lock "
 "are keys"
 msgid "Hold Caps Lock for the arrows on H J K L."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item a template of a new preset, and the name the preset is given; Space is "
+"the space bar"
+msgid "Space layer"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info what the template of the space layer does; the capital letters are keys"
+msgid ""
+"Hold Space for the arrows on I J K L, Home, End, Page Up and Page Down "
+"around them, and F1 to F12 on the number row."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item a template of a new preset, and the name the preset is given; the "
+"layer has the digits"
+msgid "Numbers layer"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info what the template of the numbers layer does; the capital letters are "
+"keys"
+msgid ""
+"Hold Tab for a numpad under the right hand: 7 8 9 on U I O, 4 5 6 on J K L, "
+"1 2 3 below them and 0 on Space."
 msgstr ""
 
 #: crates/core/src/text/message.rs

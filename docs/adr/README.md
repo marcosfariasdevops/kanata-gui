@@ -40,3 +40,4 @@ Each record says what was decided and why. A later record that changes one says 
 | [0034](0034-kanata-state-in-the-top-bar.md) | kanata's state is a menu in the top bar; the sidebar holds pages only | Accepted |
 | [0035](0035-screenshots-in-breeze.md) | The screenshots show Breeze | Accepted |
 | [0036](0036-releases-tagged-on-github.md) | Releases are tagged on GitHub after an approval | Accepted |
+| [0037](0037-a-picked-layout-moves-the-active-preset.md) | Picking a physical layout moves the active preset to it | Accepted |

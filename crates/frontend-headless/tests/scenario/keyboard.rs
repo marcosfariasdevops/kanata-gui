@@ -807,3 +807,60 @@ fn the_key_edit_panel_makes_an_opposite_hand_a_tap_dance_and_a_caps_word() {
         .into()
     );
 }
+
+/// Picking the physical layout moves the preset kanata runs onto it: the keyboard view shows it at once, as a change that
+/// Discard takes back and that Apply and Keep save.
+#[test]
+fn a_picked_layout_is_a_change_of_the_active_preset() {
+    const KEY_KP7: u16 = 71;
+    let world = World::new(hold);
+    let store = Store::open(&world.dirs().config).unwrap();
+    let mut preset = Preset::new(LayoutId::Ansi);
+    let keys = &mut preset.layers[0].keys;
+    keys.insert(KEY_CAPSLOCK, Action::Key { code: KEY_ESC });
+    keys.insert(KEY_KP7, Action::NoOp);
+    store.save("caps", &preset).unwrap();
+    let mut app = Frontend::start(&world);
+    keyboard(&mut app, "the preset on ANSI", |v| v.keys.len() == 104);
+    app.ui.start_kanata();
+    let started = app.until("the start", |e| match e {
+        Event::Started(r) => Some(r.is_ok()),
+        _ => None,
+    });
+    assert!(started, "kanata starts");
+
+    // ABNT2 shows at once, with what the preset does
+    app.ui.pick_layout(LayoutId::Abnt2);
+    let abnt2 = keyboard(&mut app, "the ABNT2 keyboard", |v| v.keys.len() == 107);
+    assert_eq!(abnt2.keys.iter().filter(|k| k.remapped).count(), 2);
+    app.until("the unapplied change", |e| match e {
+        Event::Changes(c) if c.offers_apply() => Some(()),
+        _ => None,
+    });
+    app.ui.discard_changes();
+    keyboard(&mut app, "ANSI again", |v| v.keys.len() == 104);
+
+    // a board with no numpad has no use for the numpad's key, which is back with the numpad while nothing is applied
+    app.ui.pick_layout(LayoutId::Abnt2Tkl);
+    let tkl = keyboard(&mut app, "the board with no numpad", |v| v.keys.len() < 104);
+    assert_eq!(tkl.keys.iter().filter(|k| k.remapped).count(), 1);
+    app.ui.pick_layout(LayoutId::Abnt2);
+    let full = keyboard(&mut app, "the numpad again", |v| v.keys.len() == 107);
+    assert_eq!(full.keys.iter().filter(|k| k.remapped).count(), 2);
+
+    // applied and kept, it is saved
+    app.ui.apply_changes();
+    app.until("the countdown", |e| match e {
+        Event::Changes(c) if c.offers_keep() => Some(()),
+        _ => None,
+    });
+    // picked while the change is on trial: it waits for the answer
+    app.ui.pick_layout(LayoutId::Iso);
+    app.ui.keep_changes();
+    keyboard(&mut app, "the ISO keyboard", |v| v.keys.len() == 105);
+    let Loaded::App(saved) = store.load("caps").unwrap() else {
+        panic!("not an app preset");
+    };
+    assert_eq!(saved.layout, LayoutId::Abnt2);
+    assert_eq!(saved.layers[0].keys.len(), 2);
+}

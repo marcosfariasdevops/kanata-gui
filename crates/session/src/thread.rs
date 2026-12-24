@@ -454,6 +454,8 @@ struct Runner<S, E> {
     /// The keyboard view sent last, and whether what it is made of changed since.
     keyboard: Option<KeyboardView>,
     keyboard_stale: bool,
+    /// The user picked a physical layout the active preset is not moved to yet ([`Runner::follow_layout`]).
+    layout_picked: bool,
     /// The machine's keyboards as last read, `None` when the list could not be read, and the settings sent last (#31).
     keyboards: Option<Vec<String>>,
     settings_sent: SettingsSent,
@@ -705,6 +707,7 @@ where
             preset: None,
             keyboard: None,
             keyboard_stale: true,
+            layout_picked: false,
             keyboards: None,
             settings_sent: SettingsSent::Never,
             layer_text: None,
@@ -1418,8 +1421,29 @@ where
         self.keyboard_stale = true;
     }
 
+    /// Moves the active preset to the physical layout the user picked, as a change to apply (ADR 0037). While another
+    /// preset is shown or a change is on trial, no change is taken: the move waits.
+    fn follow_layout(&mut self) {
+        if !self.layout_picked
+            || self.changes.busy
+            || self.changes.revert_in.is_some()
+            || !self.shows_active()
+        {
+            return;
+        }
+        self.layout_picked = false;
+        let (layout, custom) = (self.layout_check().current(), self.custom_geometry());
+        // a text preset, or none, shows the picked layout as it is
+        if let Some(edits) = &mut self.edits
+            && edits.change_layout(layout, custom)
+        {
+            self.keyboard_stale = true;
+        }
+    }
+
     /// Sends the keyboard view when what it is made of changed and the view with it.
     fn publish_keyboard(&mut self) {
+        self.follow_layout();
         self.follow_active_layer();
         if !self.keyboard_stale {
             return;
@@ -1541,10 +1565,12 @@ where
         match input {
             Input::UseBundledKanata => settings.kanata = None,
             Input::PickLayout(layout) => {
+                self.layout_picked = true;
                 settings.layout = Some(layout);
                 settings.custom_layout = None;
             }
             Input::PickCustomLayout(id) => {
+                self.layout_picked = true;
                 // a built-in layout stands behind it, so the layout counts as picked
                 settings.layout.get_or_insert(self.layout_check().current());
                 settings.custom_layout = Some(id);
