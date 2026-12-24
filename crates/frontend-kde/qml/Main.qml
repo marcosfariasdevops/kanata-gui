@@ -48,7 +48,7 @@ Kirigami.ApplicationWindow {
 
     // The window's size goes to the session before it closes or quits, which remembers it (state.toml of kanata-gui-kde).
     function reportWindow() {
-        kanata.windowState(root.windowedWidth, root.windowedHeight, root.lastMaximized);
+        kanataStatus.windowState(root.windowedWidth, root.windowedHeight, root.lastMaximized);
     }
 
     function noteSize() {
@@ -85,12 +85,12 @@ Kirigami.ApplicationWindow {
         if (!root.quitting) {
             close.accepted = false;
             root.reportWindow();
-            kanata.windowClosed();
+            kanataStatus.windowClosed();
         }
     }
 
     KanataStatus {
-        id: kanata
+        id: kanataStatus
 
         onRestoreWindow: (width, height, maximized) => {
             if (width > 0 && height > 0) {
@@ -120,17 +120,17 @@ Kirigami.ApplicationWindow {
 
     // The first-run checks: the first ones say which page the window opens on, since the main page waits for them.
     Checks {
-        id: checks
+        id: firstChecks
 
         onKnownChanged: {
-            root.waiting = !checks.passed;
-            root.showPage(checks.passed ? "keyboard" : "setup", checks.passed ? keyboardPage : setupPage);
+            root.waiting = !firstChecks.passed;
+            root.showPage(firstChecks.passed ? "keyboard" : "setup", firstChecks.passed ? keyboardPage : setupPage);
         }
     }
 
     // The settings, which the settings page shows; here from the start, so it hears the session's first events.
     Settings {
-        id: settings
+        id: appSettings
     }
 
     // The settings of the active preset, which its page shows; here from the start, so it hears the session's first events.
@@ -147,7 +147,7 @@ Kirigami.ApplicationWindow {
         shortcut: StandardKey.Quit
         onTriggered: {
             root.reportWindow();
-            kanata.quitChosen();
+            kanataStatus.quitChosen();
         }
     }
 
@@ -165,7 +165,7 @@ Kirigami.ApplicationWindow {
                 objectName: "keyboard"
                 text: Words.goKeyboard
                 // the main page waits for the checks
-                enabled: checks.passed
+                enabled: firstChecks.passed
                 icon.name: "input-keyboard"
                 checkable: true
                 checked: root.current === "keyboard"
@@ -188,7 +188,7 @@ Kirigami.ApplicationWindow {
             Kirigami.Action {
                 objectName: "presetSettings"
                 text: presetSettings.goText
-                enabled: checks.passed
+                enabled: firstChecks.passed
                 icon.name: "document-properties"
                 checkable: true
                 checked: root.current === "presetSettings"
@@ -279,7 +279,7 @@ Kirigami.ApplicationWindow {
                 icon.name: "application-exit"
                 onTriggered: {
                     quitDialog.close();
-                    kanata.quitConfirmed();
+                    kanataStatus.quitConfirmed();
                 }
             }
         ]
@@ -289,7 +289,7 @@ Kirigami.ApplicationWindow {
         id: keyboardPage
 
         KeyboardPage {
-            kanata: kanata
+            kanata: kanataStatus
         }
     }
 
@@ -297,7 +297,7 @@ Kirigami.ApplicationWindow {
         id: presetsPage
 
         PresetsPage {
-            kanata: kanata
+            kanata: kanataStatus
         }
     }
 
@@ -305,7 +305,7 @@ Kirigami.ApplicationWindow {
         id: presetSettingsPage
 
         PresetSettingsPage {
-            kanata: kanata
+            kanata: kanataStatus
             preset: presetSettings
         }
     }
@@ -314,8 +314,8 @@ Kirigami.ApplicationWindow {
         id: setupPage
 
         SetupPage {
-            kanata: kanata
-            checks: checks
+            kanata: kanataStatus
+            checks: firstChecks
             leads: root.waiting
             onContinueRequested: {
                 root.waiting = false;
@@ -328,9 +328,9 @@ Kirigami.ApplicationWindow {
         id: settingsPage
 
         SettingsPage {
-            kanata: kanata
-            settings: settings
-            checks: checks
+            kanata: kanataStatus
+            settings: appSettings
+            checks: firstChecks
         }
     }
 
@@ -342,11 +342,11 @@ Kirigami.ApplicationWindow {
             aboutData: AppAbout.data
             actions: [
                 KanataAction {
-                    kanata: kanata
+                    kanata: kanataStatus
                 }
             ]
             header: KanataBanners {
-                kanata: kanata
+                kanata: kanataStatus
             }
         }
     }
