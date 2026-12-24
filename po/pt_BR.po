@@ -495,7 +495,7 @@ msgctxt ""
 "@item a template of a new preset, and the name the preset is given; the keys "
 "of the home row are modifiers when held"
 msgid "Home-row mods"
-msgstr "Modificadores na linha central"
+msgstr "Home row mods"
 
 #: crates/core/src/text/message.rs
 msgctxt ""
@@ -510,6 +510,54 @@ msgstr ""
 
 #: crates/core/src/text/message.rs
 msgctxt ""
+"@item a template of a new preset, and the name the preset is given; Esc and "
+"Caps are keys"
+msgid "Caps and Esc swapped"
+msgstr "Caps e Esc trocadas"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info what the template of the swapped Caps Lock and Esc does; the capital "
+"letters are keys"
+msgid "Caps Lock is Esc, and Esc is Caps Lock."
+msgstr "Caps Lock é Esc, e Esc é Caps Lock."
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item a template of a new preset, and the name the preset is given; Caps "
+"Lock is a key; caps word is the action of the same name"
+msgid "Caps word on Caps Lock"
+msgstr "Caps Word na Caps Lock"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info what the template of the caps word does; the capital letters are keys"
+msgid ""
+"Caps Lock puts only the word you type next in capitals. Press it again to "
+"stop earlier."
+msgstr ""
+"Caps Lock deixa em maiúsculas só a próxima palavra que você digitar. "
+"Pressione de novo para encerrar antes."
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item a template of a new preset, and the name the preset is given; Shift is "
+"a key; one-shot is the action of the same name"
+msgid "One-shot Shift"
+msgstr "Shift só na próxima tecla"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info what the template of the one-shot Shift does; the capital letters are "
+"keys"
+msgid ""
+"Tap Shift and it applies to the next key only. Held, it is Shift as usual."
+msgstr ""
+"Toque em Shift e ela vale só para a próxima tecla. Mantida pressionada, é "
+"Shift como sempre."
+
+#: crates/core/src/text/message.rs
+msgctxt ""
 "@item a template of a new preset, and the name the preset is given; the "
 "layer has the arrows"
 msgid "Navigation layer"
@@ -521,6 +569,41 @@ msgctxt ""
 "are keys"
 msgid "Hold Caps Lock for the arrows on H J K L."
 msgstr "Mantenha Caps Lock pressionada para ter as setas em H J K L."
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item a template of a new preset, and the name the preset is given; Space is "
+"the space bar"
+msgid "Space layer"
+msgstr "Camada no Espaço"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info what the template of the space layer does; the capital letters are keys"
+msgid ""
+"Hold Space for the arrows on I J K L, Home, End, Page Up and Page Down "
+"around them, and F1 to F12 on the number row."
+msgstr ""
+"Mantenha Espaço pressionada para ter as setas em I J K L, com Home, End, "
+"Page Up e Page Down em volta, e F1 a F12 na linha dos números."
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item a template of a new preset, and the name the preset is given; the "
+"layer has the digits"
+msgid "Numbers layer"
+msgstr "Camada de números"
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info what the template of the numbers layer does; the capital letters are "
+"keys"
+msgid ""
+"Hold Tab for a numpad under the right hand: 7 8 9 on U I O, 4 5 6 on J K L, "
+"1 2 3 below them and 0 on Space."
+msgstr ""
+"Mantenha Tab pressionada para ter um teclado numérico na mão direita: 7 8 9 "
+"em U I O, 4 5 6 em J K L, 1 2 3 logo abaixo e 0 no Espaço."
 
 #: crates/core/src/text/message.rs
 #, rust-format

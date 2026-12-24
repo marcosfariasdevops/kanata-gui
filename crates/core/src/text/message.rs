@@ -86,10 +86,30 @@ pub enum Message {
     TemplateHomeRowMods,
     /// What the home row template does, and what it costs.
     TemplateHomeRowModsAbout,
+    /// The swapped Caps Lock and Esc template's name, which is also the name a preset made from it is given.
+    TemplateSwapCapsEsc,
+    /// What the swapped Caps Lock and Esc template does.
+    TemplateSwapCapsEscAbout,
+    /// The caps word template's name, which is also the name a preset made from it is given.
+    TemplateCapsWord,
+    /// What the caps word template does.
+    TemplateCapsWordAbout,
+    /// The one-shot Shift template's name, which is also the name a preset made from it is given.
+    TemplateOneShotShift,
+    /// What the one-shot Shift template does.
+    TemplateOneShotShiftAbout,
     /// The navigation template's name, which is also the name a preset made from it is given.
     TemplateNavigationLayer,
     /// What the navigation template does.
     TemplateNavigationLayerAbout,
+    /// The space layer template's name, which is also the name a preset made from it is given.
+    TemplateSpaceLayer,
+    /// What the space layer template does.
+    TemplateSpaceLayerAbout,
+    /// The numbers layer template's name, which is also the name a preset made from it is given.
+    TemplateNumbersLayer,
+    /// What the numbers layer template does.
+    TemplateNumbersLayerAbout,
     /// The name a copy of the preset `name` is given, made unique with a number.
     PresetCopyName {
         name: String,
@@ -1405,10 +1425,35 @@ impl Message {
                 "@info what the template of the home row modifiers does and what it costs; Meta, Alt, Ctrl and Shift are keys",
                 "A S D F and J K L ; are Meta, Alt, Ctrl and Shift when held, mirrored on both hands. Fast typing can misfire with this variant.",
             ),
+            Self::TemplateSwapCapsEsc => tr("@item a template of a new preset, and the name the preset is given; Esc and Caps are keys", "Caps and Esc swapped"),
+            Self::TemplateSwapCapsEscAbout => tr(
+                "@info what the template of the swapped Caps Lock and Esc does; the capital letters are keys",
+                "Caps Lock is Esc, and Esc is Caps Lock.",
+            ),
+            Self::TemplateCapsWord => tr("@item a template of a new preset, and the name the preset is given; Caps Lock is a key; caps word is the action of the same name", "Caps word on Caps Lock"),
+            Self::TemplateCapsWordAbout => tr(
+                "@info what the template of the caps word does; the capital letters are keys",
+                "Caps Lock puts only the word you type next in capitals. Press it again to stop earlier.",
+            ),
+            Self::TemplateOneShotShift => tr("@item a template of a new preset, and the name the preset is given; Shift is a key; one-shot is the action of the same name", "One-shot Shift"),
+            Self::TemplateOneShotShiftAbout => tr(
+                "@info what the template of the one-shot Shift does; the capital letters are keys",
+                "Tap Shift and it applies to the next key only. Held, it is Shift as usual.",
+            ),
             Self::TemplateNavigationLayer => tr("@item a template of a new preset, and the name the preset is given; the layer has the arrows", "Navigation layer"),
             Self::TemplateNavigationLayerAbout => tr(
                 "@info what the template of the navigation layer does; H J K L and Caps Lock are keys",
                 "Hold Caps Lock for the arrows on H J K L.",
+            ),
+            Self::TemplateSpaceLayer => tr("@item a template of a new preset, and the name the preset is given; Space is the space bar", "Space layer"),
+            Self::TemplateSpaceLayerAbout => tr(
+                "@info what the template of the space layer does; the capital letters are keys",
+                "Hold Space for the arrows on I J K L, Home, End, Page Up and Page Down around them, and F1 to F12 on the number row.",
+            ),
+            Self::TemplateNumbersLayer => tr("@item a template of a new preset, and the name the preset is given; the layer has the digits", "Numbers layer"),
+            Self::TemplateNumbersLayerAbout => tr(
+                "@info what the template of the numbers layer does; the capital letters are keys",
+                "Hold Tab for a numpad under the right hand: 7 8 9 on U I O, 4 5 6 on J K L, 1 2 3 below them and 0 on Space.",
             ),
             Self::PresetCopyName { name } => tr(
                 "@item the name a copy of a preset is given; {name} is the preset's name, a number is added when it is taken",
