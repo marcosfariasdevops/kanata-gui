@@ -30,7 +30,7 @@ ctx=$(mktemp -d)
 trap 'rm -rf "$ctx"' EXIT
 mkdir -p "$ctx/packaging" "$ctx/scripts/package"
 cp packaging/package.env "$ctx/packaging/"
-cp scripts/package/family.sh scripts/package/deps.sh scripts/package/setup.sh "$ctx/scripts/package/"
+cp scripts/package/family.sh scripts/package/deps.sh scripts/package/dnf.sh scripts/package/setup.sh "$ctx/scripts/package/"
 podman build -q --platform "$platform" --build-arg BASE="$base" --build-arg PART="$part" -t "$image" \
   -f containers/package-build.Containerfile "$ctx" >/dev/null
 # why: epoch.sh and kanata.sh read git, and a worktree's .git is a file pointing at the main repository's .git, which has to be there at

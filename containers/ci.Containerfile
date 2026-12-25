@@ -9,8 +9,9 @@
 FROM registry.fedoraproject.org/fedora-toolbox:45 AS base
 # why: a pipe in a RUN fails when any command in it fails, not only the last (hadolint DL4006)
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
-# why: gitleaks, and the lint of scripts/check/lint.sh: ShellCheck, hadolint and codespell from the distro
-RUN dnf install -y --setopt=install_weak_deps=False git gitleaks ShellCheck hadolint codespell python3-pip curl && dnf clean all
+# why: gitleaks, and the lint of scripts/check/lint.sh: ShellCheck, hadolint and codespell from the distro. zstd is for actions/cache, which
+# packs the jobs' caches with it when the container has it and with gzip, four times slower to unpack, when not
+RUN dnf install -y --setopt=install_weak_deps=False git zstd gitleaks ShellCheck hadolint codespell python3-pip curl && dnf clean all
 # why: actionlint (a release binary, checked against its sha256) and zizmor (a wheel, pinned with its hash) are not packaged
 RUN curl -fsSL -o /tmp/actionlint.tar.gz https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
  && echo '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  /tmp/actionlint.tar.gz' | sha256sum -c - \

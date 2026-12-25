@@ -46,7 +46,7 @@ case $format in
     # why: a mirror mid-sync serves an index of the wrong size for a moment (apt: "Mirror sync in progress?"), so the update is retried
     for try in 1 2 3; do apt-get update -qq && break; [ "$try" = 3 ] && exit 1; sleep 30; done
     DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends $pkgs >/dev/null ;;
-  rpm) dnf install -y -q --setopt=install_weak_deps=False $pkgs ;;
+  rpm) sh scripts/package/dnf.sh $pkgs ;;
   # why: a mirror that stalls for 10 s otherwise aborts the whole transaction
   arch)
     pacman -Syu --noconfirm --disable-download-timeout >/dev/null
@@ -95,7 +95,7 @@ case ${perm#???????} in r-x | rwx | r-t | rwt) ;; *) echo "/ ($perm) is not read
 # why: the app never runs as root, and root would hide a file the package leaves unreadable
 id tester >/dev/null 2>&1 || useradd -m tester
 # why: Fedora's base image has no runuser (util-linux has); a test tool, not a dependency of the app
-command -v runuser >/dev/null || dnf install -y -q util-linux
+command -v runuser >/dev/null || sh scripts/package/dnf.sh util-linux
 want="kanata $(sh scripts/package/kanata.sh version)"
 got=$(cd / && runuser -u tester -- "$kanata" --version)
 [ "$got" = "$want" ] || { echo "$kanata --version prints '$got', not '$want'" >&2; exit 1; }
@@ -124,7 +124,7 @@ case $part in
     # the packages forgot during their install; timeout runs inside xvfb-run, so its 124 is xvfb-run's status
     case $format in
       deb) DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends xvfb xauth >/dev/null ;;
-      rpm) dnf install -y -q --setopt=install_weak_deps=False xorg-x11-server-Xvfb xorg-x11-xauth ;;
+      rpm) sh scripts/package/dnf.sh xorg-x11-server-Xvfb xorg-x11-xauth ;;
       arch) pacman -S --noconfirm --needed --disable-download-timeout xorg-server-xvfb xorg-xauth >/dev/null ;;
     esac
     (cd / && runuser -u tester -- env HOME=/home/tester GDK_BACKEND=x11 GSK_RENDERER=cairo \

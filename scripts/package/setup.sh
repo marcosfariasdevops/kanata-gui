@@ -22,8 +22,8 @@ case $format in
   # why: rpm-build pulls selinux-policy-targeted, whose %posttrans loads the policy and fails (`Permission denied`, which fails the
   # whole transaction) in an unprivileged container. Its closure installs first without scriptlets; the rest installs normally
   rpm)
-    dnf install -y -q --setopt=install_weak_deps=False --setopt=tsflags=noscripts rpm-build
-    dnf install -y -q --setopt=install_weak_deps=False $build
+    sh scripts/package/dnf.sh --setopt=tsflags=noscripts rpm-build
+    sh scripts/package/dnf.sh $build
     dnf clean all >/dev/null ;;
   # why: a mirror that stalls for 10 s otherwise aborts the whole transaction
   arch) pacman -Syu --noconfirm --needed --disable-download-timeout $build ;;
