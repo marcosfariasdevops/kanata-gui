@@ -109,6 +109,14 @@ impl App {
         })
     }
 
+    /// Puts `text` in the visible field whose `objectName` is `name`, in place of what it holds; false when there is none.
+    #[must_use]
+    pub fn enter(&self, name: &str, text: &str) -> bool {
+        self.engine.as_ref().is_some_and(|engine| {
+            platform::enter(engine, &QString::from(name), &QString::from(text))
+        })
+    }
+
     /// Presses and releases the key `key` (a `Qt::Key`) in the window, as the keyboard does; false without a window.
     #[must_use]
     pub fn press_key(&self, key: i32) -> bool {

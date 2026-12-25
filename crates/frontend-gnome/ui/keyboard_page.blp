@@ -1,126 +1,162 @@
 using Gtk 4.0;
 using Adw 1;
 // The keyboard page (src/keyboard.rs): what the page says of the view, the source of the layer a text preset is on, the tabs of
-// the active preset's layers with the button that adds one and the menu of the shown one, and the keyboard with that layer's
-// actions on it. The words are the code's.
+// the active preset's layers with the button that adds one and the menu of the shown one, the keyboard with that layer's
+// actions on it, and the key edit panel: under the keyboard, beside it where the page is wide, and in the sheet where it is
+// small. The words are the code's.
 template $KanataGuiKeyboardPage: Adw.Bin {
-  child: ScrolledWindow {
-    hscrollbar-policy: never;
+  child: Adw.BreakpointBin breakpoints {
+    width-request: 300;
+    height-request: 150;
 
-    child: Box {
-      orientation: vertical;
-      spacing: 18;
-      margin-top: 18;
-      margin-bottom: 18;
-      margin-start: 12;
-      margin-end: 12;
-      // hidden with nothing to say, so it leaves no gap over the tabs
-      Adw.Clamp about {
-        maximum-size: 720;
-        visible: false;
+    Adw.Breakpoint wide {
+      condition ("min-width: 1100sp")
+    }
 
-        child: Box {
-          orientation: vertical;
-          spacing: 18;
+    Adw.Breakpoint narrow {
+      condition ("max-width: 700sp")
+    }
 
-          Label note {
-            wrap: true;
-            xalign: 0;
-            visible: false;
+    Adw.Breakpoint low {
+      condition ("max-height: 440sp")
+    }
 
-            styles [
-              "dim-label",
-            ]
-          }
+    child: Adw.BottomSheet sheet {
+      show-drag-handle: true;
 
-          Box layer_text_box {
+      content: Box split {
+        orientation: vertical;
+
+        ScrolledWindow scroll {
+          hscrollbar-policy: never;
+
+          child: Box {
             orientation: vertical;
-            spacing: 6;
-            visible: false;
+            spacing: 18;
+            margin-top: 18;
+            margin-bottom: 18;
+            margin-start: 12;
+            margin-end: 12;
+            // hidden with nothing to say, so it leaves no gap over the tabs
+            Adw.Clamp about {
+              maximum-size: 720;
+              visible: false;
 
-            Label layer_text_title {
-              wrap: true;
-              xalign: 0;
+              child: Box {
+                orientation: vertical;
+                spacing: 18;
 
-              styles [
-                "heading",
-              ]
-            }
+                Label note {
+                  wrap: true;
+                  xalign: 0;
+                  visible: false;
 
-            ScrolledWindow {
-              min-content-height: 120;
-              max-content-height: 360;
-              propagate-natural-height: true;
+                  styles [
+                    "dim-label",
+                  ]
+                }
 
-              styles [
-                "card",
-              ]
+                Box layer_text_box {
+                  orientation: vertical;
+                  spacing: 6;
+                  visible: false;
 
-              child: TextView layer_text {
-                name: "layerText";
-                editable: false;
-                cursor-visible: false;
-                monospace: true;
-                wrap-mode: none;
-                top-margin: 6;
-                bottom-margin: 6;
-                left-margin: 6;
-                right-margin: 6;
+                  Label layer_text_title {
+                    wrap: true;
+                    xalign: 0;
+
+                    styles [
+                      "heading",
+                    ]
+                  }
+
+                  ScrolledWindow {
+                    min-content-height: 120;
+                    max-content-height: 360;
+                    propagate-natural-height: true;
+
+                    styles [
+                      "card",
+                    ]
+
+                    child: TextView layer_text {
+                      name: "layerText";
+                      editable: false;
+                      cursor-visible: false;
+                      monospace: true;
+                      wrap-mode: none;
+                      top-margin: 6;
+                      bottom-margin: 6;
+                      left-margin: 6;
+                      right-margin: 6;
+                    };
+                  }
+                }
               };
             }
-          }
-        };
-      }
 
-      Box layers_bar {
-        spacing: 6;
-        visible: false;
+            Box layers_bar {
+              spacing: 6;
+              visible: false;
 
-        ScrolledWindow {
-          vscrollbar-policy: never;
-          propagate-natural-height: true;
-          propagate-natural-width: true;
+              ScrolledWindow {
+                vscrollbar-policy: never;
+                propagate-natural-height: true;
+                propagate-natural-width: true;
 
-          child: Box tabs {
-            halign: start;
+                child: Box tabs {
+                  halign: start;
 
-            styles [
-              "linked",
-            ]
+                  styles [
+                    "linked",
+                  ]
+                };
+              }
+
+              Button add_layer {
+                name: "addLayer";
+                icon-name: "list-add-symbolic";
+                valign: center;
+
+                styles [
+                  "flat",
+                ]
+              }
+
+              MenuButton layer_menu {
+                name: "layerMenu";
+                icon-name: "view-more-symbolic";
+                halign: end;
+                hexpand: true;
+                valign: center;
+
+                styles [
+                  "flat",
+                ]
+              }
+            }
+
+            // a keyboard wider than the window scrolls on its own: the tabs and the menu stay in place
+            ScrolledWindow {
+              vscrollbar-policy: never;
+
+              child: $KanataGuiKeyboardBoard board {
+                name: "keyboardView";
+              };
+            }
           };
         }
 
-        Button add_layer {
-          name: "addLayer";
-          icon-name: "list-add-symbolic";
-          valign: center;
-
-          styles [
-            "flat",
-          ]
+        Separator line {
+          visible: false;
         }
 
-        MenuButton layer_menu {
-          name: "layerMenu";
-          icon-name: "view-more-symbolic";
-          halign: end;
-          hexpand: true;
-          valign: center;
+        Adw.Bin place {
+          visible: false;
 
-          styles [
-            "flat",
-          ]
+          child: $KanataGuiKeyPanel panel {};
         }
-      }
-
-      // a keyboard wider than the window scrolls on its own: the tabs and the menu stay in place
-      ScrolledWindow {
-        vscrollbar-policy: never;
-
-        child: $KanataGuiKeyboardBoard board {
-          name: "keyboardView";
-        };
-      }
+      };
     };
   };
 }

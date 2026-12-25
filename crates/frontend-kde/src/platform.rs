@@ -17,6 +17,7 @@ mod ffi {
         fn keep_running_without_window();
         fn trigger(engine: &QQmlApplicationEngine, name: &QString) -> bool;
         fn choose(engine: &QQmlApplicationEngine, name: &QString, key: &QString) -> bool;
+        fn enter(engine: &QQmlApplicationEngine, name: &QString, text: &QString) -> bool;
         fn loaded(engine: &QQmlApplicationEngine) -> bool;
         fn unnamed_controls(engine: &QQmlApplicationEngine) -> QString;
         fn set_activation_token(token: &QString);
@@ -80,6 +81,11 @@ pub fn trigger(engine: &QQmlApplicationEngine, name: &QString) -> bool {
 /// Picks the entry `key` of the list whose `objectName` is `name`; false when no visible list has it.
 pub fn choose(engine: &QQmlApplicationEngine, name: &QString, key: &QString) -> bool {
     ffi::choose(engine, name, key)
+}
+
+/// Puts `text` in the field whose `objectName` is `name`, in place of what it holds; false when no visible field has it.
+pub fn enter(engine: &QQmlApplicationEngine, name: &QString, text: &QString) -> bool {
+    ffi::enter(engine, name, text)
 }
 
 /// Writes what the window shows to the PNG `path`; false when there is no window or the file is not written.

@@ -26,7 +26,7 @@
    differs by more than colour */
 .keycap.remapped {
   background-color: color-mix(in srgb, var(--accent-bg-color) 20%, transparent);
-  box-shadow: inset 0 0 0 2px var(--accent-color);
+  box-shadow: inset 0 0 0 1px var(--accent-color);
 }
 
 .keycap.remapped .keycap-label {
@@ -36,4 +36,10 @@
 /* a key the shown layer leaves transparent */
 .keycap.transparent {
   opacity: 0.5;
+}
+
+/* the key the panel is open on: the accent's edge, twice as thick as a remapped key's */
+.keycap.edited {
+  box-shadow: inset 0 0 0 2px var(--accent-color);
+  opacity: 1;
 }

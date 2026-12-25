@@ -282,19 +282,22 @@ fn every() -> Vec<Message> {
 }
 
 /// The words only the GNOME frontend shows: its menus and its dialogs' own buttons.
-const fn the_gnome_frontend() -> [Message; 4] {
-    [
-        Message::PresetMenu,
-        Message::Cancel,
-        Message::Close,
-        Message::MainMenu,
-    ]
+const fn the_gnome_frontend() -> [Message; 3] {
+    [Message::PresetMenu, Message::Cancel, Message::MainMenu]
 }
 
 /// What the keyboard says of the layers (#20).
 fn the_layers() -> Vec<Message> {
     let s = |text: &str| text.to_owned();
     vec![
+        Message::KeyEditOnLayer { layer: s("base") },
+        Message::KeyFoundBy {
+            category: s("Media"),
+            word: s("volume"),
+        },
+        Message::KeyName(Cap::VolumeUp),
+        Message::KeyWords(Cap::VolumeUp),
+        Message::KeypadKey { key: s("7") },
         Message::KeyTransparent {
             key: s("Caps Lock"),
         },

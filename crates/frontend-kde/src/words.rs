@@ -293,7 +293,104 @@ mod ffi {
             READ,
             CONSTANT
         )]
-        #[qproperty(QString, key_edit_apply, cxx_name = "keyEditApply", READ, CONSTANT)]
+        #[qproperty(QString, reset_to_default, cxx_name = "resetToDefault", READ, CONSTANT)]
+        #[qproperty(QString, close, cxx_name = "close", READ, CONSTANT)]
+        #[qproperty(QString, reset_short, cxx_name = "resetShort", READ, CONSTANT)]
+        #[qproperty(QString, search_keys, cxx_name = "searchKeys", READ, CONSTANT)]
+        #[qproperty(QString, no_key_found, cxx_name = "noKeyFound", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            label_key_categories,
+            cxx_name = "labelKeyCategories",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, category_typing, cxx_name = "categoryTyping", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            category_editing,
+            cxx_name = "categoryEditing",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            category_function,
+            cxx_name = "categoryFunction",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, category_media, cxx_name = "categoryMedia", READ, CONSTANT)]
+        #[qproperty(QString, category_system, cxx_name = "categorySystem", READ, CONSTANT)]
+        #[qproperty(QString, missing_key, cxx_name = "missingKey", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            missing_modifier,
+            cxx_name = "missingModifier",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, missing_step, cxx_name = "missingStep", READ, CONSTANT)]
+        #[qproperty(QString, missing_taps, cxx_name = "missingTaps", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            missing_character,
+            cxx_name = "missingCharacter",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, section_keys, cxx_name = "sectionKeys", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            section_more_uses,
+            cxx_name = "sectionMoreUses",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, section_layers, cxx_name = "sectionLayers", READ, CONSTANT)]
+        #[qproperty(QString, section_mouse, cxx_name = "sectionMouse", READ, CONSTANT)]
+        #[qproperty(QString, section_off, cxx_name = "sectionOff", READ, CONSTANT)]
+        #[qproperty(QString, explain_key, cxx_name = "explainKey", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            explain_key_with_mods,
+            cxx_name = "explainKeyWithMods",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, explain_macro, cxx_name = "explainMacro", READ, CONSTANT)]
+        #[qproperty(QString, explain_unicode, cxx_name = "explainUnicode", READ, CONSTANT)]
+        #[qproperty(QString, explain_tap_hold, cxx_name = "explainTapHold", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            explain_tap_dance,
+            cxx_name = "explainTapDance",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, explain_one_shot, cxx_name = "explainOneShot", READ, CONSTANT)]
+        #[qproperty(
+            QString,
+            explain_caps_word,
+            cxx_name = "explainCapsWord",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            explain_layer_while_held,
+            cxx_name = "explainLayerWhileHeld",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(
+            QString,
+            explain_layer_switch,
+            cxx_name = "explainLayerSwitch",
+            READ,
+            CONSTANT
+        )]
+        #[qproperty(QString, explain_disable, cxx_name = "explainDisable", READ, CONSTANT)]
         #[qproperty(QString, label_action, cxx_name = "labelAction", READ, CONSTANT)]
         #[qproperty(QString, label_output_key, cxx_name = "labelOutputKey", READ, CONSTANT)]
         #[qproperty(QString, label_modifiers, cxx_name = "labelModifiers", READ, CONSTANT)]
@@ -305,7 +402,6 @@ mod ffi {
             CONSTANT
         )]
         #[qproperty(QString, no_output_key, cxx_name = "noOutputKey", READ, CONSTANT)]
-        #[qproperty(QString, pick_output_key, cxx_name = "pickOutputKey", READ, CONSTANT)]
         #[qproperty(QString, press_it, cxx_name = "pressIt", READ, CONSTANT)]
         #[qproperty(QString, press_it_waiting, cxx_name = "pressItWaiting", READ, CONSTANT)]
         #[qproperty(QString, press_it_note, cxx_name = "pressItNote", READ, CONSTANT)]
@@ -567,13 +663,43 @@ pub struct WordsRust {
     delete_layer_confirm: QString,
     layer_name_empty: QString,
     layer_not_changed: QString,
-    key_edit_apply: QString,
+    reset_to_default: QString,
+    close: QString,
+    reset_short: QString,
+    search_keys: QString,
+    no_key_found: QString,
+    label_key_categories: QString,
+    category_typing: QString,
+    category_editing: QString,
+    category_function: QString,
+    category_media: QString,
+    category_system: QString,
+    missing_key: QString,
+    missing_modifier: QString,
+    missing_step: QString,
+    missing_taps: QString,
+    missing_character: QString,
+    section_keys: QString,
+    section_more_uses: QString,
+    section_layers: QString,
+    section_mouse: QString,
+    section_off: QString,
+    explain_key: QString,
+    explain_key_with_mods: QString,
+    explain_macro: QString,
+    explain_unicode: QString,
+    explain_tap_hold: QString,
+    explain_tap_dance: QString,
+    explain_one_shot: QString,
+    explain_caps_word: QString,
+    explain_layer_while_held: QString,
+    explain_layer_switch: QString,
+    explain_disable: QString,
     label_action: QString,
     label_output_key: QString,
     label_modifiers: QString,
     label_target_layer: QString,
     no_output_key: QString,
-    pick_output_key: QString,
     press_it: QString,
     press_it_waiting: QString,
     press_it_note: QString,
@@ -732,13 +858,43 @@ impl Default for WordsRust {
             delete_layer_confirm: say(&Message::DeleteLayerConfirm),
             layer_name_empty: say(&Message::LayerNameEmpty),
             layer_not_changed: say(&Message::LayerNotChanged),
-            key_edit_apply: say(&Message::KeyEditApply),
+            reset_to_default: say(&Message::ResetToDefault),
+            close: say(&Message::Close),
+            reset_short: say(&Message::ResetShort),
+            search_keys: say(&Message::SearchKeys),
+            no_key_found: say(&Message::NoKeyFound),
+            label_key_categories: say(&Message::LabelKeyCategories),
+            category_typing: say(&Message::CategoryTyping),
+            category_editing: say(&Message::CategoryEditing),
+            category_function: say(&Message::CategoryFunction),
+            category_media: say(&Message::CategoryMedia),
+            category_system: say(&Message::CategorySystem),
+            missing_key: say(&Message::MissingKey),
+            missing_modifier: say(&Message::MissingModifier),
+            missing_step: say(&Message::MissingStep),
+            missing_taps: say(&Message::MissingTaps),
+            missing_character: say(&Message::MissingCharacter),
+            section_keys: say(&Message::SectionKeys),
+            section_more_uses: say(&Message::SectionMoreUses),
+            section_layers: say(&Message::SectionLayers),
+            section_mouse: say(&Message::SectionMouse),
+            section_off: say(&Message::SectionOff),
+            explain_key: say(&Message::ExplainKey),
+            explain_key_with_mods: say(&Message::ExplainKeyWithMods),
+            explain_macro: say(&Message::ExplainMacro),
+            explain_unicode: say(&Message::ExplainUnicode),
+            explain_tap_hold: say(&Message::ExplainTapHold),
+            explain_tap_dance: say(&Message::ExplainTapDance),
+            explain_one_shot: say(&Message::ExplainOneShot),
+            explain_caps_word: say(&Message::ExplainCapsWord),
+            explain_layer_while_held: say(&Message::ExplainLayerWhileHeld),
+            explain_layer_switch: say(&Message::ExplainLayerSwitch),
+            explain_disable: say(&Message::ExplainDisable),
             label_action: say(&Message::LabelAction),
             label_output_key: say(&Message::LabelOutputKey),
             label_modifiers: say(&Message::LabelModifiers),
             label_target_layer: say(&Message::LabelTargetLayer),
             no_output_key: say(&Message::NoOutputKey),
-            pick_output_key: say(&Message::PickOutputKey),
             press_it: say(&Message::PressIt),
             press_it_waiting: say(&Message::PressItWaiting),
             press_it_note: say(&Message::PressItNote),

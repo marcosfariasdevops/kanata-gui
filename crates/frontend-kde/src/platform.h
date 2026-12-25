@@ -18,6 +18,9 @@ bool trigger(const QQmlApplicationEngine& engine, const QString& name);
 // visible and enabled list or entry.
 bool choose(const QQmlApplicationEngine& engine, const QString& name, const QString& key);
 
+// Puts `text` in the visible and enabled field named `name`, in place of what it holds; false when there is none.
+bool enter(const QQmlApplicationEngine& engine, const QString& name, const QString& text);
+
 // The visible controls of the engine's windows (buttons, fields, boxes, list items...) that a screen reader would find
 // without a name, neither their own nor a label's, one per line: their class, objectName and role; empty when there is none.
 // It makes accessibility active first, as a screen reader does.
