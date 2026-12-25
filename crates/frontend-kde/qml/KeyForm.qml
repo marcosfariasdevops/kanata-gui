@@ -4,7 +4,6 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as Controls
 import org.kde.kirigami as Kirigami
-import org.kde.kirigami.delegates
 import dev.marcosfarias.kanatagui
 
 // The action of the key being changed (#19) and that action's fields. The state is the editor's; this shows it and sends the
@@ -58,9 +57,9 @@ Kirigami.FormLayout {
             }
             Accessible.description: kindRow.note
 
-            contentItem: IconTitleSubtitle {
+            contentItem: TwoLines {
                 title: kindRow.text
-                subtitle: kindRow.note
+                note: kindRow.note
                 selected: kindRow.highlighted || kindRow.down
             }
 

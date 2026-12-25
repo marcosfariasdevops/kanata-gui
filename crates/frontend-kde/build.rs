@@ -25,6 +25,7 @@ fn main() {
                 "qml/KeyPanel.qml",
                 "qml/KeyPicker.qml",
                 "qml/SetupPage.qml",
+                "qml/TwoLines.qml",
                 "qml/PresetsPage.qml",
                 "qml/PresetSettingsPage.qml",
             ]),

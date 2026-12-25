@@ -4,7 +4,6 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as Controls
 import org.kde.kirigami as Kirigami
-import org.kde.kirigami.delegates
 import dev.marcosfarias.kanatagui
 
 // The keys an output key is picked from (#278): a search over all of them, a key to press, and the keys of a category. Each is
@@ -245,11 +244,16 @@ ColumnLayout {
                 contentItem: RowLayout {
                     spacing: Kirigami.Units.smallSpacing
 
-                    IconTitleSubtitle {
+                    Kirigami.Icon {
+                        source: found.icon.name
+                        implicitWidth: Kirigami.Units.iconSizes.smallMedium
+                        implicitHeight: Kirigami.Units.iconSizes.smallMedium
+                    }
+
+                    TwoLines {
                         Layout.fillWidth: true
                         title: found.text
-                        subtitle: picker.editor.choiceNotes[found.index] ?? ""
-                        icon: icon.fromControlsIcon(found.icon)
+                        note: picker.editor.choiceNotes[found.index] ?? ""
                         selected: found.highlighted || found.down
                     }
 
