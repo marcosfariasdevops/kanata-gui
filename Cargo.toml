@@ -34,6 +34,13 @@ toml = "1"
 # why: the typed proxies of org.freedesktop.systemd1 (ADR 0013); default features only, so zbus runs on its own executor and no tokio is in the tree
 zbus = "6"
 
+# why: the C++ of these two crates is Qt type registrations and thin wrappers, and the cc crate compiles it at the package's opt-level. At
+# 3, cxx-qt-lib's src/core/init.cpp alone holds a release build for 28 s with the other cores idle, against 18 s at 1 (ADR 0038)
+[profile.release.package.cxx-qt-lib]
+opt-level = 1
+[profile.release.package.cxx-qt-lib-extras]
+opt-level = 1
+
 # why: the full standard clippy set plus pedantic, and the restriction lints below: no unwrap, expect or panic outside the tests (a test
 # double behind a `fake` feature says so where it is declared), no allow without a reason, every unsafe block with its SAFETY
 # comment, and complexity limits (clippy.toml); scripts/check/rust.sh turns every warning into an error

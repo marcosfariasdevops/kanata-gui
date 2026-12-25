@@ -55,10 +55,17 @@ modules:
     build-commands:
       # why: the release's version, as the native packages' build sets it (scripts/package/stage.sh), and the commit's date, which
       # cargo and the tools it runs stamp in
-      - export CARGO_BUILD_JOBS="$(cat input/jobs)" KANATA_GUI_VERSION="$(cat input/version)" SOURCE_DATE_EPOCH="$(cat input/epoch)" && cargo build --release --locked --offline -p kanata-gui-gnome -p kanata-gui-ctl
       # why: kanata is a workspace of its own and builds against its own lock, with its default features (tcp_server in, cmd out:
-      # docs/adr/0015-packaging.md)
-      - export CARGO_BUILD_JOBS="$(cat input/jobs)" SOURCE_DATE_EPOCH="$(cat input/epoch)" && cd third_party/kanata && cargo build --release --locked --offline --bin kanata --target-dir /run/build/kanata-gui/kanata-target
+      # docs/adr/0015-packaging.md). It builds beside the app, in a target directory of its own (docs/adr/0038-shorter-release.md); its output is
+      # printed when it is done, and either build failing fails the command
+      - |
+        export CARGO_BUILD_JOBS="$(cat input/jobs)" KANATA_GUI_VERSION="$(cat input/version)" SOURCE_DATE_EPOCH="$(cat input/epoch)"
+        (cd third_party/kanata && cargo build --release --locked --offline --bin kanata --target-dir /run/build/kanata-gui/kanata-target) > kanata.log 2>&1 &
+        kanata=$!
+        cargo build --release --locked --offline -p kanata-gui-gnome -p kanata-gui-ctl; app=$?
+        wait "$kanata"; built=$?
+        cat kanata.log
+        [ "$app" = 0 ] && [ "$built" = 0 ]
       # the compiler the build ran, which is the extension's (docs/adr/0024-flatpak-toolchain.md); scripts/package/flatpak.sh publishes it in the build record
       - install -d /app/share/doc/dev.marcosfarias.KanataGui.Gnome && { rustc --version; cargo --version; } > /app/share/doc/dev.marcosfarias.KanataGui.Gnome/build-info
       - install -Dm755 target/release/kanata-gui-gnome /app/bin/kanata-gui-gnome

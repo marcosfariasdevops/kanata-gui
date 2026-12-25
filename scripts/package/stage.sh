@@ -71,20 +71,27 @@ build() {
   set -- --config "source.crates-io.replace-with='vendored-sources'" --config "source.vendored-sources.directory='$vendor'"
   (
     cd "$build"
+    # why: kanata is a workspace of its own and builds against its own lock, with its default features (tcp_server in, cmd out:
+    # docs/adr/0015-packaging.md). It builds beside the app, in a target directory of its own: a cxx-qt build spends a good part of its time
+    # on one C++ file or on Qt's tools, with the other cores idle (docs/adr/0038-shorter-release.md). Its output is printed when it is done
+    (cd "$KANATA_DIR" && cargo "$@" build --release --locked --offline --bin kanata --target-dir "$CARGO_TARGET_DIR/kanata") > "$build/kanata.log" 2>&1 &
+    kanata=$!
     # why: a build names its package (ADR 0009), so a distro build of one frontend never needs another toolkit
     # why: cxx-qt-build keeps the system's ld when it is gold (it is in Fedora's build image, binutils installed without scriptlets) and gold
     # resolves cxx-qt's initializers before the library that defines them (undefined cxx_qt_init_*); mold links them, as in the dev box.
-    # The GNOME frontend has no cxx-qt and links with the system's linker
+    # The GNOME frontend has no cxx-qt and links with the system's linker. The linker is an argument of the program alone (cargo rustc),
+    # not of RUSTFLAGS: cargo builds every crate again when RUSTFLAGS change, and the build below shares most of them
     case $FRONTEND in
       '') ;;
-      kde) RUSTFLAGS="$RUSTFLAGS -C link-arg=-fuse-ld=mold" cargo "$@" build --release --locked --offline -p "$PACKAGE" ;;
+      kde) cargo "$@" rustc --release --locked --offline -p "$PACKAGE" --bin "$PACKAGE" -- -C link-arg=-fuse-ld=mold ;;
       *) cargo "$@" build --release --locked --offline -p "$PACKAGE" ;;
     esac
     # why: the revert program (ADR 0012) and the setup helper (ADR 0014) are NAME-common's, built whichever part is staged
     cargo "$@" build --release --locked --offline -p "$NAME-ctl" -p "$NAME-setup"
-    # why: kanata is a workspace of its own and builds against its own lock, with its default features (tcp_server in, cmd out:
-    # docs/adr/0015-packaging.md)
-    cd "$KANATA_DIR" && cargo "$@" build --release --locked --offline --bin kanata --target-dir "$CARGO_TARGET_DIR/kanata"
+    code=0
+    wait "$kanata" || code=$?
+    cat "$build/kanata.log"
+    [ "$code" = 0 ] || { echo "the build of kanata failed" >&2; exit "$code"; }
   )
 }
 
