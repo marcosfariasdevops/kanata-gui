@@ -1,5 +1,5 @@
 //! The key edit panel (#19) as a `QObject`, for the Keyboard page: core's [`Panel`] open on one key of the keyboard view
-//! the session sent last, its state converted for the QML, and the action it gives forwarded to the session (ADR 0008).
+//! the session sent last, its state converted for the QML, and each change it gives forwarded to the session (ADR 0008).
 //! Every decision is the panel's: this converts rows and names and decides nothing.
 
 use core::pin::Pin;
@@ -7,8 +7,9 @@ use core::pin::Pin;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QString, QStringList};
 use kanata_gui_core::key_edit::{
-    HoldChoice, Kind, MODIFIERS, Panel, button_message, direction_message, variant_message,
+    HoldChoice, Kind, MODIFIERS, Panel, Section, button_message, direction_message, variant_message,
 };
+use kanata_gui_core::key_picker::{Category, Found};
 use kanata_gui_core::preset::{
     MACRO_MAX_DELAY_MS, MOUSE_MAX_DISTANCE, MouseButton, MouseDirection, TapHoldVariant,
 };
@@ -30,13 +31,18 @@ mod ffi {
     #[auto_cxx_name]
     unsafe extern "RustQt" {
         /// The panel on one key of the shown layer, in finished words. `opened`: the panel is open on a key; it closes when
-        /// the key or its layer is no longer shown. The key's `keyLabel`, `kanataName` and the shown layer's `layerName`.
-        /// `kindNames` lists the actions offered, `kindKeys` a name of the frontend's own for each (an `objectName` part), and
+        /// the key or its layer is no longer shown. The `code` of the key, -1 while closed, its name `keyLabel`, the shown layer
+        /// in words (`onLayer`) and both in a title (`title`). Each change of a complete choice goes to the session at once
+        /// (#278); `missing` says what an incomplete one still needs, empty for none.
+        /// `kindNames` lists the actions offered, `kindNotes` a line on what each does (empty for none), `kindSections` the
+        /// heading before each, where a section starts, `kindNote` the chosen one's line, `kindKeys` a name of the frontend's own for each (an `objectName` part), and
         /// `kind` is the row of the chosen one; `wantsKey`, `wantsModifiers`,
-        /// `wantsLayer` and `resets` say what the chosen one needs. `output` is the output key picked, or the words for
+        /// `wantsLayer` and `resets` say what the chosen one needs. `picksKey`: the keys to pick the output key from are shown:
+        /// those `search` finds (`searching`), or those of the category in the row `category` of `categoryNames`. `choiceNames`
+        /// has their names, `choiceNotes` a line on each, `choiceIcons` an icon for each, and `choice` is the row of the output
+        /// key, -1 where it is not among them. `output` is the output key picked, or the words for
         /// none; `modifierNames` the modifiers, `held` a bit per row of those held. `targetNames` the layers a layer action
-        /// can point at, `target` the row of the chosen one (-1 for none). `resetNote` what the reset does on this layer.
-        /// `canAccept`: the choice is complete. For a tap-hold (`tapHold`): `variantNames` and the row `variant` of the chosen
+        /// can point at, `target` the row of the chosen one (-1 for none). For a tap-hold (`tapHold`): `variantNames` and the row `variant` of the chosen
         /// one, `holdNames` what it can hold and the row `hold` of the chosen one, `wantsHoldModifier` and the row
         /// `holdModifier` of `modifierNames`, the `tapTimeout` and `holdTimeout` it gets in ms, whether the key has
         /// timings of its own (`ownTimings`), and the words of its fields (`label*`, `resetTimings`). A one-shot (`oneShot`, #34) uses
@@ -56,11 +62,25 @@ mod ffi {
         #[qml_element]
         #[qproperty(bool, opened)]
         #[qproperty(QString, title)]
-        #[qproperty(QString, kanata_name)]
-        #[qproperty(QString, layer_name)]
+        #[qproperty(i32, code)]
+        #[qproperty(QString, key_label)]
+        #[qproperty(QString, on_layer)]
+        #[qproperty(QString, missing)]
         #[qproperty(QStringList, kind_names)]
+        #[qproperty(QStringList, kind_notes)]
+        #[qproperty(QStringList, kind_sections)]
         #[qproperty(QStringList, kind_keys)]
         #[qproperty(i32, kind)]
+        #[qproperty(QString, kind_note)]
+        #[qproperty(bool, picks_key)]
+        #[qproperty(QString, search)]
+        #[qproperty(bool, searching)]
+        #[qproperty(QStringList, category_names)]
+        #[qproperty(i32, category)]
+        #[qproperty(QStringList, choice_names)]
+        #[qproperty(QStringList, choice_notes)]
+        #[qproperty(QStringList, choice_icons)]
+        #[qproperty(i32, choice)]
         #[qproperty(bool, wants_key)]
         #[qproperty(bool, wants_modifiers)]
         #[qproperty(bool, wants_layer)]
@@ -70,8 +90,6 @@ mod ffi {
         #[qproperty(i32, held)]
         #[qproperty(QStringList, target_names)]
         #[qproperty(i32, target)]
-        #[qproperty(QString, reset_note)]
-        #[qproperty(bool, can_accept)]
         #[qproperty(bool, tap_hold)]
         #[qproperty(QStringList, variant_names)]
         #[qproperty(i32, variant)]
@@ -149,9 +167,21 @@ mod ffi {
         #[qinvokable]
         fn choose_kind(self: Pin<&mut KeyEditor>, row: i32);
 
-        /// Pick the output key with evdev `code`, from the on-screen keyboard.
+        /// Pick the output key in the row `row` of `choiceNames`.
         #[qinvokable]
-        fn pick(self: Pin<&mut KeyEditor>, code: i32) -> bool;
+        fn pick_choice(self: Pin<&mut KeyEditor>, row: i32);
+
+        /// Show the keys of the category in the row `row` of `categoryNames`, and no search.
+        #[qinvokable]
+        fn choose_category(self: Pin<&mut KeyEditor>, row: i32);
+
+        /// Search the keys for `text`; an empty one shows the category again.
+        #[qinvokable]
+        fn search_keys(self: Pin<&mut KeyEditor>, text: &QString);
+
+        /// Give the key its default action again.
+        #[qinvokable]
+        fn reset_key(self: Pin<&mut KeyEditor>);
 
         /// Pick the output key that was pressed, by its native scan code (the XKB keycode); false for none.
         #[qinvokable]
@@ -257,13 +287,9 @@ mod ffi {
         #[qinvokable]
         fn remove_step(self: Pin<&mut KeyEditor>, row: i32);
 
-        /// Set the key's action on the shown layer, and close the panel.
+        /// Close the panel. The changes made stay.
         #[qinvokable]
-        fn accept(self: Pin<&mut KeyEditor>);
-
-        /// Close the panel and change nothing.
-        #[qinvokable]
-        fn cancel(self: Pin<&mut KeyEditor>);
+        fn close(self: Pin<&mut KeyEditor>);
     }
 
     impl cxx_qt::Threading for KeyEditor {}
@@ -278,11 +304,25 @@ mod ffi {
 pub struct KeyEditorRust {
     opened: bool,
     title: QString,
-    kanata_name: QString,
-    layer_name: QString,
+    code: i32,
+    key_label: QString,
+    on_layer: QString,
+    missing: QString,
     kind_names: QStringList,
+    kind_notes: QStringList,
+    kind_sections: QStringList,
     kind_keys: QStringList,
     kind: i32,
+    kind_note: QString,
+    picks_key: bool,
+    search: QString,
+    searching: bool,
+    category_names: QStringList,
+    category: i32,
+    choice_names: QStringList,
+    choice_notes: QStringList,
+    choice_icons: QStringList,
+    choice: i32,
     wants_key: bool,
     wants_modifiers: bool,
     wants_layer: bool,
@@ -292,8 +332,6 @@ pub struct KeyEditorRust {
     held: i32,
     target_names: QStringList,
     target: i32,
-    reset_note: QString,
-    can_accept: bool,
     tap_hold: bool,
     variant_names: QStringList,
     variant: i32,
@@ -368,15 +406,34 @@ pub struct KeyEditorRust {
 }
 
 impl Default for KeyEditorRust {
+    // why: one line per property; splitting the list would only move it
+    #[expect(clippy::too_many_lines, reason = "one line per property")]
     fn default() -> Self {
         Self {
             opened: false,
             title: QString::default(),
-            kanata_name: QString::default(),
-            layer_name: QString::default(),
+            code: -1,
+            key_label: QString::default(),
+            on_layer: QString::default(),
+            missing: QString::default(),
             kind_names: QStringList::default(),
+            kind_notes: QStringList::default(),
+            kind_sections: QStringList::default(),
             kind_keys: QStringList::default(),
             kind: -1,
+            kind_note: QString::default(),
+            picks_key: false,
+            search: QString::default(),
+            searching: false,
+            category_names: Category::ALL
+                .iter()
+                .map(|category| words(&category.message()))
+                .collect(),
+            category: 0,
+            choice_names: QStringList::default(),
+            choice_notes: QStringList::default(),
+            choice_icons: QStringList::default(),
+            choice: -1,
             wants_key: false,
             wants_modifiers: false,
             wants_layer: false,
@@ -386,8 +443,6 @@ impl Default for KeyEditorRust {
             held: 0,
             target_names: QStringList::default(),
             target: -1,
-            reset_note: QString::default(),
-            can_accept: false,
             tap_hold: false,
             variant_names: TapHoldVariant::ALL
                 .iter()
@@ -495,6 +550,34 @@ const fn key(kind: Kind) -> &'static str {
     }
 }
 
+/// The words of a message that may be none: empty then.
+fn maybe(message: Option<&Message>) -> QString {
+    message.map_or_else(QString::default, words)
+}
+
+/// The icon of a key a search found, by its evdev code: what it does where the theme has an icon for it, else a keyboard.
+const fn icon(code: u16) -> &'static str {
+    match code {
+        113 => "audio-volume-muted",
+        114 => "audio-volume-low",
+        115 => "audio-volume-high",
+        163 => "media-skip-forward",
+        164 => "media-playback-start",
+        165 => "media-skip-backward",
+        161 => "media-eject",
+        224 | 225 => "video-display-brightness",
+        229 | 230 => "input-keyboard-brightness",
+        116 => "system-shutdown",
+        142 => "system-suspend",
+        140 => "accessories-calculator",
+        155 => "mail-message",
+        158 => "go-previous",
+        159 => "go-next",
+        172 => "go-home",
+        _ => "input-keyboard",
+    }
+}
+
 /// A row of a list as QML's int, -1 for none.
 fn row(at: Option<usize>) -> i32 {
     at.and_then(|at| i32::try_from(at).ok()).unwrap_or(-1)
@@ -525,10 +608,35 @@ impl ffi::KeyEditor {
         });
     }
 
-    fn pick(self: Pin<&mut Self>, code: i32) -> bool {
-        let mut picked = false;
-        self.change(|panel| picked = u16::try_from(code).is_ok_and(|code| panel.pick(code)));
-        picked
+    fn pick_choice(self: Pin<&mut Self>, at: i32) {
+        self.change(|panel| {
+            let code = usize::try_from(at)
+                .ok()
+                .and_then(|at| panel.choices().get(at).map(|found| found.key.code));
+            if let Some(code) = code {
+                panel.pick(code);
+            }
+        });
+    }
+
+    fn choose_category(self: Pin<&mut Self>, at: i32) {
+        self.change(|panel| {
+            if let Some(category) = usize::try_from(at)
+                .ok()
+                .and_then(|at| Category::ALL.get(at))
+            {
+                panel.set_category(*category);
+            }
+        });
+    }
+
+    fn search_keys(self: Pin<&mut Self>, text: &QString) {
+        let text = text.to_string();
+        self.change(|panel| panel.set_search(&text));
+    }
+
+    fn reset_key(self: Pin<&mut Self>) {
+        self.change(Panel::reset);
     }
 
     fn press(self: Pin<&mut Self>, scan_code: i32) -> bool {
@@ -712,23 +820,19 @@ impl ffi::KeyEditor {
         });
     }
 
-    fn accept(mut self: Pin<&mut Self>) {
-        let panel = self.as_mut().rust_mut().panel.take();
-        if let Some((code, action)) = panel.and_then(|p| p.action().map(|a| (p.code, a))) {
-            hub::with(|session| session.set_key(code, action));
-        }
-        self.show();
-    }
-
-    fn cancel(mut self: Pin<&mut Self>) {
+    fn close(mut self: Pin<&mut Self>) {
         self.as_mut().rust_mut().panel = None;
         self.show();
     }
 
-    /// Changes the open panel with `change`, then shows it.
+    /// Changes the open panel with `change`, sends the key's new action where that completed one, then shows the panel.
     fn change(mut self: Pin<&mut Self>, change: impl FnOnce(&mut Panel)) {
-        if let Some(panel) = self.as_mut().rust_mut().panel.as_mut() {
+        let changed = self.as_mut().rust_mut().panel.as_mut().and_then(|panel| {
             change(panel);
+            panel.take_change()
+        });
+        if let Some((code, action)) = changed {
+            hub::with(|session| session.set_key(code, action));
         }
         self.show();
     }
@@ -736,16 +840,12 @@ impl ffi::KeyEditor {
     /// Sets the properties from the panel, or closes it.
     fn show(mut self: Pin<&mut Self>) {
         let Some(panel) = self.rust().panel.clone() else {
+            self.as_mut().set_code(-1);
             self.set_opened(false);
             return;
         };
         let kind = panel.choice.kind;
-        let output = self
-            .rust()
-            .view
-            .as_ref()
-            .and_then(|view| panel.output(view))
-            .unwrap_or(Message::NoOutputKey);
+        let output = panel.output().unwrap_or(Message::NoOutputKey);
         let held = MODIFIERS
             .iter()
             .enumerate()
@@ -754,28 +854,14 @@ impl ffi::KeyEditor {
         self.as_mut().set_title(words(&Message::KeyEditTitleOf {
             key: qt(&panel.label),
         }));
-        self.as_mut()
-            .set_kanata_name(QString::from(panel.kanata_name.as_str()));
-        self.as_mut()
-            .set_layer_name(QString::from(panel.layer.as_str()));
-        self.as_mut().set_kind_keys(
-            panel
-                .editor
-                .kinds
-                .iter()
-                .map(|kind| QString::from(key(*kind)))
-                .collect(),
-        );
-        self.as_mut().set_kind_names(
-            panel
-                .editor
-                .kinds
-                .iter()
-                .map(|kind| words(&kind.message()))
-                .collect(),
-        );
-        self.as_mut()
-            .set_kind(row(panel.editor.kinds.iter().position(|k| *k == kind)));
+        self.as_mut().set_code(i32::from(panel.code));
+        self.as_mut().set_key_label(words(&panel.label));
+        self.as_mut().set_on_layer(words(&Message::KeyEditOnLayer {
+            layer: panel.layer.clone(),
+        }));
+        self.as_mut().set_missing(maybe(panel.missing().as_ref()));
+        self.as_mut().show_kinds(&panel);
+        self.as_mut().show_choices(&panel);
         self.as_mut().set_wants_key(kind.wants_key());
         self.as_mut().set_wants_modifiers(kind.wants_modifiers());
         self.as_mut().set_wants_layer(panel.wants_layer());
@@ -795,12 +881,79 @@ impl ffi::KeyEditor {
             .targets
             .iter()
             .position(|t| Some(t.id) == panel.choice.layer)));
-        self.as_mut().set_reset_note(words(&panel.editor.reset));
         self.as_mut().show_tap_hold(&panel);
         self.as_mut().show_macro(&panel);
         self.as_mut().show_unicode_and_mouse(&panel);
-        self.as_mut().set_can_accept(panel.action().is_some());
         self.set_opened(true);
+    }
+
+    /// Sets the properties of the list of actions from `panel`.
+    fn show_kinds(mut self: Pin<&mut Self>, panel: &Panel) {
+        let editor = &panel.editor;
+        let kind = panel.choice.kind;
+        self.as_mut().set_kind_keys(
+            editor
+                .kinds
+                .iter()
+                .map(|kind| QString::from(key(*kind)))
+                .collect(),
+        );
+        self.as_mut().set_kind_names(
+            editor
+                .kinds
+                .iter()
+                .map(|kind| words(&kind.message()))
+                .collect(),
+        );
+        self.as_mut().set_kind_notes(
+            editor
+                .kinds
+                .iter()
+                .map(|kind| maybe(editor.explanation(*kind).as_ref()))
+                .collect(),
+        );
+        let mut before = None;
+        self.as_mut().set_kind_sections(
+            editor
+                .kinds
+                .iter()
+                .map(|kind| {
+                    let section = kind.section();
+                    let starts = section != before;
+                    before = section;
+                    maybe(section.filter(|_| starts).map(Section::message).as_ref())
+                })
+                .collect(),
+        );
+        self.as_mut()
+            .set_kind(row(editor.kinds.iter().position(|k| *k == kind)));
+        self.set_kind_note(maybe(editor.explanation(kind).as_ref()));
+    }
+
+    /// Sets the properties of the keys to pick from from `panel`.
+    fn show_choices(mut self: Pin<&mut Self>, panel: &Panel) {
+        self.as_mut().set_picks_key(panel.picks_key());
+        self.as_mut()
+            .set_search(QString::from(panel.search.as_str()));
+        self.as_mut().set_category(row(Category::ALL
+            .iter()
+            .position(|category| *category == panel.category)));
+        let found: Vec<Found> = panel.choices();
+        self.as_mut()
+            .set_choice_names(found.iter().map(|found| words(&found.key.name)).collect());
+        self.as_mut()
+            .set_choice_notes(found.iter().map(|found| words(&found.note)).collect());
+        self.as_mut().set_choice_icons(
+            found
+                .iter()
+                .map(|found| QString::from(icon(found.key.code)))
+                .collect(),
+        );
+        self.as_mut()
+            .set_choice(row(panel.choice.key.and_then(|code| {
+                found.iter().position(|found| found.key.code == code)
+            })));
+        self.set_searching(panel.searches());
     }
 
     /// Sets the properties of a Unicode action's and a mouse action's fields from `panel`.
@@ -835,11 +988,7 @@ impl ffi::KeyEditor {
 
     /// Sets the properties of a macro's fields from `panel`.
     fn show_macro(mut self: Pin<&mut Self>, panel: &Panel) {
-        let steps = self
-            .rust()
-            .view
-            .as_ref()
-            .map_or_else(Vec::new, |view| panel.steps(view));
+        let steps = panel.steps();
         let kind = panel.choice.kind;
         let dance = kind == Kind::TapDance;
         self.as_mut()

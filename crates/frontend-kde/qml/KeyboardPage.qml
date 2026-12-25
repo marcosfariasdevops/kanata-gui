@@ -8,8 +8,10 @@ import org.kde.kirigami.dialogs as KirigamiDialogs
 import dev.marcosfarias.kanatagui
 
 // The main page: the tabs of the active preset's layers with what can be done with the shown one, the keyboard with that layer's
-// actions on it, the changes made to it and, while an applied change runs on trial, the question to keep it.
-Kirigami.ScrollablePage {
+// actions on it, the panel on the key being changed, the changes made to the preset and, while an applied change runs on trial, the
+// question to keep it. The panel is under the keyboard, beside it where the page is wide, and over it from the bottom where it is
+// small.
+Kirigami.Page {
     id: page
 
     required property KanataStatus kanata
@@ -31,7 +33,40 @@ Kirigami.ScrollablePage {
         onTold: text => (page.Controls.ApplicationWindow.window as Kirigami.ApplicationWindow)?.showPassiveNotification(text)
     }
 
+    readonly property bool beside: page.width >= Kirigami.Units.gridUnit * 60
+    readonly property bool small: !page.beside && (page.width < Kirigami.Units.gridUnit * 34 || page.height < Kirigami.Units.gridUnit * 24)
+
     title: Words.pageKeyboard
+    padding: 0
+
+    // the panel opens over the keyboard, or goes back into the page, as the page's size says
+    function placePanel() {
+        if (page.small && page.editor.opened) {
+            sheet.open();
+        } else {
+            sheet.close();
+        }
+    }
+
+    // the panel opened on a key takes the focus
+    function focusPanel() {
+        const panel = (page.small ? over.item : under.item) as KeyPanel;
+        panel?.focusFirst(Qt.TabFocusReason);
+    }
+
+    onSmallChanged: page.placePanel()
+
+    Connections {
+        target: page.editor
+
+        function onOpenedChanged() {
+            page.placePanel();
+            if (!page.editor.opened) {
+                // the focus goes back to the key the panel changed
+                board.focusKey(board.current);
+            }
+        }
+    }
 
     actions: [
         KanataAction {
@@ -175,68 +210,137 @@ Kirigami.ScrollablePage {
         }
     }
 
-    ColumnLayout {
-        spacing: Kirigami.Units.largeSpacing
+    GridLayout {
+        anchors.fill: parent
+        columns: page.beside ? 2 : 1
+        columnSpacing: 0
+        rowSpacing: 0
 
-        Kirigami.InlineMessage {
-            Layout.fillWidth: true
-            type: Kirigami.MessageType.Information
-            text: page.keyboard.note
-            visible: page.keyboard.note !== ""
-        }
+        Controls.ScrollView {
+            id: scroll
 
-        // the source of the layer kanata is on, while it runs a text preset: read-only text, not drawn on keys
-        ColumnLayout {
-            Layout.fillWidth: true
-            visible: page.kanata.layerText !== ""
-            spacing: Kirigami.Units.smallSpacing
-
-            Kirigami.Heading {
-                Layout.fillWidth: true
-                level: 4
-                text: page.kanata.layerTextTitle
-                textFormat: Text.PlainText
-                wrapMode: Text.Wrap
-            }
-
-            Controls.TextArea {
-                Layout.fillWidth: true
-                objectName: "layerText"
-                readOnly: true
-                text: page.kanata.layerText
-                textFormat: TextEdit.PlainText
-                wrapMode: TextEdit.NoWrap
-                font: Kirigami.Theme.fixedWidthFont
-                Accessible.name: page.kanata.layerTextTitle
-            }
-        }
-
-        KeyboardView {
-            id: board
-
-            Layout.fillWidth: true
-            keyboard: page.keyboard
-            // the arrow keys can reach a key out of view, at a large font size or in a small window
-            onKeyFocused: key => {
-                const at = key.mapToItem(page.flickable.contentItem, 0, 0);
-                page.ensureVisible(key, at.x - key.x, at.y - key.y);
-            }
-            onKeyActivated: key => {
-                if (page.changes.editable && page.editor.openKey((key as Keycap)?.code ?? -1)) {
-                    keyDialog.open();
+            // scrolls the least that shows `item`: the arrow keys can reach a key out of view, at a large font size or in a small
+            // window
+            function reveal(item: Item) {
+                const view = scroll.contentItem as Flickable;
+                if (view) {
+                    const y = item.mapToItem(view.contentItem, 0, 0).y;
+                    view.contentY = Math.max(Math.min(view.contentY, y), y + item.height - view.height);
                 }
+            }
+
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            // the panel under the keyboard has the rest of the page
+            Layout.maximumHeight: under.active && !page.beside ? scroll.implicitHeight : -1
+            contentWidth: availableWidth
+            contentHeight: parts.implicitHeight + 2 * parts.y
+            Controls.ScrollBar.horizontal.policy: Controls.ScrollBar.AlwaysOff
+
+            ColumnLayout {
+                id: parts
+
+                x: Kirigami.Units.gridUnit
+                y: Kirigami.Units.gridUnit
+                width: scroll.availableWidth - 2 * parts.x
+                spacing: Kirigami.Units.largeSpacing
+
+                Kirigami.InlineMessage {
+                    Layout.fillWidth: true
+                    type: Kirigami.MessageType.Information
+                    text: page.keyboard.note
+                    visible: page.keyboard.note !== ""
+                }
+
+                // the source of the layer kanata is on, while it runs a text preset: read-only text, not drawn on keys
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    visible: page.kanata.layerText !== ""
+                    spacing: Kirigami.Units.smallSpacing
+
+                    Kirigami.Heading {
+                        Layout.fillWidth: true
+                        level: 4
+                        text: page.kanata.layerTextTitle
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                    }
+
+                    Controls.TextArea {
+                        Layout.fillWidth: true
+                        objectName: "layerText"
+                        readOnly: true
+                        text: page.kanata.layerText
+                        textFormat: TextEdit.PlainText
+                        wrapMode: TextEdit.NoWrap
+                        font: Kirigami.Theme.fixedWidthFont
+                        Accessible.name: page.kanata.layerTextTitle
+                    }
+                }
+
+                KeyboardView {
+                    id: board
+
+                    Layout.fillWidth: true
+                    keyboard: page.keyboard
+                    editedCode: page.editor.code
+                    onKeyFocused: key => scroll.reveal(key)
+                    onKeyActivated: key => {
+                        if (page.changes.editable && page.editor.openKey((key as Keycap)?.code ?? -1)) {
+                            page.focusPanel();
+                        }
+                    }
+                }
+            }
+        }
+
+        // the panel in the page
+        Loader {
+            id: under
+
+            Layout.fillWidth: !page.beside
+            Layout.fillHeight: true
+            Layout.preferredWidth: Kirigami.Units.gridUnit * 21
+            Layout.minimumHeight: Kirigami.Units.gridUnit * 13
+            // the keyboard has the height it asks for first
+            Layout.preferredHeight: Layout.minimumHeight
+            active: page.editor.opened && !page.small
+            visible: under.active
+
+            sourceComponent: KeyPanel {
+                editor: page.editor
+                editable: page.changes.editable
+                stacked: page.beside
+                edge: page.beside ? Qt.LeftEdge : Qt.TopEdge
             }
         }
     }
 
-    // the key edit panel on the key activated last
-    KeyEditDialog {
-        id: keyDialog
+    // the panel over the keyboard, where the page has no room for both
+    Kirigami.OverlayDrawer {
+        id: sheet
 
-        editor: page.editor
-        keyboard: page.keyboard
-        // the focus goes back to the key the panel changed
-        onClosed: board.focusKey(board.current)
+        edge: Qt.BottomEdge
+        handleVisible: false
+        height: Math.round((sheet.parent?.height ?? 0) * 0.85)
+        // closed by hand, not to go back into the page
+        onClosed: {
+            if (page.small) {
+                page.editor.close();
+            }
+        }
+
+        contentItem: Loader {
+            id: over
+
+            active: page.editor.opened && page.small
+
+            sourceComponent: KeyPanel {
+                editor: page.editor
+                editable: page.changes.editable
+                stacked: true
+            }
+        }
     }
 
     // the name of a new layer, or the shown one's new name. The dialog stays open until the session takes the name: a name
