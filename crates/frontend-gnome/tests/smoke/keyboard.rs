@@ -1,5 +1,5 @@
-//! The smoke test's steps on the keyboard page: a layer added, renamed and deleted; the key edit dialog on a key with each
-//! kind of action, its fields named for a screen reader; the key disabled, applied on trial and kept; reset, then
+//! The smoke test's steps on the keyboard page: a layer added, renamed and deleted; the key edit panel on a key with each
+//! kind of action, its fields named for a screen reader; an output key searched and picked; the key disabled, applied on trial and kept; reset, then
 //! discarded; reset again and left unapplied, which the Quit question then names.
 
 use kanata_gui_session::{Answered, Changes, Event};
@@ -13,6 +13,7 @@ pub fn run(window: &mut Window) {
     window.named("the keyboard page and its layers");
     layers(window);
 
+    pick_a_key(window);
     look_at_tap_hold(window);
     look_at_macro(window);
     look_at_one_shot(window);
@@ -94,56 +95,68 @@ fn layers(window: &mut Window) {
     });
 }
 
-/// Opens the key edit dialog on the first key of the keyboard.
+/// Opens the key edit panel on the first key of the keyboard.
 fn open_panel(window: &mut Window) {
     editable(window);
     window.press("keycap");
-    window.wait_for("the key edit dialog", |app| app.shown("keyEditDialog"));
-    window.named("the key edit dialog");
+    window.wait_for("the key edit panel", |app| app.shown("keyPanel"));
+    window.named("the key edit panel");
 }
 
-/// Leaves the key edit dialog with Cancel.
+/// Closes the key edit panel; what was chosen in it stays.
 fn leave(window: &Window) {
-    window.press("keyEditCancel");
-    wait_closed(window);
+    window.press("keyPanelClose");
+    window.wait_for("the key edit panel to close", |app| !app.shown("keyPanel"));
 }
 
-/// Runs the window until the key edit dialog is closed.
-fn wait_closed(window: &Window) {
-    window.wait_for("the key edit dialog to close", |app| {
-        !app.shown("keyEditDialog")
-    });
-}
-
-/// Opens the dialog, chooses the action `kind` (the dialog's name of it) and sets it.
+/// Opens the panel, chooses the action `kind` (the panel's name of it), which is set at once, and closes it.
 fn edit_key(window: &mut Window, kind: &str) {
     open_panel(window);
     window.choose_kind(kind);
-    window.press("keyEditApply");
-    wait_closed(window);
+    leave(window);
 }
 
-/// A tap-hold (#33), whose fields are all named: with no tap key picked there is nothing to apply.
+/// The output key (#278): a search finds a media key, picking it makes the change, a key pressed on the keyboard while the
+/// panel is open keeps it open, and the reset takes the change back.
+fn pick_a_key(window: &mut Window) {
+    open_panel(window);
+    window.type_into("keySearch", "volume");
+    window.named("the keys a search finds");
+    window.press("keyFound0");
+    unapplied(window);
+    window.type_into("keySearch", "");
+    window.press("keyChoice0");
+    window.named("the keys to pick from");
+    window.press("keycap");
+    assert!(window.app.shown("keyPanel"), "another key closes the panel");
+    window.press("keyReset");
+    window.until("no change", |e| {
+        matches!(e, Event::Changes(c) if c.editable && !c.unapplied).then_some(())
+    });
+    leave(window);
+}
+
+/// A tap-hold (#33), whose fields are all named: with no tap key picked the panel says what it needs.
 fn look_at_tap_hold(window: &mut Window) {
     open_panel(window);
     window.choose_kind("TapHold");
     window.named("the tap-hold fields");
     assert!(
-        !window.app.trigger("keyEditApply"),
-        "a tap-hold with no tap key can be applied"
+        window.app.shown("keyMissing"),
+        "a tap-hold with no tap key is not told to need more"
     );
     leave(window);
 }
 
-/// A macro (#35), whose steps and fields are all named: with no step there is nothing to apply, and with delays added
+/// A macro (#35), whose steps and fields are all named: with no step the panel says what it needs, and with delays added
 /// there are steps to move, change and remove.
 fn look_at_macro(window: &mut Window) {
     open_panel(window);
     window.choose_kind("Macro");
     window.named("the macro fields");
     assert!(
-        !window.app.trigger("keyEditApply"),
-        "a macro with no step can be applied"
+        window.app.shown("keyMissing"),
+        "a macro with no step is not told to need more"
     );
     window.press("macroAddDelay");
     window.press("macroAddDelay");
@@ -167,15 +180,15 @@ fn look_at_one_shot(window: &mut Window) {
     leave(window);
 }
 
-/// A tap-dance and a caps-word (#71), whose fields are all named: a tap-dance with no steps cannot be applied, and has no
-/// delay to add.
+/// A tap-dance and a caps-word (#71), whose fields are all named: a tap-dance with no steps says what it needs, and has
+/// no delay to add.
 fn look_at_tap_dance_and_caps_word(window: &mut Window) {
     open_panel(window);
     window.choose_kind("TapDance");
     window.named("the tap-dance fields");
     assert!(
-        !window.app.trigger("keyEditApply"),
-        "a tap-dance with no step can be applied"
+        window.app.shown("keyMissing"),
+        "a tap-dance with no step is not told to need more"
     );
     assert!(
         !window.app.shown("macroAddDelay"),

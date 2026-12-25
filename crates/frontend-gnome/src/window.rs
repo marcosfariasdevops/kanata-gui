@@ -585,7 +585,7 @@ impl Window {
         self.imp().told.borrow().clone()
     }
 
-    /// Chooses the action named `kind` in the open key edit dialog; false without one.
+    /// Chooses the action named `kind` in the open key edit panel; false without one.
     #[must_use]
     pub fn choose_kind(&self, kind: &str) -> bool {
         self.imp().keyboard.choose_kind(kind)

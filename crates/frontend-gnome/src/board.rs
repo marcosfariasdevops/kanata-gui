@@ -2,7 +2,7 @@
 //! width between a smallest and a comfortable key size. A keycap is a button, named for a screen reader with its label and,
 //! when remapped, its action; a remapped key shows its action under a bold label and takes the accent's tint and edge, so
 //! it differs by more than colour; a key the shown layer leaves transparent is faded. The arrow keys move between keys as
-//! the view says. The page and the key edit dialog each have one; the dialog's is plain, the caps alone, to pick a key.
+//! the view says. The key the key edit panel is open on has a thicker edge.
 
 use std::rc::Rc;
 
@@ -56,8 +56,8 @@ mod imp {
         pub caps: RefCell<Vec<Cap>>,
         /// The keyboard's width and height in key units.
         pub size: Cell<(f32, f32)>,
-        /// The caps alone, as keys to pick: no action, no remapped or transparent look.
-        pub plain: Cell<bool>,
+        /// The key the key edit panel is open on.
+        pub edited: Cell<Option<u16>>,
         /// What a click, Enter or Space on a key does, with the key's evdev code.
         pub activated: RefCell<Option<Activated>>,
     }
@@ -191,9 +191,12 @@ fn mark(widget: &impl IsA<gtk::Widget>, class: &str, on: bool) {
 }
 
 impl KeyboardBoard {
-    /// Makes the board plain, the caps alone as keys to pick, before it shows a view.
-    pub fn set_plain(&self, plain: bool) {
-        self.imp().plain.set(plain);
+    /// Marks the key with evdev `code` as the one being changed, or none.
+    pub fn set_edited(&self, code: Option<u16>) {
+        self.imp().edited.set(code);
+        for cap in self.imp().caps.borrow().iter() {
+            show_edited(cap, code);
+        }
     }
 
     /// The arrow keys move between keys as the view says.
@@ -233,7 +236,7 @@ impl KeyboardBoard {
         glib::Propagation::Stop
     }
 
-    /// Gives the focus to the key with evdev `code`, as it was before a dialog opened on it.
+    /// Gives the focus to the key with evdev `code`, as it was before the panel opened on it.
     pub fn focus_code(&self, code: u16) {
         if let Some(cap) = self.imp().caps.borrow().iter().find(|cap| cap.code == code) {
             cap.button.grab_focus();
@@ -260,9 +263,10 @@ impl KeyboardBoard {
             let caps = view.keys.iter().map(|key| self.cap(key)).collect();
             imp.caps.replace(caps);
         }
-        let plain = imp.plain.get();
+        let edited = imp.edited.get();
         for (cap, key) in imp.caps.borrow_mut().iter_mut().zip(&view.keys) {
-            show_key(cap, key, plain);
+            show_key(cap, key);
+            show_edited(cap, edited);
         }
         self.queue_resize();
     }
@@ -306,11 +310,7 @@ impl KeyboardBoard {
             .css_classes(["keycap"])
             .overflow(gtk::Overflow::Hidden)
             .build();
-        button.set_widget_name(if self.imp().plain.get() {
-            "pickKey"
-        } else {
-            "keycap"
-        });
+        button.set_widget_name("keycap");
         let board = self.downgrade();
         button.connect_clicked(move |_| {
             if let Some(board) = board.upgrade() {
@@ -340,10 +340,19 @@ impl KeyboardBoard {
     }
 }
 
+/// Marks `cap` where it is the key being changed.
+fn show_edited(cap: &Cap, edited: Option<u16>) {
+    let on = edited == Some(cap.code);
+    mark(&cap.button, "edited", on);
+    if let Some(part) = &cap.part {
+        mark(part, "edited", on);
+    }
+}
+
 /// Shows `key` on `cap`: its words, its look and where it goes.
-fn show_key(cap: &mut Cap, key: &KeyView, plain: bool) {
-    let marked = key.remapped && !plain;
-    let faded = key.transparent && !plain;
+fn show_key(cap: &mut Cap, key: &KeyView) {
+    let marked = key.remapped;
+    let faded = key.transparent;
     let words = text::plain(&key.label);
     let crowd = f64::from(u16::try_from(words.chars().count()).unwrap_or(u16::MAX))
         / f64::from(key.rect.w).max(1.0);
@@ -359,10 +368,7 @@ fn show_key(cap: &mut Cap, key: &KeyView, plain: bool) {
         mark(part, "remapped", marked);
         mark(part, "transparent", faded);
     }
-    widgets::label(
-        &cap.button,
-        &text::plain(if plain { &key.label } else { &key.name }),
-    );
+    widgets::label(&cap.button, &text::plain(&key.name));
     cap.rect = key.rect;
     cap.extra = key.extra;
     cap.neighbours = key.neighbours;
