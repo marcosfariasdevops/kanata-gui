@@ -17,7 +17,7 @@ Seven of the jobs built the KDE packages a second time. Their comparison can fai
 - **kanata builds beside the app**, in `scripts/package/stage.sh` and in the Flatpak manifests. It is a workspace of its own with its own target directory, so the two builds share nothing but the cores.
 - **mold is an argument of the KDE program's link** (`cargo rustc`), not of `RUSTFLAGS`, so the helpers' build takes the crates the frontend's built.
 - **cxx-qt-lib and cxx-qt-lib-extras are built at `opt-level = 1`** in the release profile. Their C++ registers types and wraps Qt's calls one by one.
-- **The Flatpak jobs install flatpak without the packages it recommends** (`--no-install-recommends`), so a slow mirror has far less to stall on.
+- **The Flatpak jobs install flatpak without the packages it recommends** (`--no-install-recommends`), so a slow mirror has far less to stall on. `elfutils`, one of those, is named: flatpak-builder strips with its `eu-strip`.
 - **The assets are uploaded eight at a time** (`scripts/release/github.sh`). The release stays a draft unless every upload succeeded.
 
 ## Consequences
