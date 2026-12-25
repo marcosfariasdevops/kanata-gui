@@ -138,8 +138,10 @@ jobs:
   # GNOME part is built again: it holds the shared package a release publishes, and a second KDE program cannot fail a release until
   # cxx-qt links Qt in a fixed order (#103), while its build is the longest (docs/adr/0038-shorter-release.md)
   reproduce:
-    # why: the second build needs only the source, so it runs beside the first instead of after it; the compare job judges the two (#240)
-    needs: plan
+    # why: the second build needs only the source, so it runs beside the first instead of after it; the compare job judges the two (#240).
+    # It waits for sbom, which takes under a minute, only to stand in line behind the first builds: GitHub runs 20 jobs at a time, and a KDE
+    # build, twice as long as these, that waited for one of them ended the whole release later (docs/adr/0038-shorter-release.md)
+    needs: [plan, sbom]
     timeout-minutes: 120
     strategy:
       fail-fast: false
