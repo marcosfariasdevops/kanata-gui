@@ -13,13 +13,14 @@ Seven of the jobs built the KDE packages a second time. Their comparison can fai
 
 ## Decision
 - **The native second build is the GNOME part's alone.** `reproduce` builds each target's GNOME frontend and `kanata-gui-common` again, and `compare` judges `kanata-gui-common` as before. The release publishes the GNOME jobs' `kanata-gui-common`, the one that was built twice: `RELEASE_TARGETS` lists them first, and `scripts/release/assets.sh` takes a file from the first target that has it. The Flatpaks are still built twice for both frontends, since each bundles its own kanata.
-- **The long jobs start first.** GitHub starts waiting jobs in the order it likes, and in a dry run with the other changes three KDE jobs of ten minutes waited six to eight for the short ones, which made the release 18 minutes long. `reproduce` needs the `sbom` job, for its place in line alone.
+- **The long jobs start first.** GitHub starts waiting jobs in the order it likes, and in a dry run with the other changes three KDE jobs of ten minutes waited six to eight for the short ones. `reproduce` needs the `sbom` job, for its place in line alone.
 - **cxx-qt-lib and cxx-qt-lib-extras are built at `opt-level = 1`** in the release profile. Their C++ registers types and wraps Qt's calls one by one. A KDE package's build goes from 317 s to 286 s on four idle cores.
 - **The Flatpak jobs install flatpak without the packages it recommends** (`--no-install-recommends`), so a slow mirror has far less to stall on. The download goes from 100 MB to 6 MB. Two of them are named, because flatpak-builder fails without them: `elfutils` (`eu-strip`) and `librsvg2-common` (the SVG icon).
 - **dnf is bounded in time** (`scripts/package/dnf.sh`: five minutes, three tries), as apt already is. In a dry run of this change, the Fedora KDE package's try stood silent at its first install for 15 minutes.
 - **The assets are uploaded eight at a time** (`scripts/release/github.sh`). The release stays a draft unless every upload succeeded.
 
 ## Consequences
+- A release takes 174 minutes of runners in a dry run, against 209 and 229 for `v0.1.0-alpha.5` and `v0.1.0-alpha.6`. How long that lasts depends on how many of the account's 20 runners are free: a dry run took 18 minutes to its last comparison, as `v0.1.0-alpha.5` did, with the long jobs last. A simulation of the measured jobs on 20 free runners gives 13 minutes with the long jobs first, against 16 and 18 for the two releases. Neither counts the publish job, which took two more.
 - The release no longer prints how two builds of a KDE package differ. `scripts/package/repro.sh <target> <arch> kde` does, on a host. When a cxx-qt release fixes #103, the KDE entries go back into `reproduce` and `compare`, which then fail on a difference.
 - A target joins the build matrix with both frontends, and `reproduce` with its GNOME entry.
 
