@@ -1,0 +1,30 @@
+# 0038: A shorter release: fewer second builds, and a package build with no idle cores
+
+Status: accepted, 2026-12-25. Amends [ADR 0016](0016-reproducible-offline-builds.md) and [ADR 0026](0026-release-rebuilds-beside-the-build.md) (which native packages are built a second time, and which job's `kanata-gui-common` is published).
+
+## Context
+The release of `v0.1.0-alpha.5` took 21 minutes from its tag to its publication. GitHub runs 20 of an account's jobs at a time, and the release started 37 at once, so 22 of them waited for a runner, up to 12 minutes. A KDE package job took 5 to 8 minutes, and a GNOME one 4 to 6. The job's time, measured on four cores as GitHub's runners have:
+
+- `src/core/init.cpp` of cxx-qt-lib, the registration of Qt's types, compiled for 28 s alone at `-O3`, and nothing else could run meanwhile.
+- The KDE frontend was built with a `RUSTFLAGS` of its own, for mold. cargo builds every crate again when `RUSTFLAGS` change, so the build of `kanata-gui-ctl` right after it shared nothing.
+- The publish job uploaded about 50 files one after the other, for two minutes.
+- The Flatpak jobs installed flatpak with every package it recommends, down to a speech model of 27 MB. On a slow mirror that step took 252 s once, and it failed the release of `v0.1.0-alpha.6`.
+
+Seven of the jobs built the KDE packages a second time. Their comparison can fail on `kanata-gui-common` alone, since a KDE program differs from build to build until cxx-qt links Qt's modules in a fixed order (#103), and the GNOME jobs build the same `kanata-gui-common`.
+
+## Decision
+- **The native second build is the GNOME part's alone.** `reproduce` builds each target's GNOME frontend and `kanata-gui-common` again, and `compare` judges `kanata-gui-common` as before. The release publishes the GNOME jobs' `kanata-gui-common`, the one that was built twice: `RELEASE_TARGETS` lists them first, and `scripts/release/assets.sh` takes a file from the first target that has it. The Flatpaks are still built twice for both frontends, since each bundles its own kanata.
+- **kanata builds beside the app**, in `scripts/package/stage.sh` and in the Flatpak manifests. It is a workspace of its own with its own target directory, so the two builds share nothing but the cores.
+- **mold is an argument of the KDE program's link** (`cargo rustc`), not of `RUSTFLAGS`, so the helpers' build takes the crates the frontend's built.
+- **cxx-qt-lib and cxx-qt-lib-extras are built at `opt-level = 1`** in the release profile. Their C++ registers types and wraps Qt's calls one by one.
+- **The Flatpak jobs install flatpak without the packages it recommends** (`--no-install-recommends`), so a slow mirror has far less to stall on.
+- **The assets are uploaded eight at a time** (`scripts/release/github.sh`). The release stays a draft unless every upload succeeded.
+
+## Consequences
+- The release no longer prints how two builds of a KDE package differ. `scripts/package/repro.sh <target> <arch> kde` does, on a host. When a cxx-qt release fixes #103, the KDE entries go back into `reproduce` and `compare`, which then fail on a difference.
+- A target joins the build matrix with both frontends, and `reproduce` with its GNOME entry.
+
+## Alternatives considered
+- One job per target for both frontends: it saves building kanata and the image twice, but it puts the two frontends in a row, and that job would be longer than any is now.
+- Keep crates or C++ objects between releases (a cargo cache, ccache): the second build proves something because it starts from nothing, and the first is what users install.
+- Publish first and compare later: a release would hold packages nobody compared ([ADR 0016](0016-reproducible-offline-builds.md)).

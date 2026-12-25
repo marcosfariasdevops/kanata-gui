@@ -24,14 +24,16 @@ concurrency:
 env:
   # why: the tag a release builds; a dry run has none, and scripts/release/version.sh takes the newest tag or 0.0.0
   CI_COMMIT_TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
-  # why: the <target>-<arch>-<frontend> artifacts a release publishes, one per entry of the build matrix below
+  # why: the <target>-<arch>-<frontend> artifacts a release publishes, one per entry of the build matrix below. GNOME's first: both frontends'
+  # jobs build kanata-gui-common, the release takes a file from the first target that has it (scripts/release/assets.sh), and the
+  # GNOME jobs' is the one the reproduce job builds again (docs/adr/0038-shorter-release.md)
   RELEASE_TARGETS: >-
-    fedora-45-x86_64-kde debian-13-x86_64-kde ubuntu-26.04-x86_64-kde arch-x86_64-kde
-    fedora-45-aarch64-kde debian-13-aarch64-kde ubuntu-26.04-aarch64-kde
-    flatpak-x86_64-kde flatpak-aarch64-kde
     fedora-45-x86_64-gnome debian-13-x86_64-gnome ubuntu-26.04-x86_64-gnome arch-x86_64-gnome
     fedora-45-aarch64-gnome debian-13-aarch64-gnome ubuntu-26.04-aarch64-gnome
     flatpak-x86_64-gnome flatpak-aarch64-gnome
+    fedora-45-x86_64-kde debian-13-x86_64-kde ubuntu-26.04-x86_64-kde arch-x86_64-kde
+    fedora-45-aarch64-kde debian-13-aarch64-kde ubuntu-26.04-aarch64-kde
+    flatpak-x86_64-kde flatpak-aarch64-kde
 
 jobs:
   # why: that the tag may release at all, before any build starts
@@ -65,8 +67,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # why: one entry per target, architecture and frontend, each on a runner of its architecture (no qemu), the same in the build and
-        # reproduce jobs, and its name in RELEASE_TARGETS above. Arch is x86_64 only: its official image has no aarch64,
+        # why: one entry per target, architecture and frontend, each on a runner of its architecture (no qemu), the GNOME ones in the
+        # reproduce job too, and its name in RELEASE_TARGETS above. Arch is x86_64 only: its official image has no aarch64,
         # and Arch Linux ARM's is not built on every tag (#102)
         include:
           - { target: fedora-45, arch: x86_64, frontend: kde, runner: ubuntu-24.04 }
@@ -132,8 +134,9 @@ jobs:
           retention-days: 7
 
   # why: the same commit built again apart (docs/adr/0016-reproducible-offline-builds.md): a clone at another path in the container,
-  # another cache volume and target directory, on a runner of its own. The shared package must be byte for byte the build job's; a
-  # frontend's difference is printed (#103)
+  # another cache volume and target directory, on a runner of its own. The shared package must be byte for byte the build job's. Only the
+  # GNOME part is built again: it holds the shared package a release publishes, and a second KDE program cannot fail a release until
+  # cxx-qt links Qt in a fixed order (#103), while its build is the longest (docs/adr/0038-shorter-release.md)
   reproduce:
     # why: the second build needs only the source, so it runs beside the first instead of after it; the compare job judges the two (#240)
     needs: plan
@@ -141,17 +144,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # why: one entry per target, architecture and frontend, each on a runner of its architecture (no qemu), the same in the build and
-        # reproduce jobs, and its name in RELEASE_TARGETS above. Arch is x86_64 only: its official image has no aarch64,
-        # and Arch Linux ARM's is not built on every tag (#102)
+        # why: the build job's GNOME entries, each on a runner of its architecture (no qemu)
         include:
-          - { target: fedora-45, arch: x86_64, frontend: kde, runner: ubuntu-24.04 }
-          - { target: debian-13, arch: x86_64, frontend: kde, runner: ubuntu-24.04 }
-          - { target: ubuntu-26.04, arch: x86_64, frontend: kde, runner: ubuntu-24.04 }
-          - { target: arch, arch: x86_64, frontend: kde, runner: ubuntu-24.04 }
-          - { target: fedora-45, arch: aarch64, frontend: kde, runner: ubuntu-24.04-arm }
-          - { target: debian-13, arch: aarch64, frontend: kde, runner: ubuntu-24.04-arm }
-          - { target: ubuntu-26.04, arch: aarch64, frontend: kde, runner: ubuntu-24.04-arm }
           - { target: fedora-45, arch: x86_64, frontend: gnome, runner: ubuntu-24.04 }
           - { target: debian-13, arch: x86_64, frontend: gnome, runner: ubuntu-24.04 }
           - { target: ubuntu-26.04, arch: x86_64, frontend: gnome, runner: ubuntu-24.04 }
@@ -198,7 +192,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # why: each target's two builds, compared (scripts/package/compare.sh); a target whose shared package differs fails the job, and so the
+  # why: each GNOME target's two builds, compared (scripts/package/compare.sh); a target whose shared package differs fails the job, and so the
   # release. One job for every target: the comparison is checksums, a few seconds each
   compare:
     needs: [build, reproduce]
@@ -217,7 +211,8 @@ jobs:
         run: |
           fails=0
           for t in $RELEASE_TARGETS; do
-            case $t in flatpak-*) continue ;; esac
+            # why: the Flatpaks have a job of their own, and the KDE packages no second build (the reproduce job)
+            case $t in flatpak-* | *-kde) continue ;; esac
             echo "== $t"
             sh scripts/package/compare.sh "$RUNNER_TEMP/packages/$t/dist" "$RUNNER_TEMP/packages/again-$t/dist" || fails=$((fails + 1))
           done
@@ -260,7 +255,7 @@ jobs:
           # why: the runner's distro packages, not pinned: the build record (scripts/package/flatpak.sh) prints their versions and those of the
           # runtime, SDK and extension, which is where a difference between two builds is looked for (flatpak-compare.sh). Through
           # scripts/ci/apt.sh, which bounds a stalled mirror (#241). xvfb is the X server the GNOME frontend's try starts on (flatpak-try.sh)
-          sh scripts/ci/apt.sh flatpak flatpak-builder dbus-user-session xvfb xauth
+          sh scripts/ci/apt.sh --no-install-recommends flatpak flatpak-builder dbus-user-session xvfb xauth
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
       - name: build
@@ -313,7 +308,7 @@ jobs:
       - name: tools
         run: |
           # why: as in the flatpak job, unpinned, and the record names their versions
-          sh scripts/ci/apt.sh flatpak flatpak-builder
+          sh scripts/ci/apt.sh --no-install-recommends flatpak flatpak-builder
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
       # why: as the packages' second build: a clone of HEAD with its tags, its submodule from the checkout's
@@ -357,7 +352,7 @@ jobs:
         with:
           persist-credentials: false
       - name: tools
-        run: sh scripts/ci/apt.sh flatpak ostree
+        run: sh scripts/ci/apt.sh --no-install-recommends flatpak ostree
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: flatpak-${{ matrix.arch }}-${{ matrix.frontend }}
