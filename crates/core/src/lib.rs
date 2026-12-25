@@ -15,6 +15,7 @@ pub mod geometry;
 pub mod kanata;
 pub mod kbd;
 pub mod key_edit;
+pub mod key_picker;
 pub mod keyboard;
 pub mod keys;
 pub mod layers;

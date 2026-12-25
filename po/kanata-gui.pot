@@ -168,6 +168,448 @@ msgid "Num Lock"
 msgstr ""
 
 #: crates/core/src/text/message.rs
+msgctxt "@item:keycap the key that turns the sound off"
+msgid "Mute"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Volume down key"
+msgid "Vol −"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Volume up key"
+msgid "Vol +"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Next track key"
+msgid "Next"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Play and pause key"
+msgid "Play"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Previous track key"
+msgid "Prev"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Eject key"
+msgid "Eject"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the key that opens the media player"
+msgid "Player"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the key that dims the screen"
+msgid "Bright −"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the key that brightens the screen"
+msgid "Bright +"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the key that dims the light of the keyboard"
+msgid "Light −"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the key that brightens the light of the keyboard"
+msgid "Light +"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Power key"
+msgid "Power"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Sleep key"
+msgid "Sleep"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Wake up key"
+msgid "Wake"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the key that opens the calculator"
+msgid "Calc"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the key that opens the mail program"
+msgid "Mail"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the key that opens the browser on its home page"
+msgid "Web"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Back key of a browser"
+msgid "Back"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Forward key of a browser"
+msgid "Fwd"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Print Screen key, in full"
+msgid "Print Screen"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Scroll Lock key, in full"
+msgid "Scroll Lock"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Insert key, in full"
+msgid "Insert"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Delete key, in full"
+msgid "Delete"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Page Up key, in full"
+msgid "Page Up"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Page Down key, in full"
+msgid "Page Down"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the key that turns the sound off, in full"
+msgid "Mute the sound"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Volume down key, in full"
+msgid "Volume down"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Volume up key, in full"
+msgid "Volume up"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Next track key, in full"
+msgid "Next track"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Play and pause key, in full"
+msgid "Play or pause"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Previous track key, in full"
+msgid "Previous track"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Eject key, in full"
+msgid "Eject the disc"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the key that opens the media player, in full"
+msgid "Media player"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the key that dims the screen, in full"
+msgid "Screen brightness down"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the key that brightens the screen, in full"
+msgid "Screen brightness up"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the key that dims the light of the keyboard, in full"
+msgid "Keyboard light down"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item:inlistbox the key that brightens the light of the keyboard, in full"
+msgid "Keyboard light up"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Power key, in full"
+msgid "Power"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Sleep key, in full"
+msgid "Sleep"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Wake up key, in full"
+msgid "Wake up"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the key that opens the calculator, in full"
+msgid "Calculator"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the key that opens the mail program, in full"
+msgid "Mail"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item:inlistbox the key that opens the browser on its home page, in full"
+msgid "Browser home page"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Back key of a browser, in full"
+msgid "Browser back"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Forward key of a browser, in full"
+msgid "Browser forward"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "screenshot capture"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "erase remove"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "escape cancel"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "erase delete"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "return"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "windows meta"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "context"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "up arrow cursor"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "down arrow cursor"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "left arrow cursor"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "right arrow cursor"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "volume audio silence speaker"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "sound audio quieter speaker"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "sound audio louder speaker"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "media song music skip"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "media song music stop"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "media cd dvd"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "music video open"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "display dim darker"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "display brighter"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "backlight brightness dim"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "backlight brightness"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "shut down turn off"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "suspend standby"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "resume"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "math open"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "email message open"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "internet open"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "internet previous page"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "internet next page"
+msgstr ""
+
+#: crates/core/src/text/message.rs
 msgctxt "@item:inlistbox a physical keyboard layout"
 msgid "ANSI, full size"
 msgstr ""
@@ -2478,8 +2920,20 @@ msgid "Change the key: {key}"
 msgstr ""
 
 #: crates/core/src/text/message.rs
-msgctxt "@action:button set the key's action on the shown layer"
-msgid "_Change"
+#, rust-format
+msgctxt ""
+"@info after the name of the key being changed; {layer} is the name of a layer"
+msgid "on layer {layer}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button give the key its default action"
+msgid "_Reset to default"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button give the key its default action; there is little room"
+msgid "_Reset"
 msgstr ""
 
 #: crates/core/src/text/message.rs
@@ -2508,8 +2962,163 @@ msgid "None yet"
 msgstr ""
 
 #: crates/core/src/text/message.rs
-msgctxt "@info how the output key is picked"
-msgid "Pick the output key on the keyboard below, or press it."
+msgctxt "@info:placeholder the field that searches the keys"
+msgid "Search keys"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status no key has the name searched for"
+msgid "No key found"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the row of the categories of keys"
+msgid "Categories of keys"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:tab the keys that type a character, and the modifiers"
+msgid "Typing"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:tab the keys that move in and change a text"
+msgid "Editing"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:tab the function keys"
+msgid "F1–F24"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:tab the keys for sound and music"
+msgid "Media"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:tab the keys for the screen, the power and programs"
+msgid "System"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the panel still waits for"
+msgid "Pick a key to make the change."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the panel still waits for"
+msgid "Pick a modifier to make the change."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the panel still waits for: a macro has no step"
+msgid "Add a step to make the change."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the panel still waits for: a tap dance has too few keys"
+msgid "Add a key for each count of taps to make the change."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the panel still waits for"
+msgid "Type a character to make the change."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:group actions that send keys"
+msgid "Keys"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:group actions that give a key more than one use"
+msgid "More than one use"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:group actions that change the layer"
+msgid "Layers"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:group actions of the mouse"
+msgid "Mouse"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:group the action that turns a key off"
+msgid "Off"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what an action does, under its name"
+msgid "Sends another key"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what an action does, under its name"
+msgid "Sends a shortcut, such as Ctrl+C"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what an action does, under its name"
+msgid "Sends several keys in a row"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what an action does, under its name"
+msgid "Types one character or emoji"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what an action does, under its name"
+msgid "Another key when held"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what an action does, under its name"
+msgid "A key for one tap, another for two"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what an action does, under its name"
+msgid "A modifier or layer for one key press"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what an action does, under its name"
+msgid "Capitals for one word"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what an action does, under its name"
+msgid "On while you hold the key"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what an action does, under its name"
+msgid "Stays on after you let go"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what an action does, under its name"
+msgid "The key does nothing"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info why a search found a key; {category} is its category, {word} the word "
+"that found it"
+msgid "{category} · also found by “{word}”"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@item:inlistbox a key of the numeric keypad; {key} is what its cap says"
+msgid "Keypad {key}"
 msgstr ""
 
 #: crates/core/src/text/message.rs
@@ -2558,7 +3167,7 @@ msgstr ""
 
 #: crates/core/src/text/message.rs
 msgctxt "@item:inlistbox an action: what the key does by default"
-msgid "Reset to default"
+msgid "Default"
 msgstr ""
 
 #: crates/core/src/text/message.rs

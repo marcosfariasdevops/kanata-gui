@@ -209,7 +209,8 @@ fn every_action_of_the_key_edit_panel_passes_kanata_check() {
             );
             let mut panel = Panel::open(&view, code).unwrap();
             panel.set_kind(kind);
-            assert!(panel.pick(30));
+            // a key picked on the default remaps it
+            assert!(kind == Kind::Reset || panel.pick(30));
             panel.toggle(Modifier::LeftShift);
             if kind == Kind::Macro {
                 assert!(panel.add_key_step() && panel.add_delay_step());
