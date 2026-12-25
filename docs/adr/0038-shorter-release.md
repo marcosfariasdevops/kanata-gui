@@ -16,7 +16,7 @@ Seven of the jobs built the KDE packages a second time. Their comparison can fai
 - **The long jobs start first.** GitHub starts waiting jobs in the order it likes, and in a dry run with the other changes three KDE jobs of ten minutes waited six to eight for the short ones. `reproduce` needs the `sbom` job, for its place in line alone.
 - **cxx-qt-lib and cxx-qt-lib-extras are built at `opt-level = 1`** in the release profile. Their C++ registers types and wraps Qt's calls one by one. A KDE package's build goes from 317 s to 286 s on four idle cores.
 - **The Flatpak jobs install flatpak without the packages it recommends** (`--no-install-recommends`), so a slow mirror has far less to stall on. The download goes from 100 MB to 6 MB. Two of them are named, because flatpak-builder fails without them: `elfutils` (`eu-strip`) and `librsvg2-common` (the SVG icon).
-- **dnf is bounded in time** (`scripts/package/dnf.sh`: five minutes, three tries), as apt already is. In a dry run of this change, the Fedora KDE package's try stood silent at its first install for 15 minutes.
+- **dnf is bounded in time** (`scripts/package/dnf.sh`: five minutes, three tries), as apt already is. In a dry run of this change, the Fedora KDE package's try stood silent at its first install for 15 minutes; in another, the GNOME one failed on an error of the mirror list.
 - **The assets are uploaded eight at a time** (`scripts/release/github.sh`). The release stays a draft unless every upload succeeded.
 
 ## Consequences
