@@ -9,6 +9,6 @@ FROM $BASE
 # why: Debian and Ubuntu install RUST_TOOLCHAIN through rustup (setup.sh); the toolchain stays in the image, where the build finds it
 ENV RUSTUP_HOME=/usr/local/rustup
 COPY packaging/package.env /usr/src/setup/packaging/package.env
-COPY scripts/package/family.sh scripts/package/deps.sh scripts/package/setup.sh /usr/src/setup/scripts/package/
+COPY scripts/package/family.sh scripts/package/deps.sh scripts/package/dnf.sh scripts/package/setup.sh /usr/src/setup/scripts/package/
 ARG PART=kde
 RUN sh /usr/src/setup/scripts/package/setup.sh "$PART" && rm -rf /usr/src/setup
