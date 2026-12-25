@@ -507,3 +507,20 @@ jobs:
           sh scripts/release/checksums.sh "$dir" "$PWD/packaging/release/minisign.pub" >/dev/null
           minisign -Vm "$dir/SHA256SUMS" -x "$dir/SHA256SUMS.sig" -p packaging/release/minisign.pub
           sh scripts/release/github.sh "$CI_COMMIT_TAG" "$dir"/*
+
+  # why: the dnf, apt and pacman repository takes the release as soon as it is public. The token is a person's and expires, and that
+  # repository also looks for new releases by itself, so a call that fails is a warning on a release that is already out
+  package-repo:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: start linux-packages
+        env:
+          GH_TOKEN: ${{ secrets.LINUX_PACKAGES_TOKEN }}
+        run: sh scripts/release/package-repo.sh || echo "::warning::linux-packages was not told of the release and will find it later"

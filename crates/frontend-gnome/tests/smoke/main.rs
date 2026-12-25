@@ -2,7 +2,7 @@
 //! fakes through what a user meets (kanata not there, the notice of a kanata used in place of the bundled one, the
 //! first-run checks, every physical layout drawn, kanata running, stopped, failed with its journal, the diagnostic report,
 //! the settings, the About dialog, the undo of the setup, the presets and the text editor, the preset's settings, the key
-//! edit dialog with each kind of action, the changes applied, kept and discarded, the Quit question), each control on
+//! edit panel with each kind of action, the changes applied, kept and discarded, the Quit question), each control on
 //! screen named for a screen reader, logging no GTK warning or critical but the ones on [`KNOWN`], and quitting through
 //! [`App::exec`] as `main` does, with exit code 0. The logic is the session's and the headless scenario's
 //! (docs/testing.md); this proves that the templates load and bind and that the widgets send what the session takes.

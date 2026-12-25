@@ -1,6 +1,8 @@
-//! The key edit dialog (#19): core's [`Panel`] open on one key of the keyboard view the session sent last, its state shown
-//! in libadwaita's rows, and the action it gives forwarded to the session (ADR 0008). Every decision is the panel's: this
-//! shows its rows and its words and decides nothing. The output key is picked on the keyboard under the rows, or pressed.
+//! The key edit panel (#19, #278): core's [`Panel`] open on one key of the keyboard view the session sent last, its state shown
+//! in libadwaita's rows, and each change it gives forwarded to the session at once (ADR 0008). Every decision is the panel's:
+//! this shows its rows and its words and decides nothing. The output key is picked in [`KeyPicker`].
+
+use std::rc::Rc;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -14,29 +16,41 @@ use kanata_gui_core::preset::{
 use kanata_gui_core::text::Message;
 use kanata_gui_session::KeyboardView;
 
+use crate::kind_item::{self, KindItem};
 use crate::{hub, text, widgets};
 
 mod imp {
     use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
 
     use adw::subclass::prelude::*;
     use gtk::glib;
     use kanata_gui_core::key_edit::{Kind, Panel};
-    use kanata_gui_session::KeyboardView;
 
-    use crate::board::KeyboardBoard;
+    use crate::key_picker::KeyPicker;
+
+    /// What closing the panel does, given the code of the key it was open on.
+    pub type Closed = Rc<dyn Fn(u16)>;
 
     #[derive(Default, gtk::CompositeTemplate)]
-    #[template(resource = "/dev/marcosfarias/KanataGui/Gnome/key_edit_dialog.ui")]
-    pub struct KeyEditDialog {
+    #[template(resource = "/dev/marcosfarias/KanataGui/Gnome/key_panel.ui")]
+    pub struct KeyPanel {
         #[template_child]
-        pub cancel: TemplateChild<gtk::Button>,
+        pub key_label: TemplateChild<gtk::Label>,
         #[template_child]
-        pub apply: TemplateChild<gtk::Button>,
+        pub on_layer: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub reset: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub close: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub body: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub fields: TemplateChild<gtk::ScrolledWindow>,
+        #[template_child]
+        pub missing: TemplateChild<gtk::Label>,
         #[template_child]
         pub kind: TemplateChild<adw::ComboRow>,
-        #[template_child]
-        pub reset_note: TemplateChild<gtk::Label>,
         #[template_child]
         pub variant: TemplateChild<adw::ComboRow>,
         #[template_child]
@@ -82,7 +96,7 @@ mod imp {
         #[template_child]
         pub delay: TemplateChild<adw::SpinRow>,
         #[template_child]
-        pub macro_buttons: TemplateChild<gtk::Box>,
+        pub macro_buttons: TemplateChild<adw::WrapBox>,
         #[template_child]
         pub add_key: TemplateChild<gtk::Button>,
         #[template_child]
@@ -92,29 +106,23 @@ mod imp {
         #[template_child]
         pub add_delay_content: TemplateChild<adw::ButtonContent>,
         #[template_child]
-        pub output_group: TemplateChild<adw::PreferencesGroup>,
-        #[template_child]
         pub output_row: TemplateChild<adw::ActionRow>,
         #[template_child]
-        pub press_it: TemplateChild<gtk::ToggleButton>,
+        pub output: TemplateChild<gtk::Label>,
         #[template_child]
         pub modifiers_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
-        pub pick_note: TemplateChild<gtk::Label>,
-        #[template_child]
-        pub press_note: TemplateChild<gtk::Label>,
-        #[template_child]
-        pub picker_scroll: TemplateChild<gtk::ScrolledWindow>,
-        #[template_child]
-        pub picker: TemplateChild<KeyboardBoard>,
-        /// The view the session sent last.
-        pub view: RefCell<Option<KeyboardView>>,
-        /// The panel while the dialog is open on a key.
+        pub picker: TemplateChild<KeyPicker>,
+        /// The panel while it is open on a key.
         pub panel: RefCell<Option<Panel>>,
         /// The rows are being set from the panel: what they tell is not the user's choice.
         pub updating: Cell<bool>,
-        /// The actions offered, each with its radio button and its row.
+        /// The key can be changed now.
+        pub editable: Cell<bool>,
+        /// The actions offered, in the order of the list's items.
         pub kinds: RefCell<Vec<Kind>>,
+        /// What the panel does once it is closed, with the key it was open on.
+        pub closed: RefCell<Option<Closed>>,
         /// A check button per modifier, in the order of the panel's modifiers.
         pub modifiers: RefCell<Vec<gtk::CheckButton>>,
         /// The macro's steps as their rows say them, and the rows.
@@ -123,13 +131,13 @@ mod imp {
     }
 
     #[glib::object_subclass]
-    impl ObjectSubclass for KeyEditDialog {
-        const NAME: &'static str = "KanataGuiKeyEditDialog";
-        type Type = super::KeyEditDialog;
-        type ParentType = adw::Dialog;
+    impl ObjectSubclass for KeyPanel {
+        const NAME: &'static str = "KanataGuiKeyPanel";
+        type Type = super::KeyPanel;
+        type ParentType = adw::Bin;
 
         fn class_init(klass: &mut Self::Class) {
-            <KeyboardBoard as gtk::prelude::StaticType>::static_type();
+            <KeyPicker as gtk::prelude::StaticType>::static_type();
             klass.bind_template();
         }
 
@@ -138,21 +146,21 @@ mod imp {
         }
     }
 
-    impl ObjectImpl for KeyEditDialog {
+    impl ObjectImpl for KeyPanel {
         fn constructed(&self) {
             self.parent_constructed();
             self.obj().set_up();
         }
     }
 
-    impl WidgetImpl for KeyEditDialog {}
-    impl AdwDialogImpl for KeyEditDialog {}
+    impl WidgetImpl for KeyPanel {}
+    impl BinImpl for KeyPanel {}
 }
 
 glib::wrapper! {
-    pub struct KeyEditDialog(ObjectSubclass<imp::KeyEditDialog>)
-        @extends adw::Dialog, gtk::Widget,
-        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::ShortcutManager;
+    pub struct KeyPanel(ObjectSubclass<imp::KeyPanel>)
+        @extends adw::Bin, gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
 
 /// The frontend's own name of a kind, for the widgets' names (docs/frontends.md: enums, named at the edge).
@@ -324,37 +332,90 @@ fn step_buttons(at: usize, last: usize) -> [StepButton; 4] {
     ]
 }
 
-impl KeyEditDialog {
-    /// The dialog open on the key with evdev `code` of `view`; none when the view cannot change that key.
-    #[must_use]
-    pub fn open(view: &KeyboardView, code: u16) -> Option<Self> {
-        let panel = Panel::open(view, code)?;
-        let dialog: Self = glib::Object::new();
-        let imp = dialog.imp();
-        imp.view.replace(Some(view.clone()));
+impl KeyPanel {
+    /// Opens the panel on the key with evdev `code` of `view`; false when the view cannot change that key.
+    pub fn open(&self, view: &KeyboardView, code: u16) -> bool {
+        let Some(panel) = Panel::open(view, code) else {
+            return false;
+        };
+        let imp = self.imp();
+        imp.picker.stop_waiting();
         imp.panel.replace(Some(panel));
-        imp.picker.show(view);
-        dialog.show();
-        Some(dialog)
+        self.show();
+        true
     }
 
-    /// A new view from the session: the panel follows it, or the dialog closes when its key or its layer is no longer
-    /// shown.
+    /// The key the panel is open on.
+    pub fn code(&self) -> Option<u16> {
+        self.imp().panel.borrow().as_ref().map(|panel| panel.code)
+    }
+
+    /// The keyboard's way into the panel: its first field takes the focus.
+    pub fn focus_first(&self) {
+        self.imp().kind.grab_focus();
+    }
+
+    /// Calls `closed` with the key's evdev code each time the panel closes.
+    pub fn connect_closed(&self, closed: impl Fn(u16) + 'static) {
+        self.imp().closed.replace(Some(Rc::new(closed)));
+    }
+
+    /// Closes the panel. The changes made stay.
+    pub fn close(&self) {
+        let imp = self.imp();
+        imp.picker.stop_waiting();
+        // why: statements of their own, so both borrows end before the page hears of it
+        let panel = imp.panel.take();
+        let closed = imp.closed.borrow().clone();
+        if let (Some(panel), Some(closed)) = (panel, closed) {
+            closed(panel.code);
+        }
+    }
+
+    /// Puts the keys to pick from under the fields, for a narrow panel, or beside them.
+    pub fn set_stacked(&self, stacked: bool) {
+        let imp = self.imp();
+        imp.body.set_orientation(if stacked {
+            gtk::Orientation::Vertical
+        } else {
+            gtk::Orientation::Horizontal
+        });
+        // beside each other both have half; under the fields the keys have what the fields leave
+        imp.body.set_homogeneous(!stacked);
+        imp.fields.set_vexpand(!stacked);
+        imp.fields.set_propagate_natural_height(stacked);
+        imp.picker.ask_height(stacked);
+        imp.reset.set_label(&text::show(&if stacked {
+            Message::ResetShort
+        } else {
+            Message::ResetToDefault
+        }));
+    }
+
+    /// A new view from the session: the panel follows it, or closes when its key or its layer is no longer shown.
     pub fn follow(&self, view: &KeyboardView) {
         let imp = self.imp();
-        let open = imp
+        let Some(open) = imp
             .panel
             .borrow_mut()
             .as_mut()
-            .is_some_and(|panel| panel.follow(view));
-        imp.view.replace(Some(view.clone()));
-        imp.picker.show(view);
+            .map(|panel| panel.follow(view))
+        else {
+            return;
+        };
         if open {
             self.show();
         } else {
-            imp.panel.replace(None);
             self.close();
         }
+    }
+
+    /// Whether the key can be changed now; the panel stays open either way.
+    pub fn set_editable(&self, editable: bool) {
+        let imp = self.imp();
+        imp.body.set_sensitive(editable);
+        imp.editable.set(editable);
+        self.show();
     }
 
     /// The words that do not change, the choices that do not change, and what each control does.
@@ -362,14 +423,15 @@ impl KeyEditDialog {
         self.set_up_words();
         self.set_up_lists();
         self.set_up_controls();
-        self.set_up_press_it();
+        self.set_up_kinds();
+        self.set_up_picker();
+        self.set_stacked(false);
     }
 
-    /// The words of the dialog's fixed parts.
+    /// The words of the panel's fixed parts.
     fn set_up_words(&self) {
         let imp = self.imp();
-        imp.cancel.set_label(&text::show(&Message::Cancel));
-        imp.apply.set_label(&text::show(&Message::KeyEditApply));
+        widgets::name(&*imp.close, &text::plain(&Message::Close));
         let titles: [(&adw::PreferencesRow, Message); 14] = [
             (imp.variant.upcast_ref(), Message::LabelVariant),
             (imp.hold_modifier.upcast_ref(), Message::LabelHoldModifier),
@@ -414,17 +476,11 @@ impl KeyEditDialog {
             .set_label(&text::show(&Message::MacroAddKey));
         imp.add_delay_content
             .set_label(&text::show(&Message::MacroAddDelay));
-        imp.pick_note
-            .set_label(&text::plain(&Message::PickOutputKey));
-        imp.press_note
-            .set_label(&text::plain(&Message::PressItNote));
-        imp.press_it.set_label(&text::show(&Message::PressIt));
     }
 
     /// The choices that are the same for every key, and a check button per modifier.
     fn set_up_lists(&self) {
         let imp = self.imp();
-        imp.picker.set_plain(true);
         let variants: Vec<Message> = TapHoldVariant::ALL
             .iter()
             .map(|variant| variant_message(*variant))
@@ -457,12 +513,12 @@ impl KeyEditDialog {
                 .activatable_widget(&check)
                 .build();
             row.add_prefix(&check);
-            let dialog = self.downgrade();
+            let this = self.downgrade();
             check.connect_toggled(move |_| {
-                let (Some(dialog), Some(modifier)) = (dialog.upgrade(), MODIFIERS.get(at)) else {
+                let (Some(this), Some(modifier)) = (this.upgrade(), MODIFIERS.get(at)) else {
                     return;
                 };
-                dialog.change(|panel| panel.toggle(*modifier));
+                this.change(|panel| panel.toggle(*modifier));
             });
             imp.modifiers_group.add(&row);
             checks.push(check);
@@ -473,18 +529,23 @@ impl KeyEditDialog {
     /// What each fixed control does to the panel.
     fn set_up_controls(&self) {
         let imp = self.imp();
-        let dialog = self.downgrade();
-        imp.cancel.connect_clicked(move |_| {
-            if let Some(dialog) = dialog.upgrade() {
-                dialog.close();
+        let this = self.downgrade();
+        imp.close.connect_clicked(move |_| {
+            if let Some(this) = this.upgrade() {
+                this.close();
             }
         });
-        let dialog = self.downgrade();
-        imp.apply.connect_clicked(move |_| {
-            if let Some(dialog) = dialog.upgrade() {
-                dialog.accept();
+        self.on_press(&imp.reset, Panel::reset);
+        let keys = gtk::EventControllerKey::new();
+        let this = self.downgrade();
+        keys.connect_key_pressed(move |_, key, _, _| match this.upgrade() {
+            Some(this) if key == gdk::Key::Escape => {
+                this.close();
+                glib::Propagation::Stop
             }
+            _ => glib::Propagation::Proceed,
         });
+        self.add_controller(keys);
         self.on_choice(&imp.kind, choose_kind_at);
         self.on_choice(&imp.variant, choose_variant);
         self.on_choice(&imp.hold, choose_hold);
@@ -500,11 +561,11 @@ impl KeyEditDialog {
         });
         self.on_value(&imp.dance_timeout, Panel::set_dance_timeout);
         self.on_value(&imp.caps_timeout, Panel::set_caps_timeout);
-        let dialog = self.downgrade();
+        let this = self.downgrade();
         imp.caps_toggle.connect_active_notify(move |row| {
             let on = row.is_active();
-            if let Some(dialog) = dialog.upgrade() {
-                dialog.change(|panel| panel.set_caps_toggle(on));
+            if let Some(this) = this.upgrade() {
+                this.change(|panel| panel.set_caps_toggle(on));
             }
         });
         self.on_value(&imp.mouse_interval, Panel::set_mouse_interval);
@@ -512,11 +573,11 @@ impl KeyEditDialog {
         self.on_value(&imp.delay, |panel, ms| {
             panel.set_delay(ms.unwrap_or(u16::MAX));
         });
-        let dialog = self.downgrade();
+        let this = self.downgrade();
         imp.unicode_text.connect_changed(move |entry| {
             let typed = entry.text();
-            if let Some(dialog) = dialog.upgrade() {
-                dialog.change(|panel| {
+            if let Some(this) = this.upgrade() {
+                this.change(|panel| {
                     panel.set_unicode_text(&typed);
                 });
             }
@@ -527,10 +588,10 @@ impl KeyEditDialog {
         self.on_press(&imp.add_delay, |panel| {
             panel.add_delay_step();
         });
-        let dialog = self.downgrade();
+        let this = self.downgrade();
         imp.preset_timings.connect_activated(move |_| {
-            if let Some(dialog) = dialog.upgrade() {
-                dialog.change(|panel| {
+            if let Some(this) = this.upgrade() {
+                this.change(|panel| {
                     panel.set_tap_timeout(None);
                     panel.set_hold_timeout(None);
                     panel.set_one_shot_timeout(None);
@@ -541,113 +602,73 @@ impl KeyEditDialog {
                 });
             }
         });
-        let dialog = self.downgrade();
-        imp.picker.connect_activated(move |code| {
-            if let Some(dialog) = dialog.upgrade() {
-                dialog.change(|panel| {
-                    panel.pick(code);
-                });
-            }
-        });
     }
 
-    /// "Press it": the toggle waits for the next key pressed in the dialog, which becomes the output key; Esc stops
-    /// waiting, and so does the focus leaving the toggle.
-    fn set_up_press_it(&self) {
-        let imp = self.imp();
-        imp.press_it.connect_toggled(|press_it| {
-            press_it.set_label(&text::show(&if press_it.is_active() {
-                Message::PressItWaiting
-            } else {
-                Message::PressIt
-            }));
-        });
-        imp.press_it.connect_has_focus_notify(|press_it| {
-            if !press_it.has_focus() {
-                press_it.set_active(false);
-            }
-        });
-        let keys = gtk::EventControllerKey::new();
-        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
-        let dialog = self.downgrade();
-        keys.connect_key_pressed(move |_, key, code, _| {
-            dialog
-                .upgrade()
-                .map_or(glib::Propagation::Proceed, |dialog| {
-                    dialog.pressed(key, code)
-                })
-        });
-        self.add_controller(keys);
+    /// The list of actions: each with what it does under its name, under the heading of its section.
+    fn set_up_kinds(&self) {
+        let row = &self.imp().kind;
+        row.set_expression(Some(KindItem::this_expression("name")));
+        row.set_list_factory(Some(&kind_item::rows(row)));
+        row.set_header_factory(Some(&kind_item::headings()));
     }
 
-    /// The key pressed while "Press it" waits: the output key, by its XKB keycode; Esc only stops the wait.
-    fn pressed(&self, key: gdk::Key, code: u32) -> glib::Propagation {
-        let press_it = &self.imp().press_it;
-        if !press_it.is_active() {
-            return glib::Propagation::Proceed;
-        }
-        press_it.set_active(false);
-        if key != gdk::Key::Escape {
-            self.change(|panel| {
-                panel.press(code);
-            });
-        }
-        glib::Propagation::Stop
+    /// The keys an output key is picked from change the panel, as every field does.
+    fn set_up_picker(&self) {
+        let this = self.downgrade();
+        self.imp().picker.connect_changed(move |change| {
+            if let Some(this) = this.upgrade() {
+                this.change(change);
+            }
+        });
     }
 
     /// The combo row `row` chooses with `choose` the choice at its selected row.
     fn on_choice(&self, row: &adw::ComboRow, choose: fn(&mut Panel, usize)) {
-        let dialog = self.downgrade();
+        let this = self.downgrade();
         row.connect_selected_notify(move |row| {
-            let (Some(dialog), Ok(at)) = (dialog.upgrade(), usize::try_from(row.selected())) else {
+            let (Some(this), Ok(at)) = (this.upgrade(), usize::try_from(row.selected())) else {
                 return;
             };
-            dialog.change(|panel| choose(panel, at));
+            this.change(|panel| choose(panel, at));
         });
     }
 
     /// The spin row `row` sets its value with `set`.
     fn on_value(&self, row: &adw::SpinRow, set: fn(&mut Panel, Option<u16>)) {
-        let dialog = self.downgrade();
+        let this = self.downgrade();
         row.connect_value_notify(move |row| {
             let value = whole(row.value());
-            if let Some(dialog) = dialog.upgrade() {
-                dialog.change(|panel| set(panel, value));
+            if let Some(this) = this.upgrade() {
+                this.change(|panel| set(panel, value));
             }
         });
     }
 
     /// The button `button` changes the panel with `press`.
     fn on_press(&self, button: &gtk::Button, press: fn(&mut Panel)) {
-        let dialog = self.downgrade();
+        let this = self.downgrade();
         button.connect_clicked(move |_| {
-            if let Some(dialog) = dialog.upgrade() {
-                dialog.change(press);
+            if let Some(this) = this.upgrade() {
+                this.change(press);
             }
         });
     }
 
-    /// Changes the open panel with `change`, as the user's choice, then shows it.
+    /// Changes the open panel with `change`, as the user's choice, sends the key's new action where that completed one, then
+    /// shows the panel.
     fn change(&self, change: impl FnOnce(&mut Panel)) {
         let imp = self.imp();
         if imp.updating.get() {
             return;
         }
-        if let Some(panel) = imp.panel.borrow_mut().as_mut() {
+        let changed = imp.panel.borrow_mut().as_mut().and_then(|panel| {
             change(panel);
-        }
-        self.show();
-    }
-
-    /// Sets the key's action on the shown layer, and closes the dialog.
-    fn accept(&self) {
-        let panel = self.imp().panel.take();
-        if let Some((code, action)) =
-            panel.and_then(|panel| panel.action().map(|a| (panel.code, a)))
-        {
+            panel.take_change()
+        });
+        if let Some((code, action)) = changed {
             hub::with(|session| session.set_key(code, action));
         }
-        self.close();
+        self.show();
     }
 
     /// Shows the panel in the rows; what they tell while they are set is not the user's choice.
@@ -656,19 +677,25 @@ impl KeyEditDialog {
         let Some(panel) = imp.panel.borrow().clone() else {
             return;
         };
-        let view = imp.view.borrow().clone();
         imp.updating.set(true);
-        self.set_title(&text::plain(&Message::KeyEditTitleOf {
-            key: text::plain(&panel.label),
-        }));
-        imp.reset_note.set_label(&text::plain(&panel.editor.reset));
-        imp.reset_note.set_visible(panel.choice.kind == Kind::Reset);
+        let key = text::plain(&panel.label);
+        imp.key_label.set_label(&key);
+        imp.on_layer
+            .set_label(&text::plain(&Message::KeyEditOnLayer {
+                layer: panel.layer.clone(),
+            }));
+        widgets::label(self, &text::plain(&Message::KeyEditTitleOf { key }));
+        imp.reset
+            .set_sensitive(imp.editable.get() && panel.choice.kind != Kind::Reset);
+        let missing = panel.missing();
+        imp.missing.set_visible(missing.is_some());
+        imp.missing
+            .set_label(&missing.as_ref().map_or_else(String::new, text::plain));
         self.show_kinds(&panel);
         self.show_tap_hold(&panel);
         self.show_unicode_and_mouse(&panel);
-        self.show_macro(&panel, view.as_ref());
-        self.show_output(&panel, view.as_ref());
-        imp.apply.set_sensitive(panel.action().is_some());
+        self.show_macro(&panel);
+        self.show_output(&panel);
         imp.updating.set(false);
     }
 
@@ -676,14 +703,7 @@ impl KeyEditDialog {
     fn show_kinds(&self, panel: &Panel) {
         let imp = self.imp();
         if !imp.kinds.borrow().iter().eq(panel.editor.kinds.iter()) {
-            let names: Vec<String> = panel
-                .editor
-                .kinds
-                .iter()
-                .map(|kind| text::plain(&kind.message()))
-                .collect();
-            let names: Vec<&str> = names.iter().map(String::as_str).collect();
-            imp.kind.set_model(Some(&gtk::StringList::new(&names)));
+            imp.kind.set_model(Some(&kind_item::model(&panel.editor)));
             imp.kinds.replace(panel.editor.kinds.clone());
         }
         let chosen = imp
@@ -692,6 +712,9 @@ impl KeyEditDialog {
             .iter()
             .position(|kind| *kind == panel.choice.kind);
         select(&imp.kind, chosen);
+        let explanation = panel.editor.explanation(panel.choice.kind);
+        imp.kind
+            .set_subtitle(&explanation.as_ref().map_or_else(String::new, text::plain));
     }
 
     /// Chooses the action named `name` ([`key`]), as picking it in the list does; false when it is not offered.
@@ -838,7 +861,7 @@ impl KeyEditDialog {
     }
 
     /// A macro's or a tap-dance's steps, the delay the next delay step of a macro gets, and the buttons that add a step.
-    fn show_macro(&self, panel: &Panel, view: Option<&KeyboardView>) {
+    fn show_macro(&self, panel: &Panel) {
         let imp = self.imp();
         let dance = panel.choice.kind == Kind::TapDance;
         let macro_kind = panel.choice.kind == Kind::Macro || dance;
@@ -855,7 +878,7 @@ impl KeyEditDialog {
             .set_visible(macro_kind && panel.has_delays());
         imp.add_delay.set_visible(panel.has_delays());
         imp.macro_buttons.set_visible(macro_kind);
-        let steps: Vec<String> = view.map_or_else(Vec::new, |view| words(&panel.steps(view)));
+        let steps: Vec<String> = words(&panel.steps());
         if *imp.steps.borrow() != steps {
             self.show_steps(&steps);
         }
@@ -912,24 +935,24 @@ impl KeyEditDialog {
         imp.steps.replace(steps.to_vec());
     }
 
-    /// The output key (the tap key of a tap-hold) with "Press it", the modifiers held, and the keyboard it is picked on.
-    fn show_output(&self, panel: &Panel, view: Option<&KeyboardView>) {
+    /// The output key (the tap key of a tap-hold), the modifiers held, and the keys it is picked from.
+    fn show_output(&self, panel: &Panel) {
         let imp = self.imp();
         let kind = panel.choice.kind;
-        let wants_key = kind.wants_key();
-        let label = text::plain(&if kind == Kind::TapHold {
-            Message::LabelTapKey
+        imp.output_row.set_visible(kind.wants_key());
+        imp.output_row
+            .set_title(&text::plain(&if kind == Kind::TapHold {
+                Message::LabelTapKey
+            } else {
+                Message::LabelOutputKey
+            }));
+        let output = panel.output().unwrap_or(Message::NoOutputKey);
+        imp.output.set_label(&text::plain(&output));
+        imp.picker.set_visible(panel.picks_key());
+        if panel.picks_key() {
+            imp.picker.show(panel);
         } else {
-            Message::LabelOutputKey
-        });
-        imp.output_group.set_visible(wants_key);
-        imp.output_row.set_title(&label);
-        let output = view
-            .and_then(|view| panel.output(view))
-            .unwrap_or(Message::NoOutputKey);
-        imp.output_row.set_subtitle(&text::plain(&output));
-        if !wants_key {
-            imp.press_it.set_active(false);
+            imp.picker.stop_waiting();
         }
         imp.modifiers_group.set_visible(kind.wants_modifiers());
         for (at, check) in imp.modifiers.borrow().iter().enumerate() {
@@ -940,22 +963,15 @@ impl KeyEditDialog {
                 check.set_active(held);
             }
         }
-        imp.pick_note.set_visible(wants_key);
-        imp.press_note.set_visible(wants_key);
-        imp.picker_scroll.set_visible(wants_key);
-        widgets::label(&*imp.picker, &label);
     }
 }
 
-/// A handler that makes `change` to the panel of `dialog`, while the dialog is still there.
-fn changer<W>(
-    dialog: &KeyEditDialog,
-    change: impl Fn(&mut Panel) + 'static,
-) -> impl Fn(&W) + 'static {
-    let dialog = dialog.downgrade();
+/// A handler that makes `change` to the panel of the widget `this`, while it is still there.
+fn changer<W>(this: &KeyPanel, change: impl Fn(&mut Panel) + 'static) -> impl Fn(&W) + 'static {
+    let this = this.downgrade();
     move |_| {
-        if let Some(dialog) = dialog.upgrade() {
-            dialog.change(&change);
+        if let Some(this) = this.upgrade() {
+            this.change(&change);
         }
     }
 }

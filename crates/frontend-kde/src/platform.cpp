@@ -65,7 +65,8 @@ QQuickItem* find_item(QQuickItem* item, const QString& name)
 bool trigger(const QQmlApplicationEngine& engine, const QString& name)
 {
     for (QObject* root : engine.rootObjects()) {
-        // a page made again (the drawer's) leaves its old copy, whose dialogs stay closed: the enabled one is the user's
+        // a page made again (the drawer's) leaves its old copy, whose dialogs stay closed, and a panel opened again may leave one
+        // not deleted yet: the user's is enabled, and an item of theirs is on screen
         QList<QObject*> found = root->findChildren<QObject*>(name);
         if (auto* window = qobject_cast<QQuickWindow*>(root)) {
             if (QQuickItem* item = find_item(window->contentItem(), name)) {
@@ -73,7 +74,8 @@ bool trigger(const QQmlApplicationEngine& engine, const QString& name)
             }
         }
         for (QObject* object : found) {
-            if (object->property("enabled").toBool()) {
+            const auto* item = qobject_cast<QQuickItem*>(object);
+            if (object->property("enabled").toBool() && (item == nullptr || item->isVisible())) {
                 // an action triggers; a button that is not an action's (a radio button of a Repeater) is clicked
                 const char* press = object->metaObject()->indexOfMethod("trigger()") >= 0 ? "trigger" : "click";
                 return QMetaObject::invokeMethod(object, press);
@@ -94,6 +96,18 @@ bool choose(const QQmlApplicationEngine& engine, const QString& name, const QStr
         const auto row = static_cast<int>(list->property("keys").toStringList().indexOf(key));
         return row >= 0 && list->setProperty("currentIndex", row)
             && QMetaObject::invokeMethod(list, "activated", Q_ARG(int, row));
+    }
+    return false;
+}
+
+bool enter(const QQmlApplicationEngine& engine, const QString& name, const QString& text)
+{
+    for (QObject* root : engine.rootObjects()) {
+        auto* window = qobject_cast<QQuickWindow*>(root);
+        QQuickItem* field = window != nullptr ? find_item(window->contentItem(), name) : nullptr;
+        if (field != nullptr && field->isEnabled()) {
+            return field->setProperty("text", text);
+        }
     }
     return false;
 }

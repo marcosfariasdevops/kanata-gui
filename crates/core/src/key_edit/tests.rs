@@ -184,19 +184,19 @@ fn layer_actions_are_offered_only_with_another_layer() {
     assert_eq!(
         panel.editor.kinds,
         [
+            Kind::Reset,
             Kind::Key,
             Kind::KeyWithMods,
-            Kind::TapHold,
             Kind::Macro,
-            Kind::OneShot,
-            Kind::TapDance,
-            Kind::CapsWord,
             Kind::Unicode,
+            Kind::TapHold,
+            Kind::TapDance,
+            Kind::OneShot,
+            Kind::CapsWord,
             Kind::MouseButton,
             Kind::MouseWheel,
             Kind::MouseMove,
             Kind::Disable,
-            Kind::Reset
         ]
     );
     panel.set_kind(Kind::LayerSwitch);
@@ -260,7 +260,7 @@ fn a_pressed_key_is_its_xkb_keycode_less_eight() {
     assert!(panel.press(u32::from(KEY_B) + 8));
     assert_eq!(panel.choice.key, Some(KEY_B));
     assert_eq!(
-        panel.output(&base),
+        panel.output(),
         Some(
             base.keys
                 .iter()
@@ -418,8 +418,8 @@ fn a_macro_is_built_changed_moved_and_cut_step_by_step() {
             ]
         })
     );
-    assert_eq!(panel.steps(&v).len(), 3);
-    assert_eq!(panel.steps(&v)[2], Message::MacroDelayStep { ms: 300 });
+    assert_eq!(panel.steps().len(), 3);
+    assert_eq!(panel.steps()[2], Message::MacroDelayStep { ms: 300 });
 }
 
 #[test]
@@ -804,4 +804,146 @@ fn a_wheel_and_a_pointer_action_take_the_presets_values_or_their_own() {
     panel.set_kind(Kind::Key);
     panel.set_mouse_interval(Some(9));
     assert!(!panel.has_own_timings());
+}
+
+#[test]
+fn the_kinds_of_a_section_are_listed_together_and_explained() {
+    let (p, _) = preset();
+    let editor = Panel::open(&view(&p, None), KEY_A).unwrap().editor;
+    let mut sections: Vec<Option<Section>> =
+        editor.kinds.iter().map(|kind| kind.section()).collect();
+    sections.dedup();
+    assert_eq!(
+        sections,
+        [
+            None,
+            Some(Section::Keys),
+            Some(Section::MoreUses),
+            Some(Section::Layers),
+            Some(Section::Mouse),
+            Some(Section::Off)
+        ]
+    );
+    for kind in &editor.kinds {
+        assert_eq!(
+            editor.explanation(*kind).is_none(),
+            kind.section() == Some(Section::Mouse),
+            "{kind:?}"
+        );
+    }
+    assert_eq!(editor.explanation(Kind::Reset), Some(Message::ResetBase));
+}
+
+#[test]
+fn a_complete_choice_is_a_change_once() {
+    let (p, nav) = preset();
+    let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    assert_eq!(panel.take_change(), None, "nothing is changed yet");
+    // a key picked on a key that does its default remaps it
+    assert!(panel.picks_key() && panel.pick(KEY_B));
+    assert_eq!(panel.choice.kind, Kind::Key);
+    assert_eq!(
+        panel.take_change(),
+        Some((KEY_A, Action::Key { code: KEY_B }))
+    );
+    assert_eq!(panel.take_change(), None, "it is on its way");
+    // an incomplete choice changes nothing and says what it misses
+    panel.set_kind(Kind::KeyWithMods);
+    assert_eq!(
+        (panel.take_change(), panel.missing()),
+        (None, Some(Message::MissingModifier))
+    );
+    panel.set_kind(Kind::LayerSwitch);
+    assert_eq!(
+        panel.take_change(),
+        Some((KEY_A, Action::LayerSwitch { layer: nav }))
+    );
+    panel.reset();
+    assert_eq!(panel.take_change(), Some((KEY_A, Action::Passthrough)));
+    assert_eq!(panel.missing(), None);
+}
+
+#[test]
+fn an_incomplete_choice_says_what_it_misses() {
+    let (p, _) = preset();
+    let mut panel = Panel::open(&view(&p, None), KEY_A).unwrap();
+    for (kind, missing) in [
+        (Kind::Key, Message::MissingKey),
+        (Kind::KeyWithMods, Message::MissingKey),
+        (Kind::TapHold, Message::MissingKey),
+        (Kind::Macro, Message::MissingStep),
+        (Kind::TapDance, Message::MissingTaps),
+        (Kind::Unicode, Message::MissingCharacter),
+    ] {
+        panel.set_kind(kind);
+        assert_eq!(panel.missing(), Some(missing), "{kind:?}");
+    }
+    panel.set_kind(Kind::CapsWord);
+    assert_eq!(panel.missing(), None);
+    assert!(!panel.picks_key());
+}
+
+#[test]
+fn the_choice_stays_on_the_panels_own_changes_and_takes_those_of_others() {
+    let (p, _) = preset();
+    let with = |action: Option<Action>| {
+        let mut p = p.clone();
+        if let Some(action) = action {
+            p.layers[0].keys.insert(KEY_A, action);
+        }
+        view(&p, None)
+    };
+    let held = |ms| Action::TapHold {
+        variant: TapHoldVariant::TapHold,
+        tap: KEY_B,
+        hold: Hold::Modifier {
+            modifier: Modifier::LeftCtrl,
+        },
+        tap_timeout: None,
+        hold_timeout: Some(ms),
+        prior_idle: None,
+    };
+    let mut panel = Panel::open(&with(None), KEY_A).unwrap();
+    panel.set_kind(Kind::TapHold);
+    panel.pick(KEY_B);
+    for ms in [210, 220, 230] {
+        panel.set_hold_timeout(Some(ms));
+        assert_eq!(panel.take_change(), Some((KEY_A, held(ms))));
+    }
+    // a view from before the changes, then of an older one, then of the last: the choice is the user's all along
+    for shown in [None, Some(held(220)), Some(held(230))] {
+        assert!(panel.follow(&with(shown)));
+        assert_eq!(panel.choice.hold_timeout, Some(230));
+        assert_eq!(panel.take_change(), None);
+    }
+    // an incomplete choice stays too
+    panel.set_kind(Kind::Unicode);
+    assert!(panel.follow(&with(Some(held(230)))));
+    assert_eq!(panel.choice.kind, Kind::Unicode);
+    // a discard: the panel shows what the key does again
+    assert!(panel.follow(&with(None)));
+    assert_eq!(panel.choice.kind, Kind::Reset);
+    assert_eq!(panel.take_change(), None);
+}
+
+#[test]
+fn the_keys_to_pick_from_are_a_category_or_what_is_searched_for() {
+    let (mut p, _) = preset();
+    p.layers[0].keys.insert(KEY_A, Action::Key { code: 1 });
+    let base = view(&p, None);
+    let mut panel = Panel::open(&base, KEY_A).unwrap();
+    assert_eq!(panel.category, Category::Editing, "where the output key is");
+    assert_eq!(panel.choices()[0].key.code, 1);
+    panel.set_search("volume");
+    assert!(panel.searches());
+    let up = panel.choices()[1].key.clone();
+    assert_eq!(up.code, 115);
+    assert!(panel.pick(up.code));
+    assert_eq!(panel.output(), Some(up.name));
+    // the search outlives the view its own change makes
+    assert!(panel.take_change().is_some() && panel.follow(&base));
+    assert!(panel.searches());
+    panel.set_category(Category::Function);
+    assert!(!panel.searches());
+    assert_eq!(panel.choices().len(), 24);
 }

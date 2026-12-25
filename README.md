@@ -10,7 +10,7 @@ Home: <https://marcosfarias.dev/projects/kanata-gui>
 ## Features
 
 - A keyboard view of the active preset, with the key labels of your own layout (read from XKB), and a tab per layer.
-- A key edit panel: pick a key, change its action.
+- A key edit panel: pick a key, change its action, with the output key searched by name or picked from categories.
 - Pending changes: an applied change runs on trial, and the app asks you to Keep or Revert it. If you do nothing, an auto-revert timer restores the previous preset, even if the app is closed ([ADR 0012](docs/adr/0012-revert-outlives-the-app.md)).
 - A list of presets.
 - The active layer, highlighted live on the keyboard, from kanata's TCP server.

@@ -386,9 +386,9 @@ fn every_construct_that_blocks_is_named_not_only_the_first() {
 
 #[test]
 fn a_key_the_layout_lacks_or_the_model_cannot_name_is_refused() {
-    let reasons = refused("(defsrc a f13)\n(deflayer base a f13)\n");
+    let reasons = refused("(defsrc a lpar)\n(deflayer base a lpar)\n");
     assert!(
-        reasons.contains(&Reason::Key("key 183".to_owned())),
+        reasons.contains(&Reason::Key("key 179".to_owned())),
         "{reasons:?}"
     );
 }

@@ -1,5 +1,5 @@
 //! The keyboard page (#17): the tabs of the active preset's layers with a button that adds one and a menu for the shown one
-//! (#21, ADR 0034), the keyboard with that layer's actions on it, and the key edit dialog on a key (#19). The view, the tabs
+//! (#21, ADR 0034), the keyboard with that layer's actions on it, and the key edit panel on a key (#19, #278). The view, the tabs
 //! and every refusal are the session's; this shows them and sends the user's choices back.
 
 use adw::prelude::*;
@@ -8,7 +8,6 @@ use gtk::{gio, glib};
 use kanata_gui_core::text::Message;
 use kanata_gui_session::{Changes, Event, KeyboardView, LayerTab, LayerText};
 
-use crate::key_edit::KeyEditDialog;
 use crate::{hub, text, widgets, window};
 
 /// The names of the actions of the shown layer's menu: nothing shows them.
@@ -16,6 +15,9 @@ const RENAME: &str = "rename";
 const MOVE_LEFT: &str = "move-left";
 const MOVE_RIGHT: &str = "move-right";
 const DELETE: &str = "delete";
+
+/// The width of the panel beside the keyboard.
+const SIDE_WIDTH: i32 = 380;
 
 /// An entry of the shown layer's menu: its words, its action's name and what it does.
 type LayerEntry<T> = (Message, &'static str, fn(&T));
@@ -39,7 +41,7 @@ mod imp {
 
     use super::NameAsk;
     use crate::board::KeyboardBoard;
-    use crate::key_edit::KeyEditDialog;
+    use crate::key_panel::KeyPanel;
 
     #[derive(Default, gtk::CompositeTemplate)]
     #[template(resource = "/dev/marcosfarias/KanataGui/Gnome/keyboard_page.ui")]
@@ -66,6 +68,26 @@ mod imp {
         pub layer_actions: gio::SimpleActionGroup,
         #[template_child]
         pub board: TemplateChild<KeyboardBoard>,
+        #[template_child]
+        pub breakpoints: TemplateChild<adw::BreakpointBin>,
+        #[template_child]
+        pub wide: TemplateChild<adw::Breakpoint>,
+        #[template_child]
+        pub narrow: TemplateChild<adw::Breakpoint>,
+        #[template_child]
+        pub low: TemplateChild<adw::Breakpoint>,
+        #[template_child]
+        pub sheet: TemplateChild<adw::BottomSheet>,
+        #[template_child]
+        pub split: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub scroll: TemplateChild<gtk::ScrolledWindow>,
+        #[template_child]
+        pub line: TemplateChild<gtk::Separator>,
+        #[template_child]
+        pub place: TemplateChild<adw::Bin>,
+        #[template_child]
+        pub panel: TemplateChild<KeyPanel>,
         /// The view the session sent last.
         pub view: RefCell<Option<KeyboardView>>,
         /// The tabs shown, and a toggle button each.
@@ -75,8 +97,6 @@ mod imp {
         pub updating: Cell<bool>,
         /// The active preset's keys can be changed now: an app preset, with no change on trial and none under way.
         pub editable: Cell<bool>,
-        /// The key edit dialog, while it is open.
-        pub editor: RefCell<Option<KeyEditDialog>>,
         /// The dialog that asks for a layer's name, while it is open.
         pub name_ask: RefCell<Option<NameAsk>>,
     }
@@ -89,6 +109,7 @@ mod imp {
 
         fn class_init(klass: &mut Self::Class) {
             <KeyboardBoard as gtk::prelude::StaticType>::static_type();
+            <KeyPanel as gtk::prelude::StaticType>::static_type();
             klass.bind_template();
         }
 
@@ -144,6 +165,86 @@ impl KeyboardPage {
                 page.open_key(code);
             }
         });
+        self.set_up_panel();
+    }
+
+    /// Where the panel is follows the page's size, and closing it gives the focus back to the key it changed.
+    fn set_up_panel(&self) {
+        let imp = self.imp();
+        let page = self.downgrade();
+        imp.breakpoints.connect_current_breakpoint_notify(move |_| {
+            if let Some(page) = page.upgrade() {
+                page.place_panel();
+            }
+        });
+        let page = self.downgrade();
+        imp.panel.connect_closed(move |code| {
+            if let Some(page) = page.upgrade() {
+                page.place_panel();
+                page.imp().board.set_edited(None);
+                page.imp().board.focus_code(code);
+            }
+        });
+        // the sheet closed by a click outside it, a swipe or Esc closes the panel
+        let page = self.downgrade();
+        imp.sheet.connect_open_notify(move |sheet| {
+            if let Some(page) = page.upgrade()
+                && !sheet.is_open()
+                && page.is_small()
+            {
+                page.imp().panel.close();
+            }
+        });
+        self.place_panel();
+    }
+
+    /// The page has no room for the panel by the keyboard.
+    fn is_small(&self) -> bool {
+        let imp = self.imp();
+        imp.breakpoints
+            .current_breakpoint()
+            .is_some_and(|now| now == *imp.narrow || now == *imp.low)
+    }
+
+    /// Puts the panel under the keyboard, beside it in a wide page, or in the sheet over it in a small one, and shows it
+    /// while it is open.
+    fn place_panel(&self) {
+        let imp = self.imp();
+        let now = imp.breakpoints.current_breakpoint();
+        let wide = now.as_ref() == Some(&*imp.wide);
+        let small = self.is_small();
+        let open = imp.panel.code().is_some();
+        let in_sheet = imp.sheet.sheet().is_some();
+        if small && !in_sheet {
+            imp.place.set_child(gtk::Widget::NONE);
+            imp.sheet.set_sheet(Some(&*imp.panel));
+        } else if !small && in_sheet {
+            imp.sheet.set_sheet(gtk::Widget::NONE);
+            imp.place.set_child(Some(&*imp.panel));
+        }
+        imp.panel.set_stacked(wide || small);
+        imp.split.set_orientation(if wide {
+            gtk::Orientation::Horizontal
+        } else {
+            gtk::Orientation::Vertical
+        });
+        imp.line.set_orientation(if wide {
+            gtk::Orientation::Vertical
+        } else {
+            gtk::Orientation::Horizontal
+        });
+        let by_keyboard = open && !small;
+        // under the keyboard the panel has what the keyboard leaves; beside it, a column of its own
+        imp.scroll.set_hexpand(true);
+        imp.scroll.set_vexpand(wide || !by_keyboard);
+        imp.scroll.set_propagate_natural_height(!wide);
+        imp.place.set_hexpand(!wide);
+        imp.place.set_vexpand(true);
+        imp.place
+            .set_size_request(if wide { SIDE_WIDTH } else { -1 }, -1);
+        imp.line.set_visible(by_keyboard);
+        imp.place.set_visible(by_keyboard);
+        imp.sheet.set_open(open && small);
     }
 
     /// The menu of the shown layer and its actions.
@@ -215,10 +316,11 @@ impl KeyboardPage {
         let on_trial = changes.revert_in.is_some();
         imp.editable
             .set(changes.editable && !on_trial && !changes.busy);
+        imp.panel.set_editable(imp.editable.get());
         self.show_layer_actions();
     }
 
-    /// The view the session sent: the keys, the note, the tabs; an open key edit dialog follows it, and the name dialog
+    /// The view the session sent: the keys, the note, the tabs; an open key edit panel follows it, and the name dialog
     /// closes once the session took its name.
     fn show_view(&self, view: &KeyboardView) {
         let imp = self.imp();
@@ -230,10 +332,7 @@ impl KeyboardPage {
         imp.view.replace(Some(view.clone()));
         self.show_tabs(&view.layers);
         self.show_layer_actions();
-        let editor = imp.editor.borrow().clone();
-        if let Some(editor) = editor {
-            editor.follow(view);
-        }
+        imp.panel.follow(view);
         let shown = view
             .layers
             .iter()
@@ -525,31 +624,24 @@ impl KeyboardPage {
         }
     }
 
-    /// Chooses the action named `kind` in the open key edit dialog; false without one.
+    /// Chooses the action named `kind` in the open key edit panel; false without one.
     pub fn choose_kind(&self, kind: &str) -> bool {
-        let editor = self.imp().editor.borrow().clone();
-        editor.is_some_and(|editor| editor.choose_kind(kind))
+        self.imp().panel.choose_kind(kind)
     }
 
-    /// Opens the key edit dialog on the key with evdev `code`, while the preset's keys can be changed.
+    /// Opens the key edit panel on the key with evdev `code`, while the preset's keys can be changed; open on another key,
+    /// it goes on with this one.
     fn open_key(&self, code: u16) {
         let imp = self.imp();
         if !imp.editable.get() {
             return;
         }
         let view = imp.view.borrow().clone();
-        let Some(dialog) = view.and_then(|view| KeyEditDialog::open(&view, code)) else {
+        if view.is_none_or(|view| !imp.panel.open(&view, code)) {
             return;
-        };
-        let page = self.downgrade();
-        dialog.connect_closed(move |_| {
-            if let Some(page) = page.upgrade() {
-                page.imp().editor.replace(None);
-                // the focus goes back to the key the dialog changed
-                page.imp().board.focus_code(code);
-            }
-        });
-        imp.editor.replace(Some(dialog.clone()));
-        dialog.present(Some(self));
+        }
+        imp.board.set_edited(Some(code));
+        self.place_panel();
+        imp.panel.focus_first();
     }
 }

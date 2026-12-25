@@ -121,6 +121,12 @@ impl Window {
         println!("screenshots: {}", path.display());
     }
 
+    /// Chooses the action `kind` in the key edit panel.
+    fn choose_kind(&self, kind: &str) {
+        assert!(self.app.choose("keyKind", kind));
+        self.settle();
+    }
+
     /// Opens the key edit panel with the keyboard alone: Tab until a key has the focus, then Enter.
     fn open_panel(&self) {
         const KEY_TAB: i32 = 0x0100_0001;
@@ -135,7 +141,7 @@ impl Window {
         assert_eq!(self.app.focused(), "keycap", "Tab reaches no key");
         assert!(self.app.press_key(KEY_RETURN));
         self.settle();
-        assert!(self.app.shown("keyEditDialog"), "Enter opens no panel");
+        assert!(self.app.shown("keyPanel"), "Enter opens no panel");
     }
 }
 
@@ -206,12 +212,13 @@ fn child(out: &Path) -> ! {
 
     // the key edit panel on a key of the keyboard
     window.open_panel();
+    window.choose_kind("TapHold");
+    window.press("keyChoice0");
     window.shot("key-edit");
-    assert!(window.app.choose("keyKind", "Disable"));
-    window.settle();
-    window.press("keyEditApply");
+    window.choose_kind("Disable");
+    window.press("keyPanelClose");
     let end = Instant::now() + WAIT;
-    while window.app.shown("keyEditDialog") {
+    while window.app.shown("keyPanel") {
         assert!(Instant::now() < end, "the panel stays open");
         window.settle();
     }

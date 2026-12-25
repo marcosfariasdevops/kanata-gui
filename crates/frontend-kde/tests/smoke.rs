@@ -318,43 +318,65 @@ impl Window {
         assert_eq!(self.app.focused(), "keycap", "Tab reaches no key");
         assert!(self.app.press_key(KEY_RETURN));
         self.settle();
-        assert!(self.app.shown("keyEditDialog"), "Enter opens no panel");
+        assert!(self.app.shown("keyPanel"), "Enter opens no panel");
         self.named("the key edit panel");
     }
 
-    /// Opens the panel, chooses the action `kind` (the panel's name of it) and sets it.
+    /// Opens the panel, chooses the action `kind` (the panel's name of it), which is set at once, and closes it.
     fn edit_key(&mut self, kind: &str) {
         self.open_panel();
         self.choose_kind(kind);
-        self.press("keyEditApply");
+        self.press("keyPanelClose");
+        self.wait_closed();
+    }
+
+    /// The output key (#278): a search finds a media key, picking it makes the change, and the reset takes it back.
+    fn pick_a_key(&mut self) {
+        self.open_panel();
+        assert!(self.app.enter("keySearch", "volume"));
+        self.settle();
+        self.named("the keys a search finds");
+        self.press("keyFound0");
+        self.until("the unapplied change", |e| {
+            matches!(e, Event::Changes(c) if c.offers_apply()).then_some(())
+        });
+        assert!(self.app.enter("keySearch", ""));
+        self.settle();
+        self.press("keyChoice0");
+        self.named("the keys to pick from");
+        self.press("keyReset");
+        self.until("no change", |e| {
+            matches!(e, Event::Changes(c) if c.editable && !c.unapplied).then_some(())
+        });
+        self.press("keyPanelClose");
         self.wait_closed();
     }
 
     /// Opens the panel on a tap-hold (#33), whose fields are all named for a screen reader, and leaves it with Esc: with
-    /// no tap key picked there is nothing to apply.
+    /// no tap key picked the panel says what it needs.
     fn look_at_tap_hold(&mut self) {
         const KEY_ESCAPE: i32 = 0x0100_0000;
         self.open_panel();
         self.choose_kind("TapHold");
         self.named("the tap-hold panel");
         assert!(
-            !self.app.trigger("keyEditApply"),
-            "a tap-hold with no tap key can be applied"
+            self.app.shown("keyMissing"),
+            "a tap-hold with no tap key is not told to need more"
         );
         assert!(self.app.press_key(KEY_ESCAPE));
         self.wait_closed();
     }
 
     /// Opens the panel on a macro (#35), whose steps and fields are all named for a screen reader, and leaves it with Esc:
-    /// with no step there is nothing to apply, and with a delay added there is a step to move, change and remove.
+    /// with no step the panel says what it needs, and with a delay added there is a step to move, change and remove.
     fn look_at_macro(&mut self) {
         const KEY_ESCAPE: i32 = 0x0100_0000;
         self.open_panel();
         self.choose_kind("Macro");
         self.named("the macro panel");
         assert!(
-            !self.app.trigger("keyEditApply"),
-            "a macro with no step can be applied"
+            self.app.shown("keyMissing"),
+            "a macro with no step is not told to need more"
         );
         // the panel's own button, not the closed copy of an older page's, which is not enabled while its panel is shut
         self.press("macroAddDelay");
@@ -383,15 +405,15 @@ impl Window {
     }
 
     /// Opens the panel on a tap-dance and on a caps-word (#71), whose fields are all named for a screen reader, and leaves
-    /// each with Esc: a tap-dance with no steps cannot be applied.
+    /// each with Esc: a tap-dance with no steps says what it needs.
     fn look_at_tap_dance_and_caps_word(&mut self) {
         const KEY_ESCAPE: i32 = 0x0100_0000;
         self.open_panel();
         self.choose_kind("TapDance");
         self.named("the tap-dance panel");
         assert!(
-            !self.app.trigger("keyEditApply"),
-            "a tap-dance with no step can be applied"
+            self.app.shown("keyMissing"),
+            "a tap-dance with no step is not told to need more"
         );
         assert!(self.app.press_key(KEY_ESCAPE));
         self.wait_closed();
@@ -464,7 +486,7 @@ impl Window {
     fn wait_closed(&self) {
         // the panel closes after its exit transition
         let end = Instant::now() + WAIT;
-        while self.app.shown("keyEditDialog") {
+        while self.app.shown("keyPanel") {
             assert!(Instant::now() < end, "the panel stays open");
             self.settle();
         }
@@ -493,6 +515,7 @@ impl Window {
 /// then discarded; reset again and left unapplied, which the Quit question then names.
 fn changes(window: &mut Window) {
     // the caps preset that ran is an app preset, so its keys can be changed
+    window.pick_a_key();
     window.look_at_tap_hold();
     window.look_at_macro();
     window.look_at_one_shot();

@@ -10,8 +10,8 @@ Item {
     id: board
 
     required property KeyboardModel keyboard
-    // the caps alone, as keys to pick from
-    property bool plain: false
+    // the evdev code of the key being changed, -1 for none
+    property int editedCode: -1
     // the key focused last: the keyboard's one stop in the Tab chain
     property int current: 0
     // the evdev code of the key focused last, -1 before there is one
@@ -51,7 +51,7 @@ Item {
                 id: cap
 
                 unit: board.unit
-                plain: board.plain
+                edited: cap.code === board.editedCode
                 tabStop: cap.index === Math.min(board.current, keys.count - 1)
                 onActiveFocusChanged: {
                     if (cap.activeFocus) {
