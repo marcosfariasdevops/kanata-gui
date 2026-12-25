@@ -73,7 +73,9 @@ mod imp {
         #[template_child]
         pub wide: TemplateChild<adw::Breakpoint>,
         #[template_child]
-        pub small: TemplateChild<adw::Breakpoint>,
+        pub narrow: TemplateChild<adw::Breakpoint>,
+        #[template_child]
+        pub low: TemplateChild<adw::Breakpoint>,
         #[template_child]
         pub sheet: TemplateChild<adw::BottomSheet>,
         #[template_child]
@@ -199,7 +201,9 @@ impl KeyboardPage {
     /// The page has no room for the panel by the keyboard.
     fn is_small(&self) -> bool {
         let imp = self.imp();
-        imp.breakpoints.current_breakpoint().as_ref() == Some(&*imp.small)
+        imp.breakpoints
+            .current_breakpoint()
+            .is_some_and(|now| now == *imp.narrow || now == *imp.low)
     }
 
     /// Puts the panel under the keyboard, beside it in a wide page, or in the sheet over it in a small one, and shows it
@@ -208,7 +212,7 @@ impl KeyboardPage {
         let imp = self.imp();
         let now = imp.breakpoints.current_breakpoint();
         let wide = now.as_ref() == Some(&*imp.wide);
-        let small = now.as_ref() == Some(&*imp.small);
+        let small = self.is_small();
         let open = imp.panel.code().is_some();
         let in_sheet = imp.sheet.sheet().is_some();
         if small && !in_sheet {

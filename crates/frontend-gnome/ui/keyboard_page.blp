@@ -13,8 +13,12 @@ template $KanataGuiKeyboardPage: Adw.Bin {
       condition ("min-width: 1100sp")
     }
 
-    Adw.Breakpoint small {
-      condition ("max-width: 700sp or max-height: 440sp")
+    Adw.Breakpoint narrow {
+      condition ("max-width: 700sp")
+    }
+
+    Adw.Breakpoint low {
+      condition ("max-height: 440sp")
     }
 
     child: Adw.BottomSheet sheet {

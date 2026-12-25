@@ -97,7 +97,8 @@ Kirigami.FormLayout {
         Layout.fillWidth: true
         visible: form.editor.wantsKey
         Kirigami.FormData.label: form.editor.tapHold ? form.editor.labelTapKey : Words.labelOutputKey
-        Accessible.name: output.Kirigami.FormData.label + " " + output.text
+        Accessible.name: output.Kirigami.FormData.label
+        Accessible.description: output.text
         text: form.editor.output
         font.bold: true
         elide: Text.ElideRight
