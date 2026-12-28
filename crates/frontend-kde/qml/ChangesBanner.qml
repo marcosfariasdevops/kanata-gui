@@ -50,8 +50,11 @@ ColumnLayout {
     // while the key form reflows can leave Union's header layout oscillating (the TapHold regression in #282).
     Loader {
         Layout.fillWidth: true
-        active: !banner.changes.onTrial && banner.changes.message !== ""
-        visible: active
+        readonly property bool pending: !banner.changes.onTrial && banner.changes.message !== ""
+        property bool loadedOnce: false
+        active: pending || loadedOnce
+        visible: pending
+        onLoaded: loadedOnce = true
 
         sourceComponent: Kirigami.InlineMessage {
             position: Kirigami.InlineMessage.Position.Header
