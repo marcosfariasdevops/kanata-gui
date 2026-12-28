@@ -103,7 +103,7 @@ Kirigami.Page {
                 // as wide as the loaded tabs, so that the button that adds one follows the last
                 Layout.maximumWidth: implicitWidth
                 // The desktop style reads the first tab's height, even in an empty model.
-                active: page.layers.count > 0
+                active: page.layers.count > 0 && !page.layers.resetting
 
                 sourceComponent: Controls.TabBar {
                     id: tabs
@@ -138,15 +138,11 @@ Kirigami.Page {
                         }
                     }
 
-                    // picking a tab breaks the binding of currentIndex, and new tabs reset it: the session's shown layer sets it again
+                    // Picking a tab breaks the binding of currentIndex: the session's shown layer sets it again.
                     Connections {
                         target: page.layers
 
                         function onCurrentChanged() {
-                            tabs.currentIndex = page.layers.current;
-                        }
-
-                        function onModelReset() {
                             tabs.currentIndex = page.layers.current;
                         }
                     }
