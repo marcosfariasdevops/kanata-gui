@@ -7,7 +7,16 @@
 # Run it in the box: sh scripts/dev/box sh scripts/dev/screenshots.sh [outdir]
 set -eu
 cd "$(dirname "$0")/../.."
+style=${KANATA_GUI_SCREENSHOT_STYLE:-org.kde.desktop}
+if [ "$style" != org.kde.desktop ] && [ $# -eq 0 ]; then
+  echo 'An alternate style needs a separate output directory.' >&2
+  exit 2
+fi
 out=${1:-docs/screenshots}
+if [ "$style" != org.kde.desktop ] && [ "$(realpath -m "$out")" = "$(realpath -m docs/screenshots)" ]; then
+  echo 'Alternate styles must not overwrite the Breeze screenshots.' >&2
+  exit 2
+fi
 mkdir -p "$out"
 # why: a stale file of an older run must not stay when a page is dropped from the list
 rm -f "$out"/*.png
