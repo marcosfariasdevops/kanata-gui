@@ -147,6 +147,15 @@ impl Window {
     }
 }
 
+fn assert_selected_style(app: &App) {
+    if matches!(
+        std::env::var("KANATA_GUI_SCREENSHOT_STYLE").as_deref(),
+        Ok("org.kde.union")
+    ) {
+        assert_eq!(app.style_name(), "org.kde.union", "Union is not active");
+    }
+}
+
 fn child(out: &Path) -> ! {
     let report = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -156,12 +165,7 @@ fn child(out: &Path) -> ! {
     let world = World::new(hold);
     let app = App::new(world.parts());
     assert!(app.loaded(), "the window's QML did not load");
-    if matches!(
-        std::env::var("KANATA_GUI_SCREENSHOT_STYLE").as_deref(),
-        Ok("org.kde.union")
-    ) {
-        assert_eq!(app.style_name(), "org.kde.union", "Union is not active");
-    }
+    assert_selected_style(&app);
     let seen = Rc::new(RefCell::new(Vec::new()));
     let log = seen.clone();
     app.listen(move |event| {
