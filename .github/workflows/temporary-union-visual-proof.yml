@@ -1,0 +1,52 @@
+name: temporary Breeze baseline warning diagnostic
+
+on:
+  push:
+    branches: [feat/282-breeze-baseline-diagnostic]
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container:
+      image: ghcr.io/marcosfariasdevops/kanata-gui/ci-kde:449558921315
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    env:
+      CARGO_BUILD_JOBS: '4'
+      LANG: C.UTF-8
+      CARGO_INCREMENTAL: '0'
+      CC: ccache gcc
+      CXX: ccache g++
+      CCACHE_DIR: /github/home/ccache
+      CCACHE_MAXSIZE: 1G
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Safe checkout
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git submodule update --init --depth 1 third_party/kanata
+      - name: Restore existing KDE cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+            /github/home/ccache
+          key: kde-449558921315-${{ hashFiles('Cargo.lock') }}
+          restore-keys: kde-449558921315-
+      - name: Install optional style inside this disposable runtime
+        run: |
+          dnf install -y --setopt=install_weak_deps=False plasma-union plasma-breeze-qt6 plasma-breeze-common breeze-icon-theme xorg-x11-server-Xvfb xorg-x11-xauth
+          rpm -q plasma-union
+          rpm -ql plasma-union | grep '/org/kde/union/qmldir'
+      - name: Smoke test with original banner, same KDE session
+        run: XDG_CURRENT_DESKTOP=KDE KANATA_GUI_SMOKE_STYLE=org.kde.desktop KANATA_GUI_SMOKE_EXPECT_STYLE=org.kde.desktop timeout --kill-after=10s 120s cargo test --locked -p kanata-gui-kde --test smoke
