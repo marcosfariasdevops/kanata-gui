@@ -98,37 +98,57 @@ Kirigami.Page {
             visible: page.layers.count > 0
             spacing: Kirigami.Units.smallSpacing
 
-            Controls.TabBar {
-                id: tabs
-
+            Loader {
                 Layout.fillWidth: true
-                // as wide as its tabs, so that the button that adds one follows the last
+                // as wide as the loaded tabs, so that the button that adds one follows the last
                 Layout.maximumWidth: implicitWidth
-                currentIndex: page.layers.current
-                Accessible.name: Words.layers
-                onCurrentIndexChanged: {
-                    if (tabs.currentIndex >= 0 && tabs.currentIndex !== page.layers.current) {
-                        page.layers.showAt(tabs.currentIndex);
+                // The desktop style reads the first tab's height, even in an empty model.
+                active: page.layers.count > 0
+
+                sourceComponent: Controls.TabBar {
+                    id: tabs
+
+                    currentIndex: page.layers.current
+                    Accessible.name: Words.layers
+                    onCurrentIndexChanged: {
+                        if (tabs.currentIndex >= 0 && tabs.currentIndex !== page.layers.current) {
+                            page.layers.showAt(tabs.currentIndex);
+                        }
                     }
-                }
 
-                Repeater {
-                    model: page.layers
+                    Repeater {
+                        model: page.layers
 
-                    delegate: Controls.TabButton {
-                        id: tab
+                        delegate: Controls.TabButton {
+                            id: tab
 
-                        required property string name
-                        // kanata is on this layer, and the preset shown is what kanata runs
-                        required property bool active
+                            required property int index
+                            required property string name
+                            // kanata is on this layer, and the preset shown is what kanata runs
+                            required property bool active
 
-                        text: tab.name
-                        width: tab.implicitWidth
-                        icon.name: tab.active ? "media-playback-start" : ""
-                        font.bold: tab.active
-                        Accessible.description: tab.active ? Words.layerActive : ""
-                        Controls.ToolTip.visible: tab.active && tab.hovered
-                        Controls.ToolTip.text: Words.layerActive
+                            objectName: `layerTab${tab.index}`
+                            text: tab.name
+                            width: tab.implicitWidth
+                            icon.name: tab.active ? "media-playback-start" : ""
+                            font.bold: tab.active
+                            Accessible.description: tab.active ? Words.layerActive : ""
+                            Controls.ToolTip.visible: tab.active && tab.hovered
+                            Controls.ToolTip.text: Words.layerActive
+                        }
+                    }
+
+                    // picking a tab breaks the binding of currentIndex, and new tabs reset it: the session's shown layer sets it again
+                    Connections {
+                        target: page.layers
+
+                        function onCurrentChanged() {
+                            tabs.currentIndex = page.layers.current;
+                        }
+
+                        function onModelReset() {
+                            tabs.currentIndex = page.layers.current;
+                        }
                     }
                 }
             }
@@ -194,19 +214,6 @@ Kirigami.Page {
                     }
                 }
             }
-        }
-    }
-
-    // picking a tab breaks the binding of currentIndex, and new tabs reset it: the session's shown layer sets it again
-    Connections {
-        target: page.layers
-
-        function onCurrentChanged() {
-            tabs.currentIndex = page.layers.current;
-        }
-
-        function onModelReset() {
-            tabs.currentIndex = page.layers.current;
         }
     }
 
@@ -396,6 +403,7 @@ Kirigami.Page {
 
             Controls.TextField {
                 id: nameField
+                objectName: "layerNameField"
 
                 Layout.fillWidth: true
                 Accessible.name: Words.layerNameField

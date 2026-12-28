@@ -2,7 +2,7 @@
 //! (kanata not there, the notice of a kanata used in place of the bundled one, the first-run checks with the layout picked
 //! there, every physical layout drawn, kanata running and stopped, a start that fails and a unit that failed with its
 //! journal, the settings page with a port set, put back and refused, the Presets page with a new preset shown and one made
-//! from a template, the About page, the Quit question), logs no warning but the ones on [`KNOWN`], and quits through [`App::exec`] as `main` does,
+//! from a template, the About page, the Quit question), logs no warning but the documented upstream ones on [`KNOWN`], and quits through [`App::exec`] as `main` does,
 //! with exit code 0. The logic is the session's and the headless scenario's (docs/testing.md); this proves that the QML
 //! loads and binds.
 //!
@@ -47,8 +47,9 @@ const CHILD_WAIT: Duration = Duration::from_secs(180);
 const SETTLE: Duration = Duration::from_millis(150);
 
 /// Warnings that are not the app's, each as the parts a message holds and why it is not ours: Kirigami's own, on a
-/// window that uses it as documented, and the offscreen platform's. Any other warning fails the test. The parts leave out
-/// line numbers, which move with Kirigami's version.
+/// window that uses it as documented, and the offscreen platform's. Only warnings can match this list; critical/fatal
+/// messages always fail. Exceptions are reported, and strict mode (`KANATA_GUI_SMOKE_STRICT_WARNINGS=1`) also fails them.
+/// The parts leave out line numbers, which move with Kirigami's version.
 const KNOWN: &[(&[&str], &str)] = &[
     (
         &["QML KeyboardPage: Created graphical object was not placed in the graphics scene."],
@@ -134,6 +135,7 @@ fn main() -> ExitCode {
 
 /// Runs the child and fails on a warning it logged that is not on [`KNOWN`].
 fn parent() -> ExitCode {
+    check_warning_policy();
     let exe = std::env::current_exe().expect("the test's own path");
     let mut command = Command::new(exe);
     if let Ok(style) = std::env::var("KANATA_GUI_SMOKE_STYLE") {
@@ -190,13 +192,14 @@ fn parent() -> ExitCode {
         eprintln!("smoke: the window's run failed or hung ({status:?}):\n{stderr}");
         return ExitCode::FAILURE;
     };
-    let unexpected = unexpected(&stderr);
+    let strict = std::env::var("KANATA_GUI_SMOKE_STRICT_WARNINGS").is_ok_and(|value| value == "1");
+    let unexpected = unexpected(&stderr, strict);
     if unexpected.is_empty() {
-        println!("smoke: the window ran ({status}) with no warning of its own");
+        println!("smoke: the window ran ({status}) with no unexpected warning");
         return ExitCode::SUCCESS;
     }
     eprintln!(
-        "smoke: {} warnings that are not on KNOWN:",
+        "smoke: {} unexpected log messages:",
         unexpected.len()
     );
     for message in unexpected {
@@ -207,7 +210,7 @@ fn parent() -> ExitCode {
 
 /// The messages in `stderr` that fail the test: every one but Qt's debug and info and the known warnings. A line that
 /// does not start with [`MARK`] goes on the message before it, or is a message of its own (output that is not Qt's).
-fn unexpected(stderr: &str) -> Vec<String> {
+fn unexpected(stderr: &str, strict: bool) -> Vec<String> {
     let mut messages: Vec<String> = Vec::new();
     // the app's own log (kanata_gui_core::log) shares stderr: a line of its levels is no message of Qt's
     let own = ["ERROR ", "WARN ", "INFO ", "DEBUG "];
@@ -228,11 +231,39 @@ fn unexpected(stderr: &str) -> Vec<String> {
         .into_iter()
         .filter(|m| !quiet.iter().any(|q| m.starts_with(q.as_str())))
         .filter(|m| {
-            !KNOWN
-                .iter()
-                .any(|(parts, _)| parts.iter().all(|part| m.contains(part)))
+            if !strict && let Some(reason) = known_warning(m) {
+                eprintln!("smoke: documented upstream warning ({reason}): {m}");
+                return false;
+            }
+            true
         })
         .collect()
+}
+
+/// Never let a critical/fatal message match a documented warning, even if its text is identical.
+fn known_warning(message: &str) -> Option<&'static str> {
+    let warning = format!("{MARK} warning: ");
+    if !message.starts_with(&warning) {
+        return None;
+    }
+    KNOWN
+        .iter()
+        .find(|(parts, _)| parts.iter().all(|part| message.contains(part)))
+        .map(|(_, reason)| *reason)
+}
+
+/// The policy is itself checked before the actual GUI test.
+fn check_warning_policy() {
+    let known = format!("{MARK} warning: This plugin does not support raise()");
+    assert!(known_warning(&known).is_some());
+    assert_eq!(unexpected(&known, true), [known]);
+    for severity in ["warning", "critical", "fatal"] {
+        let unknown = format!("{MARK} {severity}: a new unexpected problem");
+        assert_eq!(unexpected(&unknown, false), [unknown]);
+    }
+    let critical = format!("{MARK} critical: This plugin does not support raise()");
+    assert_eq!(unexpected(&critical, false), [critical]);
+    assert!(unexpected(&format!("{MARK} info: harmless"), true).is_empty());
 }
 
 /// The window on its fakes, and the session's events as its bridges got them.
@@ -543,6 +574,7 @@ impl Window {
 /// then discarded; reset again and left unapplied, which the Quit question then names.
 fn changes(window: &mut Window) {
     // the caps preset that ran is an app preset, so its keys can be changed
+    layer_tabs(window);
     window.pick_a_key();
     window.look_at_tap_hold();
     window.look_at_tap_hold();
@@ -587,6 +619,34 @@ fn changes(window: &mut Window) {
         .then_some(())
     });
     window.named("the Quit question");
+}
+
+/// The layer tabs remain selectable when their dynamic model changes; discarding restores the original model.
+fn layer_tabs(window: &mut Window) {
+    window.press("addLayer");
+    assert!(window.app.enter("layerNameField", "QA layer"));
+    window.press("layerNameOk");
+    window.until("the new layer", |e| {
+        matches!(e, Event::Keyboard(view) if view.layer.as_deref() == Some("QA layer"))
+            .then_some(())
+    });
+    window.named("the new layer tabs");
+    window.press("layerTab0");
+    window.until("the first layer", |e| {
+        matches!(e, Event::Keyboard(view) if view.layers.first().is_some_and(|tab| tab.shown))
+            .then_some(())
+    });
+    window.press("layerTab1");
+    window.until("the second layer", |e| {
+        matches!(e, Event::Keyboard(view) if view.layer.as_deref() == Some("QA layer"))
+            .then_some(())
+    });
+    window.press("discardChanges");
+    window.until("the original layer model", |e| {
+        matches!(e, Event::Keyboard(view) if view.layers.len() == 1 && view.layers.first().is_some_and(|tab| tab.shown))
+            .then_some(())
+    });
+    window.named("the restored layer tabs");
 }
 
 /// The Presets page: a preset made from a template, a new preset made from its action, shown in place of the active one
