@@ -75,6 +75,7 @@ impl App {
     }
 
     /// The selected Qt Quick Controls style, for smoke tests and screenshots.
+    #[must_use]
     pub fn style_name(&self) -> String {
         platform::current_style()
     }
