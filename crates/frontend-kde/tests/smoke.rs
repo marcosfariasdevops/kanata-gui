@@ -545,6 +545,7 @@ fn changes(window: &mut Window) {
     // the caps preset that ran is an app preset, so its keys can be changed
     window.pick_a_key();
     window.look_at_tap_hold();
+    window.look_at_tap_hold();
     window.look_at_macro();
     window.look_at_one_shot();
     window.look_at_tap_dance_and_caps_word();

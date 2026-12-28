@@ -48,10 +48,14 @@ ColumnLayout {
 
     // changes kanata does not run yet; instantiate the message already visible. Revealing an existing InlineMessage
     // while the key form reflows can leave Union's header layout oscillating (the TapHold regression in #282).
+    // Retain the loaded item when hidden: destroying its ActionToolBar can interrupt delegate incubation.
     Loader {
         Layout.fillWidth: true
-        active: !banner.changes.onTrial && banner.changes.message !== ""
-        visible: active
+        readonly property bool pending: !banner.changes.onTrial && banner.changes.message !== ""
+        property bool loadedOnce: false
+        active: pending || loadedOnce
+        visible: pending
+        onLoaded: loadedOnce = true
 
         sourceComponent: Kirigami.InlineMessage {
             position: Kirigami.InlineMessage.Position.Header

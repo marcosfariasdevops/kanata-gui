@@ -47,8 +47,8 @@ fn main() -> ExitCode {
     let exe = std::env::current_exe().expect("the example's own path");
     let style = std::env::var("KANATA_GUI_SCREENSHOT_STYLE")
         .unwrap_or_else(|_| "org.kde.desktop".to_owned());
-    let platform = std::env::var("KANATA_GUI_SCREENSHOT_PLATFORM")
-        .unwrap_or_else(|_| "offscreen".to_owned());
+    let platform =
+        std::env::var("KANATA_GUI_SCREENSHOT_PLATFORM").unwrap_or_else(|_| "offscreen".to_owned());
     let mut command = Command::new(exe);
     if style == "org.kde.union" && platform == "xcb" {
         // A real X11 Union capture gets the desktop session's theme without forcing the older platform theme plugin.
