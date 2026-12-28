@@ -379,8 +379,20 @@ impl Window {
             self.app.shown("keyMissing"),
             "a tap-hold with no tap key is not told to need more"
         );
+        // Complete the choice while the panel is still open: the new pending banner reflows both the editor and page.
+        // This is the exact Union layout regression, which previously hung after pick_choice returned.
+        self.press("keyChoice0");
+        self.until("the complete tap-hold change", |e| {
+            matches!(e, Event::Changes(c) if c.offers_apply()).then_some(())
+        });
+        assert!(!self.app.shown("keyMissing"));
+        self.named("the completed tap-hold panel and pending banner");
         assert!(self.app.press_key(KEY_ESCAPE));
         self.wait_closed();
+        self.press("discardChanges");
+        self.until("the tap-hold change discarded", |e| {
+            matches!(e, Event::Changes(c) if c.editable && !c.unapplied).then_some(())
+        });
     }
 
     /// Opens the panel on a macro (#35), whose steps and fields are all named for a screen reader, and leaves it with Esc:

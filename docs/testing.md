@@ -108,14 +108,17 @@ In a box without Union but with the desktop style, repeat with `KANATA_GUI_SMOKE
 ## Screenshots
 `sh scripts/dev/box sh scripts/dev/screenshots.sh` takes the main pages' screenshots into `docs/screenshots/` ([ADR 0028](adr/0028-screenshots-in-the-tree.md)): `crates/frontend-kde/examples/screenshots.rs` runs the window offscreen on the session's fakes, as the smoke test does, with a fixed language and scale in the Breeze style ([ADR 0035](adr/0035-screenshots-in-breeze.md)), and writes the Setup page, the Keyboard page, the key edit panel, the keep-or-revert prompt and the Presets page as PNG files. The metainfo's `<screenshots>` point at these files on `master`. Run it again and commit the files when a page's look changes.
 
-To compare Union against the same fixture, install Fedora's `plasma-union` in a disposable copy of the development box and write both styles outside the committed baseline:
+To compare Union against the same fixture, install Fedora's `plasma-union`, `xorg-x11-server-Xvfb` and `xorg-x11-xauth` in a disposable copy of the development box. The optional X11 captures exercise Union with a real window and use Qt's threaded renderer; the committed Breeze baseline still uses offscreen. Write alternate captures outside the committed baseline:
 
 ```sh
 sh scripts/dev/box sh scripts/dev/screenshots.sh target/screenshots-breeze
-sh scripts/dev/box env KANATA_GUI_SCREENSHOT_STYLE=org.kde.union sh scripts/dev/screenshots.sh target/screenshots-union
+sh scripts/dev/box env KANATA_GUI_SCREENSHOT_STYLE=org.kde.union KANATA_GUI_SCREENSHOT_PLATFORM=xcb xvfb-run -a sh scripts/dev/screenshots.sh target/screenshots-union
+sh scripts/dev/box env KANATA_GUI_SCREENSHOT_STYLE=org.kde.union KANATA_GUI_SCREENSHOT_PLATFORM=xcb KANATA_GUI_SCREENSHOT_SCHEME=dark xvfb-run -a sh scripts/dev/screenshots.sh target/screenshots-union-dark
 ```
 
-Compare the keyboard, key editor, setup, presets and keep-or-revert state. Union offscreen captures use Qt's basic render loop to avoid the threaded renderer hanging during the key editor capture. The Union capture fails if the selected style falls back, and an alternate style cannot overwrite the committed screenshots. The package and runtime compatibility checks remain independent of this visual comparison.
+The dark fixture reads the installed Breeze Dark colors into a disposable configuration directory. Compare the keyboard, key editor, setup, presets and keep-or-revert state. The Union capture fails if the selected style falls back, and alternate captures cannot overwrite the committed screenshots. The package and runtime compatibility checks remain independent of this visual comparison.
+
+The KDE smoke test also completes a TapHold choice with the editor open, checks the unapplied state and accessibility, then discards it through the banner. The previously hidden-to-visible geometry transition of the pending message could hang with Union; the standard Kirigami message is now instantiated already visible when there are pending changes, without changing its actions or theme.
 
 ## Packages
 The packaging scripts ([scripts](../scripts/README.md), [ADR 0015](adr/0015-packaging.md)) run on the host with podman, not in the box. Build a target's packages, a frontend's with `kanata-gui-common` or `common` alone, into `dist/`, then install and run them in a bare container of the same distro:

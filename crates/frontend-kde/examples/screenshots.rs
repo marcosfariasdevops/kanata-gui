@@ -47,16 +47,19 @@ fn main() -> ExitCode {
     let exe = std::env::current_exe().expect("the example's own path");
     let style = std::env::var("KANATA_GUI_SCREENSHOT_STYLE")
         .unwrap_or_else(|_| "org.kde.desktop".to_owned());
-    // why: Union\'s offscreen threaded renderer hung during the key editor capture; use a basic render loop for its previews.
-    let render_loop = if style == "org.kde.union" {
-        "basic"
+    let platform = std::env::var("KANATA_GUI_SCREENSHOT_PLATFORM")
+        .unwrap_or_else(|_| "offscreen".to_owned());
+    let mut command = Command::new(exe);
+    if style == "org.kde.union" && platform == "xcb" {
+        // A real X11 Union capture gets the desktop session's theme without forcing the older platform theme plugin.
+        command.env_remove("QT_QPA_PLATFORMTHEME");
     } else {
-        "threaded"
-    };
-    let status = Command::new(exe)
+        command.env("QT_QPA_PLATFORMTHEME", "kde");
+    }
+    let status = command
         .env(CHILD, out.canonicalize().expect("the output directory"))
-        .env("QT_QPA_PLATFORM", "offscreen")
-        .env("QSG_RENDER_LOOP", render_loop)
+        .env("QT_QPA_PLATFORM", platform)
+        .env("QSG_RENDER_LOOP", "threaded")
         // why: the same words, scale and style for every run, whatever the developer's session sets
         .env("LC_ALL", "C.UTF-8")
         .env("LANGUAGE", "en")
@@ -64,7 +67,6 @@ fn main() -> ExitCode {
         .env("QT_ENABLE_HIGHDPI_SCALING", "0")
         // why: Breeze and its icons, what a KDE user sees; without them the buttons that are only an icon would be blank
         .env("XDG_CURRENT_DESKTOP", "KDE")
-        .env("QT_QPA_PLATFORMTHEME", "kde")
         .env("QT_QUICK_CONTROLS_STYLE", style)
         .status()
         .expect("the child starts");

@@ -46,28 +46,34 @@ ColumnLayout {
         wrapMode: Text.Wrap
     }
 
-    // changes kanata does not run yet
-    Kirigami.InlineMessage {
+    // changes kanata does not run yet; instantiate the message already visible. Revealing an existing InlineMessage
+    // while the key form reflows can leave Union's header layout oscillating (the TapHold regression in #282).
+    Loader {
         Layout.fillWidth: true
-        position: Kirigami.InlineMessage.Position.Header
-        type: Kirigami.MessageType.Information
-        visible: !banner.changes.onTrial && banner.changes.message !== ""
-        text: banner.changes.message
-        actions: [
-            Kirigami.Action {
-                objectName: "applyChanges"
-                text: Words.applyChanges
-                icon.name: "dialog-ok-apply"
-                enabled: banner.changes.canApply
-                onTriggered: banner.changes.apply()
-            },
-            Kirigami.Action {
-                objectName: "discardChanges"
-                text: Words.discardChanges
-                icon.name: "edit-delete-remove"
-                enabled: banner.changes.canApply
-                onTriggered: banner.changes.discard()
-            }
-        ]
+        active: !banner.changes.onTrial && banner.changes.message !== ""
+        visible: active
+
+        sourceComponent: Kirigami.InlineMessage {
+            position: Kirigami.InlineMessage.Position.Header
+            type: Kirigami.MessageType.Information
+            visible: true
+            text: banner.changes.message
+            actions: [
+                Kirigami.Action {
+                    objectName: "applyChanges"
+                    text: Words.applyChanges
+                    icon.name: "dialog-ok-apply"
+                    enabled: banner.changes.canApply
+                    onTriggered: banner.changes.apply()
+                },
+                Kirigami.Action {
+                    objectName: "discardChanges"
+                    text: Words.discardChanges
+                    icon.name: "edit-delete-remove"
+                    enabled: banner.changes.canApply
+                    onTriggered: banner.changes.discard()
+                }
+            ]
+        }
     }
 }
