@@ -76,6 +76,13 @@ const KNOWN: &[(&[&str], &str)] = &[
         "as the Keyboard page: PageRow's",
     ),
     (
+        &[
+            "qrc:/qt/qml/org/kde/union/ItemDelegate.qml:35:51",
+            "Unable to assign [undefined] to bool",
+        ],
+        "Union 6.8.4's own inside-table hint returns undefined outside a TableView; upstream now coalesces to false",
+    ),
+    (
         &["This plugin does not support raise()"],
         "the offscreen platform the test runs on has no window stacking; the window raises itself when the session says to show",
     ),
@@ -130,6 +137,10 @@ fn parent() -> ExitCode {
     let exe = std::env::current_exe().expect("the test's own path");
     let mut command = Command::new(exe);
     if let Ok(style) = std::env::var("KANATA_GUI_SMOKE_STYLE") {
+        // Union\'s Plasma platform plugin supports offscreen only with a KDE session name.
+        if style == "org.kde.union" {
+            command.env("XDG_CURRENT_DESKTOP", "KDE");
+        }
         command.env("QT_QUICK_CONTROLS_STYLE", style);
     } else {
         command.env_remove("QT_QUICK_CONTROLS_STYLE");
