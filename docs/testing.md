@@ -103,7 +103,7 @@ With Union installed in the Fedora development box, exercise the same fake-sessi
 sh scripts/dev/box env KANATA_GUI_SMOKE_STYLE=org.kde.union KANATA_GUI_SMOKE_EXPECT_STYLE=org.kde.union cargo test -p kanata-gui-kde --test smoke
 ```
 
-In a box without Union but with the desktop style, repeat with `KANATA_GUI_SMOKE_EXPECT_STYLE=org.kde.desktop`; without either KDE style, expect `Basic`. The normal smoke check still uses its isolated default style. The fallback policy also has compile-time checks in `crates/frontend-kde/src/platform.cpp`.
+In a box without Union but with the desktop style, repeat with `KANATA_GUI_SMOKE_EXPECT_STYLE=org.kde.desktop`; without either KDE style, expect `Basic`. For Union, the child sets the KDE session name required by the offscreen Union platform plugin. The normal smoke check still uses its isolated default style. Union 6.8.4 also emits an upstream ItemDelegate warning fixed in newer Union; only that exact warning is in the smoke test's known list. The fallback policy also has compile-time checks in `crates/frontend-kde/src/platform.cpp`.
 
 ## Screenshots
 `sh scripts/dev/box sh scripts/dev/screenshots.sh` takes the main pages' screenshots into `docs/screenshots/` ([ADR 0028](adr/0028-screenshots-in-the-tree.md)): `crates/frontend-kde/examples/screenshots.rs` runs the window offscreen on the session's fakes, as the smoke test does, with a fixed language and scale in the Breeze style ([ADR 0035](adr/0035-screenshots-in-breeze.md)), and writes the Setup page, the Keyboard page, the key edit panel, the keep-or-revert prompt and the Presets page as PNG files. The metainfo's `<screenshots>` point at these files on `master`. Run it again and commit the files when a page's look changes.
@@ -115,7 +115,7 @@ sh scripts/dev/box sh scripts/dev/screenshots.sh target/screenshots-breeze
 sh scripts/dev/box env KANATA_GUI_SCREENSHOT_STYLE=org.kde.union sh scripts/dev/screenshots.sh target/screenshots-union
 ```
 
-Compare the keyboard, key editor, setup, presets and keep-or-revert state. The Union capture fails if the selected style falls back, and an alternate style cannot overwrite the committed screenshots. The package and runtime compatibility checks remain independent of this visual comparison.
+Compare the keyboard, key editor, setup, presets and keep-or-revert state. Union offscreen captures use Qt's basic render loop to avoid the threaded renderer hanging during the key editor capture. The Union capture fails if the selected style falls back, and an alternate style cannot overwrite the committed screenshots. The package and runtime compatibility checks remain independent of this visual comparison.
 
 ## Packages
 The packaging scripts ([scripts](../scripts/README.md), [ADR 0015](adr/0015-packaging.md)) run on the host with podman, not in the box. Build a target's packages, a frontend's with `kanata-gui-common` or `common` alone, into `dist/`, then install and run them in a bare container of the same distro:
