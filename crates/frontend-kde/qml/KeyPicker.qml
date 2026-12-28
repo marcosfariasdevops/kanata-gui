@@ -191,9 +191,13 @@ ColumnLayout {
                     activeFocusOnTab: key.index === Math.min(keys.current, buttons.count - 1)
                     onClicked: {
                         // a click toggles the button: the editor says again which key is chosen
+                        console.log("TRACE key picker checked begin")
                         key.checked = Qt.binding(() => key.chosen);
+                        console.log("TRACE key picker current begin")
                         keys.current = key.index;
+                        console.log("TRACE key picker rust call begin")
                         picker.editor.pickChoice(key.index);
+                        console.log("TRACE key picker rust call returned")
                     }
                     Keys.onLeftPressed: keys.focusKey(key.index - 1)
                     Keys.onRightPressed: keys.focusKey(key.index + 1)
