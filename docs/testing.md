@@ -95,8 +95,27 @@ sh scripts/dev/box cargo fmt --manifest-path $M
 sh scripts/dev/box cargo clippy --manifest-path $M --locked --target-dir target/fixtures -- -D warnings -W clippy::pedantic
 ```
 
+### Optional Union smoke check
+
+With Union installed in the Fedora development box, exercise the same fake-session window and check that Union is active:
+
+```sh
+sh scripts/dev/box env KANATA_GUI_SMOKE_STYLE=org.kde.union KANATA_GUI_SMOKE_EXPECT_STYLE=org.kde.union cargo test -p kanata-gui-kde --test smoke
+```
+
+In a box without Union but with the desktop style, repeat with `KANATA_GUI_SMOKE_EXPECT_STYLE=org.kde.desktop`; without either KDE style, expect `Basic`. The normal smoke check still uses its isolated default style. The fallback policy also has compile-time checks in `crates/frontend-kde/src/platform.cpp`.
+
 ## Screenshots
 `sh scripts/dev/box sh scripts/dev/screenshots.sh` takes the main pages' screenshots into `docs/screenshots/` ([ADR 0028](adr/0028-screenshots-in-the-tree.md)): `crates/frontend-kde/examples/screenshots.rs` runs the window offscreen on the session's fakes, as the smoke test does, with a fixed language and scale in the Breeze style ([ADR 0035](adr/0035-screenshots-in-breeze.md)), and writes the Setup page, the Keyboard page, the key edit panel, the keep-or-revert prompt and the Presets page as PNG files. The metainfo's `<screenshots>` point at these files on `master`. Run it again and commit the files when a page's look changes.
+
+To compare Union against the same fixture, install Fedora's `plasma-union` in a disposable copy of the development box and write both styles outside the committed baseline:
+
+```sh
+sh scripts/dev/box sh scripts/dev/screenshots.sh target/screenshots-breeze
+sh scripts/dev/box env KANATA_GUI_SCREENSHOT_STYLE=org.kde.union sh scripts/dev/screenshots.sh target/screenshots-union
+```
+
+Compare the keyboard, key editor, setup, presets and keep-or-revert state. The Union capture fails if the selected style falls back, and an alternate style cannot overwrite the committed screenshots. The package and runtime compatibility checks remain independent of this visual comparison.
 
 ## Packages
 The packaging scripts ([scripts](../scripts/README.md), [ADR 0015](adr/0015-packaging.md)) run on the host with podman, not in the box. Build a target's packages, a frontend's with `kanata-gui-common` or `common` alone, into `dist/`, then install and run them in a bare container of the same distro:
