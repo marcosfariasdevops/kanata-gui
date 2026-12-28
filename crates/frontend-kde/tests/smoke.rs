@@ -198,10 +198,7 @@ fn parent() -> ExitCode {
         println!("smoke: the window ran ({status}) with no unexpected warning");
         return ExitCode::SUCCESS;
     }
-    eprintln!(
-        "smoke: {} unexpected log messages:",
-        unexpected.len()
-    );
+    eprintln!("smoke: {} unexpected log messages:", unexpected.len());
     for message in unexpected {
         eprintln!("{message}");
     }
