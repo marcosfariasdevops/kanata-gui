@@ -32,7 +32,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "1"
 # why: the typed proxies of org.freedesktop.systemd1 (ADR 0013); default features only, so zbus runs on its own executor and no tokio is in the tree
-zbus = "6"
+zbus = "6.9.0"
 
 # why: the C++ of these two crates is Qt type registrations and thin wrappers, and the cc crate compiles it at the package's opt-level. At
 # 3, cxx-qt-lib's src/core/init.cpp alone holds a release build for 28 s with the other cores idle, against 18 s at 1 (ADR 0038)
