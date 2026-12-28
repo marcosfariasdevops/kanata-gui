@@ -55,7 +55,7 @@ fn main() -> ExitCode {
     };
     let status = Command::new(exe)
         .env(CHILD, out.canonicalize().expect("the output directory"))
-        .env("QT_QPA_PLATFORM", "offscreen")
+        .env("QT_QPA_PLATFORM", "xcb")
         .env("QSG_RENDER_LOOP", render_loop)
         // why: the same words, scale and style for every run, whatever the developer's session sets
         .env("LC_ALL", "C.UTF-8")
@@ -122,10 +122,8 @@ impl Window {
     /// Writes the window as `<name>.png`.
     fn shot(&self, name: &str) {
         let path = self.out.join(format!("{name}.png"));
-        assert!(
-            self.app.grab(path.to_str().expect("a UTF-8 path")),
-            "{name} is not written"
-        );
+        println!("capture: {name}");
+        assert!(Command::new("magick").args(["import", "-window", "root"]).arg(&path).status().expect("X11 capture").success(), "{name} is not written");
         println!("screenshots: {}", path.display());
     }
 
@@ -229,9 +227,15 @@ fn child(out: &Path) -> ! {
     window.shot("keyboard");
 
     // the key edit panel on a key of the keyboard
+    println!("open key panel");
     window.open_panel();
+    println!("key panel opened");
+    println!("choose tap hold");
     window.choose_kind("TapHold");
+    println!("tap hold selected");
+    println!("press key choice");
     window.press("keyChoice0");
+    println!("key choice pressed");
     window.shot("key-edit");
     window.choose_kind("Disable");
     window.press("keyPanelClose");
