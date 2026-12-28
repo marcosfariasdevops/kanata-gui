@@ -45,6 +45,8 @@ fn main() -> ExitCode {
     // why: the child writes the files and the parent only sees that it succeeded
     std::fs::create_dir_all(&out).expect("the output directory");
     let exe = std::env::current_exe().expect("the example's own path");
+    let style = std::env::var("KANATA_GUI_SCREENSHOT_STYLE")
+        .unwrap_or_else(|_| "org.kde.desktop".to_owned());
     let status = Command::new(exe)
         .env(CHILD, out.canonicalize().expect("the output directory"))
         .env("QT_QPA_PLATFORM", "offscreen")
@@ -57,7 +59,7 @@ fn main() -> ExitCode {
         // why: Breeze and its icons, what a KDE user sees; without them the buttons that are only an icon would be blank
         .env("XDG_CURRENT_DESKTOP", "KDE")
         .env("QT_QPA_PLATFORMTHEME", "kde")
-        .env("QT_QUICK_CONTROLS_STYLE", "org.kde.desktop")
+        .env("QT_QUICK_CONTROLS_STYLE", style)
         .status()
         .expect("the child starts");
     if status.success() {
@@ -154,6 +156,12 @@ fn child(out: &Path) -> ! {
     let world = World::new(hold);
     let app = App::new(world.parts());
     assert!(app.loaded(), "the window's QML did not load");
+    if matches!(
+        std::env::var("KANATA_GUI_SCREENSHOT_STYLE").as_deref(),
+        Ok("org.kde.union")
+    ) {
+        assert_eq!(app.style_name(), "org.kde.union", "Union is not active");
+    }
     let seen = Rc::new(RefCell::new(Vec::new()));
     let log = seen.clone();
     app.listen(move |event| {
