@@ -47,10 +47,16 @@ fn main() -> ExitCode {
     let exe = std::env::current_exe().expect("the example's own path");
     let style = std::env::var("KANATA_GUI_SCREENSHOT_STYLE")
         .unwrap_or_else(|_| "org.kde.desktop".to_owned());
+    // why: Union\'s offscreen threaded renderer hung during the key editor capture; use a basic render loop for its previews.
+    let render_loop = if style == "org.kde.union" {
+        "basic"
+    } else {
+        "threaded"
+    };
     let status = Command::new(exe)
         .env(CHILD, out.canonicalize().expect("the output directory"))
         .env("QT_QPA_PLATFORM", "offscreen")
-        .env("QSG_RENDER_LOOP", "threaded")
+        .env("QSG_RENDER_LOOP", render_loop)
         // why: the same words, scale and style for every run, whatever the developer's session sets
         .env("LC_ALL", "C.UTF-8")
         .env("LANGUAGE", "en")
