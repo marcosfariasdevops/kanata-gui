@@ -609,6 +609,7 @@ impl ffi::KeyEditor {
     }
 
     fn pick_choice(self: Pin<&mut Self>, at: i32) {
+        eprintln!("TRACE pick_choice {at} entered");
         self.change(|panel| {
             let code = usize::try_from(at)
                 .ok()
@@ -831,10 +832,15 @@ impl ffi::KeyEditor {
             change(panel);
             panel.take_change()
         });
+        eprintln!("TRACE change panel returned, complete={}", changed.is_some());
         if let Some((code, action)) = changed {
+            eprintln!("TRACE session set_key begin");
             hub::with(|session| session.set_key(code, action));
+            eprintln!("TRACE session set_key end");
         }
+        eprintln!("TRACE panel show begin");
         self.show();
+        eprintln!("TRACE panel show end");
     }
 
     /// Sets the properties from the panel, or closes it.
@@ -851,23 +857,37 @@ impl ffi::KeyEditor {
             .enumerate()
             .filter(|(_, m)| panel.choice.mods.contains(m))
             .fold(0, |bits, (at, _)| bits | (1 << at));
+        eprintln!("TRACE show set_title");
         self.as_mut().set_title(words(&Message::KeyEditTitleOf {
             key: qt(&panel.label),
         }));
+        eprintln!("TRACE show set_code");
         self.as_mut().set_code(i32::from(panel.code));
+        eprintln!("TRACE show set_key_label");
         self.as_mut().set_key_label(words(&panel.label));
+        eprintln!("TRACE show set_on_layer");
         self.as_mut().set_on_layer(words(&Message::KeyEditOnLayer {
             layer: panel.layer.clone(),
         }));
+        eprintln!("TRACE show set_missing");
         self.as_mut().set_missing(maybe(panel.missing().as_ref()));
+        eprintln!("TRACE show show_kinds");
         self.as_mut().show_kinds(&panel);
+        eprintln!("TRACE show show_choices");
         self.as_mut().show_choices(&panel);
+        eprintln!("TRACE show set_wants_key");
         self.as_mut().set_wants_key(kind.wants_key());
+        eprintln!("TRACE show set_wants_modifiers");
         self.as_mut().set_wants_modifiers(kind.wants_modifiers());
+        eprintln!("TRACE show set_wants_layer");
         self.as_mut().set_wants_layer(panel.wants_layer());
+        eprintln!("TRACE show set_resets");
         self.as_mut().set_resets(kind == Kind::Reset);
+        eprintln!("TRACE show set_output");
         self.as_mut().set_output(words(&output));
+        eprintln!("TRACE show set_held");
         self.as_mut().set_held(held);
+        eprintln!("TRACE show set_target_names");
         self.as_mut().set_target_names(
             panel
                 .editor
@@ -876,13 +896,17 @@ impl ffi::KeyEditor {
                 .map(|target| QString::from(target.name.as_str()))
                 .collect(),
         );
+        eprintln!("TRACE show set_target");
         self.as_mut().set_target(row(panel
             .editor
             .targets
             .iter()
             .position(|t| Some(t.id) == panel.choice.layer)));
+        eprintln!("TRACE show show_tap_hold");
         self.as_mut().show_tap_hold(&panel);
+        eprintln!("TRACE show show_macro");
         self.as_mut().show_macro(&panel);
+        eprintln!("TRACE show show_unicode_and_mouse");
         self.as_mut().show_unicode_and_mouse(&panel);
         self.set_opened(true);
     }
