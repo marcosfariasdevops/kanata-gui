@@ -111,11 +111,14 @@ impl Window {
     }
 
     fn press(&self, name: &str) {
+        eprintln!("TRACE trigger {name} begin");
         assert!(
             self.app.trigger(name),
             "the window has no enabled action {name}"
         );
+        eprintln!("TRACE trigger {name} returned; settling");
         self.settle();
+        eprintln!("TRACE settle {name} returned");
     }
 
     /// Writes the window as `<name>.png`.
@@ -232,6 +235,7 @@ fn child(out: &Path) -> ! {
     println!("choose tap hold");
     window.choose_kind("TapHold");
     println!("tap hold selected");
+    window.shot("before-tap-choice");
     println!("press key choice");
     window.press("keyChoice0");
     println!("key choice pressed");
