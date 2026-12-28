@@ -25,7 +25,11 @@ rm -f "$out"/*.png
 home=$(mktemp -d)
 trap 'rm -rf "$home"' EXIT
 icons=$home/share/icons/hicolor/scalable/apps
-mkdir -p "$icons"
+mkdir -p "$icons" "$home/config"
+if [ "${KANATA_GUI_PROOF_DARK:-0}" = 1 ]; then
+  cp /usr/share/color-schemes/BreezeDark.colors "$home/config/kdeglobals"
+  printf '\n[General]\nColorScheme=BreezeDark\n' >> "$home/config/kdeglobals"
+fi
 cp packaging/kde/dev.marcosfarias.KanataGui.Kde.svg "$icons/"
 XDG_CONFIG_HOME=$home/config XDG_DATA_DIRS=$home/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share} \
   cargo run -q -p kanata-gui-kde --example screenshots --locked -- "$out"
