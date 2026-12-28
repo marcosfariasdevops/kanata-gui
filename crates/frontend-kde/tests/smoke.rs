@@ -260,7 +260,7 @@ fn check_warning_policy() {
     }
     let critical = format!("{MARK} critical: This plugin does not support raise()");
     assert_eq!(unexpected(&critical, false), [critical]);
-    assert!(unexpected(&format!("{MARK} info: harmless"), true).is_empty());
+    assert_eq!(unexpected(&format!("{MARK} info: harmless"), true), [] as [String; 0]);
 }
 
 /// The window on its fakes, and the session's events as its bridges got them.
