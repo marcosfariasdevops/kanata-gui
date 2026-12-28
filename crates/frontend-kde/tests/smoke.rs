@@ -128,7 +128,13 @@ fn main() -> ExitCode {
 /// Runs the child and fails on a warning it logged that is not on [`KNOWN`].
 fn parent() -> ExitCode {
     let exe = std::env::current_exe().expect("the test's own path");
-    let mut child = Command::new(exe)
+    let mut command = Command::new(exe);
+    if let Ok(style) = std::env::var("KANATA_GUI_SMOKE_STYLE") {
+        command.env("QT_QUICK_CONTROLS_STYLE", style);
+    } else {
+        command.env_remove("QT_QUICK_CONTROLS_STYLE");
+    }
+    let mut child = command
         .env(CHILD, "1")
         .env("QT_QPA_PLATFORM", "offscreen")
         // why: the render loop of a desktop session, whose thread outlives an exit that leaves the window alive (#158);
@@ -144,7 +150,6 @@ fn parent() -> ExitCode {
         .env_remove("QT_LOGGING_RULES")
         .env_remove("QT_FATAL_WARNINGS")
         .env_remove("QT_QPA_PLATFORMTHEME")
-        .env_remove("QT_QUICK_CONTROLS_STYLE")
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
@@ -962,6 +967,9 @@ fn child() -> ! {
     )
     .unwrap();
     let mut window = Window::open(&world);
+    if let Ok(expected) = std::env::var("KANATA_GUI_SMOKE_EXPECT_STYLE") {
+        assert_eq!(window.app.style_name(), expected);
+    }
 
     // start-up: kanata is not there, and the window opens on the checks, since the layout is not picked yet
     window.state("the first state", |s| s.unit == Unit::NotInstalled);
