@@ -236,6 +236,11 @@ fn child(out: &Path) -> ! {
     window.press("keyChoice0");
     println!("key choice pressed");
     window.shot("key-edit");
+    if std::env::var_os("KANATA_AB_DIAG").is_some() {
+        let Window { app, .. } = window;
+        drop(app);
+        std::process::exit(0);
+    }
     window.choose_kind("Disable");
     window.press("keyPanelClose");
     let end = Instant::now() + WAIT;
