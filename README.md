@@ -38,6 +38,16 @@ sha256sum --ignore-missing -c SHA256SUMS
 
 Then install with your distro's tool, for example `sudo dnf install ./kanata-gui-*.rpm` on Fedora. The first time the app starts, its setup page asks for an administrator's password once to put you in the groups kanata needs; log out and back in afterwards.
 
+### KDE appearance
+
+The KDE frontend follows Qt Quick Controls styling. On a desktop with [KDE Union](https://github.com/KDE/union) installed, select it in Plasma's Application Style settings or test it for just this app after closing any running instance:
+
+```sh
+QT_QUICK_CONTROLS_STYLE=org.kde.union kanata-gui-kde
+```
+
+Union is optional (`plasma-union` on Fedora, `union` on Arch). On older distributions, or if its QML plugin is not available inside the app's runtime (including Flatpak), the app falls back to the desktop style if installed, then Basic. The GNOME frontend is unchanged.
+
 ## Using it
 
 The [user guide](docs/user-guide.md) covers the setup, editing, applying with Keep or Revert, the emergency exit (press Left Ctrl, Space and Esc together and kanata stops) and undoing the setup.

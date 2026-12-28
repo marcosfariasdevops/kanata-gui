@@ -15,22 +15,61 @@
 #include <QtQuick/QQuickWindow>
 #include <QtQuickControls2/QQuickStyle>
 
+namespace {
+
+enum class Style { Desktop, Union, Basic, Other };
+
+// The policy is independent of the Qt import paths, so all its cases are checked at compile time.
+constexpr Style available_style(Style chosen, bool desktop_installed, bool union_installed)
+{
+    if (chosen == Style::Other || (chosen == Style::Union && union_installed)) {
+        return chosen;
+    }
+    return desktop_installed ? Style::Desktop : Style::Basic;
+}
+
+static_assert(available_style(Style::Desktop, true, true) == Style::Desktop);
+static_assert(available_style(Style::Desktop, false, true) == Style::Basic);
+static_assert(available_style(Style::Union, true, true) == Style::Union);
+static_assert(available_style(Style::Union, false, true) == Style::Union);
+static_assert(available_style(Style::Union, true, false) == Style::Desktop);
+static_assert(available_style(Style::Union, false, false) == Style::Basic);
+static_assert(available_style(Style::Other, false, false) == Style::Other);
+
+bool style_installed(const QQmlApplicationEngine& engine, const QString& module)
+{
+    // why: the engine knows the actual import paths, including those inside a Flatpak; a missing module makes QML fail to load
+    for (const QString& path : engine.importPathList()) {
+        if (QDir(path).exists(module)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
 void choose_style(const QQmlApplicationEngine& engine)
 {
     const QString desktop = QStringLiteral("org.kde.desktop");
+    const QString union_style = QStringLiteral("org.kde.union");
     const QString chosen = QQuickStyle::name();
-    if (!chosen.isEmpty() && chosen != desktop) {
+    if (!chosen.isEmpty() && chosen != desktop && chosen != union_style) {
         return;
     }
-    // why: the style is found by the engine's import paths, Qt's own directories and no file of the app's (ADR 0008); a style
-    // that is missing makes the QML fail to load
-    for (const QString& path : engine.importPathList()) {
-        if (QDir(path).exists(QStringLiteral("org/kde/desktop/qmldir"))) {
-            QQuickStyle::setStyle(desktop);
-            return;
-        }
+    const auto requested = chosen == union_style ? Style::Union : Style::Desktop;
+    const auto available = available_style(
+        requested, style_installed(engine, QStringLiteral("org/kde/desktop/qmldir")),
+        style_installed(engine, QStringLiteral("org/kde/union/qmldir")));
+    if (available == Style::Union) {
+        return;
     }
-    QQuickStyle::setStyle(QStringLiteral("Basic"));
+    QQuickStyle::setStyle(available == Style::Desktop ? desktop : QStringLiteral("Basic"));
+}
+
+QString current_style()
+{
+    return QQuickStyle::name();
 }
 
 void choose_icon_theme()

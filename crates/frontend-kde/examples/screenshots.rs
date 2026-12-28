@@ -45,9 +45,20 @@ fn main() -> ExitCode {
     // why: the child writes the files and the parent only sees that it succeeded
     std::fs::create_dir_all(&out).expect("the output directory");
     let exe = std::env::current_exe().expect("the example's own path");
-    let status = Command::new(exe)
+    let style = std::env::var("KANATA_GUI_SCREENSHOT_STYLE")
+        .unwrap_or_else(|_| "org.kde.desktop".to_owned());
+    let platform =
+        std::env::var("KANATA_GUI_SCREENSHOT_PLATFORM").unwrap_or_else(|_| "offscreen".to_owned());
+    let mut command = Command::new(exe);
+    if style == "org.kde.union" && platform == "xcb" {
+        // A real X11 Union capture gets the desktop session's theme without forcing the older platform theme plugin.
+        command.env_remove("QT_QPA_PLATFORMTHEME");
+    } else {
+        command.env("QT_QPA_PLATFORMTHEME", "kde");
+    }
+    let status = command
         .env(CHILD, out.canonicalize().expect("the output directory"))
-        .env("QT_QPA_PLATFORM", "offscreen")
+        .env("QT_QPA_PLATFORM", platform)
         .env("QSG_RENDER_LOOP", "threaded")
         // why: the same words, scale and style for every run, whatever the developer's session sets
         .env("LC_ALL", "C.UTF-8")
@@ -56,8 +67,7 @@ fn main() -> ExitCode {
         .env("QT_ENABLE_HIGHDPI_SCALING", "0")
         // why: Breeze and its icons, what a KDE user sees; without them the buttons that are only an icon would be blank
         .env("XDG_CURRENT_DESKTOP", "KDE")
-        .env("QT_QPA_PLATFORMTHEME", "kde")
-        .env("QT_QUICK_CONTROLS_STYLE", "org.kde.desktop")
+        .env("QT_QUICK_CONTROLS_STYLE", style)
         .status()
         .expect("the child starts");
     if status.success() {
@@ -145,6 +155,15 @@ impl Window {
     }
 }
 
+fn assert_selected_style(app: &App) {
+    if matches!(
+        std::env::var("KANATA_GUI_SCREENSHOT_STYLE").as_deref(),
+        Ok("org.kde.union")
+    ) {
+        assert_eq!(app.style_name(), "org.kde.union", "Union is not active");
+    }
+}
+
 fn child(out: &Path) -> ! {
     let report = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -154,6 +173,7 @@ fn child(out: &Path) -> ! {
     let world = World::new(hold);
     let app = App::new(world.parts());
     assert!(app.loaded(), "the window's QML did not load");
+    assert_selected_style(&app);
     let seen = Rc::new(RefCell::new(Vec::new()));
     let log = seen.clone();
     app.listen(move |event| {

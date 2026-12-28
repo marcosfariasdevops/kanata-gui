@@ -74,6 +74,12 @@ impl App {
         self.engine.as_ref().is_some_and(platform::loaded)
     }
 
+    /// The selected Qt Quick Controls style, for smoke tests and screenshots.
+    #[must_use]
+    pub fn style_name(&self) -> String {
+        platform::current_style()
+    }
+
     /// Runs the event loop until the app quits, then closes the window and the application; its exit code, for
     /// `std::process::exit`.
     pub fn exec(mut self) -> i32 {
