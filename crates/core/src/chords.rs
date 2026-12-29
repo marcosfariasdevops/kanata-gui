@@ -113,16 +113,13 @@ impl Preset {
             ),
         };
         self.check_chord(&chord, at)?;
-        Ok(match at {
-            Some(at) => {
-                let changed = self.chords[at] != chord;
-                self.chords[at] = chord;
-                changed
-            }
-            None => {
-                self.chords.push(chord);
-                true
-            }
+        Ok(if let Some(at) = at {
+            let changed = self.chords[at] != chord;
+            self.chords[at] = chord;
+            changed
+        } else {
+            self.chords.push(chord);
+            true
         })
     }
 
@@ -257,16 +254,13 @@ impl Preset {
             }
         };
         self.check_sequence(&sequence, at)?;
-        Ok(match at {
-            Some(at) => {
-                let changed = self.sequences[at] != sequence;
-                self.sequences[at] = sequence;
-                changed
-            }
-            None => {
-                self.sequences.push(sequence);
-                true
-            }
+        Ok(if let Some(at) = at {
+            let changed = self.sequences[at] != sequence;
+            self.sequences[at] = sequence;
+            changed
+        } else {
+            self.sequences.push(sequence);
+            true
         })
     }
 

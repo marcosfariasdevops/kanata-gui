@@ -768,7 +768,7 @@ impl ffi::PresetSettingsModel {
             self.as_mut()
                 .set_chords_min_idle(i32::from(view.chords_min_idle));
             self.as_mut()
-                .set_concurrent_tap_hold(view.concurrent_tap_hold);
+                .set_concurrent_tap_hold(view.concurrent_tap_hold());
             self.as_mut()
                 .set_sequence_timeout(i32::from(view.sequence_timeout));
             let mode = SequenceInputMode::ALL

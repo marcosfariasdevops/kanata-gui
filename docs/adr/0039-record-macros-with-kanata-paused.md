@@ -1,4 +1,4 @@
-# 0034: A macro is recorded by typing it, with kanata stopped meanwhile
+# 0039: A macro is recorded by typing it, with kanata stopped meanwhile
 
 Status: accepted, 2026-12-09. Builds on [ADR 0008](0008-session-and-frontends.md) (the session runs kanata, the frontend shows it) and [ADR 0011](0011-user-facing-text-in-core.md) (text in core). #69 asked for it.
 

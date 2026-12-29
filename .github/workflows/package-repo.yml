@@ -1,0 +1,30 @@
+name: package-repo
+
+# Tries the token that tells the dnf, apt and pacman repository about a release (scripts/release/package-repo.sh): on a pull request that
+# changes how, and by hand after the token was renewed. It only makes that repository build again from the releases that are already
+# public. release.yml does the same after a release.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['.github/workflows/package-repo.yml', 'scripts/release/package-repo.sh']
+
+permissions: {}
+
+concurrency:
+  group: package-repo-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: start linux-packages
+        env:
+          GH_TOKEN: ${{ secrets.LINUX_PACKAGES_TOKEN }}
+        run: sh scripts/release/package-repo.sh

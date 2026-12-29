@@ -3,8 +3,11 @@
 #include <QtQml/QQmlApplicationEngine>
 
 // Picks the org.kde.desktop QtQuick Controls style where no style is chosen and it is installed, as Plasma's platform theme
-// does, so the app looks the same outside Plasma; falls back to Qt's Basic style when it is asked for and missing.
+// does; honors org.kde.union when selected and present, otherwise falls back to desktop and then Basic.
 void choose_style(const QQmlApplicationEngine& engine);
+
+// Reports the selected Qt Quick Controls style.
+QString current_style();
 
 // Makes Breeze the theme Qt looks in for an icon the current theme lacks, as KIconTheme::initTheme() does for KDE apps, so the
 // icons load outside Plasma (GNOME, a window manager); a no-op where Breeze is not installed. Call it once the application exists.
@@ -13,6 +16,13 @@ void choose_icon_theme();
 // Triggers the first object named `name` (its objectName) under the engine's root objects, an action or a button, as a click on
 // it would; false when there is none or it is disabled.
 bool trigger(const QQmlApplicationEngine& engine, const QString& name);
+
+// Picks, in the list named `name`, the entry whose key in the list's `keys` is `key`, as the user does; false when there is no such
+// visible and enabled list or entry.
+bool choose(const QQmlApplicationEngine& engine, const QString& name, const QString& key);
+
+// Puts `text` in the visible and enabled field named `name`, in place of what it holds; false when there is none.
+bool enter(const QQmlApplicationEngine& engine, const QString& name, const QString& text);
 
 // The visible controls of the engine's windows (buttons, fields, boxes, list items...) that a screen reader would find
 // without a name, neither their own nor a label's, one per line: their class, objectName and role; empty when there is none.

@@ -1,4 +1,4 @@
-//! Recording a macro by typing it (#69, ADR 0034) as a user sees kanata through it: kanata stops while the keys are read
+//! Recording a macro by typing it (#69, ADR 0039) as a user sees kanata through it: kanata stops while the keys are read
 //! and starts again when the recording ends; with kanata stopped, the recording starts at once and leaves it stopped.
 
 use kanata_gui_session::fake::{World, hold};

@@ -1,7 +1,8 @@
 #!/bin/sh
 # Installs a Flatpak bundle as a user Flatpak and tries it: the bundled kanata prints the pinned version (scripts/package/kanata.sh), the
-# frontend's --version names it as the kanata a start would run, and the frontend starts offscreen and keeps running a few seconds without a
-# missing library or QML module. Needs a session bus (dbus-run-session on a runner) and the network: the runtime comes from Flathub.
+# frontend's --version names it as the kanata a start would run, and the frontend starts (KDE's offscreen, GNOME's on an X server of its own,
+# xvfb-run) and keeps running a few seconds without a missing library or QML module. Needs a session bus (dbus-run-session on a runner), the
+# network (the runtime comes from Flathub) and, for the GNOME frontend, xvfb-run.
 # sh scripts/package/flatpak-try.sh <bundle> [frontend]
 set -eu
 bundle=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
@@ -50,7 +51,13 @@ else
 fi
 log=$(mktemp)
 code=0
-timeout 20 flatpak run --user --env=QT_QPA_PLATFORM=offscreen "$APP_ID" > "$log" 2>&1 || code=$?
+case $part in
+  # why: GTK has no offscreen backend: the window opens on an X server of its own (the sandbox's fallback-x11 socket), drawn by the
+  # cairo renderer, as the smoke test does. timeout runs inside xvfb-run, so its 124 is xvfb-run's status
+  gnome) xvfb-run -a -s '-nolisten tcp' timeout 20 flatpak run --user --env=GDK_BACKEND=x11 --env=GSK_RENDERER=cairo "$APP_ID" > "$log" 2>&1 ||
+    code=$? ;;
+  *) timeout 20 flatpak run --user --env=QT_QPA_PLATFORM=offscreen "$APP_ID" > "$log" 2>&1 || code=$? ;;
+esac
 cat "$log"
 if grep -Eq 'is not installed|failed to load|Cannot load library|error while loading shared libraries' "$log"; then
   echo "the Flatpak is missing a library or QML module" >&2

@@ -73,8 +73,13 @@ build() {
     cd "$build"
     # why: a build names its package (ADR 0009), so a distro build of one frontend never needs another toolkit
     # why: cxx-qt-build keeps the system's ld when it is gold (it is in Fedora's build image, binutils installed without scriptlets) and gold
-    # resolves cxx-qt's initializers before the library that defines them (undefined cxx_qt_init_*); mold links them, as in the dev box
-    [ -z "$FRONTEND" ] || RUSTFLAGS="$RUSTFLAGS -C link-arg=-fuse-ld=mold" cargo "$@" build --release --locked --offline -p "$PACKAGE"
+    # resolves cxx-qt's initializers before the library that defines them (undefined cxx_qt_init_*); mold links them, as in the dev box.
+    # The GNOME frontend has no cxx-qt and links with the system's linker
+    case $FRONTEND in
+      '') ;;
+      kde) RUSTFLAGS="$RUSTFLAGS -C link-arg=-fuse-ld=mold" cargo "$@" build --release --locked --offline -p "$PACKAGE" ;;
+      *) cargo "$@" build --release --locked --offline -p "$PACKAGE" ;;
+    esac
     # why: the revert program (ADR 0012) and the setup helper (ADR 0014) are NAME-common's, built whichever part is staged
     cargo "$@" build --release --locked --offline -p "$NAME-ctl" -p "$NAME-setup"
     # why: kanata is a workspace of its own and builds against its own lock, with its default features (tcp_server in, cmd out:

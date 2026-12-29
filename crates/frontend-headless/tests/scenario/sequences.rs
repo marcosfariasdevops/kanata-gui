@@ -39,7 +39,7 @@ fn settings(app: &mut Frontend, wanted: impl Fn(&PresetSettings) -> bool) -> Pre
 
 /// The change the panel on a new sequence of `keys` gives, with the output key X.
 fn new_sequence(view: &KeyboardView, keys: &[u16]) -> SequenceChange {
-    let mut panel = Panel::new_sequence(view, keys.to_vec()).unwrap();
+    let mut panel = Panel::new_sequence(view, keys).unwrap();
     panel.set_kind(Kind::Key);
     panel.pick(KEY_X);
     let Some(Outcome::Sequence(change)) = panel.outcome() else {

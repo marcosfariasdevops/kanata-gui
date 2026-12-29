@@ -10,6 +10,7 @@ mod changes;
 mod checks;
 mod chords;
 mod common;
+mod convert;
 mod diagnostics;
 mod geometry;
 mod installation;

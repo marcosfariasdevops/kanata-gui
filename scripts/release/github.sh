@@ -54,18 +54,35 @@ for n in ${DELETE_ASSETS:-}; do
   old=$(curl -sf -H "@$hdr" "$api/releases/$id/assets?per_page=100" | jq -r --arg n "$n" '.[] | select(.name == $n) | .id')
   for a in $old; do curl -sf -X DELETE -H "@$hdr" "$api/releases/assets/$a" && echo "deleted $n from the GitHub release $tag"; done
 done
-for f; do
-  name=$(basename "$f")
+# why: read once, before the first upload: a file's earlier asset is there from the start or not at all
+assets=$(curl -sf -H "@$hdr" "$api/releases/$id/assets?per_page=100")
+# upload <file>: puts the file on the release in place of its earlier asset
+upload() {
+  name=$(basename "$1")
   # why: GitHub stores an asset under its name with each character outside [A-Za-z0-9._+-] made a dot (a .deb's and .rpm's ~ too), so
   # the earlier asset is looked up under that name
   stored=$(printf %s "$name" | sed 's/[^A-Za-z0-9._+-]/./g')
   # why: a rerun replaces its earlier assets rather than failing on the name
-  old=$(curl -sf -H "@$hdr" "$api/releases/$id/assets?per_page=100" | jq -r --arg n "$stored" '.[] | select(.name == $n) | .id')
-  for a in $old; do curl -sf -X DELETE -H "@$hdr" "$api/releases/assets/$a"; done
-  curl -sf -X POST -H "@$hdr" -H 'Content-Type: application/octet-stream' --data-binary "@$f" \
-    "$uploads/releases/$id/assets?name=$(printf %s "$name" | jq -sRr @uri)" >/dev/null
+  old=$(printf %s "$assets" | jq -r --arg n "$stored" '.[] | select(.name == $n) | .id')
+  for a in $old; do curl -sf -X DELETE -H "@$hdr" "$api/releases/assets/$a" || return 1; done
+  curl -sf -X POST -H "@$hdr" -H 'Content-Type: application/octet-stream' --data-binary "@$1" \
+    "$uploads/releases/$id/assets?name=$(printf %s "$name" | jq -sRr @uri)" >/dev/null || { echo "could not upload $name" >&2; return 1; }
   echo "uploaded $name to the GitHub release $tag"
+}
+# why: an upload waits on GitHub for seconds, and a release has about 50 files, so they go eight at a time. Each one's result is read
+# (a bare wait drops it): one that failed leaves the release a draft
+pids='' running=0 failed=0
+settle() {
+  for pid in $pids; do wait "$pid" || failed=$((failed + 1)); done
+  pids='' running=0
+}
+for f; do
+  upload "$f" &
+  pids="$pids $!" running=$((running + 1))
+  [ "$running" -lt 8 ] || settle
 done
+settle
+[ "$failed" = 0 ] || { echo "$failed file(s) are not on the GitHub release $tag, which stays a draft: run the publish job again" >&2; exit 1; }
 # why: publishing is the last step, so a release is never seen with only some of its files
 curl -sf -X PATCH -H "@$hdr" -H 'Content-Type: application/json' -d '{"draft": false}' "$api/releases/$id" >/dev/null
 echo "published the GitHub release $tag"

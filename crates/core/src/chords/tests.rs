@@ -66,7 +66,7 @@ fn a_chord_is_added_changed_and_removed() {
     assert_eq!(p.change_chord(ChordChange::MinIdle(40)), Ok(true));
     assert_eq!(p.chords_min_idle, 40);
     assert_eq!(p.change_chord(ChordChange::Remove { at }), Ok(true));
-    assert!(p.chords.is_empty());
+    assert_eq!(p.chords, []);
 }
 
 #[test]

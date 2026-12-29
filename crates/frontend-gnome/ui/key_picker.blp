@@ -1,0 +1,106 @@
+using Gtk 4.0;
+using Adw 1;
+// The keys an output key is picked from (src/key_picker.rs): the search and "Press it", the categories, the keys of the shown one
+// and what a search finds. The words, the categories and the keys are the code's.
+template $KanataGuiKeyPicker: Adw.Bin {
+  child: Box {
+    orientation: vertical;
+    spacing: 12;
+
+    Box {
+      spacing: 6;
+
+      SearchEntry search {
+        name: "keySearch";
+        hexpand: true;
+      }
+
+      ToggleButton press_it {
+        name: "pressIt";
+        use-underline: true;
+      }
+    }
+
+    Label press_note {
+      wrap: true;
+      xalign: 0;
+      visible: false;
+
+      styles [
+        "dim-label",
+        "caption",
+      ]
+    }
+
+    Stack stack {
+      vexpand: true;
+      vhomogeneous: false;
+
+      StackPage {
+        name: "keys";
+
+        child: Box {
+          orientation: vertical;
+          spacing: 12;
+
+          Adw.ToggleGroup categories {
+            name: "keyCategories";
+          }
+
+          ScrolledWindow keys_scroll {
+            hscrollbar-policy: never;
+            vexpand: true;
+            min-content-height: 80;
+            max-content-height: 300;
+
+            child: Adw.WrapBox keys {
+              child-spacing: 6;
+              line-spacing: 6;
+              valign: start;
+              margin-bottom: 12;
+              margin-start: 3;
+              margin-end: 3;
+              margin-top: 3;
+            };
+          }
+        };
+      }
+
+      StackPage {
+        name: "found";
+
+        child: ScrolledWindow found_scroll {
+          hscrollbar-policy: never;
+          min-content-height: 80;
+          max-content-height: 300;
+
+          child: ListBox found {
+            selection-mode: none;
+            valign: start;
+            margin-bottom: 12;
+            margin-start: 3;
+            margin-end: 3;
+            margin-top: 3;
+
+            styles [
+              "boxed-list",
+            ]
+          };
+        };
+      }
+
+      StackPage {
+        name: "none";
+
+        child: Label no_key {
+          valign: start;
+          margin-top: 24;
+
+          styles [
+            "dim-label",
+          ]
+        };
+      }
+    }
+  };
+}

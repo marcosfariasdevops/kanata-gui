@@ -7,6 +7,7 @@
 //! every decision about what a key, a tab or a chord shows is here.
 
 use crate::key_edit::{Choice, Editor, Kind, Target, button_message, direction_message};
+use crate::key_picker;
 use crate::keys;
 use crate::layout::{Layout, Rect};
 use crate::preset::{Action, Chord, Hold, LayerId, Modifier, Preset, Sequence, unicode_char};
@@ -203,10 +204,12 @@ impl KeyboardView {
             layer: shown.map(|(preset, at)| preset.layers[at].name.clone()),
             note: matches!(mappings, Mappings::Text).then_some(Message::KeyboardTextPreset),
             layers: shown.map_or_else(Vec::new, |(preset, at)| tabs(preset, at)),
-            editor: shown.map(|(preset, at)| editor(preset, at)),
+            editor: shown
+                .map(|(preset, at)| editor(preset, at).with_keys(key_picker::choices(labels))),
             keys,
             chords: Vec::new(),
-            chord_editor: shown.map(|(preset, _)| chord_editor(preset)),
+            chord_editor: shown
+                .map(|(preset, _)| chord_editor(preset).with_keys(key_picker::choices(labels))),
             sequences: Vec::new(),
             sequences_note: None,
         };
@@ -353,7 +356,7 @@ fn effective(preset: &Preset, at: usize, code: u16) -> &Action {
 }
 
 /// The words of a message, translated, to go into another as a value.
-fn words(message: &Message) -> String {
+pub(crate) fn words(message: &Message) -> String {
     text::show(message).text
 }
 
@@ -375,7 +378,7 @@ pub fn cap(labels: &Labels, code: u16) -> Message {
 }
 
 /// The name of a key that types no text, by its evdev code (linux/input-event-codes.h).
-fn named(code: u16) -> Option<Cap> {
+pub(crate) fn named(code: u16) -> Option<Cap> {
     Some(match code {
         1 => Cap::Escape,
         14 => Cap::Backspace,
@@ -403,9 +406,29 @@ fn named(code: u16) -> Option<Cap> {
         109 => Cap::PageDown,
         110 => Cap::Insert,
         111 => Cap::Delete,
+        113 => Cap::Mute,
+        114 => Cap::VolumeDown,
+        115 => Cap::VolumeUp,
+        116 => Cap::Power,
         119 => Cap::Pause,
         125 | 126 => Cap::Super,
         127 => Cap::Menu,
+        140 => Cap::Calculator,
+        142 => Cap::Sleep,
+        143 => Cap::WakeUp,
+        155 => Cap::Mail,
+        158 => Cap::BrowserBack,
+        159 => Cap::BrowserForward,
+        161 => Cap::Eject,
+        163 => Cap::NextTrack,
+        164 => Cap::PlayPause,
+        165 => Cap::PreviousTrack,
+        172 => Cap::BrowserHome,
+        224 => Cap::BrightnessDown,
+        225 => Cap::BrightnessUp,
+        226 => Cap::MediaPlayer,
+        229 => Cap::KeyLightDown,
+        230 => Cap::KeyLightUp,
         _ => return None,
     })
 }

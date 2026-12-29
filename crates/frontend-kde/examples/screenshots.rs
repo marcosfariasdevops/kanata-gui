@@ -1,6 +1,6 @@
 //! Takes the screenshots of the app's main pages (docs/screenshots, the metainfo's `<screenshots>`): the window's QML run
 //! offscreen on the session's fakes, as the smoke test runs it, and each page written as a PNG by what the window drew.
-//! It starts itself again as a child with `QT_QPA_PLATFORM=offscreen` and a fixed language, size and style, so two runs of one
+//! It starts itself again as a child with `QT_QPA_PLATFORM=offscreen` and a fixed language, size and Breeze style, so two runs of one
 //! commit draw the same. Run it with `sh scripts/dev/screenshots.sh`.
 //!
 //! cargo run -p kanata-gui-kde --example screenshots -- <output directory>
@@ -45,17 +45,29 @@ fn main() -> ExitCode {
     // why: the child writes the files and the parent only sees that it succeeded
     std::fs::create_dir_all(&out).expect("the output directory");
     let exe = std::env::current_exe().expect("the example's own path");
-    let status = Command::new(exe)
+    let style = std::env::var("KANATA_GUI_SCREENSHOT_STYLE")
+        .unwrap_or_else(|_| "org.kde.desktop".to_owned());
+    let platform =
+        std::env::var("KANATA_GUI_SCREENSHOT_PLATFORM").unwrap_or_else(|_| "offscreen".to_owned());
+    let mut command = Command::new(exe);
+    if style == "org.kde.union" && platform == "xcb" {
+        // A real X11 Union capture gets the desktop session's theme without forcing the older platform theme plugin.
+        command.env_remove("QT_QPA_PLATFORMTHEME");
+    } else {
+        command.env("QT_QPA_PLATFORMTHEME", "kde");
+    }
+    let status = command
         .env(CHILD, out.canonicalize().expect("the output directory"))
-        .env("QT_QPA_PLATFORM", "offscreen")
+        .env("QT_QPA_PLATFORM", platform)
         .env("QSG_RENDER_LOOP", "threaded")
         // why: the same words, scale and style for every run, whatever the developer's session sets
         .env("LC_ALL", "C.UTF-8")
         .env("LANGUAGE", "en")
         .env("QT_SCALE_FACTOR", "1")
         .env("QT_ENABLE_HIGHDPI_SCALING", "0")
-        .env_remove("QT_QPA_PLATFORMTHEME")
-        .env_remove("QT_QUICK_CONTROLS_STYLE")
+        // why: Breeze and its icons, what a KDE user sees; without them the buttons that are only an icon would be blank
+        .env("XDG_CURRENT_DESKTOP", "KDE")
+        .env("QT_QUICK_CONTROLS_STYLE", style)
         .status()
         .expect("the child starts");
     if status.success() {
@@ -119,6 +131,12 @@ impl Window {
         println!("screenshots: {}", path.display());
     }
 
+    /// Chooses the action `kind` in the key edit panel.
+    fn choose_kind(&self, kind: &str) {
+        assert!(self.app.choose("keyKind", kind));
+        self.settle();
+    }
+
     /// Opens the key edit panel with the keyboard alone: Tab until a key has the focus, then Enter.
     fn open_panel(&self) {
         const KEY_TAB: i32 = 0x0100_0001;
@@ -133,7 +151,16 @@ impl Window {
         assert_eq!(self.app.focused(), "keycap", "Tab reaches no key");
         assert!(self.app.press_key(KEY_RETURN));
         self.settle();
-        assert!(self.app.shown("keyEditDialog"), "Enter opens no panel");
+        assert!(self.app.shown("keyPanel"), "Enter opens no panel");
+    }
+}
+
+fn assert_selected_style(app: &App) {
+    if matches!(
+        std::env::var("KANATA_GUI_SCREENSHOT_STYLE").as_deref(),
+        Ok("org.kde.union")
+    ) {
+        assert_eq!(app.style_name(), "org.kde.union", "Union is not active");
     }
 }
 
@@ -146,6 +173,7 @@ fn child(out: &Path) -> ! {
     let world = World::new(hold);
     let app = App::new(world.parts());
     assert!(app.loaded(), "the window's QML did not load");
+    assert_selected_style(&app);
     let seen = Rc::new(RefCell::new(Vec::new()));
     let log = seen.clone();
     app.listen(move |event| {
@@ -166,7 +194,7 @@ fn child(out: &Path) -> ! {
         matches!(e, Event::Window(Order::Show))
     });
 
-    // Getting started: the first-run checks
+    // Setup: the first-run checks
     window.press("checkAgain");
     window.until(
         "the checks running again",
@@ -176,7 +204,7 @@ fn child(out: &Path) -> ! {
         "the checks run again",
         |e| matches!(e, Event::Checks(c) if !c.busy),
     );
-    window.shot("getting-started");
+    window.shot("setup");
     window.press("useThisLayout");
     window.until(
         "the checks passed",
@@ -204,11 +232,13 @@ fn child(out: &Path) -> ! {
 
     // the key edit panel on a key of the keyboard
     window.open_panel();
+    window.choose_kind("TapHold");
+    window.press("keyChoice0");
     window.shot("key-edit");
-    window.press("keyKindDisable");
-    window.press("keyEditApply");
+    window.choose_kind("Disable");
+    window.press("keyPanelClose");
     let end = Instant::now() + WAIT;
-    while window.app.shown("keyEditDialog") {
+    while window.app.shown("keyPanel") {
         assert!(Instant::now() < end, "the panel stays open");
         window.settle();
     }

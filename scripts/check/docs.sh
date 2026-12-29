@@ -36,6 +36,8 @@ git ls-files '*.md' | grep -v -e '^CHANGELOG\.md$' | while IFS= read -r file; do
                 first = span; sub(/\/.*$/, "", first)
                 if (index(tops, " " first " ") == 0) continue
                 sub(/:[0-9].*$/, "", span); sub(/#.*$/, "", span); sub(/\/$/, "", span)
+                # a path inside the submodule belongs to upstream; a clone without it has the directory empty
+                if (span ~ /^third_party\/kanata\//) span = "third_party/kanata"
                 print NR "\tpath\t" span
             }
         }

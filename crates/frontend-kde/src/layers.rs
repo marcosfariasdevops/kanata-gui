@@ -52,6 +52,8 @@ mod ffi {
         #[qobject]
         #[qml_element]
         #[base = QAbstractListModel]
+        // The desktop-style tab bar must not be present while the model is temporarily empty during a reset.
+        #[qproperty(bool, resetting)]
         #[qproperty(i32, count)]
         #[qproperty(i32, current)]
         #[qproperty(i32, current_id)]
@@ -119,6 +121,7 @@ mod ffi {
 }
 
 pub struct LayersModelRust {
+    resetting: bool,
     count: i32,
     current: i32,
     current_id: i32,
@@ -134,6 +137,7 @@ pub struct LayersModelRust {
 impl Default for LayersModelRust {
     fn default() -> Self {
         Self {
+            resetting: false,
             count: 0,
             current: -1,
             current_id: -1,
@@ -247,6 +251,8 @@ impl ffi::LayersModel {
                     self.as_mut().data_changed(&first, &last, &QList::default());
                 }
             } else {
+                // Unload the layer tabs before Repeater drops its items during the reset.
+                self.as_mut().set_resetting(true);
                 // SAFETY: called on this model's own QObject from the Qt thread that runs the queued call; the tabs are
                 // replaced only between `begin_reset_model` and `end_reset_model`, so Qt sees one bracketed change.
                 unsafe { self.as_mut().begin_reset_model() };
@@ -274,7 +280,8 @@ impl ffi::LayersModel {
         self.as_mut()
             .set_delete_question(QString::from(question.as_str()));
         // the place last, so a binding to it sees the rest of the shown layer already
-        self.set_current(int(at));
+        self.as_mut().set_current(int(at));
+        self.set_resetting(false);
     }
 
     /// Runs on the UI thread: one event of the session's.

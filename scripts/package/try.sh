@@ -4,7 +4,8 @@
 # directory as 0755, the install leaves the mode of / alone, every file of NAME-common is owned by it alone and the frontend's package
 # holds none in its places (so a second frontend installs beside it), the group uinput of its sysusers entry exists, the bundled kanata runs as an unprivileged user and prints the
 # pinned version (scripts/package/kanata.sh), the frontend's --version locates that kanata, and the frontend starts offscreen and keeps running for a few seconds without reporting
-# a missing QML module or library (an undeclared dependency). On Arch namcap runs over the packages too (scripts/package/namcap.sh).
+# a missing QML module or library (an undeclared dependency); the GNOME frontend starts on an X server of its own (xvfb-run).
+# On Arch namcap runs over the packages too (scripts/package/namcap.sh).
 # The frontend's --version must start with "<package> <APP_VERSION>" (APP_VERSION, else scripts/release/version.sh).
 # sh scripts/package/try.sh <dir> [frontend|common]
 set -eu
@@ -45,7 +46,7 @@ case $format in
     # why: a mirror mid-sync serves an index of the wrong size for a moment (apt: "Mirror sync in progress?"), so the update is retried
     for try in 1 2 3; do apt-get update -qq && break; [ "$try" = 3 ] && exit 1; sleep 30; done
     DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends $pkgs >/dev/null ;;
-  rpm) dnf install -y -q --setopt=install_weak_deps=False $pkgs ;;
+  rpm) sh scripts/package/dnf.sh $pkgs ;;
   # why: a mirror that stalls for 10 s otherwise aborts the whole transaction
   arch)
     pacman -Syu --noconfirm --disable-download-timeout >/dev/null
@@ -94,7 +95,7 @@ case ${perm#???????} in r-x | rwx | r-t | rwt) ;; *) echo "/ ($perm) is not read
 # why: the app never runs as root, and root would hide a file the package leaves unreadable
 id tester >/dev/null 2>&1 || useradd -m tester
 # why: Fedora's base image has no runuser (util-linux has); a test tool, not a dependency of the app
-command -v runuser >/dev/null || dnf install -y -q util-linux
+command -v runuser >/dev/null || sh scripts/package/dnf.sh util-linux
 want="kanata $(sh scripts/package/kanata.sh version)"
 got=$(cd / && runuser -u tester -- "$kanata" --version)
 [ "$got" = "$want" ] || { echo "$kanata --version prints '$got', not '$want'" >&2; exit 1; }
@@ -116,9 +117,22 @@ app=${APP_VERSION:-$(sh scripts/release/version.sh)}
 printf '%s\n' "$version" | grep -qxF "$want $kanata" || { echo "$PACKAGE --version does not locate the bundled $kanata" >&2; exit 1; }
 log=$(mktemp)
 code=0
-# why: Qt draws offscreen without a display server. An app whose QML fails to load exits non-zero at once (it must not keep running
-# windowless), which the check below reports as an early exit; the grep names the likely cause
-(cd / && runuser -u tester -- env HOME=/home/tester QT_QPA_PLATFORM=offscreen timeout 10 "$PACKAGE") > "$log" 2>&1 || code=$?
+case $part in
+  gnome)
+    # why: GTK has no offscreen backend, so the window opens on an X server of the test's own (xvfb-run), drawn by the cairo renderer as the
+    # smoke test does. The server is installed only now, after the packages were judged, so what it pulls in cannot stand in for a dependency
+    # the packages forgot during their install; timeout runs inside xvfb-run, so its 124 is xvfb-run's status
+    case $format in
+      deb) DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends xvfb xauth >/dev/null ;;
+      rpm) sh scripts/package/dnf.sh xorg-x11-server-Xvfb xorg-x11-xauth ;;
+      arch) pacman -S --noconfirm --needed --disable-download-timeout xorg-server-xvfb xorg-xauth >/dev/null ;;
+    esac
+    (cd / && runuser -u tester -- env HOME=/home/tester GDK_BACKEND=x11 GSK_RENDERER=cairo \
+      xvfb-run -a -s '-nolisten tcp' timeout 10 "$PACKAGE") > "$log" 2>&1 || code=$? ;;
+  # why: Qt draws offscreen without a display server. An app whose QML fails to load exits non-zero at once (it must not keep running
+  # windowless), which the check below reports as an early exit; the grep names the likely cause
+  *) (cd / && runuser -u tester -- env HOME=/home/tester QT_QPA_PLATFORM=offscreen timeout 10 "$PACKAGE") > "$log" 2>&1 || code=$? ;;
+esac
 cat "$log"
 if grep -Eq 'is not installed|failed to load|Cannot load library|error while loading shared libraries' "$log"; then
   echo "the app is missing a runtime dependency" >&2

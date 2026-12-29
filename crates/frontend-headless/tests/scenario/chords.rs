@@ -72,15 +72,15 @@ fn a_chord_is_picked_given_an_action_changed_and_kept() {
     assert!(picker.click(&view, KEY_J) && picker.click(&view, KEY_K));
     assert!(picker.ready());
     let keys: BTreeSet<u16> = picker.keys().iter().copied().collect();
-    let panel = Panel::new_chord(&view, keys.clone()).unwrap();
+    let panel = Panel::new_chord(&view, &keys).unwrap();
     app.ui.change_chord(panel_change(panel, Kind::Key));
     let added = keyboard(&mut app, "the chord added", |v| v.chords.len() == 1);
     assert_eq!(added.chords[0].chord.action, Action::Key { code: KEY_X });
     assert_eq!(added.chords[0].layers, [true, true]);
-    assert!(settings(&mut app, |s| s.concurrent_tap_hold).concurrent_tap_hold);
+    assert!(settings(&mut app, |s| s.concurrent_tap_hold()).concurrent_tap_hold());
 
     // the same keys again are refused, with why
-    let again = Panel::new_chord(&added, keys).unwrap();
+    let again = Panel::new_chord(&added, &keys).unwrap();
     app.ui.change_chord(panel_change(again, Kind::Key));
     let refused = app.until("the refusal", |e| match e {
         Event::ChordRefused(m) => Some(m.clone()),
@@ -118,5 +118,5 @@ fn a_chord_is_picked_given_an_action_changed_and_kept() {
     // removed: the list is empty and concurrent-tap-hold is no longer locked on
     app.ui.change_chord(ChordChange::Remove { at: 0 });
     keyboard(&mut app, "the chord removed", |v| v.chords.is_empty());
-    assert!(!settings(&mut app, |s| !s.concurrent_tap_hold).concurrent_tap_hold);
+    assert!(!settings(&mut app, |s| !s.concurrent_tap_hold()).concurrent_tap_hold());
 }

@@ -273,6 +273,8 @@ impl ffi::Kanata {
             | Event::PresetImported(_)
             | Event::ImportClash(_)
             | Event::PresetExported { .. }
+            | Event::PresetConverted { .. }
+            | Event::ConvertRefused(_)
             | Event::TextOpened(_)
             | Event::TextChecked(_)
             | Event::TextSaved(_)
@@ -297,9 +299,9 @@ impl cxx_qt::Initialize for ffi::Kanata {
 /// The icon of the unit's state, from the icon theme: a key of this frontend's (ADR 0011), not words.
 fn unit_icon(unit: &Unit) -> &'static str {
     match unit {
-        Unit::Running => "emblem-success",
+        Unit::Running => "media-playback-start",
         Unit::Starting | Unit::Stopping => "emblem-information",
-        Unit::Stopped | Unit::NotInstalled => "emblem-pause",
+        Unit::Stopped | Unit::NotInstalled => "media-playback-stop",
         Unit::Unknown => "emblem-question",
         Unit::Unreachable(_) | Unit::Broken { .. } | Unit::Failed { .. } => "emblem-error",
     }
@@ -319,7 +321,7 @@ mod tests {
             journal: Vec::new(),
         };
         assert_eq!(unit_icon(&failed), "emblem-error");
-        assert_eq!(unit_icon(&Unit::Running), "emblem-success");
+        assert_eq!(unit_icon(&Unit::Running), "media-playback-start");
         assert_eq!(unit_icon(&Unit::Stopped), unit_icon(&Unit::NotInstalled));
     }
 }
