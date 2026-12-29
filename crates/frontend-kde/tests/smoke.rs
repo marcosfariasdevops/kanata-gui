@@ -677,6 +677,11 @@ fn changes(window: &mut Window) {
     window.look_at_unicode_and_mouse();
     window.add_chord();
     window.add_sequence();
+    // The chord and sequence already made the preset dirty. Start the key test from a clean preset.
+    window.press("discardChanges");
+    window.until("the original preset", |e| {
+        matches!(e, Event::Changes(c) if c.editable && !c.unapplied).then_some(())
+    });
     window.edit_key("Disable");
     window.until("the unapplied change", |e| {
         matches!(e, Event::Changes(c) if c.offers_apply()).then_some(())

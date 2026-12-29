@@ -33,23 +33,23 @@ fn a_recording_pauses_kanata_and_its_end_starts_it_again() {
     // kanata runs: it stops before the keys are read
     app.ui.start_recording();
     recording(&mut app, Recording::Pausing);
+    app.state("kanata stopped", |s| !s.busy && s.unit == Unit::Stopped);
     let stopped = app.until("the pause", |e| match e {
         Event::Stopped(result) => Some(result.is_ok()),
         _ => None,
     });
     assert!(stopped, "kanata stops for the recording");
     recording(&mut app, Recording::On);
-    app.state("kanata stopped", |s| !s.busy && s.unit == Unit::Stopped);
 
     // the recording ends: kanata runs again
     app.ui.stop_recording();
     recording(&mut app, Recording::Off);
+    app.state("kanata running again", |s| {
+        !s.busy && s.unit == Unit::Running
+    });
     let started = app.until("the start", |e| match e {
         Event::Started(result) => Some(result.is_ok()),
         _ => None,
     });
     assert!(started, "kanata starts again after the recording");
-    app.state("kanata running again", |s| {
-        !s.busy && s.unit == Unit::Running
-    });
 }
