@@ -15,22 +15,61 @@
 #include <QtQuick/QQuickWindow>
 #include <QtQuickControls2/QQuickStyle>
 
+namespace {
+
+enum class Style { Desktop, Union, Basic, Other };
+
+// The policy is independent of the Qt import paths, so all its cases are checked at compile time.
+constexpr Style available_style(Style chosen, bool desktop_installed, bool union_installed)
+{
+    if (chosen == Style::Other || (chosen == Style::Union && union_installed)) {
+        return chosen;
+    }
+    return desktop_installed ? Style::Desktop : Style::Basic;
+}
+
+static_assert(available_style(Style::Desktop, true, true) == Style::Desktop);
+static_assert(available_style(Style::Desktop, false, true) == Style::Basic);
+static_assert(available_style(Style::Union, true, true) == Style::Union);
+static_assert(available_style(Style::Union, false, true) == Style::Union);
+static_assert(available_style(Style::Union, true, false) == Style::Desktop);
+static_assert(available_style(Style::Union, false, false) == Style::Basic);
+static_assert(available_style(Style::Other, false, false) == Style::Other);
+
+bool style_installed(const QQmlApplicationEngine& engine, const QString& module)
+{
+    // why: the engine knows the actual import paths, including those inside a Flatpak; a missing module makes QML fail to load
+    for (const QString& path : engine.importPathList()) {
+        if (QDir(path).exists(module)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
 void choose_style(const QQmlApplicationEngine& engine)
 {
     const QString desktop = QStringLiteral("org.kde.desktop");
+    const QString union_style = QStringLiteral("org.kde.union");
     const QString chosen = QQuickStyle::name();
-    if (!chosen.isEmpty() && chosen != desktop) {
+    if (!chosen.isEmpty() && chosen != desktop && chosen != union_style) {
         return;
     }
-    // why: the style is found by the engine's import paths, Qt's own directories and no file of the app's (ADR 0008); a style
-    // that is missing makes the QML fail to load
-    for (const QString& path : engine.importPathList()) {
-        if (QDir(path).exists(QStringLiteral("org/kde/desktop/qmldir"))) {
-            QQuickStyle::setStyle(desktop);
-            return;
-        }
+    const auto requested = chosen == union_style ? Style::Union : Style::Desktop;
+    const auto available = available_style(
+        requested, style_installed(engine, QStringLiteral("org/kde/desktop/qmldir")),
+        style_installed(engine, QStringLiteral("org/kde/union/qmldir")));
+    if (available == Style::Union) {
+        return;
     }
-    QQuickStyle::setStyle(QStringLiteral("Basic"));
+    QQuickStyle::setStyle(available == Style::Desktop ? desktop : QStringLiteral("Basic"));
+}
+
+QString current_style()
+{
+    return QQuickStyle::name();
 }
 
 void choose_icon_theme()
@@ -65,7 +104,8 @@ QQuickItem* find_item(QQuickItem* item, const QString& name)
 bool trigger(const QQmlApplicationEngine& engine, const QString& name)
 {
     for (QObject* root : engine.rootObjects()) {
-        // a page made again (the drawer's) leaves its old copy, whose dialogs stay closed: the enabled one is the user's
+        // a page made again (the drawer's) leaves its old copy, whose dialogs stay closed, and a panel opened again may leave one
+        // not deleted yet: the user's is enabled, and an item of theirs is on screen
         QList<QObject*> found = root->findChildren<QObject*>(name);
         if (auto* window = qobject_cast<QQuickWindow*>(root)) {
             if (QQuickItem* item = find_item(window->contentItem(), name)) {
@@ -73,11 +113,39 @@ bool trigger(const QQmlApplicationEngine& engine, const QString& name)
             }
         }
         for (QObject* object : found) {
-            if (object->property("enabled").toBool()) {
+            const auto* item = qobject_cast<QQuickItem*>(object);
+            if (object->property("enabled").toBool() && (item == nullptr || item->isVisible())) {
                 // an action triggers; a button that is not an action's (a radio button of a Repeater) is clicked
                 const char* press = object->metaObject()->indexOfMethod("trigger()") >= 0 ? "trigger" : "click";
                 return QMetaObject::invokeMethod(object, press);
             }
+        }
+    }
+    return false;
+}
+
+bool choose(const QQmlApplicationEngine& engine, const QString& name, const QString& key)
+{
+    for (QObject* root : engine.rootObjects()) {
+        auto* window = qobject_cast<QQuickWindow*>(root);
+        QQuickItem* list = window != nullptr ? find_item(window->contentItem(), name) : nullptr;
+        if (list == nullptr || !list->isEnabled()) {
+            continue;
+        }
+        const auto row = static_cast<int>(list->property("keys").toStringList().indexOf(key));
+        return row >= 0 && list->setProperty("currentIndex", row)
+            && QMetaObject::invokeMethod(list, "activated", Q_ARG(int, row));
+    }
+    return false;
+}
+
+bool enter(const QQmlApplicationEngine& engine, const QString& name, const QString& text)
+{
+    for (QObject* root : engine.rootObjects()) {
+        auto* window = qobject_cast<QQuickWindow*>(root);
+        QQuickItem* field = window != nullptr ? find_item(window->contentItem(), name) : nullptr;
+        if (field != nullptr && field->isEnabled()) {
+            return field->setProperty("text", text);
         }
     }
     return false;

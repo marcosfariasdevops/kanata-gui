@@ -1,5 +1,8 @@
 [workspace]
 members = ["crates/*"]
+# why: crates/convert depends on upstream's parser by path, from the submodule (ADR 0030); a path dependency under the root is a
+# member, so without this `--workspace` would run our fmt, clippy and tests on upstream's code
+exclude = ["third_party"]
 resolver = "3"
 
 # why: the repo's name, one place for the scripts that need it (scripts/dev, scripts/ci/image.sh, scripts/i18n, scripts/check/i18n.sh):
@@ -18,13 +21,25 @@ cxx-qt = "0.10"
 cxx-qt-lib = { version = "0.10", features = ["qt_gui", "qt_qml"] }
 cxx-qt-build = "0.10"
 cxx-qt-lib-extras = "0.10"
+# why: the GNOME frontend's toolkit (ADR 0031), one gtk-rs release: glib and gio are gtk4's re-exports. The version features stop at the
+# oldest distro's (ADR 0015): Debian 13's GTK 4.18 and libadwaita 1.7, so the code calls nothing newer
+gtk = { package = "gtk4", version = "0.11", features = ["v4_18"] }
+adw = { package = "libadwaita", version = "0.9", features = ["v1_7"] }
+glib-build-tools = "0.22"
 # why: the open(2) flags of the import's reader (O_NONBLOCK, O_NOFOLLOW), which std has no names for; already in the lockfile
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "1"
 # why: the typed proxies of org.freedesktop.systemd1 (ADR 0013); default features only, so zbus runs on its own executor and no tokio is in the tree
-zbus = "6"
+zbus = "6.9.0"
+
+# why: the C++ of these two crates is Qt type registrations and thin wrappers, and the cc crate compiles it at the package's opt-level. At
+# 3, cxx-qt-lib's src/core/init.cpp alone holds a release build for 28 s with the other cores idle, against 18 s at 1 (ADR 0038)
+[profile.release.package.cxx-qt-lib]
+opt-level = 1
+[profile.release.package.cxx-qt-lib-extras]
+opt-level = 1
 
 # why: the full standard clippy set plus pedantic, and the restriction lints below: no unwrap, expect or panic outside the tests (a test
 # double behind a `fake` feature says so where it is declared), no allow without a reason, every unsafe block with its SAFETY

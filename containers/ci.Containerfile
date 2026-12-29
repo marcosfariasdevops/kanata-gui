@@ -2,14 +2,16 @@
 # - base: no Qt, no KDE and no GTK. The shared crates and the headless frontend build and are tested here, and every check that needs
 #   no toolkit runs here, so the image itself holds the frontend boundary.
 # - kde: base with Qt and Kirigami, where the KDE frontend's job runs. A new frontend is a stage FROM base.
+# - gnome: base with GTK 4, libadwaita and blueprint-compiler, where the GNOME frontend's job runs.
 # - box: the last stage, built from every frontend's stage, the dev toolbox's; it keeps running everything.
 # scripts/ci/image.sh builds each on the runner's host as localhost/kanata-gui-ci-<stage>:<hash>, the box localhost/kanata-gui-ci:<hash>,
 # <hash> being this file's; after a change here, sh scripts/ci/image.sh --pin writes the new tag into the workflows.
 FROM registry.fedoraproject.org/fedora-toolbox:45 AS base
 # why: a pipe in a RUN fails when any command in it fails, not only the last (hadolint DL4006)
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
-# why: gitleaks, and the lint of scripts/check/lint.sh: ShellCheck, hadolint and codespell from the distro
-RUN dnf install -y --setopt=install_weak_deps=False git gitleaks ShellCheck hadolint codespell python3-pip curl && dnf clean all
+# why: gitleaks, and the lint of scripts/check/lint.sh: ShellCheck, hadolint and codespell from the distro. zstd is for actions/cache, which
+# packs the jobs' caches with it when the container has it and with gzip, four times slower to unpack, when not
+RUN dnf install -y --setopt=install_weak_deps=False git zstd gitleaks ShellCheck hadolint codespell python3-pip curl && dnf clean all
 # why: actionlint (a release binary, checked against its sha256) and zizmor (a wheel, pinned with its hash) are not packaged
 RUN curl -fsSL -o /tmp/actionlint.tar.gz https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
  && echo '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  /tmp/actionlint.tar.gz' | sha256sum -c - \
@@ -64,5 +66,19 @@ RUN dnf install -y --setopt=install_weak_deps=False gcc-c++ ccache \
 # org.kde.desktop style when the box runs on a Plasma session (ADR 0008).
 RUN dnf install -y --setopt=install_weak_deps=False plasma-integration qt6-qtwayland && dnf clean all
 
+FROM base AS gnome
+# why: the GNOME frontend (ADR 0031): GTK 4 and libadwaita to link, blueprint-compiler for its .blp files (its build script and
+# scripts/check/blueprint.sh), glib2-devel for glib-compile-resources; Xvfb, xauth (xvfb-run's) and Mesa so its tests open its windows
+# under a display
+RUN dnf install -y --setopt=install_weak_deps=False gtk4-devel libadwaita-devel blueprint-compiler glib2-devel \
+      xorg-x11-server-Xvfb xorg-x11-xauth mesa-dri-drivers \
+ && dnf clean all
+
 # why: the dev toolbox, built from every frontend's stage: each new frontend's toolkit is installed here too
 FROM kde AS box
+# why: the screenshots show the app in Breeze with its icons (scripts/dev/screenshots.sh, ADR 0035)
+RUN dnf install -y --setopt=install_weak_deps=False plasma-breeze-qt6 plasma-breeze-common breeze-icon-theme && dnf clean all
+# why: the gnome stage's packages, the GNOME frontend's toolkit
+RUN dnf install -y --setopt=install_weak_deps=False gtk4-devel libadwaita-devel blueprint-compiler glib2-devel \
+      xorg-x11-server-Xvfb xorg-x11-xauth mesa-dri-drivers \
+ && dnf clean all

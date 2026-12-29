@@ -13,6 +13,7 @@ import dev.marcosfarias.kanatagui
 Kirigami.ScrollablePage {
     id: page
 
+    required property KanataStatus kanata
     required property PresetSettingsModel preset
     // the preset's changes and the countdown of an applied one
     readonly property Changes changes: Changes {
@@ -20,6 +21,26 @@ Kirigami.ScrollablePage {
     }
 
     title: page.preset.title
+
+    actions: [
+        KanataAction {
+            kanata: page.kanata
+        }
+    ]
+
+    header: ColumnLayout {
+        spacing: 0
+
+        KanataBanners {
+            Layout.fillWidth: true
+            kanata: page.kanata
+        }
+
+        ChangesBanner {
+            Layout.fillWidth: true
+            changes: page.changes
+        }
+    }
 
     // the keyboards are read when the page opens
     Component.onCompleted: page.preset.refresh()
@@ -101,62 +122,6 @@ Kirigami.ScrollablePage {
 
     ColumnLayout {
         spacing: Kirigami.Units.largeSpacing
-
-        // a change on trial: Keep or Revert before the countdown reverts it
-        Kirigami.InlineMessage {
-            Layout.fillWidth: true
-            type: Kirigami.MessageType.Warning
-            visible: page.changes.onTrial
-            text: page.changes.message
-            actions: [
-                Kirigami.Action {
-                    objectName: "keepChanges"
-                    text: Words.keepChanges
-                    icon.name: "dialog-ok"
-                    enabled: page.changes.canKeep
-                    onTriggered: page.changes.keep()
-                },
-                Kirigami.Action {
-                    objectName: "revertChanges"
-                    text: Words.revertChanges
-                    icon.name: "edit-undo"
-                    enabled: page.changes.canKeep
-                    onTriggered: page.changes.revert()
-                }
-            ]
-        }
-
-        // kanata's way out, while a change on trial may have left the keyboard unusable
-        Controls.Label {
-            Layout.fillWidth: true
-            visible: page.changes.onTrial
-            text: Words.emergencyExit
-            wrapMode: Text.Wrap
-        }
-
-        // changes kanata does not run yet
-        Kirigami.InlineMessage {
-            Layout.fillWidth: true
-            type: Kirigami.MessageType.Information
-            visible: !page.changes.onTrial && page.changes.message !== ""
-            text: page.changes.message
-            actions: [
-                Kirigami.Action {
-                    objectName: "applyChanges"
-                    text: Words.applyChanges
-                    icon.name: "dialog-ok-apply"
-                    enabled: page.changes.canApply
-                    onTriggered: page.changes.apply()
-                },
-                Kirigami.Action {
-                    objectName: "discardChanges"
-                    text: Words.discardChanges
-                    icon.name: "edit-delete-remove"
-                    enabled: page.changes.canApply
-                    onTriggered: page.changes.discard()
-                }
-            ]
-        }
 
         Kirigami.PlaceholderMessage {
             Layout.fillWidth: true

@@ -13,9 +13,12 @@ mod ffi {
         include!("src/platform.h");
 
         fn choose_style(engine: &QQmlApplicationEngine);
+        fn current_style() -> QString;
         fn choose_icon_theme();
         fn keep_running_without_window();
         fn trigger(engine: &QQmlApplicationEngine, name: &QString) -> bool;
+        fn choose(engine: &QQmlApplicationEngine, name: &QString, key: &QString) -> bool;
+        fn enter(engine: &QQmlApplicationEngine, name: &QString, text: &QString) -> bool;
         fn loaded(engine: &QQmlApplicationEngine) -> bool;
         fn unnamed_controls(engine: &QQmlApplicationEngine) -> QString;
         fn set_activation_token(token: &QString);
@@ -26,9 +29,14 @@ mod ffi {
     }
 }
 
-/// Call before loading any QML: `org.kde.desktop` unless another style is chosen, or Qt's Basic one when it is missing.
+/// Call before loading any QML: honor Union if installed, otherwise fall back to desktop or Basic.
 pub fn choose_style(engine: &QQmlApplicationEngine) {
     ffi::choose_style(engine);
+}
+
+/// Reports Qt's selected style after the application has loaded.
+pub fn current_style() -> String {
+    ffi::current_style().to_string()
 }
 
 /// Call once the application exists: Breeze is the fallback icon theme, so icons load outside Plasma.
@@ -74,6 +82,16 @@ pub fn shown(engine: &QQmlApplicationEngine, name: &QString) -> bool {
 /// Triggers the action whose `objectName` is `name` in the engine's windows; false when there is none or it is disabled.
 pub fn trigger(engine: &QQmlApplicationEngine, name: &QString) -> bool {
     ffi::trigger(engine, name)
+}
+
+/// Picks the entry `key` of the list whose `objectName` is `name`; false when no visible list has it.
+pub fn choose(engine: &QQmlApplicationEngine, name: &QString, key: &QString) -> bool {
+    ffi::choose(engine, name, key)
+}
+
+/// Puts `text` in the field whose `objectName` is `name`, in place of what it holds; false when no visible field has it.
+pub fn enter(engine: &QQmlApplicationEngine, name: &QString, text: &QString) -> bool {
+    ffi::enter(engine, name, text)
 }
 
 /// Writes what the window shows to the PNG `path`; false when there is no window or the file is not written.

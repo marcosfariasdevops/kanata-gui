@@ -9,6 +9,7 @@
 # nothing to release.
 # It fetches master and the tags from origin first, and tags only a clean HEAD that is origin/master. --dry-run fetches
 # nothing (it works offline): it reads the tags and branches this clone already has, and says so.
+# .github/workflows/tag-release.yml runs it on GitHub (scripts/release/from-github.sh).
 set -eu
 cd "$(dirname "$0")/../.."
 dry=0 push=0 channel=alpha

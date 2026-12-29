@@ -1,0 +1,30 @@
+using Gtk 4.0;
+using Adw 1;
+// The presets, a row each (src/presets.rs builds them): what the preset is, Apply or the word of the active one, and the menu
+// of its other actions. The top bar's menu makes and imports presets (window.blp). The words are the Rust's.
+template $KanataGuiPresetsPage: Adw.Bin {
+  child: ScrolledWindow {
+    hscrollbar-policy: never;
+
+    child: Adw.Clamp {
+      maximum-size: 800;
+
+      child: Box {
+        orientation: vertical;
+        spacing: 18;
+        margin-top: 24;
+        margin-bottom: 24;
+        margin-start: 12;
+        margin-end: 12;
+
+        ListBox list {
+          selection-mode: none;
+
+          styles [
+            "boxed-list",
+          ]
+        }
+      };
+    };
+  };
+}

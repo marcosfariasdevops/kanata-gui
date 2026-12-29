@@ -168,6 +168,448 @@ msgid "Num Lock"
 msgstr ""
 
 #: crates/core/src/text/message.rs
+msgctxt "@item:keycap the key that turns the sound off"
+msgid "Mute"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Volume down key"
+msgid "Vol −"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Volume up key"
+msgid "Vol +"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Next track key"
+msgid "Next"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Play and pause key"
+msgid "Play"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Previous track key"
+msgid "Prev"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Eject key"
+msgid "Eject"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the key that opens the media player"
+msgid "Player"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the key that dims the screen"
+msgid "Bright −"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the key that brightens the screen"
+msgid "Bright +"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the key that dims the light of the keyboard"
+msgid "Light −"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the key that brightens the light of the keyboard"
+msgid "Light +"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Power key"
+msgid "Power"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Sleep key"
+msgid "Sleep"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Wake up key"
+msgid "Wake"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the key that opens the calculator"
+msgid "Calc"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the key that opens the mail program"
+msgid "Mail"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the key that opens the browser on its home page"
+msgid "Web"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Back key of a browser"
+msgid "Back"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:keycap the Forward key of a browser"
+msgid "Fwd"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Print Screen key, in full"
+msgid "Print Screen"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Scroll Lock key, in full"
+msgid "Scroll Lock"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Insert key, in full"
+msgid "Insert"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Delete key, in full"
+msgid "Delete"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Page Up key, in full"
+msgid "Page Up"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Page Down key, in full"
+msgid "Page Down"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the key that turns the sound off, in full"
+msgid "Mute the sound"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Volume down key, in full"
+msgid "Volume down"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Volume up key, in full"
+msgid "Volume up"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Next track key, in full"
+msgid "Next track"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Play and pause key, in full"
+msgid "Play or pause"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Previous track key, in full"
+msgid "Previous track"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Eject key, in full"
+msgid "Eject the disc"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the key that opens the media player, in full"
+msgid "Media player"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the key that dims the screen, in full"
+msgid "Screen brightness down"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the key that brightens the screen, in full"
+msgid "Screen brightness up"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the key that dims the light of the keyboard, in full"
+msgid "Keyboard light down"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item:inlistbox the key that brightens the light of the keyboard, in full"
+msgid "Keyboard light up"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Power key, in full"
+msgid "Power"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Sleep key, in full"
+msgid "Sleep"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Wake up key, in full"
+msgid "Wake up"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the key that opens the calculator, in full"
+msgid "Calculator"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the key that opens the mail program, in full"
+msgid "Mail"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item:inlistbox the key that opens the browser on its home page, in full"
+msgid "Browser home page"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Back key of a browser, in full"
+msgid "Browser back"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item:inlistbox the Forward key of a browser, in full"
+msgid "Browser forward"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "screenshot capture"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "erase remove"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "escape cancel"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "erase delete"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "return"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "windows meta"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "context"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "up arrow cursor"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "down arrow cursor"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "left arrow cursor"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "right arrow cursor"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "volume audio silence speaker"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "sound audio quieter speaker"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "sound audio louder speaker"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "media song music skip"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "media song music stop"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "media cd dvd"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "music video open"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "display dim darker"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "display brighter"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "backlight brightness dim"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "backlight brightness"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "shut down turn off"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "suspend standby"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "resume"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "math open"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "email message open"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "internet open"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "internet previous page"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:whatsthis words a search for this key also finds it by, with spaces "
+"between"
+msgid "internet next page"
+msgstr ""
+
+#: crates/core/src/text/message.rs
 msgctxt "@item:inlistbox a physical keyboard layout"
 msgid "ANSI, full size"
 msgstr ""
@@ -238,11 +680,6 @@ msgid "kanata"
 msgstr ""
 
 #: crates/core/src/text/message.rs
-msgctxt "@label:state the app's link to kanata"
-msgid "Connection"
-msgstr ""
-
-#: crates/core/src/text/message.rs
 msgctxt "@label:state the layer kanata is on"
 msgid "Layer"
 msgstr ""
@@ -268,6 +705,28 @@ msgstr ""
 #: crates/core/src/text/message.rs
 msgctxt "@action:button quit the app, kanata stays as it is"
 msgid "_Quit"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button close the question and change nothing"
+msgid "_Cancel"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button close the dialog"
+msgid "_Close"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:tooltip the button that opens the window's main menu"
+msgid "Main menu"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:tooltip the button that opens a preset's menu: copy, export, rename, "
+"delete"
+msgid "Preset menu"
 msgstr ""
 
 #: crates/core/src/text/message.rs
@@ -430,12 +889,8 @@ msgid "_Presets"
 msgstr ""
 
 #: crates/core/src/text/message.rs
-msgctxt ""
-"@info what the page of the presets is for; the active one is the one kanata "
-"runs, the shown one the one the Keyboard page shows"
-msgid ""
-"kanata runs the active preset. The Keyboard page shows the one marked as "
-"shown, which can be another."
+msgctxt "@action:button open the choice of what a new preset starts from"
+msgid "_Add preset"
 msgstr ""
 
 #: crates/core/src/text/message.rs
@@ -491,6 +946,50 @@ msgstr ""
 
 #: crates/core/src/text/message.rs
 msgctxt ""
+"@item a template of a new preset, and the name the preset is given; Esc and "
+"Caps are keys"
+msgid "Caps and Esc swapped"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info what the template of the swapped Caps Lock and Esc does; the capital "
+"letters are keys"
+msgid "Caps Lock is Esc, and Esc is Caps Lock."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item a template of a new preset, and the name the preset is given; Caps "
+"Lock is a key; caps word is the action of the same name"
+msgid "Caps word on Caps Lock"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info what the template of the caps word does; the capital letters are keys"
+msgid ""
+"Caps Lock puts only the word you type next in capitals. Press it again to "
+"stop earlier."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item a template of a new preset, and the name the preset is given; Shift is "
+"a key; one-shot is the action of the same name"
+msgid "One-shot Shift"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info what the template of the one-shot Shift does; the capital letters are "
+"keys"
+msgid ""
+"Tap Shift and it applies to the next key only. Held, it is Shift as usual."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
 "@item a template of a new preset, and the name the preset is given; the "
 "layer has the arrows"
 msgid "Navigation layer"
@@ -504,18 +1003,42 @@ msgid "Hold Caps Lock for the arrows on H J K L."
 msgstr ""
 
 #: crates/core/src/text/message.rs
+msgctxt ""
+"@item a template of a new preset, and the name the preset is given; Space is "
+"the space bar"
+msgid "Space layer"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info what the template of the space layer does; the capital letters are keys"
+msgid ""
+"Hold Space for the arrows on I J K L, Home, End, Page Up and Page Down "
+"around them, and F1 to F12 on the number row."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item a template of a new preset, and the name the preset is given; the "
+"layer has the digits"
+msgid "Numbers layer"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info what the template of the numbers layer does; the capital letters are "
+"keys"
+msgid ""
+"Hold Tab for a numpad under the right hand: 7 8 9 on U I O, 4 5 6 on J K L, "
+"1 2 3 below them and 0 on Space."
+msgstr ""
+
+#: crates/core/src/text/message.rs
 #, rust-format
 msgctxt ""
 "@item the name a copy of a preset is given; {name} is the preset's name, a "
 "number is added when it is taken"
 msgid "Copy of {name}"
-msgstr ""
-
-#: crates/core/src/text/message.rs
-msgctxt ""
-"@action:button show this preset on the Keyboard page; kanata keeps running "
-"the active one"
-msgid "_Show"
 msgstr ""
 
 #: crates/core/src/text/message.rs
@@ -544,8 +1067,25 @@ msgid "Active"
 msgstr ""
 
 #: crates/core/src/text/message.rs
-msgctxt "@info:status the mark of the preset the Keyboard page shows"
-msgid "Shown"
+msgctxt "@info:status a preset made in the app, key by key"
+msgid "App preset"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status a preset written as a kanata config"
+msgid "Text preset"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status the preset the Keyboard page shows"
+msgid "Shown on the Keyboard page"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@info:tooltip the button that opens the menu of a row's or a layer's other "
+"actions"
+msgid "More actions"
 msgstr ""
 
 #: crates/core/src/text/message.rs
@@ -816,6 +1356,94 @@ msgstr ""
 #: crates/core/src/text/message.rs
 msgctxt "@info:status why a preset was not exported"
 msgid "Choose a place outside the presets folder."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button turn a text preset into an app preset"
+msgid "_Convert to app preset…"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:window the dialog that asks before a text preset is converted"
+msgid "Convert to app preset"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info the question before a text preset is converted; {name} is its name"
+msgid ""
+"Make an app preset from the text preset {name}? The text preset stays as it "
+"is. The app preset keeps only what the visual editor can hold: names of "
+"aliases, comments and the layout of the text are lost."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:button convert the text preset to an app preset"
+msgid "_Convert"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info:status a text preset was converted; {from} is its name, {name} the new "
+"app preset's"
+msgid "Converted {from} to the app preset {name}."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@title:window the dialog that says why a text preset cannot be converted"
+msgid "Cannot convert"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info over the list of what blocks a conversion; {name} is the text preset"
+msgid ""
+"{name} cannot become an app preset: the visual editor has no place for what "
+"follows. Keep it as a text preset."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info one reason a text cannot be converted; {reason} is kanata's own message"
+msgid "kanata does not accept the text: {reason}"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info one reason a text cannot be converted; {form} is kanata's word for a "
+"part of a config"
+msgid "It has {form}, which an app preset cannot hold."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info one reason a text cannot be converted; {option} is kanata's name of a "
+"defcfg option"
+msgid "It sets the option {option}, which an app preset cannot hold."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info one reason a text cannot be converted; {key} is kanata's name of a key"
+msgid "It maps the key {key}, which the keyboard layout does not have."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info one reason a text cannot be converted; {what} is kanata's word for an "
+"action, {layer} a layer's name and {key} kanata's name of a key"
+msgid ""
+"It has {what} on the key {key} of the layer {layer}, which an app preset "
+"cannot hold."
 msgstr ""
 
 #: crates/core/src/text/message.rs
@@ -1518,12 +2146,14 @@ msgid ""
 msgstr ""
 
 #: crates/core/src/text/message.rs
-msgctxt "@title the page that undoes the keyboard access"
+msgctxt ""
+"@title the page of what kanata needs to run: the checks, the keyboard access "
+"and its undo"
 msgid "Setup"
 msgstr ""
 
 #: crates/core/src/text/message.rs
-msgctxt "@action:inmenu go to the page that undoes the keyboard access"
+msgctxt "@action:inmenu go to the page of what kanata needs to run"
 msgid "_Setup"
 msgstr ""
 
@@ -1696,30 +2326,10 @@ msgid ""
 msgstr ""
 
 #: crates/core/src/text/message.rs
-msgctxt "@title the page of what kanata needs before it can run"
-msgid "Getting started"
-msgstr ""
-
-#: crates/core/src/text/message.rs
-msgctxt "@action:inmenu go to the page of what kanata needs"
-msgid "_Getting started"
-msgstr ""
-
-#: crates/core/src/text/message.rs
 msgctxt "@info what the page of the checks is for"
 msgid ""
 "kanata needs these before it can remap the keyboard. Each one says what is "
 "missing and how to fix it."
-msgstr ""
-
-#: crates/core/src/text/message.rs
-msgctxt "@label:state whether kanata can use the keyboards"
-msgid "Keyboard access"
-msgstr ""
-
-#: crates/core/src/text/message.rs
-msgctxt "@label:state other kanata programs that would fight this one"
-msgid "Other kanata"
 msgstr ""
 
 #: crates/core/src/text/message.rs
@@ -1728,7 +2338,30 @@ msgid "_Physical layout"
 msgstr ""
 
 #: crates/core/src/text/message.rs
-msgctxt "@label:state a config of kanata's own, not the app's"
+msgctxt "@item a row of the Setup page: kanata itself"
+msgid "kanata"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item a row of the Setup page: whether kanata can use the keyboards"
+msgid "Keyboard access"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item a row of the Setup page: other kanata programs that would fight this "
+"one"
+msgid "Other kanata"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@item a row of the Setup page: the physical keyboard layout"
+msgid "Physical layout"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt ""
+"@item a row of the Setup page: a config of kanata's own, not the app's"
 msgid "kanata's own config"
 msgstr ""
 
@@ -1823,8 +2456,13 @@ msgid "Settings"
 msgstr ""
 
 #: crates/core/src/text/message.rs
-msgctxt "@action:inmenu go to the page of the app's settings"
-msgid "_Settings"
+msgctxt "@title:window the dialog of the app's settings"
+msgid "Preferences"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@action:inmenu open the dialog of the app's settings"
+msgid "_Preferences"
 msgstr ""
 
 #: crates/core/src/text/message.rs
@@ -2275,23 +2913,27 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: crates/core/src/text/message.rs
-msgctxt "@title:window the panel that sets what a key does"
-msgid "Change the key"
+#, rust-format
+msgctxt ""
+"@title:window the panel that sets what a key does; {key} is the key's label"
+msgid "Change the key: {key}"
 msgstr ""
 
 #: crates/core/src/text/message.rs
-msgctxt "@action:button set the key's action on the shown layer"
-msgid "_Change"
+#, rust-format
+msgctxt ""
+"@info after the name of the key being changed; {layer} is the name of a layer"
+msgid "on layer {layer}"
 msgstr ""
 
 #: crates/core/src/text/message.rs
-msgctxt "@label the key being changed"
-msgid "Key"
+msgctxt "@action:button give the key its default action"
+msgid "_Reset to default"
 msgstr ""
 
 #: crates/core/src/text/message.rs
-msgctxt "@label kanata's name of the key, as a config names it"
-msgid "kanata name"
+msgctxt "@action:button give the key its default action; there is little room"
+msgid "_Reset"
 msgstr ""
 
 #: crates/core/src/text/message.rs
@@ -2320,8 +2962,163 @@ msgid "None yet"
 msgstr ""
 
 #: crates/core/src/text/message.rs
-msgctxt "@info how the output key is picked"
-msgid "Pick the output key on the keyboard below, or press it."
+msgctxt "@info:placeholder the field that searches the keys"
+msgid "Search keys"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info:status no key has the name searched for"
+msgid "No key found"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@label the row of the categories of keys"
+msgid "Categories of keys"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:tab the keys that type a character, and the modifiers"
+msgid "Typing"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:tab the keys that move in and change a text"
+msgid "Editing"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:tab the function keys"
+msgid "F1–F24"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:tab the keys for sound and music"
+msgid "Media"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:tab the keys for the screen, the power and programs"
+msgid "System"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the panel still waits for"
+msgid "Pick a key to make the change."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the panel still waits for"
+msgid "Pick a modifier to make the change."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the panel still waits for: a macro has no step"
+msgid "Add a step to make the change."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the panel still waits for: a tap dance has too few keys"
+msgid "Add a key for each count of taps to make the change."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what the panel still waits for"
+msgid "Type a character to make the change."
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:group actions that send keys"
+msgid "Keys"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:group actions that give a key more than one use"
+msgid "More than one use"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:group actions that change the layer"
+msgid "Layers"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:group actions of the mouse"
+msgid "Mouse"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@title:group the action that turns a key off"
+msgid "Off"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what an action does, under its name"
+msgid "Sends another key"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what an action does, under its name"
+msgid "Sends a shortcut, such as Ctrl+C"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what an action does, under its name"
+msgid "Sends several keys in a row"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what an action does, under its name"
+msgid "Types one character or emoji"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what an action does, under its name"
+msgid "Another key when held"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what an action does, under its name"
+msgid "A key for one tap, another for two"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what an action does, under its name"
+msgid "A modifier or layer for one key press"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what an action does, under its name"
+msgid "Capitals for one word"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what an action does, under its name"
+msgid "On while you hold the key"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what an action does, under its name"
+msgid "Stays on after you let go"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+msgctxt "@info what an action does, under its name"
+msgid "The key does nothing"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@info why a search found a key; {category} is its category, {word} the word "
+"that found it"
+msgid "{category} · also found by “{word}”"
+msgstr ""
+
+#: crates/core/src/text/message.rs
+#, rust-format
+msgctxt ""
+"@item:inlistbox a key of the numeric keypad; {key} is what its cap says"
+msgid "Keypad {key}"
 msgstr ""
 
 #: crates/core/src/text/message.rs
@@ -2370,7 +3167,7 @@ msgstr ""
 
 #: crates/core/src/text/message.rs
 msgctxt "@item:inlistbox an action: what the key does by default"
-msgid "Reset to default"
+msgid "Default"
 msgstr ""
 
 #: crates/core/src/text/message.rs
@@ -3161,22 +3958,27 @@ msgctxt ""
 msgid "{name} runs on another keyboard, so it cannot be deleted."
 msgstr ""
 
+#: packaging/gnome/dev.marcosfarias.KanataGui.Gnome.desktop
 #: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
 msgid "Kanata"
 msgstr ""
 
+#: packaging/gnome/dev.marcosfarias.KanataGui.Gnome.desktop
 #: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
 msgid "Keyboard Remapper"
 msgstr ""
 
+#: packaging/gnome/dev.marcosfarias.KanataGui.Gnome.desktop
 #: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
 msgid "Remap the keyboard with kanata"
 msgstr ""
 
+#: packaging/gnome/dev.marcosfarias.KanataGui.Gnome.desktop
 #: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
 msgid "keyboard;remap;layer;tap-hold;kanata;"
 msgstr ""
 
+#: packaging/gnome/dev.marcosfarias.KanataGui.Gnome.metainfo.xml
 #: packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
 msgid ""
 "Keep your keyboard remappings as presets, apply one with a click, and see "

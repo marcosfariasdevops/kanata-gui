@@ -13,7 +13,6 @@ pub enum Message {
     Restart,
     Stop,
     LabelKanata,
-    LabelConnection,
     LabelLayer,
     LabelWorking,
     /// The heading of the journal's last `count` lines.
@@ -25,6 +24,16 @@ pub enum Message {
     QuitButton,
     QuitKeepsRunning,
     QuitMayKeepRunning,
+    // GNOME presets
+    /// The tooltip of a preset row's menu button, whose menu copies, exports, renames and deletes the preset.
+    PresetMenu,
+    // The words of a toolkit that has no catalog of its own for them: GNOME's dialogs (ADR 0031).
+    /// The response that closes a question and changes nothing.
+    Cancel,
+    /// The button that closes a dialog that asks nothing.
+    Close,
+    /// The tooltip of the window's main menu button.
+    MainMenu,
     /// The Quit question while the preset has changes that are not applied.
     QuitUnapplied,
     // Changing a preset and applying it with a revert countdown (#65, ADR 0012).
@@ -60,7 +69,8 @@ pub enum Message {
     // The preset list (#23).
     PagePresets,
     GoPresets,
-    PresetsIntro,
+    /// The button that opens the choice of what a new preset starts from.
+    AddPreset,
     NewPreset,
     /// The name a new preset is given, made unique with a number.
     PresetNewName,
@@ -76,16 +86,34 @@ pub enum Message {
     TemplateHomeRowMods,
     /// What the home row template does, and what it costs.
     TemplateHomeRowModsAbout,
+    /// The swapped Caps Lock and Esc template's name, which is also the name a preset made from it is given.
+    TemplateSwapCapsEsc,
+    /// What the swapped Caps Lock and Esc template does.
+    TemplateSwapCapsEscAbout,
+    /// The caps word template's name, which is also the name a preset made from it is given.
+    TemplateCapsWord,
+    /// What the caps word template does.
+    TemplateCapsWordAbout,
+    /// The one-shot Shift template's name, which is also the name a preset made from it is given.
+    TemplateOneShotShift,
+    /// What the one-shot Shift template does.
+    TemplateOneShotShiftAbout,
     /// The navigation template's name, which is also the name a preset made from it is given.
     TemplateNavigationLayer,
     /// What the navigation template does.
     TemplateNavigationLayerAbout,
+    /// The space layer template's name, which is also the name a preset made from it is given.
+    TemplateSpaceLayer,
+    /// What the space layer template does.
+    TemplateSpaceLayerAbout,
+    /// The numbers layer template's name, which is also the name a preset made from it is given.
+    TemplateNumbersLayer,
+    /// What the numbers layer template does.
+    TemplateNumbersLayerAbout,
     /// The name a copy of the preset `name` is given, made unique with a number.
     PresetCopyName {
         name: String,
     },
-    /// Make the preset the one the window shows.
-    ShowPreset,
     /// Make the preset the one kanata runs, on trial behind the revert countdown.
     ApplyPreset,
     DuplicatePreset,
@@ -93,8 +121,12 @@ pub enum Message {
     DeletePreset,
     /// The mark of the preset kanata runs.
     PresetActive,
-    /// The mark of the preset the window shows.
-    PresetSelected,
+    /// What a preset is, under its name in the list.
+    PresetKindApp,
+    PresetKindText,
+    PresetShown,
+    /// The button that opens the menu of what a row or a tab offers less often.
+    MoreActions,
     PresetTooNew,
     PresetUnreadable {
         reason: String,
@@ -176,6 +208,45 @@ pub enum Message {
         name: String,
     },
     ExportInStore,
+    // Converting a text preset to an app preset (#47, ADR 0030).
+    /// The action on a text preset: turn it into an app preset the visual editor opens.
+    ConvertPreset,
+    ConvertTitle,
+    ConvertQuestion {
+        name: String,
+    },
+    ConvertButton,
+    PresetConverted {
+        from: String,
+        name: String,
+    },
+    ConvertRefusedTitle,
+    /// Over the list of what blocks a conversion; `name` is the text preset.
+    ConvertRefusedIntro {
+        name: String,
+    },
+    /// kanata does not accept the text; `reason` is its own message.
+    ConvertInvalid {
+        reason: String,
+    },
+    /// The text has a form the model has no place for; `form` is kanata's word for it.
+    ConvertForm {
+        form: String,
+    },
+    /// The text sets a `defcfg` option the model has no place for; `option` is kanata's word for it.
+    ConvertOption {
+        option: String,
+    },
+    /// The text maps a key the physical layout has not; `key` is kanata's name of it.
+    ConvertKey {
+        key: String,
+    },
+    /// A key's action has no place in the model; `what` is kanata's word for it, `layer` and `key` where it is.
+    ConvertAction {
+        what: String,
+        layer: String,
+        key: String,
+    },
     /// Why importing a keyboard geometry (#46) was refused; the values are what the file or the user gave.
     GeometryUnreadable {
         reason: String,
@@ -586,13 +657,14 @@ pub enum Message {
         unit: String,
     },
     // The first-run checks (#15).
-    PageChecks,
-    GoChecks,
     ChecksIntro,
-    LabelAccess,
-    LabelOthers,
     LabelPhysicalLayout,
-    LabelKanataConfig,
+    /// The heads of the Setup page's rows.
+    CheckKanata,
+    CheckAccess,
+    CheckOthers,
+    CheckLayout,
+    CheckConfig,
     ImportConfig,
     UseBundledKanata,
     SetUpAccess,
@@ -616,7 +688,9 @@ pub enum Message {
     CheckLayoutGuessed,
     // The settings page (#32).
     PageSettings,
-    GoSettings,
+    /// The app's settings where the desktop calls them preferences and shows them in a dialog (GNOME).
+    PagePreferences,
+    GoPreferences,
     LabelPort,
     /// What a screen reader calls the port's field.
     PortName,
@@ -817,11 +891,16 @@ pub enum Message {
         count: u32,
     },
     // The key edit panel (#19).
-    KeyEditTitle,
-    /// The button that sets the key's action.
-    KeyEditApply,
-    LabelKey,
-    LabelKanataName,
+    KeyEditTitleOf {
+        key: String,
+    },
+    /// The layer the panel changes the key on, after the key's name.
+    KeyEditOnLayer {
+        layer: String,
+    },
+    /// The button that gives the key its default action, in full and where there is little room.
+    ResetToDefault,
+    ResetShort,
     LabelAction,
     LabelOutputKey,
     LabelModifiers,
@@ -829,8 +908,53 @@ pub enum Message {
     LabelTargetLayer,
     /// No output key picked yet.
     NoOutputKey,
-    /// How the output key is picked.
-    PickOutputKey,
+    /// The field that searches the keys, and what it says when none is found.
+    SearchKeys,
+    NoKeyFound,
+    /// Why the search found a key its name does not tell: its category and the word it was found by.
+    KeyFoundBy {
+        category: String,
+        word: String,
+    },
+    /// The categories of keys, and what a screen reader calls the row of them.
+    LabelKeyCategories,
+    CategoryTyping,
+    CategoryEditing,
+    CategoryFunction,
+    CategoryMedia,
+    CategorySystem,
+    /// A key's name in full, as the list of keys has it.
+    KeyName(Cap),
+    /// The words a search also finds the key by.
+    KeyWords(Cap),
+    /// A key of the numeric keypad.
+    KeypadKey {
+        key: String,
+    },
+    /// What the choice still misses before it changes the key.
+    MissingKey,
+    MissingModifier,
+    MissingStep,
+    MissingTaps,
+    MissingCharacter,
+    /// The sections of the list of actions.
+    SectionKeys,
+    SectionMoreUses,
+    SectionLayers,
+    SectionMouse,
+    SectionOff,
+    /// What each action does, under its name.
+    ExplainKey,
+    ExplainKeyWithMods,
+    ExplainMacro,
+    ExplainUnicode,
+    ExplainTapHold,
+    ExplainTapDance,
+    ExplainOneShot,
+    ExplainCapsWord,
+    ExplainLayerWhileHeld,
+    ExplainLayerSwitch,
+    ExplainDisable,
     /// The button that picks the output key by pressing it.
     PressIt,
     /// The panel waits for a key to be pressed.
@@ -1051,6 +1175,26 @@ pub enum Cap {
     Left,
     Right,
     NumLock,
+    Mute,
+    VolumeDown,
+    VolumeUp,
+    NextTrack,
+    PlayPause,
+    PreviousTrack,
+    Eject,
+    MediaPlayer,
+    BrightnessDown,
+    BrightnessUp,
+    KeyLightDown,
+    KeyLightUp,
+    Power,
+    Sleep,
+    WakeUp,
+    Calculator,
+    Mail,
+    BrowserHome,
+    BrowserBack,
+    BrowserForward,
 }
 
 impl Cap {
@@ -1101,7 +1245,253 @@ impl Cap {
             Self::Left => tr("@item:keycap the Left arrow key", "←"),
             Self::Right => tr("@item:keycap the Right arrow key", "→"),
             Self::NumLock => tr("@item:keycap the Num Lock key", "Num Lock"),
+            Self::Mute => tr("@item:keycap the key that turns the sound off", "Mute"),
+            Self::VolumeDown => tr("@item:keycap the Volume down key", "Vol −"),
+            Self::VolumeUp => tr("@item:keycap the Volume up key", "Vol +"),
+            Self::NextTrack => tr("@item:keycap the Next track key", "Next"),
+            Self::PlayPause => tr("@item:keycap the Play and pause key", "Play"),
+            Self::PreviousTrack => tr("@item:keycap the Previous track key", "Prev"),
+            Self::Eject => tr("@item:keycap the Eject key", "Eject"),
+            Self::MediaPlayer => tr("@item:keycap the key that opens the media player", "Player"),
+            Self::BrightnessDown => tr("@item:keycap the key that dims the screen", "Bright −"),
+            Self::BrightnessUp => tr("@item:keycap the key that brightens the screen", "Bright +"),
+            Self::KeyLightDown => tr(
+                "@item:keycap the key that dims the light of the keyboard",
+                "Light −",
+            ),
+            Self::KeyLightUp => tr(
+                "@item:keycap the key that brightens the light of the keyboard",
+                "Light +",
+            ),
+            Self::Power => tr("@item:keycap the Power key", "Power"),
+            Self::Sleep => tr("@item:keycap the Sleep key", "Sleep"),
+            Self::WakeUp => tr("@item:keycap the Wake up key", "Wake"),
+            Self::Calculator => tr("@item:keycap the key that opens the calculator", "Calc"),
+            Self::Mail => tr("@item:keycap the key that opens the mail program", "Mail"),
+            Self::BrowserHome => tr(
+                "@item:keycap the key that opens the browser on its home page",
+                "Web",
+            ),
+            Self::BrowserBack => tr("@item:keycap the Back key of a browser", "Back"),
+            Self::BrowserForward => tr("@item:keycap the Forward key of a browser", "Fwd"),
         }
+    }
+
+    /// The key's name in full, where a list has the room a cap has not; the cap's words where they say it all.
+    #[must_use]
+    pub fn full_name(self) -> Entry {
+        match self {
+            Self::PrintScreen => tr(
+                "@item:inlistbox the Print Screen key, in full",
+                "Print Screen",
+            ),
+            Self::ScrollLock => tr(
+                "@item:inlistbox the Scroll Lock key, in full",
+                "Scroll Lock",
+            ),
+            Self::Insert => tr("@item:inlistbox the Insert key, in full", "Insert"),
+            Self::Delete => tr("@item:inlistbox the Delete key, in full", "Delete"),
+            Self::PageUp => tr("@item:inlistbox the Page Up key, in full", "Page Up"),
+            Self::PageDown => tr("@item:inlistbox the Page Down key, in full", "Page Down"),
+            Self::Mute => tr(
+                "@item:inlistbox the key that turns the sound off, in full",
+                "Mute the sound",
+            ),
+            Self::VolumeDown => tr(
+                "@item:inlistbox the Volume down key, in full",
+                "Volume down",
+            ),
+            Self::VolumeUp => tr("@item:inlistbox the Volume up key, in full", "Volume up"),
+            Self::NextTrack => tr("@item:inlistbox the Next track key, in full", "Next track"),
+            Self::PlayPause => tr(
+                "@item:inlistbox the Play and pause key, in full",
+                "Play or pause",
+            ),
+            Self::PreviousTrack => tr(
+                "@item:inlistbox the Previous track key, in full",
+                "Previous track",
+            ),
+            Self::Eject => tr("@item:inlistbox the Eject key, in full", "Eject the disc"),
+            Self::MediaPlayer => tr(
+                "@item:inlistbox the key that opens the media player, in full",
+                "Media player",
+            ),
+            Self::BrightnessDown => tr(
+                "@item:inlistbox the key that dims the screen, in full",
+                "Screen brightness down",
+            ),
+            Self::BrightnessUp => tr(
+                "@item:inlistbox the key that brightens the screen, in full",
+                "Screen brightness up",
+            ),
+            Self::KeyLightDown => tr(
+                "@item:inlistbox the key that dims the light of the keyboard, in full",
+                "Keyboard light down",
+            ),
+            Self::KeyLightUp => tr(
+                "@item:inlistbox the key that brightens the light of the keyboard, in full",
+                "Keyboard light up",
+            ),
+            Self::Power => tr("@item:inlistbox the Power key, in full", "Power"),
+            Self::Sleep => tr("@item:inlistbox the Sleep key, in full", "Sleep"),
+            Self::WakeUp => tr("@item:inlistbox the Wake up key, in full", "Wake up"),
+            Self::Calculator => tr(
+                "@item:inlistbox the key that opens the calculator, in full",
+                "Calculator",
+            ),
+            Self::Mail => tr(
+                "@item:inlistbox the key that opens the mail program, in full",
+                "Mail",
+            ),
+            Self::BrowserHome => tr(
+                "@item:inlistbox the key that opens the browser on its home page, in full",
+                "Browser home page",
+            ),
+            Self::BrowserBack => tr(
+                "@item:inlistbox the Back key of a browser, in full",
+                "Browser back",
+            ),
+            Self::BrowserForward => tr(
+                "@item:inlistbox the Forward key of a browser, in full",
+                "Browser forward",
+            ),
+            _ => self.entry(),
+        }
+    }
+
+    /// Other words a search finds the key by, with spaces between; `None` for a key its name says enough of.
+    #[must_use]
+    pub fn search_words(self) -> Option<Entry> {
+        Some(match self {
+            Self::PrintScreen => tr(
+                "@info:whatsthis words a search for this key also finds it by, with spaces between",
+                "screenshot capture",
+            ),
+            Self::Delete => tr(
+                "@info:whatsthis words a search for this key also finds it by, with spaces between",
+                "erase remove",
+            ),
+            Self::Escape => tr(
+                "@info:whatsthis words a search for this key also finds it by, with spaces between",
+                "escape cancel",
+            ),
+            Self::Backspace => tr(
+                "@info:whatsthis words a search for this key also finds it by, with spaces between",
+                "erase delete",
+            ),
+            Self::Enter => tr(
+                "@info:whatsthis words a search for this key also finds it by, with spaces between",
+                "return",
+            ),
+            Self::Super => tr(
+                "@info:whatsthis words a search for this key also finds it by, with spaces between",
+                "windows meta",
+            ),
+            Self::Menu => tr(
+                "@info:whatsthis words a search for this key also finds it by, with spaces between",
+                "context",
+            ),
+            Self::Up => tr(
+                "@info:whatsthis words a search for this key also finds it by, with spaces between",
+                "up arrow cursor",
+            ),
+            Self::Down => tr(
+                "@info:whatsthis words a search for this key also finds it by, with spaces between",
+                "down arrow cursor",
+            ),
+            Self::Left => tr(
+                "@info:whatsthis words a search for this key also finds it by, with spaces between",
+                "left arrow cursor",
+            ),
+            Self::Right => tr(
+                "@info:whatsthis words a search for this key also finds it by, with spaces between",
+                "right arrow cursor",
+            ),
+            _ => return self.command_search_words(),
+        })
+    }
+
+    /// [`Self::search_words`] of the media keys and of those that give the machine or an application a command.
+    fn command_search_words(self) -> Option<Entry> {
+        Some(match self {
+            Self::Mute => tr(
+                "@info:whatsthis words a search for this key also finds it by, with spaces between",
+                "volume audio silence speaker",
+            ),
+            Self::VolumeDown => tr(
+                "@info:whatsthis words a search for this key also finds it by, with spaces between",
+                "sound audio quieter speaker",
+            ),
+            Self::VolumeUp => tr(
+                "@info:whatsthis words a search for this key also finds it by, with spaces between",
+                "sound audio louder speaker",
+            ),
+            Self::NextTrack | Self::PreviousTrack => tr(
+                "@info:whatsthis words a search for this key also finds it by, with spaces between",
+                "media song music skip",
+            ),
+            Self::PlayPause => tr(
+                "@info:whatsthis words a search for this key also finds it by, with spaces between",
+                "media song music stop",
+            ),
+            Self::Eject => tr(
+                "@info:whatsthis words a search for this key also finds it by, with spaces between",
+                "media cd dvd",
+            ),
+            Self::MediaPlayer => tr(
+                "@info:whatsthis words a search for this key also finds it by, with spaces between",
+                "music video open",
+            ),
+            Self::BrightnessDown => tr(
+                "@info:whatsthis words a search for this key also finds it by, with spaces between",
+                "display dim darker",
+            ),
+            Self::BrightnessUp => tr(
+                "@info:whatsthis words a search for this key also finds it by, with spaces between",
+                "display brighter",
+            ),
+            Self::KeyLightDown => tr(
+                "@info:whatsthis words a search for this key also finds it by, with spaces between",
+                "backlight brightness dim",
+            ),
+            Self::KeyLightUp => tr(
+                "@info:whatsthis words a search for this key also finds it by, with spaces between",
+                "backlight brightness",
+            ),
+            Self::Power => tr(
+                "@info:whatsthis words a search for this key also finds it by, with spaces between",
+                "shut down turn off",
+            ),
+            Self::Sleep => tr(
+                "@info:whatsthis words a search for this key also finds it by, with spaces between",
+                "suspend standby",
+            ),
+            Self::WakeUp => tr(
+                "@info:whatsthis words a search for this key also finds it by, with spaces between",
+                "resume",
+            ),
+            Self::Calculator => tr(
+                "@info:whatsthis words a search for this key also finds it by, with spaces between",
+                "math open",
+            ),
+            Self::Mail => tr(
+                "@info:whatsthis words a search for this key also finds it by, with spaces between",
+                "email message open",
+            ),
+            Self::BrowserHome => tr(
+                "@info:whatsthis words a search for this key also finds it by, with spaces between",
+                "internet open",
+            ),
+            Self::BrowserBack => tr(
+                "@info:whatsthis words a search for this key also finds it by, with spaces between",
+                "internet previous page",
+            ),
+            Self::BrowserForward => tr(
+                "@info:whatsthis words a search for this key also finds it by, with spaces between",
+                "internet next page",
+            ),
+            _ => return None,
+        })
     }
 }
 
@@ -1165,17 +1555,19 @@ impl Message {
             Self::ApplyPending,
             Self::PagePresets,
             Self::GoPresets,
-            Self::PresetsIntro,
+            Self::AddPreset,
             Self::NewPreset,
             Self::NewFromTemplate,
             Self::TemplatesTitle,
-            Self::ShowPreset,
             Self::ApplyPreset,
             Self::DuplicatePreset,
             Self::RenamePreset,
             Self::DeletePreset,
             Self::PresetActive,
-            Self::PresetSelected,
+            Self::PresetKindApp,
+            Self::PresetKindText,
+            Self::PresetShown,
+            Self::MoreActions,
             Self::RenameTitle,
             Self::LabelPresetName,
             Self::RenameButton,
@@ -1201,6 +1593,10 @@ impl Message {
             Self::FilterKbdFile,
             Self::ImportClashTitle,
             Self::ImportButton,
+            Self::ConvertPreset,
+            Self::ConvertTitle,
+            Self::ConvertButton,
+            Self::ConvertRefusedTitle,
             Self::ImportKeyboard,
             Self::ImportKeyboardTitle,
             Self::ChooseKeyboardFile,
@@ -1217,7 +1613,6 @@ impl Message {
             Self::Restart,
             Self::Stop,
             Self::LabelKanata,
-            Self::LabelConnection,
             Self::LabelLayer,
             Self::LabelWorking,
             Self::QuitTitle,
@@ -1260,26 +1655,53 @@ impl Message {
             Self::DeleteLayerConfirm,
             Self::LayerNameEmpty,
             Self::LayerNotChanged,
-            Self::KeyEditTitle,
-            Self::KeyEditApply,
-            Self::LabelKey,
-            Self::LabelKanataName,
+            Self::ResetToDefault,
+            Self::Close,
+            Self::ResetShort,
+            Self::SearchKeys,
+            Self::NoKeyFound,
+            Self::LabelKeyCategories,
+            Self::CategoryTyping,
+            Self::CategoryEditing,
+            Self::CategoryFunction,
+            Self::CategoryMedia,
+            Self::CategorySystem,
+            Self::MissingKey,
+            Self::MissingModifier,
+            Self::MissingStep,
+            Self::MissingTaps,
+            Self::MissingCharacter,
+            Self::SectionKeys,
+            Self::SectionMoreUses,
+            Self::SectionLayers,
+            Self::SectionMouse,
+            Self::SectionOff,
+            Self::ExplainKey,
+            Self::ExplainKeyWithMods,
+            Self::ExplainMacro,
+            Self::ExplainUnicode,
+            Self::ExplainTapHold,
+            Self::ExplainTapDance,
+            Self::ExplainOneShot,
+            Self::ExplainCapsWord,
+            Self::ExplainLayerWhileHeld,
+            Self::ExplainLayerSwitch,
+            Self::ExplainDisable,
             Self::LabelAction,
             Self::LabelOutputKey,
             Self::LabelModifiers,
             Self::LabelTargetLayer,
             Self::NoOutputKey,
-            Self::PickOutputKey,
             Self::PressIt,
             Self::PressItWaiting,
             Self::PressItNote,
-            Self::PageChecks,
-            Self::GoChecks,
             Self::ChecksIntro,
-            Self::LabelAccess,
-            Self::LabelOthers,
             Self::LabelPhysicalLayout,
-            Self::LabelKanataConfig,
+            Self::CheckKanata,
+            Self::CheckAccess,
+            Self::CheckOthers,
+            Self::CheckLayout,
+            Self::CheckConfig,
             Self::ImportConfig,
             Self::UseBundledKanata,
             Self::SetUpAccess,
@@ -1292,7 +1714,8 @@ impl Message {
             Self::CheckOthersPartial,
             Self::CheckLayoutGuessed,
             Self::PageSettings,
-            Self::GoSettings,
+            Self::PagePreferences,
+            Self::GoPreferences,
             Self::LabelPort,
             Self::PortName,
             Self::FollowLayer,
@@ -1335,7 +1758,6 @@ impl Message {
             Self::Restart => tr("@action:button start kanata again, it already runs", "_Restart"),
             Self::Stop => tr("@action:button stop kanata", "S_top"),
             Self::LabelKanata => tr("@label:state the state of kanata", "kanata"),
-            Self::LabelConnection => tr("@label:state the app's link to kanata", "Connection"),
             Self::LabelLayer => tr("@label:state the layer kanata is on", "Layer"),
             Self::LabelWorking => tr("@label:state a start or stop is under way", "Working"),
             Self::JournalTitle { count } => trn(
@@ -1346,6 +1768,10 @@ impl Message {
             ),
             Self::QuitTitle => tr("@title:window the question before quitting", "Quit Kanata?"),
             Self::QuitButton => tr("@action:button quit the app, kanata stays as it is", "_Quit"),
+            Self::Cancel => tr("@action:button close the question and change nothing", "_Cancel"),
+            Self::Close => tr("@action:button close the dialog", "_Close"),
+            Self::MainMenu => tr("@info:tooltip the button that opens the window's main menu", "Main menu"),
+            Self::PresetMenu => tr("@info:tooltip the button that opens a preset's menu: copy, export, rename, delete", "Preset menu"),
             Self::ShowJournal => tr("@action:button show the last lines of kanata's journal", "Show _journal"),
             Self::PageKeyboard => tr("@title the main page: kanata's layer and keyboard", "Keyboard"),
             Self::PageAbout => tr("@title the page about the app", "About Kanata"),
@@ -1410,10 +1836,7 @@ impl Message {
             .with("detail", detail),
             Self::PagePresets => tr("@title the page of the list of presets", "Presets"),
             Self::GoPresets => tr("@action:inmenu go to the page of the list of presets", "_Presets"),
-            Self::PresetsIntro => tr(
-                "@info what the page of the presets is for; the active one is the one kanata runs, the shown one the one the Keyboard page shows",
-                "kanata runs the active preset. The Keyboard page shows the one marked as shown, which can be another.",
-            ),
+            Self::AddPreset => tr("@action:button open the choice of what a new preset starts from", "_Add preset"),
             Self::NewPreset => tr("@action:button make a new preset that passes every key through", "_New preset"),
             Self::PresetNewName => tr("@item the name a new preset is given; a number is added when it is taken", "New preset"),
             Self::NewFromTemplate => tr("@action:button make a new preset from a template, which asks which", "New from _template…"),
@@ -1428,23 +1851,50 @@ impl Message {
                 "@info what the template of the home row modifiers does and what it costs; Meta, Alt, Ctrl and Shift are keys",
                 "A S D F and J K L ; are Meta, Alt, Ctrl and Shift when held, mirrored on both hands. Fast typing can misfire with this variant.",
             ),
+            Self::TemplateSwapCapsEsc => tr("@item a template of a new preset, and the name the preset is given; Esc and Caps are keys", "Caps and Esc swapped"),
+            Self::TemplateSwapCapsEscAbout => tr(
+                "@info what the template of the swapped Caps Lock and Esc does; the capital letters are keys",
+                "Caps Lock is Esc, and Esc is Caps Lock.",
+            ),
+            Self::TemplateCapsWord => tr("@item a template of a new preset, and the name the preset is given; Caps Lock is a key; caps word is the action of the same name", "Caps word on Caps Lock"),
+            Self::TemplateCapsWordAbout => tr(
+                "@info what the template of the caps word does; the capital letters are keys",
+                "Caps Lock puts only the word you type next in capitals. Press it again to stop earlier.",
+            ),
+            Self::TemplateOneShotShift => tr("@item a template of a new preset, and the name the preset is given; Shift is a key; one-shot is the action of the same name", "One-shot Shift"),
+            Self::TemplateOneShotShiftAbout => tr(
+                "@info what the template of the one-shot Shift does; the capital letters are keys",
+                "Tap Shift and it applies to the next key only. Held, it is Shift as usual.",
+            ),
             Self::TemplateNavigationLayer => tr("@item a template of a new preset, and the name the preset is given; the layer has the arrows", "Navigation layer"),
             Self::TemplateNavigationLayerAbout => tr(
                 "@info what the template of the navigation layer does; H J K L and Caps Lock are keys",
                 "Hold Caps Lock for the arrows on H J K L.",
+            ),
+            Self::TemplateSpaceLayer => tr("@item a template of a new preset, and the name the preset is given; Space is the space bar", "Space layer"),
+            Self::TemplateSpaceLayerAbout => tr(
+                "@info what the template of the space layer does; the capital letters are keys",
+                "Hold Space for the arrows on I J K L, Home, End, Page Up and Page Down around them, and F1 to F12 on the number row.",
+            ),
+            Self::TemplateNumbersLayer => tr("@item a template of a new preset, and the name the preset is given; the layer has the digits", "Numbers layer"),
+            Self::TemplateNumbersLayerAbout => tr(
+                "@info what the template of the numbers layer does; the capital letters are keys",
+                "Hold Tab for a numpad under the right hand: 7 8 9 on U I O, 4 5 6 on J K L, 1 2 3 below them and 0 on Space.",
             ),
             Self::PresetCopyName { name } => tr(
                 "@item the name a copy of a preset is given; {name} is the preset's name, a number is added when it is taken",
                 "Copy of {name}",
             )
             .with("name", name),
-            Self::ShowPreset => tr("@action:button show this preset on the Keyboard page; kanata keeps running the active one", "_Show"),
             Self::ApplyPreset => tr("@action:button make this preset the one kanata runs", "_Apply"),
             Self::DuplicatePreset => tr("@action:button make a copy of the preset", "D_uplicate"),
             Self::RenamePreset => tr("@action:button give the preset another name", "_Rename…"),
             Self::DeletePreset => tr("@action:button delete the preset; asks first", "_Delete…"),
             Self::PresetActive => tr("@info:status the mark of the preset kanata runs", "Active"),
-            Self::PresetSelected => tr("@info:status the mark of the preset the Keyboard page shows", "Shown"),
+            Self::PresetKindApp => tr("@info:status a preset made in the app, key by key", "App preset"),
+            Self::PresetKindText => tr("@info:status a preset written as a kanata config", "Text preset"),
+            Self::PresetShown => tr("@info:status the preset the Keyboard page shows", "Shown on the Keyboard page"),
+            Self::MoreActions => tr("@info:tooltip the button that opens the menu of a row's or a layer's other actions", "More actions"),
             Self::PresetTooNew => tr(
                 "@info:status a preset this app cannot read, made by a newer one",
                 "Made by a newer version of the app",
@@ -1631,6 +2081,65 @@ impl Message {
                 "@info:status why a preset was not exported",
                 "Choose a place outside the presets folder.",
             ),
+            Self::ConvertPreset => tr(
+                "@action:button turn a text preset into an app preset",
+                "_Convert to app preset…",
+            ),
+            Self::ConvertTitle => tr(
+                "@title:window the dialog that asks before a text preset is converted",
+                "Convert to app preset",
+            ),
+            Self::ConvertQuestion { name } => tr(
+                "@info the question before a text preset is converted; {name} is its name",
+                "Make an app preset from the text preset {name}? The text preset stays as it is. The app preset keeps only what the visual editor can hold: names of aliases, comments and the layout of the text are lost.",
+            )
+            .with("name", name),
+            Self::ConvertButton => tr(
+                "@action:button convert the text preset to an app preset",
+                "_Convert",
+            ),
+            Self::PresetConverted { from, name } => tr(
+                "@info:status a text preset was converted; {from} is its name, {name} the new app preset's",
+                "Converted {from} to the app preset {name}.",
+            )
+            .with("from", from)
+            .with("name", name),
+            Self::ConvertRefusedTitle => tr(
+                "@title:window the dialog that says why a text preset cannot be converted",
+                "Cannot convert",
+            ),
+            Self::ConvertRefusedIntro { name } => tr(
+                "@info over the list of what blocks a conversion; {name} is the text preset",
+                "{name} cannot become an app preset: the visual editor has no place for what follows. Keep it as a text preset.",
+            )
+            .with("name", name),
+            Self::ConvertInvalid { reason } => tr(
+                "@info one reason a text cannot be converted; {reason} is kanata's own message",
+                "kanata does not accept the text: {reason}",
+            )
+            .with("reason", reason),
+            Self::ConvertForm { form } => tr(
+                "@info one reason a text cannot be converted; {form} is kanata's word for a part of a config",
+                "It has {form}, which an app preset cannot hold.",
+            )
+            .with("form", form),
+            Self::ConvertOption { option } => tr(
+                "@info one reason a text cannot be converted; {option} is kanata's name of a defcfg option",
+                "It sets the option {option}, which an app preset cannot hold.",
+            )
+            .with("option", option),
+            Self::ConvertKey { key } => tr(
+                "@info one reason a text cannot be converted; {key} is kanata's name of a key",
+                "It maps the key {key}, which the keyboard layout does not have.",
+            )
+            .with("key", key),
+            Self::ConvertAction { what, layer, key } => tr(
+                "@info one reason a text cannot be converted; {what} is kanata's word for an action, {layer} a layer's name and {key} kanata's name of a key",
+                "It has {what} on the key {key} of the layer {layer}, which an app preset cannot hold.",
+            )
+            .with("what", what)
+            .with("layer", layer)
+            .with("key", key),
             Self::GeometryUnreadable { reason } => tr(
                 "@info:status why a keyboard geometry was not imported; {reason} says what is wrong with the file",
                 "This is not a keyboard-layout-editor file or a QMK info.json: {reason}.",
@@ -1977,8 +2486,8 @@ impl Message {
                 "@info:status the setup added the user to the groups",
                 "Your account is in the input and uinput groups now. Log out and back in, then start kanata",
             ),
-            Self::PageSetup => tr("@title the page that undoes the keyboard access", "Setup"),
-            Self::GoSetup => tr("@action:inmenu go to the page that undoes the keyboard access", "_Setup"),
+            Self::PageSetup => tr("@title the page of what kanata needs to run: the checks, the keyboard access and its undo", "Setup"),
+            Self::GoSetup => tr("@action:inmenu go to the page of what kanata needs to run", "_Setup"),
             Self::UndoButton => tr("@action:button open the question before undoing the setup", "_Undo the setup…"),
             Self::UndoTitle => tr("@title:window the question before undoing the setup", "Undo the setup?"),
             Self::UndoQuestion => tr(
@@ -2064,16 +2573,16 @@ impl Message {
                 "Your user unit {unit} runs another kanata, or starts one at login. Stop and disable it so it does not fight this one for the keyboard.",
             )
             .with("unit", unit),
-            Self::PageChecks => tr("@title the page of what kanata needs before it can run", "Getting started"),
-            Self::GoChecks => tr("@action:inmenu go to the page of what kanata needs", "_Getting started"),
             Self::ChecksIntro => tr(
                 "@info what the page of the checks is for",
                 "kanata needs these before it can remap the keyboard. Each one says what is missing and how to fix it.",
             ),
-            Self::LabelAccess => tr("@label:state whether kanata can use the keyboards", "Keyboard access"),
-            Self::LabelOthers => tr("@label:state other kanata programs that would fight this one", "Other kanata"),
             Self::LabelPhysicalLayout => tr("@label:listbox the physical keyboard layout", "_Physical layout"),
-            Self::LabelKanataConfig => tr("@label:state a config of kanata's own, not the app's", "kanata's own config"),
+            Self::CheckKanata => tr("@item a row of the Setup page: kanata itself", "kanata"),
+            Self::CheckAccess => tr("@item a row of the Setup page: whether kanata can use the keyboards", "Keyboard access"),
+            Self::CheckOthers => tr("@item a row of the Setup page: other kanata programs that would fight this one", "Other kanata"),
+            Self::CheckLayout => tr("@item a row of the Setup page: the physical keyboard layout", "Physical layout"),
+            Self::CheckConfig => tr("@item a row of the Setup page: a config of kanata's own, not the app's", "kanata's own config"),
             Self::ImportConfig => tr(
                 "@action:button make a text preset of the kanata config found",
                 "Make a _preset of it",
@@ -2117,7 +2626,8 @@ impl Message {
             )
             .with("path", path),
             Self::PageSettings => tr("@title the page of the app's settings", "Settings"),
-            Self::GoSettings => tr("@action:inmenu go to the page of the app's settings", "_Settings"),
+            Self::PagePreferences => tr("@title:window the dialog of the app's settings", "Preferences"),
+            Self::GoPreferences => tr("@action:inmenu open the dialog of the app's settings", "_Preferences"),
             Self::LabelPort => tr("@label:textbox the TCP port kanata listens on", "TCP _port"),
             Self::FollowLayer => tr("@option:check keyboard view switches to the layer kanata is on", "Follow the active layer"),
             Self::LayerActive => tr("@info:tooltip a layer's tab while kanata is on that layer", "Active in kanata"),
@@ -2318,19 +2828,65 @@ impl Message {
                 *count,
             )
             .with("layer", layer),
-            Self::KeyEditTitle => tr("@title:window the panel that sets what a key does", "Change the key"),
-            Self::KeyEditApply => tr("@action:button set the key's action on the shown layer", "_Change"),
-            Self::LabelKey => tr("@label the key being changed", "Key"),
-            Self::LabelKanataName => tr("@label kanata's name of the key, as a config names it", "kanata name"),
+            Self::KeyEditTitleOf { key } => tr(
+                "@title:window the panel that sets what a key does; {key} is the key's label",
+                "Change the key: {key}",
+            )
+            .with("key", key),
+            Self::KeyEditOnLayer { layer } => tr(
+                "@info after the name of the key being changed; {layer} is the name of a layer",
+                "on layer {layer}",
+            )
+            .with("layer", layer),
+            Self::ResetToDefault => tr("@action:button give the key its default action", "_Reset to default"),
+            Self::ResetShort => tr("@action:button give the key its default action; there is little room", "_Reset"),
             Self::LabelAction => tr("@label:listbox what the key does", "_Action"),
             Self::LabelOutputKey => tr("@label the key the changed key sends", "Output key"),
             Self::LabelModifiers => tr("@label the modifiers held with the output key", "Modifiers"),
             Self::LabelTargetLayer => tr("@label:listbox the layer a layer action points at", "_Layer"),
             Self::NoOutputKey => tr("@info no output key is picked yet", "None yet"),
-            Self::PickOutputKey => tr(
-                "@info how the output key is picked",
-                "Pick the output key on the keyboard below, or press it.",
-            ),
+            Self::SearchKeys => tr("@info:placeholder the field that searches the keys", "Search keys"),
+            Self::NoKeyFound => tr("@info:status no key has the name searched for", "No key found"),
+            Self::LabelKeyCategories => tr("@label the row of the categories of keys", "Categories of keys"),
+            Self::CategoryTyping => tr("@title:tab the keys that type a character, and the modifiers", "Typing"),
+            Self::CategoryEditing => tr("@title:tab the keys that move in and change a text", "Editing"),
+            Self::CategoryFunction => tr("@title:tab the function keys", "F1–F24"),
+            Self::CategoryMedia => tr("@title:tab the keys for sound and music", "Media"),
+            Self::CategorySystem => tr("@title:tab the keys for the screen, the power and programs", "System"),
+            Self::MissingKey => tr("@info what the panel still waits for", "Pick a key to make the change."),
+            Self::MissingModifier => tr("@info what the panel still waits for", "Pick a modifier to make the change."),
+            Self::MissingStep => tr("@info what the panel still waits for: a macro has no step", "Add a step to make the change."),
+            Self::MissingTaps => tr("@info what the panel still waits for: a tap dance has too few keys", "Add a key for each count of taps to make the change."),
+            Self::MissingCharacter => tr("@info what the panel still waits for", "Type a character to make the change."),
+            Self::SectionKeys => tr("@title:group actions that send keys", "Keys"),
+            Self::SectionMoreUses => tr("@title:group actions that give a key more than one use", "More than one use"),
+            Self::SectionLayers => tr("@title:group actions that change the layer", "Layers"),
+            Self::SectionMouse => tr("@title:group actions of the mouse", "Mouse"),
+            Self::SectionOff => tr("@title:group the action that turns a key off", "Off"),
+            Self::ExplainKey => tr("@info what an action does, under its name", "Sends another key"),
+            Self::ExplainKeyWithMods => tr("@info what an action does, under its name", "Sends a shortcut, such as Ctrl+C"),
+            Self::ExplainMacro => tr("@info what an action does, under its name", "Sends several keys in a row"),
+            Self::ExplainUnicode => tr("@info what an action does, under its name", "Types one character or emoji"),
+            Self::ExplainTapHold => tr("@info what an action does, under its name", "Another key when held"),
+            Self::ExplainTapDance => tr("@info what an action does, under its name", "A key for one tap, another for two"),
+            Self::ExplainOneShot => tr("@info what an action does, under its name", "A modifier or layer for one key press"),
+            Self::ExplainCapsWord => tr("@info what an action does, under its name", "Capitals for one word"),
+            Self::ExplainLayerWhileHeld => tr("@info what an action does, under its name", "On while you hold the key"),
+            Self::ExplainLayerSwitch => tr("@info what an action does, under its name", "Stays on after you let go"),
+            Self::ExplainDisable => tr("@info what an action does, under its name", "The key does nothing"),
+            Self::KeyFoundBy { category, word } => tr(
+                "@info why a search found a key; {category} is its category, {word} the word that found it",
+                "{category} · also found by “{word}”",
+            )
+            .with("category", category)
+            .with("word", word),
+            Self::KeyName(cap) => cap.full_name(),
+            Self::KeyWords(cap) => cap.search_words().unwrap_or_else(|| cap.entry()),
+            Self::KeypadKey { key } => tr(
+                "@item:inlistbox a key of the numeric keypad; {key} is what its cap says",
+                "Keypad {key}",
+            )
+            .with("key", key),
             Self::PressIt => tr("@action:button pick the output key by pressing it", "_Press it"),
             Self::PressItWaiting => tr("@info:status the panel waits for a key to be pressed", "Press a key…"),
             Self::PressItNote => tr(
@@ -2351,7 +2907,7 @@ impl Message {
                 "@item:inlistbox an action: another layer becomes the active one",
                 "Switch to layer",
             ),
-            Self::KindReset => tr("@item:inlistbox an action: what the key does by default", "Reset to default"),
+            Self::KindReset => tr("@item:inlistbox an action: what the key does by default", "Default"),
             Self::ResetBase => tr("@info what the reset does on the base layer", "The key does what its cap says."),
             Self::ResetLayer => tr(
                 "@info what the reset does on a layer other than the base layer",

@@ -10,7 +10,7 @@ Home: <https://marcosfarias.dev/projects/kanata-gui>
 ## Features
 
 - A keyboard view of the active preset, with the key labels of your own layout (read from XKB), and a tab per layer.
-- A key edit panel: pick a key, change its action.
+- A key edit panel: pick a key, change its action, with the output key searched by name or picked from categories.
 - Pending changes: an applied change runs on trial, and the app asks you to Keep or Revert it. If you do nothing, an auto-revert timer restores the previous preset, even if the app is closed ([ADR 0012](docs/adr/0012-revert-outlives-the-app.md)).
 - A list of presets.
 - The active layer, highlighted live on the keyboard, from kanata's TCP server.
@@ -25,7 +25,9 @@ Pre-release: there is no 1.0 yet and the interface still changes. What is planne
 
 ## Install
 
-Packages for Fedora 45, Debian 13, Ubuntu 26.04 and Arch, for x86_64, and for aarch64 except Arch, come with each [release](https://github.com/marcosfariasdevops/kanata-gui/releases). A frontend package (`kanata-gui-kde`) needs the shared one (`kanata-gui-common`), which holds a kanata built from the pinned upstream source, so no other kanata is needed ([ADR 0015](docs/adr/0015-packaging.md)).
+Add the [package repository](https://marcosfariasdevops.github.io/linux-packages/) for Fedora, Debian, Ubuntu or Arch once, then install `kanata-gui-kde` (KDE Plasma) or `kanata-gui-gnome` (GNOME) with `dnf`, `apt` or `pacman`. Updates then come with the rest of the system. The page has the commands for each distro.
+
+To install by hand instead: packages for Fedora 45, Debian 13, Ubuntu 26.04 and Arch, for x86_64, and for aarch64 except Arch, come with each [release](https://github.com/marcosfariasdevops/kanata-gui/releases). A frontend package (`kanata-gui-kde` for KDE Plasma, `kanata-gui-gnome` for GNOME) needs the shared one (`kanata-gui-common`), which holds a kanata built from the pinned upstream source, so no other kanata is needed ([ADR 0015](docs/adr/0015-packaging.md)).
 
 Each release has `SHA256SUMS`, signed with [minisign](https://jedisct1.github.io/minisign/). Check the signature with the key in the repository (`packaging/release/minisign.pub`), then the files:
 
@@ -35,6 +37,16 @@ sha256sum --ignore-missing -c SHA256SUMS
 ```
 
 Then install with your distro's tool, for example `sudo dnf install ./kanata-gui-*.rpm` on Fedora. The first time the app starts, its setup page asks for an administrator's password once to put you in the groups kanata needs; log out and back in afterwards.
+
+### KDE appearance
+
+The KDE frontend follows Qt Quick Controls styling. On a desktop with [KDE Union](https://github.com/KDE/union) installed, select it in Plasma's Application Style settings or test it for just this app after closing any running instance:
+
+```sh
+QT_QUICK_CONTROLS_STYLE=org.kde.union kanata-gui-kde
+```
+
+Union is optional (`plasma-union` on Fedora, `union` on Arch). On older distributions, or if its QML plugin is not available inside the app's runtime (including Flatpak), the app falls back to the desktop style if installed, then Basic. The GNOME frontend is unchanged.
 
 ## Using it
 
@@ -68,6 +80,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT
 
 ## Licence
 
-GPL-3.0-or-later: see [LICENSE](LICENSE). The bundled kanata is LGPL-3.0-only ([ADR 0015](docs/adr/0015-packaging.md)).
+GPL-3.0-or-later: see [LICENSE](LICENSE). The bundled kanata is LGPL-3.0-only ([ADR 0015](docs/adr/0015-packaging.md)), and so is its parser, which the frontends link to convert a text preset to an app preset: a frontend's binary is GPL-3.0-or-later AND LGPL-3.0-only ([ADR 0030](docs/adr/0030-convert-text-presets-with-kanata-parser.md)).
 
 Kanata GUI exists because of [kanata](https://github.com/jtroo/kanata), by jtroo and its contributors.

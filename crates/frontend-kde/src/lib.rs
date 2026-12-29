@@ -75,6 +75,12 @@ impl App {
         self.engine.as_ref().is_some_and(platform::loaded)
     }
 
+    /// The selected Qt Quick Controls style, for smoke tests and screenshots.
+    #[must_use]
+    pub fn style_name(&self) -> String {
+        platform::current_style()
+    }
+
     /// Runs the event loop until the app quits, then closes the window and the application; its exit code, for
     /// `std::process::exit`.
     pub fn exec(mut self) -> i32 {
@@ -99,6 +105,23 @@ impl App {
         self.engine
             .as_ref()
             .is_some_and(|engine| platform::trigger(engine, &QString::from(name)))
+    }
+
+    /// Picks the entry whose key is `key` in the visible list whose `objectName` is `name`, as the user does; false when there
+    /// is none.
+    #[must_use]
+    pub fn choose(&self, name: &str, key: &str) -> bool {
+        self.engine.as_ref().is_some_and(|engine| {
+            platform::choose(engine, &QString::from(name), &QString::from(key))
+        })
+    }
+
+    /// Puts `text` in the visible field whose `objectName` is `name`, in place of what it holds; false when there is none.
+    #[must_use]
+    pub fn enter(&self, name: &str, text: &str) -> bool {
+        self.engine.as_ref().is_some_and(|engine| {
+            platform::enter(engine, &QString::from(name), &QString::from(text))
+        })
     }
 
     /// Presses and releases the key `key` (a `Qt::Key`) in the window, as the keyboard does; false without a window.

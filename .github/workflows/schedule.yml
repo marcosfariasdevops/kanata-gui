@@ -43,6 +43,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      # why: cargo deny reads the workspace's metadata, which has the parser crates.io lacks, from the submodule (docs/adr/0030-convert-text-presets-with-kanata-parser.md)
+      - name: safe
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: submodules
+        run: git submodule update --init --depth 1 third_party/kanata
       - name: advisories
         run: cargo deny --locked check advisories
 

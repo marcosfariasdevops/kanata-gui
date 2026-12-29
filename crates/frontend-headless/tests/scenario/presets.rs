@@ -185,7 +185,8 @@ fn a_preset_is_made_from_each_template_on_the_layout_in_use() {
         store(&world).load(&again).unwrap(),
         Loaded::App(Template::CapsEscCtrl.preset(LayoutId::Ansi))
     );
-    assert_eq!(l.items.len(), 6);
+    // the two there were, one of each template and the second one
+    assert_eq!(l.items.len(), 2 + Template::ALL.len() + 1);
     assert_eq!(l.active(), Some("default"), "making a preset runs nothing");
 
     // the keyboard view shows the template's key as remapped once the preset is shown

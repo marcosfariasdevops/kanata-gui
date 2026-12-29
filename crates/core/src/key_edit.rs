@@ -1,8 +1,10 @@
 //! The key edit panel (#19): what the user can make a key of the shown layer do, and the action a choice gives.
 //!
 //! A frontend opens a [`Panel`] on a key of the [`KeyboardView`] (the key the user clicked or focused and activated), lets
-//! the user change its [`Choice`] through the panel's methods, and sends [`Panel::action`] to the session as the key's
-//! new action on the shown layer. The panel offers the actions of #10: another key, a key with modifiers, nothing
+//! the user change its [`Choice`] through the panel's methods, and after each sends what [`Panel::take_change`] gives to the
+//! session as the key's new action on the shown layer (#278): a complete choice counts at once, and an incomplete one leaves
+//! the key as it was ([`Panel::missing`]). The output key is picked from every key kanata names, by category or by a search
+//! ([`crate::key_picker`]). The panel offers the actions of #10: another key, a key with modifiers, nothing
 //! (`XX`), a layer while held (`layer-while-held`), a switch to a layer (`layer-switch`) and the reset to the default
 //! (the key itself on the base layer, transparent `_` on another), and a tap-hold (#33): a key when tapped, a modifier or
 //! a layer while held, of one of the [`TapHoldVariant`]s, with the preset's timings or its own, and a one-shot (#34): the next
@@ -16,6 +18,7 @@
 //! caps-word (#71) is a timeout and whether pressing it again ends it. A tap-hold (#68) can be one of the opposite-hand
 //! variants, and wait for typing to pause (`prior_idle`).
 
+use crate::key_picker::{self, Category, Found, KeyChoice};
 use crate::keyboard::{KeyboardView, chord, modifier_cap};
 use crate::keys;
 use crate::preset::{
@@ -25,7 +28,7 @@ use crate::preset::{
     dance_fits, macro_fits, parse_codepoint, unicode_char,
 };
 use crate::text::Message;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 
 /// The modifiers a key can hold, in the order the panel lists them.
 pub const MODIFIERS: [Modifier; 8] = [
@@ -39,7 +42,36 @@ pub const MODIFIERS: [Modifier; 8] = [
     Modifier::RightMeta,
 ];
 
-/// The kinds of action the panel offers, in its order.
+/// The sections the panel lists the kinds of action in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Section {
+    /// Sends keys.
+    Keys,
+    /// Gives the key more than one use.
+    MoreUses,
+    /// Changes the layer.
+    Layers,
+    /// The mouse's buttons, wheel and pointer.
+    Mouse,
+    /// Turns the key off.
+    Off,
+}
+
+impl Section {
+    /// What the panel calls the section.
+    #[must_use]
+    pub const fn message(self) -> Message {
+        match self {
+            Self::Keys => Message::SectionKeys,
+            Self::MoreUses => Message::SectionMoreUses,
+            Self::Layers => Message::SectionLayers,
+            Self::Mouse => Message::SectionMouse,
+            Self::Off => Message::SectionOff,
+        }
+    }
+}
+
+/// The kinds of action the panel offers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     /// Another key.
@@ -95,6 +127,19 @@ impl Kind {
             Self::LayerSwitch => Message::KindLayerSwitch,
             Self::Reset => Message::KindReset,
         }
+    }
+
+    /// The section the kind is listed in; none for the default, which comes before them.
+    #[must_use]
+    pub const fn section(self) -> Option<Section> {
+        Some(match self {
+            Self::Key | Self::KeyWithMods | Self::Macro | Self::Unicode => Section::Keys,
+            Self::TapHold | Self::TapDance | Self::OneShot | Self::CapsWord => Section::MoreUses,
+            Self::LayerWhileHeld | Self::LayerSwitch => Section::Layers,
+            Self::MouseButton | Self::MouseWheel | Self::MouseMove => Section::Mouse,
+            Self::Disable => Section::Off,
+            Self::Reset => return None,
+        })
     }
 
     /// The kind needs an output key.
@@ -194,7 +239,8 @@ pub struct Target {
 /// What the panel offers on the shown layer of an app preset, the same for each of its keys.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Editor {
-    /// The kinds of action offered, in order: the layer actions only where there is another layer to point at.
+    /// The kinds of action offered, in order, those of one [`Section`] together: the layer actions only where there is
+    /// another layer to point at.
     pub kinds: Vec<Kind>,
     /// The layers a layer action can point at: every layer but the shown one, in the preset's order.
     pub targets: Vec<Target>,
@@ -208,6 +254,8 @@ pub struct Editor {
     pub one_shot_timeout: u16,
     /// The preset's wheel and pointer values, which a key without its own takes (#42).
     pub mouse: MouseTimings,
+    /// The keys the output key is picked from, in the panel's order (#278).
+    pub keys: Vec<KeyChoice>,
 }
 
 impl Editor {
@@ -220,21 +268,21 @@ impl Editor {
         one_shot_timeout: u16,
     ) -> Self {
         let kinds = [
+            Kind::Reset,
             Kind::Key,
             Kind::KeyWithMods,
-            Kind::TapHold,
             Kind::Macro,
-            Kind::OneShot,
-            Kind::TapDance,
-            Kind::CapsWord,
             Kind::Unicode,
+            Kind::TapHold,
+            Kind::TapDance,
+            Kind::OneShot,
+            Kind::CapsWord,
+            Kind::LayerWhileHeld,
+            Kind::LayerSwitch,
             Kind::MouseButton,
             Kind::MouseWheel,
             Kind::MouseMove,
             Kind::Disable,
-            Kind::LayerWhileHeld,
-            Kind::LayerSwitch,
-            Kind::Reset,
         ]
         .into_iter()
         .filter(|kind| !kind.wants_layer() || !targets.is_empty())
@@ -256,6 +304,7 @@ impl Editor {
             timings,
             one_shot_timeout,
             mouse: MouseTimings::default(),
+            keys: Vec::new(),
         }
     }
 
@@ -264,6 +313,43 @@ impl Editor {
     pub fn with_mouse(mut self, mouse: MouseTimings) -> Self {
         self.mouse = mouse;
         self
+    }
+
+    /// The editor with the keys the output key is picked from.
+    #[must_use]
+    pub fn with_keys(mut self, keys: Vec<KeyChoice>) -> Self {
+        self.keys = keys;
+        self
+    }
+
+    /// What `kind` does, in a line under its name; none for one whose name says it.
+    #[must_use]
+    pub fn explanation(&self, kind: Kind) -> Option<Message> {
+        Some(match kind {
+            Kind::Key => Message::ExplainKey,
+            Kind::KeyWithMods => Message::ExplainKeyWithMods,
+            Kind::Macro => Message::ExplainMacro,
+            Kind::Unicode => Message::ExplainUnicode,
+            Kind::TapHold => Message::ExplainTapHold,
+            Kind::TapDance => Message::ExplainTapDance,
+            Kind::OneShot => Message::ExplainOneShot,
+            Kind::CapsWord => Message::ExplainCapsWord,
+            Kind::LayerWhileHeld => Message::ExplainLayerWhileHeld,
+            Kind::LayerSwitch => Message::ExplainLayerSwitch,
+            Kind::Disable => Message::ExplainDisable,
+            Kind::Reset => self.reset.clone(),
+            Kind::MouseButton | Kind::MouseWheel | Kind::MouseMove => return None,
+        })
+    }
+
+    /// The name in full of the key with evdev `code`, else kanata's name of it, else its code.
+    fn key_name(&self, code: u16) -> Message {
+        self.keys.iter().find(|key| key.code == code).map_or_else(
+            || Message::KeyText {
+                text: keys::kanata_name(code).map_or_else(|| code.to_string(), str::to_owned),
+            },
+            |key| key.name.clone(),
+        )
     }
 }
 
@@ -541,7 +627,7 @@ impl Choice {
 pub struct Panel {
     /// The key changed, by evdev code.
     pub code: u16,
-    /// What its cap says.
+    /// Its name in full.
     pub label: Message,
     /// kanata's name of the key, as a config names it.
     pub kanata_name: String,
@@ -549,6 +635,14 @@ pub struct Panel {
     pub layer: String,
     pub editor: Editor,
     pub choice: Choice,
+    /// The category of keys shown, while nothing is searched for.
+    pub category: Category,
+    /// What is searched for among the keys.
+    pub search: String,
+    /// The key's action as the view showed it last.
+    shown: Action,
+    /// The actions given to the session that no view has shown yet, the oldest first.
+    sent: VecDeque<Action>,
 }
 
 impl Panel {
@@ -558,17 +652,26 @@ impl Panel {
     pub fn open(view: &KeyboardView, code: u16) -> Option<Self> {
         let editor = view.editor.clone()?;
         let key = view.keys.iter().find(|key| key.code == code)?;
+        let choice = key.choice.clone();
         Some(Self {
             code,
-            label: key.label.clone(),
+            label: editor.key_name(code),
             kanata_name: key.kanata_name.clone(),
             layer: view.layer.clone().unwrap_or_default(),
+            category: choice
+                .key
+                .and_then(|code| editor.keys.iter().find(|key| key.code == code))
+                .map_or(Category::Typing, |key| key.category),
+            search: String::new(),
             editor,
-            choice: key.choice.clone(),
+            shown: choice.action().unwrap_or(Action::Passthrough),
+            sent: VecDeque::new(),
+            choice,
         })
     }
 
-    /// The panel keeps its choice on a new view of the same key: the labels and the targets are the new view's.
+    /// The panel follows a new view of the same key: the labels and the targets are the new view's, and the choice stays,
+    /// unless the key's action changed other than by this panel (a discard, a revert), which the choice then is.
     /// `false` when the new view no longer has the key or the layer, and the panel is to close.
     pub fn follow(&mut self, view: &KeyboardView) -> bool {
         let Some(mut fresh) = Self::open(view, self.code) else {
@@ -576,6 +679,18 @@ impl Panel {
         };
         if fresh.layer != self.layer {
             return false;
+        }
+        fresh.search = std::mem::take(&mut self.search);
+        fresh.category = self.category;
+        fresh.sent = std::mem::take(&mut self.sent);
+        // a view may show an older change of this panel's while a newer one is on its way, and skip some
+        let own = fresh.sent.iter().position(|sent| *sent == fresh.shown);
+        if let Some(at) = own {
+            fresh.sent.drain(..=at);
+        } else if fresh.shown != self.shown {
+            fresh.sent.clear();
+            *self = fresh;
+            return true;
         }
         fresh.choice = self.choice.clone();
         if fresh.editor.kinds.contains(&fresh.choice.kind) {
@@ -586,6 +701,79 @@ impl Panel {
         }
         *self = fresh;
         true
+    }
+
+    /// The key and its new action, to send to the session, where the choice is complete and not what the key does or was
+    /// told to do already. The panel counts it as sent.
+    #[must_use]
+    pub fn take_change(&mut self) -> Option<(u16, Action)> {
+        let action = self.action()?;
+        if *self.sent.back().unwrap_or(&self.shown) == action {
+            return None;
+        }
+        self.sent.push_back(action.clone());
+        Some((self.code, action))
+    }
+
+    /// What the choice misses before it changes the key; none for a complete one.
+    #[must_use]
+    pub fn missing(&self) -> Option<Message> {
+        if self.action().is_some() {
+            return None;
+        }
+        Some(match self.choice.kind {
+            Kind::KeyWithMods if self.choice.key.is_some() => Message::MissingModifier,
+            Kind::Macro => Message::MissingStep,
+            Kind::TapDance => Message::MissingTaps,
+            Kind::Unicode => Message::MissingCharacter,
+            _ => Message::MissingKey,
+        })
+    }
+
+    /// Whether the panel shows the keys to pick from: the kind needs an output key, or the key does what it does by
+    /// default, and picking one remaps it.
+    #[must_use]
+    pub const fn picks_key(&self) -> bool {
+        self.choice.kind.wants_key() || matches!(self.choice.kind, Kind::Reset)
+    }
+
+    /// The keys to pick from: those the search finds, or the shown category's while nothing is searched for.
+    #[must_use]
+    pub fn choices(&self) -> Vec<Found> {
+        if self.searches() {
+            return key_picker::search(&self.editor.keys, &self.search);
+        }
+        self.editor
+            .keys
+            .iter()
+            .filter(|key| key.category == self.category)
+            .map(|key| Found {
+                key: key.clone(),
+                note: key.category.message(),
+            })
+            .collect()
+    }
+
+    /// Whether something is searched for among the keys.
+    #[must_use]
+    pub fn searches(&self) -> bool {
+        !self.search.trim().is_empty()
+    }
+
+    /// Show the keys of `category`, and no search.
+    pub fn set_category(&mut self, category: Category) {
+        self.category = category;
+        self.search.clear();
+    }
+
+    /// Search the keys for `text`; an empty one shows the category again.
+    pub fn set_search(&mut self, text: &str) {
+        text.clone_into(&mut self.search);
+    }
+
+    /// Give the key its default action again.
+    pub fn reset(&mut self) {
+        self.set_kind(Kind::Reset);
     }
 
     /// Whether the choice points at a layer: a layer kind, or a tap-hold that holds one.
@@ -967,17 +1155,10 @@ impl Panel {
         }
     }
 
-    /// The macro's steps in words, in the view's labels.
+    /// The macro's steps in words, in the user's layout.
     #[must_use]
-    pub fn steps(&self, view: &KeyboardView) -> Vec<Message> {
-        let cap = |code: u16| {
-            view.keys.iter().find(|key| key.code == code).map_or_else(
-                || Message::KeyText {
-                    text: keys::kanata_name(code).map_or_else(|| code.to_string(), str::to_owned),
-                },
-                |key| key.label.clone(),
-            )
-        };
+    pub fn steps(&self) -> Vec<Message> {
+        let cap = |code: u16| self.editor.key_name(code);
         self.list()
             .iter()
             .map(|step| match step {
@@ -1006,12 +1187,16 @@ impl Panel {
         }
     }
 
-    /// Pick the output key with evdev `code`, as the on-screen keyboard does. A key kanata has no name for is ignored.
+    /// Pick the output key with evdev `code`. A key kanata has no name for is ignored. On a key that does what it does by
+    /// default this remaps it.
     pub fn pick(&mut self, code: u16) -> bool {
         if keys::kanata_name(code).is_none() {
             return false;
         }
         self.choice.key = Some(code);
+        if self.choice.kind == Kind::Reset {
+            self.choice.kind = Kind::Key;
+        }
         true
     }
 
@@ -1048,16 +1233,10 @@ impl Panel {
             .then_some(action)
     }
 
-    /// The chosen output key, as its cap says, in the view's labels; `None` before one is picked.
+    /// The name in full of the chosen output key; `None` before one is picked.
     #[must_use]
-    pub fn output(&self, view: &KeyboardView) -> Option<Message> {
-        let code = self.choice.key?;
-        Some(view.keys.iter().find(|key| key.code == code).map_or_else(
-            || Message::KeyText {
-                text: keys::kanata_name(code).map_or_else(|| code.to_string(), str::to_owned),
-            },
-            |key| key.label.clone(),
-        ))
+    pub fn output(&self) -> Option<Message> {
+        Some(self.editor.key_name(self.choice.key?))
     }
 
     /// What the panel calls each of [`MODIFIERS`].

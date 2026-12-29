@@ -62,10 +62,14 @@ fn a_template_sets_only_the_keys_it_names() {
                 "{template:?} left the key {code}"
             );
         }
-        // the layers there were are as they were; the navigation layer adds one
+        // the layers there were are as they were; a template with a layer adds one
         assert_eq!(after.layers[1..before.layers.len()], before.layers[1..]);
         let added = after.layers.len() - before.layers.len();
-        assert_eq!(added, usize::from(template == Template::NavigationLayer));
+        let layered = matches!(
+            template,
+            Template::NavigationLayer | Template::SpaceLayer | Template::NumbersLayer
+        );
+        assert_eq!(added, usize::from(layered));
         assert_eq!(after.layout, before.layout);
         assert_eq!(after.tap_hold, before.tap_hold);
         assert_eq!(after.one_shot_timeout, before.one_shot_timeout);
@@ -167,6 +171,67 @@ fn the_navigation_layer_is_held_on_caps_with_the_arrows_on_hjkl() {
     assert_eq!(nav.get(&37), Some(&Action::Key { code: 103 }));
     assert_eq!(nav.get(&38), Some(&Action::Key { code: 106 }));
     assert_eq!(nav.len(), 4);
+}
+
+#[test]
+fn caps_and_esc_trade_places() {
+    let p = Template::SwapCapsEsc.preset(LayoutId::Ansi);
+    let keys: Vec<_> = p.layers[0].keys.iter().collect();
+    assert_eq!(
+        keys,
+        [
+            (&1, &Action::Key { code: 58 }),
+            (&58, &Action::Key { code: 1 })
+        ]
+    );
+}
+
+#[test]
+fn caps_word_ends_on_a_second_press_and_each_shift_is_its_own_one_shot() {
+    let p = Template::CapsWord.preset(LayoutId::Ansi);
+    assert_eq!(
+        p.layers[0].keys.get(&58),
+        Some(&Action::CapsWord {
+            toggle: true,
+            timeout: None
+        })
+    );
+    let p = Template::OneShotShift.preset(LayoutId::Ansi);
+    for (code, modifier) in [(42, Modifier::LeftShift), (54, Modifier::RightShift)] {
+        assert_eq!(
+            p.layers[0].keys.get(&code),
+            Some(&Action::OneShot {
+                effect: Hold::Modifier { modifier },
+                timeout: None
+            })
+        );
+    }
+}
+
+#[test]
+fn the_space_and_the_numbers_layers_keep_the_key_that_holds_them() {
+    for (template, code, name, keys) in [
+        (Template::SpaceLayer, 57, "space", 20),
+        (Template::NumbersLayer, 15, "num", 10),
+    ] {
+        let p = template.preset(LayoutId::Abnt2);
+        assert_eq!(p.layers.len(), 2);
+        assert_eq!(p.layers[1].name, name);
+        assert_eq!(p.layers[1].keys.len(), keys, "a key is named twice");
+        assert_eq!(
+            p.layers[0].keys.get(&code),
+            Some(&Action::TapHold {
+                variant: TapHoldVariant::TapHoldRelease,
+                tap: code,
+                hold: Hold::Layer {
+                    layer: p.layers[1].id
+                },
+                tap_timeout: None,
+                hold_timeout: None,
+                prior_idle: None,
+            })
+        );
+    }
 }
 
 #[test]

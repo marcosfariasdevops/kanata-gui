@@ -11,6 +11,8 @@ fake = ["kanata-gui-core/fake"]
 
 [dependencies]
 kanata-gui-core = { path = "../core" }
+# why: the conversion of a text preset to an app preset (ADR 0030); the only crate here that links kanata's parser
+kanata-gui-convert = { path = "../convert" }
 # why: the derives of zbus's dictionary structs (the portal's results) expand to serde's; it is in the tree already (core, zbus)
 serde.workspace = true
 # why: the layout sources of ADR 0013 (D-Bus proxies of the desktop and the system); default features, so no tokio

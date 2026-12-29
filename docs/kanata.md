@@ -9,4 +9,5 @@ The pinned tag is the version the app is tested against and the oldest it suppor
 1. `git -C third_party/kanata fetch --tags` and `git -C third_party/kanata checkout v<version>`.
 2. Set `PINNED_VERSION` in `crates/core/src/kanata.rs` and the `--branch` tag in `containers/ci.Containerfile`; the changed file gives the images a new tag, which CI builds and the next `scripts/dev/box` uses.
 3. Read upstream's changelog for changes to the TCP protocol, the key names or `--check`, and recapture any fixture taken from the binary.
-4. `sh scripts/dev/box cargo test --workspace`: the tests in `crates/core/src/kanata.rs` fail while the submodule, the constant and the image disagree.
+4. `third_party/kanata/parser` is the parser `crates/convert` links, by path ([ADR 0030](adr/0030-convert-text-presets-with-kanata-parser.md)), so it moves with the pin: build `crates/convert`, and fix there what the new parser changed in its API (nothing else in the workspace names it). Regenerate `Cargo.lock` and `packaging/flatpak/cargo-sources.json` (`sh scripts/dev/box sh scripts/package/cargo-sources.sh`) when the parser's dependencies moved, and run `cargo deny --locked check`.
+5. `sh scripts/dev/box cargo test --workspace`: the tests in `crates/core/src/kanata.rs` fail while the submodule, the constant and the image disagree.

@@ -3,7 +3,9 @@
 # holding the job (one release spent 15 to 17 minutes silent in apt-get update, #241). Each try runs update and install under a
 # timeout, with apt's own retries and connection timeout; three tries, then the step fails. The bounds are a few times what a try
 # takes on a healthy mirror (seconds): one that trickled for 577 s stayed under a 600 s bound and cost a release 10 min (#247).
-# sh scripts/ci/apt.sh <package>...
+# An apt-get option may come before the packages: the Flatpak jobs pass --no-install-recommends, without which flatpak brings a desktop's worth
+# of packages (a speech model of 27 MB among them), and a slow mirror failed the release of v0.1.0-alpha.6 on them.
+# sh scripts/ci/apt.sh [<option>...] <package>...
 set -eu
 [ "$#" -gt 0 ] || { echo "usage: sh scripts/ci/apt.sh <package>..." >&2; exit 2; }
 try=1

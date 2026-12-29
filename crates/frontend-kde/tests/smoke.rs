@@ -2,7 +2,7 @@
 //! (kanata not there, the notice of a kanata used in place of the bundled one, the first-run checks with the layout picked
 //! there, every physical layout drawn, kanata running and stopped, a start that fails and a unit that failed with its
 //! journal, the settings page with a port set, put back and refused, the Presets page with a new preset shown and one made
-//! from a template, the About page, the Quit question), logs no warning but the ones on [`KNOWN`], and quits through [`App::exec`] as `main` does,
+//! from a template, the About page, the Quit question), logs no warning but the documented upstream ones on [`KNOWN`], and quits through [`App::exec`] as `main` does,
 //! with exit code 0. The logic is the session's and the headless scenario's (docs/testing.md); this proves that the QML
 //! loads and binds.
 //!
@@ -47,8 +47,9 @@ const CHILD_WAIT: Duration = Duration::from_secs(180);
 const SETTLE: Duration = Duration::from_millis(150);
 
 /// Warnings that are not the app's, each as the parts a message holds and why it is not ours: Kirigami's own, on a
-/// window that uses it as documented, and the offscreen platform's. Any other warning fails the test. The parts leave out
-/// line numbers, which move with Kirigami's version.
+/// window that uses it as documented, and the offscreen platform's. Only warnings can match this list; critical/fatal
+/// messages always fail. Exceptions are reported, and strict mode (`KANATA_GUI_SMOKE_STRICT_WARNINGS=1`) also fails them.
+/// The parts leave out line numbers, which move with Kirigami's version.
 const KNOWN: &[(&[&str], &str)] = &[
     (
         &["QML KeyboardPage: Created graphical object was not placed in the graphics scene."],
@@ -64,10 +65,6 @@ const KNOWN: &[(&[&str], &str)] = &[
         "as the Keyboard page: PageRow's",
     ),
     (
-        &["QML ChecksPage: Created graphical object was not placed in the graphics scene."],
-        "as the Keyboard page: PageRow's",
-    ),
-    (
         &["QML SettingsPage: Created graphical object was not placed in the graphics scene."],
         "as the Keyboard page: PageRow's",
     ),
@@ -78,6 +75,13 @@ const KNOWN: &[(&[&str], &str)] = &[
     (
         &["QML PresetSettingsPage: Created graphical object was not placed in the graphics scene."],
         "as the Keyboard page: PageRow's",
+    ),
+    (
+        &[
+            "qrc:/qt/qml/org/kde/union/ItemDelegate.qml:35:51",
+            "Unable to assign [undefined] to bool",
+        ],
+        "Union 6.8.4's own inside-table hint returns undefined outside a TableView; upstream now coalesces to false",
     ),
     (
         &["This plugin does not support raise()"],
@@ -131,8 +135,19 @@ fn main() -> ExitCode {
 
 /// Runs the child and fails on a warning it logged that is not on [`KNOWN`].
 fn parent() -> ExitCode {
+    check_warning_policy();
     let exe = std::env::current_exe().expect("the test's own path");
-    let mut child = Command::new(exe)
+    let mut command = Command::new(exe);
+    if let Ok(style) = std::env::var("KANATA_GUI_SMOKE_STYLE") {
+        // Union\'s Plasma platform plugin supports offscreen only with a KDE session name.
+        if style == "org.kde.union" {
+            command.env("XDG_CURRENT_DESKTOP", "KDE");
+        }
+        command.env("QT_QUICK_CONTROLS_STYLE", style);
+    } else {
+        command.env_remove("QT_QUICK_CONTROLS_STYLE");
+    }
+    let mut child = command
         .env(CHILD, "1")
         .env("QT_QPA_PLATFORM", "offscreen")
         // why: the render loop of a desktop session, whose thread outlives an exit that leaves the window alive (#158);
@@ -148,7 +163,6 @@ fn parent() -> ExitCode {
         .env_remove("QT_LOGGING_RULES")
         .env_remove("QT_FATAL_WARNINGS")
         .env_remove("QT_QPA_PLATFORMTHEME")
-        .env_remove("QT_QUICK_CONTROLS_STYLE")
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
@@ -178,15 +192,13 @@ fn parent() -> ExitCode {
         eprintln!("smoke: the window's run failed or hung ({status:?}):\n{stderr}");
         return ExitCode::FAILURE;
     };
-    let unexpected = unexpected(&stderr);
+    let strict = std::env::var("KANATA_GUI_SMOKE_STRICT_WARNINGS").is_ok_and(|value| value == "1");
+    let unexpected = unexpected(&stderr, strict);
     if unexpected.is_empty() {
-        println!("smoke: the window ran ({status}) with no warning of its own");
+        println!("smoke: the window ran ({status}) with no unexpected warning");
         return ExitCode::SUCCESS;
     }
-    eprintln!(
-        "smoke: {} warnings that are not on KNOWN:",
-        unexpected.len()
-    );
+    eprintln!("smoke: {} unexpected log messages:", unexpected.len());
     for message in unexpected {
         eprintln!("{message}");
     }
@@ -195,7 +207,7 @@ fn parent() -> ExitCode {
 
 /// The messages in `stderr` that fail the test: every one but Qt's debug and info and the known warnings. A line that
 /// does not start with [`MARK`] goes on the message before it, or is a message of its own (output that is not Qt's).
-fn unexpected(stderr: &str) -> Vec<String> {
+fn unexpected(stderr: &str, strict: bool) -> Vec<String> {
     let mut messages: Vec<String> = Vec::new();
     // the app's own log (kanata_gui_core::log) shares stderr: a line of its levels is no message of Qt's
     let own = ["ERROR ", "WARN ", "INFO ", "DEBUG "];
@@ -216,11 +228,42 @@ fn unexpected(stderr: &str) -> Vec<String> {
         .into_iter()
         .filter(|m| !quiet.iter().any(|q| m.starts_with(q.as_str())))
         .filter(|m| {
-            !KNOWN
-                .iter()
-                .any(|(parts, _)| parts.iter().all(|part| m.contains(part)))
+            if !strict && let Some(reason) = known_warning(m) {
+                eprintln!("smoke: documented upstream warning ({reason}): {m}");
+                return false;
+            }
+            true
         })
         .collect()
+}
+
+/// Never let a critical/fatal message match a documented warning, even if its text is identical.
+fn known_warning(message: &str) -> Option<&'static str> {
+    let warning = format!("{MARK} warning: ");
+    if !message.starts_with(&warning) {
+        return None;
+    }
+    KNOWN
+        .iter()
+        .find(|(parts, _)| parts.iter().all(|part| message.contains(part)))
+        .map(|(_, reason)| *reason)
+}
+
+/// The policy is itself checked before the actual GUI test.
+fn check_warning_policy() {
+    let known = format!("{MARK} warning: This plugin does not support raise()");
+    assert!(known_warning(&known).is_some());
+    assert_eq!(unexpected(&known, true), [known]);
+    for severity in ["warning", "critical", "fatal"] {
+        let unknown = format!("{MARK} {severity}: a new unexpected problem");
+        assert_eq!(unexpected(&unknown, false), [unknown]);
+    }
+    let critical = format!("{MARK} critical: This plugin does not support raise()");
+    assert_eq!(unexpected(&critical, false), [critical]);
+    assert_eq!(
+        unexpected(&format!("{MARK} info: harmless"), true),
+        [] as [String; 0]
+    );
 }
 
 /// The window on its fakes, and the session's events as its bridges got them.
@@ -322,43 +365,77 @@ impl Window {
         assert_eq!(self.app.focused(), "keycap", "Tab reaches no key");
         assert!(self.app.press_key(KEY_RETURN));
         self.settle();
-        assert!(self.app.shown("keyEditDialog"), "Enter opens no panel");
+        assert!(self.app.shown("keyPanel"), "Enter opens no panel");
         self.named("the key edit panel");
     }
 
-    /// Opens the panel, chooses the action `kind` (the panel's name of it) and sets it.
+    /// Opens the panel, chooses the action `kind` (the panel's name of it), which is set at once, and closes it.
     fn edit_key(&mut self, kind: &str) {
         self.open_panel();
-        self.press(&format!("keyKind{kind}"));
-        self.press("keyEditApply");
+        self.choose_kind(kind);
+        self.press("keyPanelClose");
+        self.wait_closed();
+    }
+
+    /// The output key (#278): a search finds a media key, picking it makes the change, and the reset takes it back.
+    fn pick_a_key(&mut self) {
+        self.open_panel();
+        assert!(self.app.enter("keySearch", "volume"));
+        self.settle();
+        self.named("the keys a search finds");
+        self.press("keyFound0");
+        self.until("the unapplied change", |e| {
+            matches!(e, Event::Changes(c) if c.offers_apply()).then_some(())
+        });
+        assert!(self.app.enter("keySearch", ""));
+        self.settle();
+        self.press("keyChoice0");
+        self.named("the keys to pick from");
+        self.press("keyReset");
+        self.until("no change", |e| {
+            matches!(e, Event::Changes(c) if c.editable && !c.unapplied).then_some(())
+        });
+        self.press("keyPanelClose");
         self.wait_closed();
     }
 
     /// Opens the panel on a tap-hold (#33), whose fields are all named for a screen reader, and leaves it with Esc: with
-    /// no tap key picked there is nothing to apply.
+    /// no tap key picked the panel says what it needs.
     fn look_at_tap_hold(&mut self) {
         const KEY_ESCAPE: i32 = 0x0100_0000;
         self.open_panel();
-        self.press("keyKindTapHold");
+        self.choose_kind("TapHold");
         self.named("the tap-hold panel");
         assert!(
-            !self.app.trigger("keyEditApply"),
-            "a tap-hold with no tap key can be applied"
+            self.app.shown("keyMissing"),
+            "a tap-hold with no tap key is not told to need more"
         );
+        // Complete the choice while the panel is still open: the new pending banner reflows both the editor and page.
+        // This is the exact Union layout regression, which previously hung after pick_choice returned.
+        self.press("keyChoice0");
+        self.until("the complete tap-hold change", |e| {
+            matches!(e, Event::Changes(c) if c.offers_apply()).then_some(())
+        });
+        assert!(!self.app.shown("keyMissing"));
+        self.named("the completed tap-hold panel and pending banner");
         assert!(self.app.press_key(KEY_ESCAPE));
         self.wait_closed();
+        self.press("discardChanges");
+        self.until("the tap-hold change discarded", |e| {
+            matches!(e, Event::Changes(c) if c.editable && !c.unapplied).then_some(())
+        });
     }
 
     /// Opens the panel on a macro (#35), whose steps and fields are all named for a screen reader, and leaves it with Esc:
-    /// with no step there is nothing to apply, and with a delay added there is a step to move, change and remove.
+    /// with no step the panel says what it needs, and with a delay added there is a step to move, change and remove.
     fn look_at_macro(&mut self) {
         const KEY_ESCAPE: i32 = 0x0100_0000;
         self.open_panel();
-        self.press("keyKindMacro");
+        self.choose_kind("Macro");
         self.named("the macro panel");
         assert!(
-            !self.app.trigger("keyEditApply"),
-            "a macro with no step can be applied"
+            self.app.shown("keyMissing"),
+            "a macro with no step is not told to need more"
         );
         // the panel's own button, not the closed copy of an older page's, which is not enabled while its panel is shut
         self.press("macroAddDelay");
@@ -380,27 +457,27 @@ impl Window {
     fn look_at_one_shot(&mut self) {
         const KEY_ESCAPE: i32 = 0x0100_0000;
         self.open_panel();
-        self.press("keyKindOneShot");
+        self.choose_kind("OneShot");
         self.named("the one-shot panel");
         assert!(self.app.press_key(KEY_ESCAPE));
         self.wait_closed();
     }
 
     /// Opens the panel on a tap-dance and on a caps-word (#71), whose fields are all named for a screen reader, and leaves
-    /// each with Esc: a tap-dance with no steps cannot be applied.
+    /// each with Esc: a tap-dance with no steps says what it needs.
     fn look_at_tap_dance_and_caps_word(&mut self) {
         const KEY_ESCAPE: i32 = 0x0100_0000;
         self.open_panel();
-        self.press("keyKindTapDance");
+        self.choose_kind("TapDance");
         self.named("the tap-dance panel");
         assert!(
-            !self.app.trigger("keyEditApply"),
-            "a tap-dance with no step can be applied"
+            self.app.shown("keyMissing"),
+            "a tap-dance with no step is not told to need more"
         );
         assert!(self.app.press_key(KEY_ESCAPE));
         self.wait_closed();
         self.open_panel();
-        self.press("keyKindCapsWord");
+        self.choose_kind("CapsWord");
         self.named("the caps-word panel");
         assert!(self.app.press_key(KEY_ESCAPE));
         self.wait_closed();
@@ -412,7 +489,7 @@ impl Window {
         const KEY_ESCAPE: i32 = 0x0100_0000;
         self.open_panel();
         for kind in ["Unicode", "MouseButton", "MouseWheel", "MouseMove"] {
-            self.press(&format!("keyKind{kind}"));
+            self.choose_kind(kind);
             self.named(&format!("the {kind} panel"));
         }
         assert!(self.app.press_key(KEY_ESCAPE));
@@ -468,10 +545,19 @@ impl Window {
     fn wait_closed(&self) {
         // the panel closes after its exit transition
         let end = Instant::now() + WAIT;
-        while self.app.shown("keyEditDialog") {
+        while self.app.shown("keyPanel") {
             assert!(Instant::now() < end, "the panel stays open");
             self.settle();
         }
+    }
+
+    /// Chooses the action `kind` in the key edit panel's list and lets the window run.
+    fn choose_kind(&self, kind: &str) {
+        assert!(
+            self.app.choose("keyKind", kind),
+            "the panel offers no action {kind}"
+        );
+        self.settle();
     }
 
     /// Triggers the window's action named `name`, as a click does, and lets the window run.
@@ -488,6 +574,9 @@ impl Window {
 /// then discarded; reset again and left unapplied, which the Quit question then names.
 fn changes(window: &mut Window) {
     // the caps preset that ran is an app preset, so its keys can be changed
+    layer_tabs(window);
+    window.pick_a_key();
+    window.look_at_tap_hold();
     window.look_at_tap_hold();
     window.look_at_macro();
     window.look_at_one_shot();
@@ -532,6 +621,34 @@ fn changes(window: &mut Window) {
     window.named("the Quit question");
 }
 
+/// The layer tabs remain selectable when their dynamic model changes; discarding restores the original model.
+fn layer_tabs(window: &mut Window) {
+    window.press("addLayer");
+    assert!(window.app.enter("layerNameField", "QA layer"));
+    window.press("layerNameOk");
+    window.until("the new layer", |e| {
+        matches!(e, Event::Keyboard(view) if view.layer.as_deref() == Some("QA layer"))
+            .then_some(())
+    });
+    window.named("the new layer tabs");
+    window.press("layerTab0");
+    window.until("the first layer", |e| {
+        matches!(e, Event::Keyboard(view) if view.layers.first().is_some_and(|tab| tab.shown))
+            .then_some(())
+    });
+    window.press("layerTab1");
+    window.until("the second layer", |e| {
+        matches!(e, Event::Keyboard(view) if view.layer.as_deref() == Some("QA layer"))
+            .then_some(())
+    });
+    window.press("discardChanges");
+    window.until("the original layer model", |e| {
+        matches!(e, Event::Keyboard(view) if view.layers.len() == 1 && view.layers.first().is_some_and(|tab| tab.shown))
+            .then_some(())
+    });
+    window.named("the restored layer tabs");
+}
+
 /// The Presets page: a preset made from a template, a new preset made from its action, shown in place of the active one
 /// and the active one shown again, both marks on the page.
 fn presets_page(window: &mut Window) {
@@ -559,7 +676,7 @@ fn presets_page(window: &mut Window) {
     window.until("the new preset shown", |e| {
         matches!(e, Event::Presets(l) if l.selected() == Some("New preset")).then_some(())
     });
-    window.named("the presets page with both marks");
+    window.named("the presets page with the shown preset");
     window
         .app
         .session(|session| session.select_preset(active.clone()));
@@ -589,6 +706,7 @@ fn presets_page(window: &mut Window) {
             .then_some(())
     });
     text_editor(window);
+    convert_text_preset(window);
     // a preset imported from a file, then the same file again, whose name is taken: the page asks for another
     let stem = format!("kanata-gui-smoke-import-{}", std::process::id());
     let file = std::env::temp_dir().join(format!("{stem}.json"));
@@ -734,7 +852,7 @@ fn text_editor(window: &mut Window) {
     window.until("the new text preset", |e| {
         matches!(e, Event::Presets(l) if l.get("New text preset").is_some()).then_some(())
     });
-    // the page's Edit text button is on each text preset's row, and the imported config has one too
+    // Edit text is in the menu of each text preset's row, and the imported config has one too
     window
         .app
         .session(|session| session.open_text("New text preset".to_owned()));
@@ -763,14 +881,70 @@ fn text_editor(window: &mut Window) {
     }
 }
 
-/// kanata's own config, offered on the checks page and made a text preset (#66). It is the first preset, so it is the active
+/// A text preset converted to an app preset (#47): the row's menu asks, the question's action converts, and a text the model
+/// cannot hold lists what blocks it in a dialog of its own.
+fn convert_text_preset(window: &mut Window) {
+    const KEY_ESCAPE: i32 = 0x0100_0000;
+    window.press("presetMenu:New text preset");
+    window.named("the menu of a preset's row");
+    window.press("convertText");
+    assert!(
+        window.app.shown("convertDialog"),
+        "the menu opens no question"
+    );
+    window.named("the convert question");
+    window.press("convertConfirmed");
+    let converted = window.until("the conversion", |e| match e {
+        Event::PresetConverted { from, name } if *name == format!("{from} 2") => Some(name.clone()),
+        _ => None,
+    });
+    window.until("the converted preset listed", |e| {
+        matches!(e, Event::Presets(l) if l.get(&converted).is_some()).then_some(())
+    });
+    // a text with an action the model lacks: the session says why, and the dialog shows it
+    let stem = format!("kanata-gui-smoke-blocked-{}", std::process::id());
+    let file = std::env::temp_dir().join(format!("{stem}.kbd"));
+    std::fs::write(
+        &file,
+        "(defsrc a)\n(deflayer base (tap-dance-eager 200 (a b)))\n",
+    )
+    .unwrap();
+    let again = file.clone();
+    window.app.session(|session| session.import_preset(again));
+    window.until("the blocked text imported", |e| {
+        matches!(e, Event::PresetImported(name) if *name == stem).then_some(())
+    });
+    std::fs::remove_file(&file).unwrap();
+    let blocked = stem.clone();
+    window
+        .app
+        .session(|session| session.convert_preset(blocked));
+    window.until("the refusal", |e| {
+        matches!(e, Event::ConvertRefused(r) if r.name == stem && !r.reasons.is_empty())
+            .then_some(())
+    });
+    window.settle();
+    assert!(
+        window.app.shown("convertRefusedDialog"),
+        "the refusal opens no dialog"
+    );
+    window.named("the dialog of what blocks a conversion");
+    assert!(window.app.press_key(KEY_ESCAPE));
+    let end = Instant::now() + WAIT;
+    while window.app.shown("convertRefusedDialog") {
+        assert!(Instant::now() < end, "the dialog stays open");
+        window.settle();
+    }
+}
+
+/// kanata's own config, offered on the Setup page and made a text preset (#66). It is the first preset, so it is the active
 /// one, which the text editor step below does not use.
 fn first_run_import(window: &mut Window) {
     window.press("importFoundConfig");
     window.until("kanata's own config imported", |e| {
         matches!(e, Event::PresetImported(name) if *name == "kanata").then_some(())
     });
-    window.named("the checks page with kanata's config imported");
+    window.named("the Setup page with kanata's config imported");
 }
 
 /// The settings page: a port set and back to the default, then one another program listens on, refused.
@@ -900,7 +1074,7 @@ fn child() -> ! {
     }));
     let world = World::new(hold);
     world.systemd.set_journal(&["kanata[1]: error in config"]);
-    // kanata's own config, which the checks page notices and offers to make a preset of (#66)
+    // kanata's own config, which the Setup page notices and offers to make a preset of (#66)
     let config_dir = world.dirs().kanata_config;
     std::fs::create_dir_all(&config_dir).unwrap();
     std::fs::write(
@@ -909,6 +1083,9 @@ fn child() -> ! {
     )
     .unwrap();
     let mut window = Window::open(&world);
+    if let Ok(expected) = std::env::var("KANATA_GUI_SMOKE_EXPECT_STYLE") {
+        assert_eq!(window.app.style_name(), expected);
+    }
 
     // start-up: kanata is not there, and the window opens on the checks, since the layout is not picked yet
     window.state("the first state", |s| s.unit == Unit::NotInstalled);
@@ -920,7 +1097,7 @@ fn child() -> ! {
     });
 
     // the checks: run again, the guessed layout kept, then on to the keyboard page
-    window.named("the checks page");
+    window.named("the Setup page");
     window.press("checkAgain");
     window.until("the checks running again", |e| {
         matches!(e, Event::Checks(c) if c.busy).then_some(())
@@ -970,7 +1147,8 @@ fn child() -> ! {
     window.press("showJournal");
     window.named("the journal");
 
-    // the report of a failed kanata, put on the clipboard
+    // the report of a failed kanata, put on the clipboard from the Setup page's menu
+    window.press("setup");
     window.press("copyDiagnostics");
     let report = window.until("the diagnostic report", |e| match e {
         Event::Diagnostics(text) => Some(text.clone()),
@@ -982,7 +1160,7 @@ fn child() -> ! {
 
     // the pages of the drawer
     window.press("about");
-    window.press("checks");
+    window.press("setup");
     window.press("keyboard");
 
     undo_the_setup(&mut window);

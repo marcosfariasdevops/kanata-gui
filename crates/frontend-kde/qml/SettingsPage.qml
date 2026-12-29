@@ -12,6 +12,7 @@ import dev.marcosfarias.kanatagui
 Kirigami.ScrollablePage {
     id: page
 
+    required property KanataStatus kanata
     required property Settings settings
     required property Checks checks
     // the keyboards with a preset of their own (#45)
@@ -24,6 +25,37 @@ Kirigami.ScrollablePage {
     onVisibleChanged: {
         if (page.visible) {
             page.claims.refresh();
+        }
+    }
+
+    actions: [
+        KanataAction {
+            kanata: page.kanata
+        }
+    ]
+
+    header: ColumnLayout {
+        spacing: 0
+
+        KanataBanners {
+            Layout.fillWidth: true
+            kanata: page.kanata
+        }
+
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            position: Kirigami.InlineMessage.Position.Header
+            type: Kirigami.MessageType.Warning
+            visible: page.settings.problem !== ""
+            text: page.settings.problem
+        }
+
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            position: Kirigami.InlineMessage.Position.Header
+            type: Kirigami.MessageType.Error
+            visible: page.settings.refused !== ""
+            text: page.settings.refused
         }
     }
 
@@ -41,20 +73,6 @@ Kirigami.ScrollablePage {
 
     ColumnLayout {
         spacing: Kirigami.Units.largeSpacing
-
-        Kirigami.InlineMessage {
-            Layout.fillWidth: true
-            type: Kirigami.MessageType.Warning
-            visible: page.settings.problem !== ""
-            text: page.settings.problem
-        }
-
-        Kirigami.InlineMessage {
-            Layout.fillWidth: true
-            type: Kirigami.MessageType.Error
-            visible: page.settings.refused !== ""
-            text: page.settings.refused
-        }
 
         Kirigami.FormLayout {
             Layout.fillWidth: true
@@ -82,7 +100,7 @@ Kirigami.ScrollablePage {
                 }
             }
 
-            Controls.CheckBox {
+            Controls.Switch {
                 id: followLayer
 
                 objectName: "followLayer"
@@ -99,7 +117,7 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 spacing: Kirigami.Units.smallSpacing
 
-                Controls.CheckBox {
+                Controls.Switch {
                     id: autostart
 
                     objectName: "autostart"
@@ -116,7 +134,7 @@ Kirigami.ScrollablePage {
                     font: Kirigami.Theme.smallFont
                 }
 
-                Controls.CheckBox {
+                Controls.Switch {
                     id: kanataAtLogin
 
                     objectName: "kanataAtLogin"

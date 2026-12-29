@@ -1,0 +1,267 @@
+using Gtk 4.0;
+using Adw 1;
+
+template $KanataGuiWindow: Adw.ApplicationWindow {
+  default-width: 1000;
+  default-height: 680;
+  width-request: 360;
+  height-request: 294;
+
+  Adw.Breakpoint {
+    condition ("max-width: 640sp")
+
+    setters {
+      split.collapsed: true;
+    }
+  }
+
+  // the narrowest windows keep the state's icon in the top bar; its name is its tooltip's and its screen reader's
+  Adw.Breakpoint {
+    condition ("max-width: 450sp")
+
+    setters {
+      split.collapsed: true;
+      state_label.visible: false;
+    }
+  }
+
+  content: Adw.ToastOverlay toasts {
+    child: Adw.NavigationSplitView split {
+      sidebar: Adw.NavigationPage sidebar_page {
+        tag: "sidebar";
+
+        child: Adw.ToolbarView {
+          [top]
+          Adw.HeaderBar {
+            [end]
+            // why: its menu and tooltip, the shared code's words, are set in Rust (window.rs), as the .blp holds no words
+            MenuButton menu_button {
+              name: "mainMenu";
+              icon-name: "open-menu-symbolic";
+              primary: true;
+            }
+          }
+
+          content: ScrolledWindow {
+            hscrollbar-policy: never;
+            vexpand: true;
+
+            child: ListBox sections {
+              styles [
+                "navigation-sidebar",
+              ]
+            };
+          };
+        };
+      };
+
+      content: Adw.NavigationPage content_page {
+        tag: "content";
+
+        child: Adw.ToolbarView {
+          [top]
+          Adw.HeaderBar {
+            // why: the tooltips, names and menus of these, the shared code's words, are set in Rust (window.rs)
+
+            [start]
+            MenuButton add_preset {
+              name: "addPreset";
+              icon-name: "list-add-symbolic";
+              visible: false;
+            }
+
+            [start]
+            Button check_again {
+              name: "checkAgain";
+              icon-name: "view-refresh-symbolic";
+              visible: false;
+            }
+
+            // kanata's state, on every page: its menu says the link to kanata and has Start (or Restart) and Stop
+
+            [end]
+            MenuButton state_button {
+              name: "kanataState";
+              always-show-arrow: true;
+
+              child: Box {
+                spacing: 6;
+
+                Image state_icon {
+                  accessible-role: presentation;
+                }
+
+                Adw.Spinner busy {
+                  visible: false;
+                }
+
+                Label state_label {
+                  ellipsize: end;
+                }
+              };
+            }
+
+            [end]
+            MenuButton setup_menu {
+              name: "setupMenu";
+              icon-name: "view-more-symbolic";
+              visible: false;
+            }
+          }
+
+          // why the unit failed or cannot be reached, with its journal
+
+          [top]
+          Adw.Banner failure {
+            use-markup: false;
+            action-name: "win.show-journal";
+          }
+
+          // the kanata program the app found: a broken installation, or another kanata used in its place
+
+          [top]
+          Adw.Banner notice {
+            use-markup: false;
+          }
+
+          content: Stack stack {
+            transition-type: crossfade;
+            vexpand: true;
+
+            StackPage {
+              name: "keyboard";
+
+              child: $KanataGuiKeyboardPage keyboard {};
+            }
+
+            StackPage {
+              name: "presets";
+
+              child: $KanataGuiPresetsPage presets {};
+            }
+
+            StackPage {
+              name: "presetSettings";
+
+              child: $KanataGuiPresetSettingsPage preset_settings {};
+            }
+
+            StackPage {
+              name: "setup";
+
+              child: $KanataGuiSetupPage setup {};
+            }
+          };
+
+          // the preset's changes: Apply and Discard while they are not applied, Keep and Revert while one runs on trial
+
+          [bottom]
+          ActionBar changes_bar {
+            revealed: false;
+
+            [start]
+            Box {
+              orientation: vertical;
+              valign: center;
+              margin-start: 6;
+
+              Label changes_label {
+                xalign: 0;
+                wrap: true;
+              }
+
+              // kanata's way out, while a change on trial may have left the keyboard unusable
+              Label emergency {
+                xalign: 0;
+                wrap: true;
+                visible: false;
+
+                styles [
+                  "caption",
+                  "dim-label",
+                ]
+              }
+            }
+
+            [end]
+            Button apply {
+              name: "applyChanges";
+              valign: center;
+              use-underline: true;
+
+              styles [
+                "suggested-action",
+              ]
+            }
+
+            [end]
+            Button discard {
+              name: "discardChanges";
+              valign: center;
+              use-underline: true;
+            }
+
+            [end]
+            Button keep {
+              name: "keepChanges";
+              valign: center;
+              use-underline: true;
+
+              styles [
+                "suggested-action",
+              ]
+            }
+
+            [end]
+            Button revert {
+              name: "revertChanges";
+              valign: center;
+              use-underline: true;
+            }
+          }
+        };
+      };
+    };
+  };
+}
+
+// the app's settings, each applied as soon as it changes
+Adw.Dialog preferences_dialog {
+  name: "preferencesDialog";
+  content-width: 640;
+  content-height: 640;
+
+  child: Adw.ToolbarView {
+    [top]
+    Adw.HeaderBar {}
+
+    content: $KanataGuiSettingsPage settings {};
+  };
+}
+
+// the last journal lines of a unit that failed, as systemd wrote them
+Adw.Dialog journal_dialog {
+  name: "journalDialog";
+  content-width: 640;
+  content-height: 420;
+
+  child: Adw.ToolbarView {
+    [top]
+    Adw.HeaderBar {}
+
+    content: ScrolledWindow {
+      vexpand: true;
+
+      child: TextView journal_view {
+        editable: false;
+        cursor-visible: false;
+        monospace: true;
+        wrap-mode: word_char;
+        top-margin: 12;
+        bottom-margin: 12;
+        left-margin: 12;
+        right-margin: 12;
+      };
+    };
+  };
+}
