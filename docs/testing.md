@@ -71,6 +71,19 @@ The keyboard should type as before (the default preset passes every key through)
 
 `crates/frontend-gnome/tests/smoke/main.rs` (`cargo test -p kanata-gui-gnome --test smoke`) is the GNOME frontend's, with the same steps ([ADR 0031](adr/0031-gnome-frontend-stack.md)): it starts itself again under `xvfb-run` with `GDK_BACKEND=x11`, `GSK_RENDERER=cairo` and `GTK_A11Y=test`, so it needs no GPU and no Wayland compositor, and presses the actions by their widget names (the KDE frontend's `objectName`s) or by their `app.`/`win.` action names. On each page and dialog it asks GTK's accessibility for every visible control and fails on one without a name, its own, a label's or its preferences row's title. It fails on a GTK warning or critical not on its `KNOWN` list (each with why it is GTK's or libadwaita's own) and on an exit code other than 0. A fault of GTK's Wayland backend is outside it.
 
+## Desktop accessibility
+
+Run this walkthrough in a Plasma Wayland session with a disposable preset. Use Tab and Shift+Tab to move focus, the arrow keys inside groups, and Enter or Space to activate a control. Use Escape to leave a menu or dismiss a dialog. Check that focus is visible and returns to the originating control when a dialog closes.
+
+1. Start with the first-run checks. Reach each check, run the checks again, and advance to the keyboard page.
+2. Open the navigation drawer and visit each page. On the keyboard page, change layers, move between keycaps with the arrow keys, open the focused key's editor, make a change, and return focus to the keyboard.
+3. Apply the change on trial and revert it. Apply it again and keep it. Confirm that both actions can be reached before the countdown expires.
+4. In Settings, reach each field and change the port in the test profile, then restore it. Visit Setup, open its menu, and cancel the undo confirmation. Open and dismiss About. Make one more pending change and confirm that the Quit prompt is reachable and can be cancelled.
+5. Repeat with Orca and confirm that keycaps announce both the key and its action. Verify that fields announce their visible labels, including the port field. Check that the banners, countdown and confirmation dialogs are announced.
+6. Repeat with a high-contrast colour scheme, text at 200%, and a right-to-left desktop locale. Check for clipped or unreachable controls and for mirrored forms and toolbar controls. The physical keyboard layout should retain its key positions.
+
+To check window activation, open Kanata GUI, focus another window, and start Kanata GUI again from the desktop launcher. On Plasma Wayland, the existing Kanata GUI window should take keyboard focus and accept Tab immediately. Record the Plasma and Qt versions and whether focus transferred or the taskbar only showed an attention indicator.
+
 ## Fuzzing
 The parsers of input the app does not control have cargo-fuzz targets in `fuzz/fuzz_targets`: `tcp_line` (a line from kanata's TCP server, `kanata::tcp::protocol::parse`), `preset` (a preset file's bytes, `store::parse_app`) and `import` (a file the user imports as a preset, `transfer::parse`: the same parser, the size limit and the generator's checks, and `transfer::parse_kbd` for a .kbd). `.github/workflows/schedule.yml` runs each for two minutes every day from the seeds in `fuzz/corpus/<target>/seed-*`. cargo-fuzz needs a nightly toolchain, which the image does not carry, so `scripts/fuzz/run.sh` installs rustup, the nightly and cargo-fuzz in a cache directory of its own the first time:
 
