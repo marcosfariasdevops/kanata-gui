@@ -25,9 +25,23 @@ pub struct View {
     pub keyboards: Vec<Row>,
     /// The list of connected keyboards could not be read; the rows then hold only the ones to leave alone.
     pub keyboards_unreadable: bool,
+    /// The chords' `chords-v2-min-idle`, in milliseconds (#43).
+    pub chords_min_idle: u16,
+    /// The preset has chords, so the config has `concurrent-tap-hold yes`, which the page shows on and locked.
+    pub chord_count: usize,
+    /// The leader sequences' `sequence-timeout`, in milliseconds (#70).
+    pub sequence_timeout: u16,
+    /// The leader sequences' `sequence-input-mode`.
+    pub sequence_input_mode: crate::preset::SequenceInputMode,
 }
 
 impl View {
+    /// A chord forces concurrent tap-hold in the generated config.
+    #[must_use]
+    pub const fn concurrent_tap_hold(&self) -> bool {
+        self.chord_count != 0
+    }
+
     /// The view of `preset` with the keyboards `connected` now, `None` when the list could not be read.
     #[must_use]
     pub fn new(preset: &Preset, connected: Option<&[String]>) -> Self {
@@ -40,6 +54,10 @@ impl View {
             defcfg: preset.defcfg.clone(),
             keyboards: devices::rows(connected.unwrap_or_default(), &preset.excluded_devices),
             keyboards_unreadable: connected.is_none(),
+            chords_min_idle: preset.chords_min_idle,
+            chord_count: preset.chords.len(),
+            sequence_timeout: preset.sequence_timeout,
+            sequence_input_mode: preset.sequence_input_mode,
         }
     }
 }
@@ -64,6 +82,23 @@ mod tests {
         let names: Vec<_> = view.keyboards.iter().map(|r| r.name.as_str()).collect();
         assert_eq!(names, ["Gone kbd", "Here kbd"]);
         assert!(view.keyboards[0].excluded && !view.keyboards[0].connected);
+        assert_eq!(view.chords_min_idle, crate::preset::CHORDS_MIN_IDLE);
+        assert!(!view.concurrent_tap_hold());
+        assert_eq!(view.sequence_timeout, crate::preset::SEQUENCE_TIMEOUT);
+        assert_eq!(
+            view.sequence_input_mode,
+            crate::preset::SequenceInputMode::HiddenSuppressed
+        );
+    }
+
+    #[test]
+    fn chords_lock_concurrent_tap_hold_on() {
+        let mut p = Preset::new(LayoutId::Iso);
+        p.chords = vec![crate::preset::Chord::new([36, 37].into(), Action::NoOp)];
+        p.chords_min_idle = 30;
+        let view = View::new(&p, Some(&[]));
+        assert!(view.concurrent_tap_hold());
+        assert_eq!(view.chords_min_idle, 30);
     }
 
     #[test]

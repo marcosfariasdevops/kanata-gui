@@ -11,7 +11,10 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::service::{Action, Scope, Systemd, SystemdError, UNIT_NAME, UnitProperties};
+use crate::service::{
+    Action, LEGACY_UNIT_NAME, Scope, Systemd, SystemdError, UNIT_NAME, UNIT_PREFIX, UnitProperties,
+    is_ours,
+};
 use crate::text::Message;
 
 /// A running process, as read from `/proc/<pid>`.
@@ -298,7 +301,7 @@ pub fn detect(
         let candidates: Vec<String> = match systemd.list_services(scope) {
             Ok(units) => units
                 .into_iter()
-                .filter(|u| u.name != UNIT_NAME && (u.active || u.enabled))
+                .filter(|u| !is_ours(&u.name) && (u.active || u.enabled))
                 .map(|u| u.name)
                 .collect(),
             Err(e) => {
@@ -314,7 +317,7 @@ pub fn detect(
             }
         };
         for p in shown {
-            if p.id == UNIT_NAME || !(is_active(&p.active_state) || p.enabled()) {
+            if is_ours(&p.id) || !(is_active(&p.active_state) || p.enabled()) {
                 continue;
             }
             let sure = match exec_path(&p.exec_start) {
@@ -332,7 +335,8 @@ pub fn detect(
                 .filter(|p| {
                     !p.zombie
                         && !known.contains(&p.pid)
-                        && !p.cgroup.contains(UNIT_NAME)
+                        && !p.cgroup.contains(UNIT_PREFIX)
+                        && !p.cgroup.contains(LEGACY_UNIT_NAME)
                         && is_kanata_process(p)
                 })
                 .map(|p| process_finding(p, own_uid)),

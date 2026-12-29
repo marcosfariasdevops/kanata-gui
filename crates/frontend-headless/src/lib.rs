@@ -9,8 +9,9 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use kanata_gui_session::{
-    Action, DefcfgOptions, Event, Instance, Job, LayerId, LayoutId, MouseTimings, Order, Parts,
-    Session, Settings, TapHoldTimings, Template, WindowState,
+    Action, ChordChange, DefcfgOptions, Event, Instance, InstanceId, Job, LayerId, LayoutId,
+    MouseTimings, Order, Parts, SequenceChange, Session, Settings, TapHoldTimings, Template,
+    WindowState,
 };
 
 /// What the window is, as the orders of the session left it.
@@ -251,6 +252,27 @@ impl Headless {
         self.session.set_defcfg_options(options);
     }
 
+    /// The user started recording a macro by typing it (#69): kanata pauses while the keys are read.
+    pub fn start_recording(&self) {
+        self.session.start_recording();
+    }
+
+    /// The user ended the recording: kanata runs again if it ran before.
+    pub fn stop_recording(&self) {
+        self.session.stop_recording();
+    }
+
+    /// The user changed the preset's chords: added one, changed or removed one, or set their idle time (#43).
+    pub fn change_chord(&self, change: ChordChange) {
+        self.session.change_chord(change);
+    }
+
+    /// The user changed the preset's leader sequences: added, changed or removed one, or set their timeout or input mode
+    /// (#70).
+    pub fn change_sequence(&self, change: SequenceChange) {
+        self.session.change_sequence(change);
+    }
+
     /// The user set the interval and the distance of the preset's wheel and pointer keys.
     pub fn set_mouse_timings(&self, timings: MouseTimings) {
         self.session.set_mouse_timings(timings);
@@ -259,6 +281,27 @@ impl Headless {
     /// The user asked for the list of keyboards again.
     pub fn refresh_keyboards(&self) {
         self.session.refresh_keyboards();
+    }
+
+    /// The user gave the keyboard `name` a preset of its own, or took it away.
+    pub fn claim_keyboard(&self, name: &str, claim: bool) {
+        self.session.claim_keyboard(name.to_owned(), claim);
+    }
+
+    /// The user picked the preset `name` for the claimed keyboard whose kanata is `instance`.
+    pub fn switch_keyboard_preset(&self, instance: InstanceId, name: &str) {
+        self.session
+            .switch_keyboard_preset(instance, name.to_owned());
+    }
+
+    /// The user picked the instance the window shows.
+    pub fn show_instance(&self, instance: InstanceId) {
+        self.session.show_instance(instance);
+    }
+
+    /// The user started a claimed keyboard's kanata again from its row.
+    pub fn start_keyboard(&self, instance: InstanceId) {
+        self.session.start_keyboard(instance);
     }
 
     /// The user chose a layer's tab.

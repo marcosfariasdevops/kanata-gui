@@ -4,7 +4,7 @@
 
 use std::fs;
 
-use kanata_gui_core::activate::ACTIVE_FILE;
+use kanata_gui_core::activate::DEFAULT_ACTIVE_FILE;
 use kanata_gui_core::defcfg_options::{RawOption, parse_raw};
 use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::{Action, Preset};
@@ -93,7 +93,7 @@ fn apply_and_keep(app: &mut Frontend, world: &World) -> Class {
 }
 
 fn active(world: &World) -> String {
-    fs::read_to_string(world.dirs().state.join(ACTIVE_FILE)).unwrap()
+    fs::read_to_string(world.dirs().state.join(DEFAULT_ACTIVE_FILE)).unwrap()
 }
 
 fn saved(world: &World) -> Preset {

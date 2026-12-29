@@ -24,14 +24,17 @@
 
 use crate::defcfg_options::DefcfgOptions;
 use crate::devices;
+use crate::instance::InstanceId;
 use crate::keys;
 use crate::layout::Layout;
 use crate::preset::{
-    Action, CAPS_WORD_TIMEOUT, Hold, LayerId, MacroStep, MouseDirection, Preset, SCHEMA,
-    TAP_DANCE_TIMEOUT, TapHoldVariant, dance_fits, macro_fits, mouse_distance_fits, unicode_char,
+    Action, CAPS_WORD_TIMEOUT, CHORDS_MIN_IDLE, Hold, LayerId, MacroStep, MouseDirection, Preset,
+    SCHEMA, SEQUENCE_TIMEOUT, SequenceInputMode, TAP_DANCE_TIMEOUT, TapHoldVariant, dance_fits,
+    macro_fits, mouse_distance_fits, unicode_char,
 };
+use crate::settings::Claim;
 use std::collections::{BTreeSet, HashMap};
-use std::fmt;
+use std::fmt::{self, Write as _};
 
 /// The `defcfg` every generated file starts with. `process-unmapped-keys no` because `defsrc` holds
 /// every key of the layout (see the module note) and it also silences kanata's "no defcfg" warning;
@@ -146,6 +149,20 @@ pub enum GenerateError {
     /// A mouse wheel or pointer action has an interval of 0 or a distance outside 1 to
     /// [`crate::preset::MOUSE_MAX_DISTANCE`], its own or the preset's (#42).
     InvalidMouse { layer: LayerId, code: u16 },
+    /// The chord at this place of the list has too few or too many keys, a key the layout does not have, a timeout of 0,
+    /// passthrough as its action, an action that is invalid, or the keys of an earlier chord (#43).
+    InvalidChord { chord: usize },
+    /// The preset's `chords-v2-min-idle` is below [`CHORDS_MIN_IDLE`], which kanata does not take (#43).
+    InvalidChordsIdle,
+    /// The leader sequence at this place of the list has no key or too many, passthrough or the leader as its action, an
+    /// invalid action, or keys that start, or are the start of, an earlier sequence's (#70).
+    InvalidSequence { sequence: usize },
+    /// The preset's `sequence-timeout` is 0, which kanata does not take (#70).
+    InvalidSequenceTimeout,
+    /// The config is for a keyboard's instance whose claim is gone (ADR 0029): it would read no keyboard of its own.
+    Unclaimed,
+    /// The generated config has no `defcfg` to write an instance's device options into.
+    NoDefcfg,
 }
 
 impl fmt::Display for GenerateError {
@@ -155,6 +172,8 @@ impl fmt::Display for GenerateError {
                 write!(f, "the preset has schema {found}, expected {SCHEMA}")
             }
             GenerateError::NoLayers => write!(f, "the preset has no layers"),
+            GenerateError::Unclaimed => write!(f, "the keyboard's instance has no claim"),
+            GenerateError::NoDefcfg => write!(f, "the config has no defcfg"),
             GenerateError::DuplicateLayerId(id) => write!(f, "two layers have the id {}", id.0),
             GenerateError::UnknownLayer(id) => {
                 write!(
@@ -211,6 +230,22 @@ impl fmt::Display for GenerateError {
                 "the mouse action on key {code} of layer {} has an interval of 0 or a distance out of range",
                 layer.0
             ),
+            GenerateError::InvalidChord { chord } => write!(
+                f,
+                "chord {} has too few or too many keys, a key out of the layout, a timeout of 0, an invalid action, or the keys of another chord",
+                chord + 1
+            ),
+            GenerateError::InvalidChordsIdle => {
+                write!(f, "the chords' idle time is below {CHORDS_MIN_IDLE} ms")
+            }
+            GenerateError::InvalidSequence { sequence } => write!(
+                f,
+                "leader sequence {} has no keys or too many, an invalid action, or keys that clash with another sequence",
+                sequence + 1
+            ),
+            GenerateError::InvalidSequenceTimeout => {
+                write!(f, "the leader sequences' timeout is 0")
+            }
         }
     }
 }
@@ -291,6 +326,103 @@ pub fn layer_by_name(preset: &Preset, name: &str) -> Option<LayerId> {
         .iter()
         .position(|candidate| candidate == name)
         .map(|at| preset.layers[at].id)
+}
+
+/// Which keyboards an instance's kanata reads ([ADR 0029](../../../docs/adr/0029-a-preset-per-keyboard.md), "Devices"): the
+/// device options the generator adds to a preset's `defcfg` for the instance that runs it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Devices {
+    /// No keyboard is claimed: the preset's own `defcfg`, as it was before ADR 0029.
+    #[default]
+    Alone,
+    /// The default instance while keyboards are claimed: the preset's keyboards to leave alone and every claimed name are
+    /// excluded, and kanata runs on with no keyboard left to read.
+    Default { claimed: BTreeSet<String> },
+    /// A claimed keyboard's instance: only the keyboard of that name is read, the preset's keyboards to leave alone do not
+    /// apply, and kanata runs on while the keyboard is unplugged.
+    Keyboard { name: String },
+    /// A keyboard's instance whose claim is gone: no config is generated for it ([`GenerateError::Unclaimed`]).
+    Unclaimed,
+}
+
+impl Devices {
+    /// The devices of `instance` given the claims.
+    #[must_use]
+    pub fn of(instance: InstanceId, claims: &[Claim]) -> Self {
+        match instance {
+            InstanceId::Default if claims.is_empty() => Self::Alone,
+            InstanceId::Default => Self::Default {
+                claimed: claims.iter().map(|c| c.name.clone()).collect(),
+            },
+            InstanceId::Keyboard(_) => claims
+                .iter()
+                .find(|c| c.id() == instance)
+                // an instance whose claim is gone has no name to read; the session releases it
+                .map_or(Self::Unclaimed, |c| Self::Keyboard {
+                    name: c.name.clone(),
+                }),
+        }
+    }
+
+    /// Whether a keyboard is claimed: then only an app preset can run, since the app writes the device options into its
+    /// `defcfg` and cannot into a text preset's (ADR 0029).
+    #[must_use]
+    pub const fn claims(&self) -> bool {
+        !matches!(self, Self::Alone)
+    }
+}
+
+/// What the generator writes for `linux-continue-if-no-devs-found`.
+const CONTINUE: &str = "  linux-continue-if-no-devs-found";
+
+/// `text`, a generated config, with `extra` lines and `linux-continue-if-no-devs-found yes` at the end of its `defcfg`,
+/// in place of the preset's own value of that option.
+fn with_device_lines(text: &str, extra: &[String]) -> Result<String, GenerateError> {
+    let (head, rest) = text
+        .split_once("(defcfg\n")
+        .ok_or(GenerateError::NoDefcfg)?;
+    let (body, tail) = rest.split_once("\n)\n").ok_or(GenerateError::NoDefcfg)?;
+    let mut out = String::with_capacity(text.len() + 128);
+    out.push_str(head);
+    out.push_str("(defcfg\n");
+    for line in body.lines().filter(|line| !line.starts_with(CONTINUE)) {
+        out.push_str(line);
+        out.push('\n');
+    }
+    for line in extra {
+        out.push_str(line);
+        out.push('\n');
+    }
+    out.push_str(CONTINUE);
+    out.push_str(" yes\n)\n");
+    out.push_str(tail);
+    Ok(out)
+}
+
+/// Generates the config of `preset` for an instance that reads `devices` (ADR 0029). [`Devices::Alone`] is [`generate`].
+///
+/// # Errors
+/// See [`GenerateError`]; a claimed name a config cannot hold is [`GenerateError::UnwritableDevice`].
+pub fn generate_for(preset: &Preset, devices: &Devices) -> Result<String, GenerateError> {
+    match devices {
+        Devices::Alone => generate(preset),
+        Devices::Default { claimed } => {
+            let mut preset = preset.clone();
+            preset.excluded_devices.extend(claimed.iter().cloned());
+            with_device_lines(&generate(&preset)?, &[])
+        }
+        Devices::Keyboard { name } => {
+            let atom = devices::config_atom(name)
+                .ok_or_else(|| GenerateError::UnwritableDevice(name.clone()))?;
+            let mut preset = preset.clone();
+            preset.excluded_devices.clear();
+            with_device_lines(
+                &generate(&preset)?,
+                &[format!("  linux-dev-names-include ({atom})")],
+            )
+        }
+        Devices::Unclaimed => Err(GenerateError::Unclaimed),
+    }
 }
 
 /// Generates the .kbd text for a preset on its physical layout ([`Preset::geometry`]).
@@ -387,11 +519,7 @@ pub fn generate_on(preset: &Preset, layout: &Layout) -> Result<String, GenerateE
         ";; generated by kanata-gui, do not edit.\n\
          ;; Change the preset in kanata-gui; this file is overwritten on every apply.\n\n",
     );
-    out.push_str(&defcfg_with(
-        preset.processes_unmapped_keys(),
-        &preset.excluded_devices,
-        &preset.defcfg,
-    )?);
+    out.push_str(&preset_defcfg(preset)?);
     if preset.needs_hands() {
         out.push('\n');
         out.push_str(&defhands(layout));
@@ -406,6 +534,166 @@ pub fn generate_on(preset: &Preset, layout: &Layout) -> Result<String, GenerateE
         out.push_str(&block(cells));
         out.push_str(")\n");
     }
+    out.push_str(&chords_text(preset, layout, &by_id)?);
+    out.push_str(&sequences_text(preset, &by_id)?);
+    Ok(out)
+}
+
+fn preset_defcfg(preset: &Preset) -> Result<String, GenerateError> {
+    Ok(with_lines(
+        defcfg_with(
+            preset.processes_unmapped_keys(),
+            &preset.excluded_devices,
+            &preset.defcfg,
+        )?,
+        &extra_options(preset)?,
+    ))
+}
+
+/// The `defcfg` lines the chords need (#43): `concurrent-tap-hold yes`, which kanata requires of `defchordsv2`, and the
+/// idle time when it is not kanata's own, none without a chord; then the leader sequences' timeout and input mode (#70)
+/// where they are not kanata's own.
+fn extra_options(preset: &Preset) -> Result<Vec<String>, GenerateError> {
+    let mut lines = Vec::new();
+    if !preset.chords.is_empty() {
+        if preset.chords_min_idle < CHORDS_MIN_IDLE {
+            return Err(GenerateError::InvalidChordsIdle);
+        }
+        lines.push("concurrent-tap-hold yes".to_owned());
+        if preset.chords_min_idle != CHORDS_MIN_IDLE {
+            lines.push(format!("chords-v2-min-idle {}", preset.chords_min_idle));
+        }
+    }
+    if preset.sequence_timeout == 0 {
+        return Err(GenerateError::InvalidSequenceTimeout);
+    }
+    if preset.sequence_timeout != SEQUENCE_TIMEOUT {
+        lines.push(format!("sequence-timeout {}", preset.sequence_timeout));
+    }
+    if preset.sequence_input_mode != SequenceInputMode::default() {
+        lines.push(format!(
+            "sequence-input-mode {}",
+            preset.sequence_input_mode.kanata_name()
+        ));
+    }
+    Ok(lines)
+}
+
+/// The leader sequences (#70): a virtual key of each one's action (`defvirtualkeys`, named `seq-1` on), and the
+/// sequences that press them (`defseq`), after a blank line; nothing without a sequence.
+fn sequences_text(
+    preset: &Preset,
+    layers: &HashMap<LayerId, &str>,
+) -> Result<String, GenerateError> {
+    if preset.sequences.is_empty() {
+        return Ok(String::new());
+    }
+    let mut keys_out = String::from("\n(defvirtualkeys\n");
+    let mut seqs_out = String::from("\n(defseq\n");
+    for (n, sequence) in preset.sequences.iter().enumerate() {
+        if !sequence.fits()
+            || preset.sequences[..n]
+                .iter()
+                .any(|earlier| earlier.conflicts(sequence))
+        {
+            return Err(GenerateError::InvalidSequence { sequence: n });
+        }
+        let action = action_text(&sequence.action, layers, preset).map_err(|e| match e {
+            GenerateError::UnknownLayer(_) | GenerateError::UnnamedKey(_) => e,
+            _ => GenerateError::InvalidSequence { sequence: n },
+        })?;
+        let names = sequence
+            .keys
+            .iter()
+            .map(|&code| sequence_key(code))
+            .collect::<Result<Vec<_>, _>>()?;
+        let name = format!("seq-{}", n + 1);
+        let _ = writeln!(keys_out, "  {name} {action}");
+        let _ = writeln!(seqs_out, "  {name} ({})", names.join(" "));
+    }
+    keys_out.push_str(")\n");
+    seqs_out.push_str(")\n");
+    Ok(keys_out + &seqs_out)
+}
+
+/// A key of a leader sequence as `defseq` names it: kanata reads the list as a macro's, where a bare digit would be a
+/// number, so the digit keys go by their other name.
+fn sequence_key(code: u16) -> Result<String, GenerateError> {
+    keys::kanata_name(code)
+        .map(|name| match name.as_bytes() {
+            [digit] if digit.is_ascii_digit() => format!("Digit{name}"),
+            _ => name.to_owned(),
+        })
+        .ok_or(GenerateError::UnnamedKey(code))
+}
+
+/// A `defcfg` with `lines` added at its end.
+fn with_lines(defcfg: String, lines: &[String]) -> String {
+    if lines.is_empty() {
+        return defcfg;
+    }
+    let mut out = defcfg.strip_suffix(")\n").unwrap_or(&defcfg).to_owned();
+    for line in lines {
+        out.push_str("  ");
+        out.push_str(line);
+        out.push('\n');
+    }
+    out.push_str(")\n");
+    out
+}
+
+/// The `defchordsv2` of the preset's chords (#43), after a blank line; nothing without a chord. Each chord is its keys,
+/// its action, its timeout, its release behaviour and the layers it is off on.
+fn chords_text(
+    preset: &Preset,
+    layout: &Layout,
+    layers: &HashMap<LayerId, &str>,
+) -> Result<String, GenerateError> {
+    if preset.chords.is_empty() {
+        return Ok(String::new());
+    }
+    let mut seen = BTreeSet::new();
+    let mut out = String::from("\n(defchordsv2\n");
+    for (n, chord) in preset.chords.iter().enumerate() {
+        let invalid = GenerateError::InvalidChord { chord: n };
+        if !chord.fits()
+            || !seen.insert(&chord.keys)
+            || chord
+                .keys
+                .iter()
+                .any(|code| layout.keys.iter().all(|key| key.code != *code))
+        {
+            return Err(invalid);
+        }
+        let names = chord
+            .keys
+            .iter()
+            .map(|&code| keys::kanata_name(code).ok_or(GenerateError::UnnamedKey(code)))
+            .collect::<Result<Vec<_>, _>>()?;
+        let action = action_text(&chord.action, layers, preset).map_err(|e| match e {
+            GenerateError::UnknownLayer(_) | GenerateError::UnnamedKey(_) => e,
+            _ => GenerateError::InvalidChord { chord: n },
+        })?;
+        let off = chord
+            .disabled_layers
+            .iter()
+            .map(|id| {
+                layers
+                    .get(id)
+                    .copied()
+                    .ok_or(GenerateError::UnknownLayer(*id))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let _ = writeln!(
+            out,
+            "  ({}) {action} {} {} ({})",
+            names.join(" "),
+            chord.timeout,
+            chord.release.kanata_name(),
+            off.join(" ")
+        );
+    }
+    out.push_str(")\n");
     Ok(out)
 }
 
@@ -453,6 +741,7 @@ fn action_text(
         )?,
         Action::TapDance { steps, timeout } => tap_dance_text(steps, *timeout)?,
         Action::CapsWord { toggle, timeout } => caps_word_text(*toggle, *timeout)?,
+        Action::Leader => "sldr".to_owned(),
         Action::OneShot { effect, timeout } => {
             let effect = hold_text(*effect, layers)?;
             let timeout = timeout.unwrap_or(preset.one_shot_timeout);
@@ -1722,6 +2011,254 @@ mod tests {
         assert_eq!(
             bad(vec![layer(0, "a", &[(1, Action::Key { code: 0 })])]),
             GenerateError::UnnamedKey(0)
+        );
+    }
+
+    fn chord(keys: &[u16], action: Action) -> crate::preset::Chord {
+        crate::preset::Chord::new(keys.iter().copied().collect(), action)
+    }
+
+    #[test]
+    fn chords_are_a_defchordsv2_and_force_concurrent_tap_hold() {
+        let t = tiny();
+        let mut p = preset(vec![layer(0, "base", &[]), layer(1, "nav", &[])]);
+        let plain = generate_on(&p, &t).unwrap();
+        assert!(!plain.contains("concurrent-tap-hold"), "{plain}");
+        assert!(!plain.contains("defchordsv2"), "{plain}");
+
+        let mut second = chord(&[30, 31, 2], Action::LayerSwitch { layer: LayerId(1) });
+        second.timeout = 80;
+        second.release = crate::preset::ChordRelease::AllReleased;
+        second.disabled_layers.insert(LayerId(1));
+        p.chords = vec![chord(&[30, 31], Action::Key { code: 1 }), second];
+        let text = generate_on(&p, &t).unwrap();
+        assert!(
+            text.contains("  delegate-to-first-layer yes\n  concurrent-tap-hold yes\n)\n"),
+            "{text}"
+        );
+        assert!(!text.contains("chords-v2-min-idle"), "{text}");
+        assert!(
+            text.ends_with(
+                "\n(defchordsv2\n  (a s) esc 50 first-release ()\n  (1 a s) (layer-switch nav) 80 all-released (nav)\n)\n"
+            ),
+            "{text}"
+        );
+
+        p.chords_min_idle = 30;
+        let text = generate_on(&p, &t).unwrap();
+        assert!(
+            text.contains("  concurrent-tap-hold yes\n  chords-v2-min-idle 30\n)\n"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_chord_kanata_would_refuse_is_an_error() {
+        let t = tiny();
+        let base = preset(vec![layer(0, "base", &[])]);
+        let with = |chords: Vec<crate::preset::Chord>| {
+            let mut p = base.clone();
+            p.chords = chords;
+            generate_on(&p, &t).unwrap_err()
+        };
+        let one = GenerateError::InvalidChord { chord: 0 };
+        let two = GenerateError::InvalidChord { chord: 1 };
+        assert_eq!(with(vec![chord(&[30], Action::Key { code: 1 })]), one);
+        assert_eq!(with(vec![chord(&[30, 99], Action::Key { code: 1 })]), one);
+        assert_eq!(with(vec![chord(&[30, 31], Action::Passthrough)]), one);
+        let mut zero = chord(&[30, 31], Action::Key { code: 1 });
+        zero.timeout = 0;
+        assert_eq!(with(vec![zero]), one);
+        assert_eq!(
+            with(vec![
+                chord(&[30, 31], Action::Key { code: 1 }),
+                chord(&[31, 30], Action::Key { code: 2 })
+            ]),
+            two
+        );
+        assert_eq!(
+            with(vec![chord(&[30, 31], Action::Macro { steps: Vec::new() })]),
+            one
+        );
+        assert_eq!(
+            with(vec![chord(
+                &[30, 31],
+                Action::LayerSwitch { layer: LayerId(9) }
+            )]),
+            GenerateError::UnknownLayer(LayerId(9))
+        );
+        let mut off = chord(&[30, 31], Action::Key { code: 1 });
+        off.disabled_layers.insert(LayerId(7));
+        assert_eq!(with(vec![off]), GenerateError::UnknownLayer(LayerId(7)));
+
+        let mut idle = base.clone();
+        idle.chords = vec![chord(&[30, 31], Action::Key { code: 1 })];
+        idle.chords_min_idle = 2;
+        assert_eq!(
+            generate_on(&idle, &t).unwrap_err(),
+            GenerateError::InvalidChordsIdle
+        );
+    }
+
+    fn sequence(keys: &[u16], action: Action) -> crate::preset::Sequence {
+        crate::preset::Sequence {
+            keys: keys.to_vec(),
+            action,
+        }
+    }
+
+    #[test]
+    fn leader_sequences_are_virtual_keys_pressed_by_a_defseq() {
+        let t = tiny();
+        let mut p = preset(vec![layer(0, "base", &[(1, Action::Leader)])]);
+        let plain = generate_on(&p, &t).unwrap();
+        assert!(plain.contains(" sldr "), "{plain}");
+        assert!(
+            !plain.contains("defseq") && !plain.contains("sequence-"),
+            "{plain}"
+        );
+
+        p.sequences = vec![
+            sequence(&[30, 31], Action::Key { code: 2 }),
+            sequence(&[2, 3], Action::LayerSwitch { layer: LayerId(0) }),
+        ];
+        p.sequence_timeout = 600;
+        p.sequence_input_mode = SequenceInputMode::VisibleBackspaced;
+        let text = generate_on(&p, &t).unwrap();
+        assert!(
+            text.contains("  sequence-timeout 600\n  sequence-input-mode visible-backspaced\n)\n"),
+            "{text}"
+        );
+        assert!(
+            text.ends_with(
+                "\n(defvirtualkeys\n  seq-1 1\n  seq-2 (layer-switch base)\n)\n\n(defseq\n  seq-1 (a s)\n  seq-2 (Digit1 Digit2)\n)\n"
+            ),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_sequence_kanata_would_refuse_is_an_error() {
+        let t = tiny();
+        let base = preset(vec![layer(0, "base", &[])]);
+        let with = |sequences: Vec<crate::preset::Sequence>| {
+            let mut p = base.clone();
+            p.sequences = sequences;
+            generate_on(&p, &t).unwrap_err()
+        };
+        let one = GenerateError::InvalidSequence { sequence: 0 };
+        let two = GenerateError::InvalidSequence { sequence: 1 };
+        let key = Action::Key { code: 1 };
+        assert_eq!(with(vec![sequence(&[], key.clone())]), one);
+        assert_eq!(with(vec![sequence(&[30; 9], key.clone())]), one);
+        assert_eq!(with(vec![sequence(&[30], Action::Leader)]), one);
+        assert_eq!(with(vec![sequence(&[30], Action::Passthrough)]), one);
+        assert_eq!(
+            with(vec![
+                sequence(&[30, 31], key.clone()),
+                sequence(&[30], key.clone())
+            ]),
+            two
+        );
+        assert_eq!(
+            with(vec![
+                sequence(&[30], key.clone()),
+                sequence(&[30, 31], key.clone())
+            ]),
+            two
+        );
+        assert_eq!(
+            with(vec![sequence(&[30], Action::Macro { steps: Vec::new() })]),
+            one
+        );
+        assert_eq!(
+            with(vec![sequence(&[0], key.clone())]),
+            GenerateError::UnnamedKey(0)
+        );
+        let mut zero = base.clone();
+        zero.sequence_timeout = 0;
+        assert_eq!(
+            generate_on(&zero, &t).unwrap_err(),
+            GenerateError::InvalidSequenceTimeout
+        );
+    }
+
+    /// ADR 0029: a claimed keyboard's instance reads that keyboard only, with no exclusion of the preset's; the default
+    /// instance excludes every claimed name besides the preset's own; both run on with no keyboard found, overriding the
+    /// preset's own value of that option. With no claim the config is the preset's as before.
+    #[test]
+    fn the_device_options_follow_the_instance() {
+        let mut p = Preset::new(LayoutId::Ansi);
+        p.excluded_devices = ["Mouse".to_owned()].into();
+        let claims = vec![Claim {
+            name: "Keychron K2".into(),
+            instance: 1,
+            port: 21_001,
+        }];
+        assert_eq!(Devices::of(InstanceId::Default, &[]), Devices::Alone);
+        assert_eq!(
+            generate_for(&p, &Devices::Alone).unwrap(),
+            generate(&p).unwrap()
+        );
+        let default = generate_for(&p, &Devices::of(InstanceId::Default, &claims)).unwrap();
+        assert!(
+            default.contains(
+                "  linux-dev-names-exclude (\"Keychron K2\" \"Mouse\")\n  linux-continue-if-no-devs-found yes\n)\n"
+            ),
+            "{default}"
+        );
+        let keyboard = generate_for(&p, &Devices::of(InstanceId::Keyboard(1), &claims)).unwrap();
+        assert!(
+            keyboard.contains(
+                "delegate-to-first-layer yes\n  linux-dev-names-include (\"Keychron K2\")\n  linux-continue-if-no-devs-found yes\n)\n"
+            ),
+            "{keyboard}"
+        );
+        assert!(!keyboard.contains("linux-dev-names-exclude"), "{keyboard}");
+        for text in [&default, &keyboard] {
+            assert_eq!(text.matches("(defcfg").count(), 1);
+            assert_eq!(text.matches("linux-continue-if-no-devs-found").count(), 1);
+            assert!(is_generated(text));
+        }
+        // the rest of the config is the preset's
+        let rest = |text: &str| text.split_once("(defsrc").map(|(_, r)| r.to_owned());
+        assert_eq!(
+            rest(keyboard.as_str()),
+            rest(generate(&p).unwrap().as_str())
+        );
+        assert_eq!(
+            generate_for(
+                &p,
+                &Devices::Keyboard {
+                    name: "a\nb".into()
+                }
+            ),
+            Err(GenerateError::UnwritableDevice("a\nb".into()))
+        );
+    }
+
+    /// A preset's own `linux-continue-if-no-devs-found` gives way to the instance's.
+    #[test]
+    fn the_instance_overrides_the_continue_option() {
+        let text = "x\n(defcfg\n  a b\n  linux-continue-if-no-devs-found no\n)\n(defsrc)\n";
+        assert_eq!(
+            with_device_lines(text, &["  c d".to_owned()]),
+            Ok(
+                "x\n(defcfg\n  a b\n  c d\n  linux-continue-if-no-devs-found yes\n)\n(defsrc)\n"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            with_device_lines("(defsrc)\n", &[]),
+            Err(GenerateError::NoDefcfg)
+        );
+        assert_eq!(
+            Devices::of(InstanceId::Keyboard(2), &[]),
+            Devices::Unclaimed
+        );
+        assert_eq!(
+            generate_for(&Preset::new(LayoutId::Ansi), &Devices::Unclaimed),
+            Err(GenerateError::Unclaimed)
         );
     }
 }

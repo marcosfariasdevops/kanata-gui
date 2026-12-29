@@ -10,6 +10,8 @@ use std::fs;
 use std::io::{self, Read};
 use std::path::PathBuf;
 
+use crate::settings::Claim;
+
 /// The name of the virtual device kanata makes its output on (`linux-output-device-name`'s default, which the generator
 /// never changes). Listing it would let the user exclude kanata's own output.
 pub const KANATA_OUTPUT_NAME: &str = "kanata";
@@ -23,6 +25,24 @@ const MAX_LIST: u64 = 1 << 20;
 /// The longest name written, in bytes: the kernel's names are far shorter, and a preset file stays small.
 const MAX_NAME: usize = 255;
 
+/// What kind of input node a device is, as kanata would grab it under a claimed name (ADR 0029).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum NodeKind {
+    /// It has keys and the `kbd` handler.
+    Keyboard,
+    /// It has a `mouse` handler.
+    Mouse,
+    /// Anything else with the name: a consumer-control node, a power button.
+    Other,
+}
+
+/// One input node: its name and kind.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Node {
+    pub name: String,
+    pub kind: NodeKind,
+}
+
 /// Where the keyboards come from; tests and the session's fake replace it.
 pub trait DeviceSource {
     /// The names of the machine's keyboards, without kanata's own output device.
@@ -30,6 +50,22 @@ pub trait DeviceSource {
     /// # Errors
     /// The source could not be read.
     fn keyboards(&self) -> io::Result<Vec<String>>;
+
+    /// Every input node, without kanata's own output device: what a claim of a name takes (ADR 0029). A source that knows
+    /// only the keyboards reports each as one keyboard node.
+    ///
+    /// # Errors
+    /// The source could not be read.
+    fn nodes(&self) -> io::Result<Vec<Node>> {
+        Ok(self
+            .keyboards()?
+            .into_iter()
+            .map(|name| Node {
+                name,
+                kind: NodeKind::Keyboard,
+            })
+            .collect())
+    }
 }
 
 /// The kernel's list of input devices, `/proc/bus/input/devices`.
@@ -52,14 +88,24 @@ impl ProcDevices {
     }
 }
 
-impl DeviceSource for ProcDevices {
-    fn keyboards(&self) -> io::Result<Vec<String>> {
+impl ProcDevices {
+    fn text(&self) -> io::Result<String> {
         let mut bytes = Vec::new();
         fs::File::open(&self.path)?
             .take(MAX_LIST)
             .read_to_end(&mut bytes)?;
         // a name that is not UTF-8 reads with U+FFFD in it, which [`writable`] refuses
-        Ok(parse_proc(&String::from_utf8_lossy(&bytes)))
+        Ok(String::from_utf8_lossy(&bytes).into_owned())
+    }
+}
+
+impl DeviceSource for ProcDevices {
+    fn keyboards(&self) -> io::Result<Vec<String>> {
+        Ok(parse_proc(&self.text()?))
+    }
+
+    fn nodes(&self) -> io::Result<Vec<Node>> {
+        Ok(parse_nodes(&self.text()?))
     }
 }
 
@@ -74,7 +120,20 @@ impl DeviceSource for ProcDevices {
 /// Whether kanata grabs a device with the `kbd` handler (a power button has it too) is kanata's to decide.
 #[must_use]
 pub fn parse_proc(text: &str) -> Vec<String> {
-    let mut found = BTreeSet::new();
+    let found: BTreeSet<String> = parse_nodes(text)
+        .into_iter()
+        .filter(|node| node.kind == NodeKind::Keyboard)
+        .map(|node| node.name)
+        .collect();
+    found.into_iter().collect()
+}
+
+/// Every input node of a `/proc/bus/input/devices` text, in its order, except kanata's own output device; a block is
+/// read as [`parse_proc`] says. A keyboard is a node with keys and the `kbd` handler, a mouse one with a `mouse`
+/// handler, and any other is other.
+#[must_use]
+pub fn parse_nodes(text: &str) -> Vec<Node> {
+    let mut found = Vec::new();
     for block in text.split("\n\n") {
         let (mut ids, mut named, mut handled, mut events) = (0, Vec::new(), Vec::new(), Vec::new());
         for line in block.lines() {
@@ -99,14 +158,22 @@ pub fn parse_proc(text: &str) -> Vec<String> {
         else {
             continue;
         };
-        if events & EV_KEY != 0
-            && name != KANATA_OUTPUT_NAME
-            && handlers.split_whitespace().any(|h| h == "kbd")
-        {
-            found.insert(name.to_owned());
+        if name == KANATA_OUTPUT_NAME {
+            continue;
         }
+        let kind = if events & EV_KEY != 0 && handlers.split_whitespace().any(|h| h == "kbd") {
+            NodeKind::Keyboard
+        } else if handlers.split_whitespace().any(|h| h.starts_with("mouse")) {
+            NodeKind::Mouse
+        } else {
+            NodeKind::Other
+        };
+        found.push(Node {
+            name: name.to_owned(),
+            kind,
+        });
     }
-    found.into_iter().collect()
+    found
 }
 
 /// Whether kanata's config can name a device `name` exactly: it is not empty or longer than a name can be, holds no
@@ -166,6 +233,49 @@ pub fn rows(connected: &[String], excluded: &BTreeSet<String>) -> Vec<Row> {
                 excluded,
                 connected,
                 excludable: excluded || writable(name),
+            }
+        })
+        .collect()
+}
+
+/// One line of the keyboards section of the settings (ADR 0029): a connected keyboard or a claimed one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClaimRow {
+    pub name: String,
+    /// The machine has a node of this name now.
+    pub connected: bool,
+    /// How many input nodes have the name: a claim takes every one of them.
+    pub devices: u32,
+    /// The kinds of those nodes, each once, in order.
+    pub kinds: Vec<NodeKind>,
+    /// The instance of its claim, if it has one.
+    pub claim: Option<Claim>,
+    /// It can be claimed: its name can be written. A claimed one can always be released.
+    pub claimable: bool,
+}
+
+/// The rows for the keyboards among `nodes` and the names `claims` hold, by name.
+#[must_use]
+pub fn claim_rows(nodes: &[Node], claims: &[Claim]) -> Vec<ClaimRow> {
+    let mut names: BTreeSet<&str> = nodes
+        .iter()
+        .filter(|n| n.kind == NodeKind::Keyboard)
+        .map(|n| n.name.as_str())
+        .collect();
+    names.extend(claims.iter().map(|c| c.name.as_str()));
+    names
+        .into_iter()
+        .map(|name| {
+            let of_name: Vec<&Node> = nodes.iter().filter(|n| n.name == name).collect();
+            let kinds: BTreeSet<NodeKind> = of_name.iter().map(|n| n.kind).collect();
+            let claim = claims.iter().find(|c| c.name == name).cloned();
+            ClaimRow {
+                name: name.to_owned(),
+                connected: !of_name.is_empty(),
+                devices: u32::try_from(of_name.len()).unwrap_or(u32::MAX),
+                kinds: kinds.into_iter().collect(),
+                claimable: claim.is_some() || writable(name),
+                claim,
             }
         })
         .collect()

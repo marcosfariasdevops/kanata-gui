@@ -278,7 +278,70 @@ fn every() -> Vec<Message> {
     all.extend(the_settings());
     all.extend(outside_the_window());
     all.extend(the_gnome_frontend());
+    all.extend(the_chords());
     all
+}
+
+/// What the keyboard page and the preset settings say of the chords (#43).
+fn the_chords() -> Vec<Message> {
+    let s = |text: &str| text.to_owned();
+    vec![
+        Message::Chords,
+        Message::ChordsIntro,
+        Message::ChordsEmpty,
+        Message::AddChord,
+        Message::ChordPickIntro,
+        Message::ChordPickNext,
+        Message::CancelPick,
+        Message::NoKeysPicked,
+        Message::ChordEditTitle,
+        Message::EditChord,
+        Message::RemoveChord,
+        Message::LabelChordTimeout,
+        Message::LabelChordRelease,
+        Message::LabelChordLayers,
+        Message::ChordReleaseFirst,
+        Message::ChordReleaseAll,
+        Message::ChordKeys {
+            keys: s("J"),
+            key: s("K"),
+        },
+        Message::ChordTapHold { key: s("J") },
+        Message::ChordNotChanged,
+        Message::ChordKeysTaken,
+        Message::ChordKeyCount { min: 2, max: 6 },
+        Message::ChordInvalid { number: 2 },
+        Message::LabelChordsMinIdle,
+        Message::ChordsMinIdleHint,
+        Message::ConcurrentTapHold,
+        Message::ConcurrentTapHoldHint,
+        Message::KindLeader,
+        Message::ActionLeader,
+        Message::Sequences,
+        Message::SequencesIntro,
+        Message::SequencesEmpty,
+        Message::AddSequence,
+        Message::SequencePickIntro,
+        Message::SequenceEditTitle,
+        Message::SequencesNoLeader,
+        Message::SequenceKeys {
+            keys: s("J"),
+            key: s("K"),
+        },
+        Message::SequenceNotChanged,
+        Message::SequenceKeysTaken,
+        Message::SequenceKeyCount { max: 8 },
+        Message::SequenceInvalid { number: 2 },
+        Message::LabelSequenceTimeout,
+        Message::LabelSequenceInputMode,
+        Message::SequenceModeHidden,
+        Message::SequenceModeVisible,
+        Message::SequenceModeDelay,
+        Message::RecordKeys,
+        Message::StopRecording,
+        Message::RecordingPausing,
+        Message::RecordingOn,
+    ]
 }
 
 /// The words only the GNOME frontend shows: its menus and its dialogs' own buttons.
@@ -427,6 +490,47 @@ fn outside_the_window() -> Vec<Message> {
         },
         Message::NotifyFailedTitle,
         Message::NotifyShow,
+        Message::NodeKeyboard,
+        Message::NodeMouse,
+        Message::NodeOther,
+        Message::ClaimNodes {
+            count: 1,
+            kinds: "keyboard".to_owned(),
+        },
+        Message::ClaimNodes {
+            count: 3,
+            kinds: "keyboard, mouse".to_owned(),
+        },
+        Message::ClaimTwice {
+            name: "K2".to_owned(),
+        },
+        Message::DeviceClash {
+            name: "K2".to_owned(),
+        },
+        Message::ClaimFailed {
+            detail: "no".to_owned(),
+        },
+        Message::InstancePort { port: 21_001 },
+        Message::InstanceDefault,
+        Message::TextPresetClaimed,
+        Message::ClaimPending,
+        Message::ClaimBusy,
+        Message::ClaimTextPreset,
+        Message::InstanceChanges,
+        Message::ListSeparator,
+        Message::KeyboardInterrupted,
+        Message::InstanceStartFailed {
+            detail: "no".to_owned(),
+        },
+        Message::NoFreePort { first: 21_001 },
+        Message::PortMoved {
+            name: "K2".to_owned(),
+            port: 21_002,
+        },
+        Message::PortClaimed { port: 21_001 },
+        Message::PresetRunsOnKeyboard {
+            name: "work".to_owned(),
+        },
     ]);
     all.extend(the_setup());
     all

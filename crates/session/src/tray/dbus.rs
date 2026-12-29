@@ -21,6 +21,7 @@ use std::task::{Context, Poll, Waker};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use kanata_gui_core::instance::InstanceId;
 use kanata_gui_core::log;
 use kanata_gui_core::service::dbus::BusAddress;
 use kanata_gui_core::text;
@@ -121,7 +122,7 @@ pub(crate) async fn which(streams: &mut [Changes]) -> Option<usize> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Target {
     Toggle,
-    Preset(String),
+    Preset(InstanceId, String),
     Open,
     Quit,
 }
@@ -178,12 +179,15 @@ impl Shown {
                         (Some(Target::Toggle), Mark::Check(*checked), *enabled)
                     }
                     Entry::Separator => (None, Mark::None, true),
+                    // a section's head does nothing, and reads as off
+                    Entry::Heading(_) => (None, Mark::None, false),
                     Entry::Preset {
+                        instance,
                         name,
                         checked,
                         enabled,
                     } => (
-                        Some(Target::Preset(name.clone())),
+                        Some(Target::Preset(*instance, name.clone())),
                         Mark::Radio(*checked),
                         *enabled,
                     ),
@@ -507,7 +511,7 @@ impl Menu {
         };
         let event = match line.target {
             Some(Target::Toggle) => TrayEvent::Toggle,
-            Some(Target::Preset(name)) => TrayEvent::Preset(name),
+            Some(Target::Preset(instance, name)) => TrayEvent::Preset(instance, name),
             Some(Target::Open) => TrayEvent::Open,
             Some(Target::Quit) => TrayEvent::Quit,
             None => return,
@@ -813,6 +817,7 @@ async fn owns(bus: &fdo::DBusProxy<'_>, connection: &Connection) -> bool {
 
 #[cfg(test)]
 mod render_tests {
+    use kanata_gui_core::instance::InstanceId;
     use kanata_gui_core::text::Message;
     use kanata_gui_core::tray::{Entry, Icon, State};
 
@@ -832,6 +837,7 @@ mod render_tests {
                 },
                 Entry::Separator,
                 Entry::Preset {
+                    instance: InstanceId::Default,
                     name: "my_home".to_owned(),
                     checked: false,
                     enabled: false,
@@ -870,7 +876,7 @@ mod render_tests {
                 (
                     // an underscore is a mnemonic's mark to dbusmenu: a literal one is written twice
                     Some("my__home"),
-                    Some(Target::Preset("my_home".to_owned())),
+                    Some(Target::Preset(InstanceId::Default, "my_home".to_owned())),
                     Mark::Radio(false),
                     false
                 ),

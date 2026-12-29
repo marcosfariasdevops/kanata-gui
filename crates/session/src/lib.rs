@@ -46,12 +46,18 @@ pub use instance::{Claim, Instance, claim, claim_session};
 /// What a start that worked reports: the preset, kanata's version and its layer.
 pub use kanata_gui_core::activate::Activated;
 pub use kanata_gui_core::autostart::{Launch, Start};
+pub use kanata_gui_core::chords::{ChordChange, SequenceChange};
 pub use kanata_gui_core::defcfg_options::{DefcfgOptions, DetectMode, RawOption, RepeatRate};
 pub use kanata_gui_core::devices::Row as KeyboardRow;
 pub use kanata_gui_core::first_run::{KanataCheck, LayoutCheck, OtherKanata, Others};
-pub use kanata_gui_core::keyboard::{KeyView, KeyboardView, LayerTab, Neighbours};
+pub use kanata_gui_core::instance::InstanceId;
+pub use kanata_gui_core::keyboard::{
+    ChordView, KeyView, KeyboardView, LayerTab, Neighbours, SequenceView,
+};
 pub use kanata_gui_core::layout::LayoutId;
-pub use kanata_gui_core::preset::{Action, LayerId, MouseTimings, TapHoldTimings};
+pub use kanata_gui_core::preset::{
+    Action, Chord, ChordRelease, LayerId, MouseTimings, SequenceInputMode, TapHoldTimings,
+};
 pub use kanata_gui_core::preset_settings::View as PresetSettings;
 pub use kanata_gui_core::presets::{
     Item as PresetItem, List as PresetList, Refusal as PresetRefusal,
@@ -72,10 +78,11 @@ pub use shortcuts::{
     PortalShortcuts, ShortcutAction, ShortcutEvent, Shortcuts, ShortcutsSeam, ShortcutsState,
 };
 pub use state::{
-    Access, Answered, ApplyError, Changes, Checks, ConvertRefused, CustomLayout, DangerAsk, Data,
-    Event, GeometryDraft, GeometryRow, ImportClash, KanataState, KanataWords, LayerText, Link,
-    LoginUnit, Notice, Offer, Order, QuitNote, Refused, SelectNote, Severity, StartError,
-    StopError, TextChecked, TextOpened, TextWarned, Undone, Unit, Verdict, danger_message,
+    Access, Answered, ApplyError, Changes, Checks, ClaimRow, ConvertRefused, CustomLayout,
+    DangerAsk, Data, Event, GeometryDraft, GeometryRow, ImportClash, KanataState, KanataWords,
+    KeyboardClaims, LayerText, Link, LoginUnit, Notice, Offer, Order, OwnKanata, QuitNote,
+    Recording, Refused, SelectNote, Severity, StartError, StopError, TextChecked, TextOpened,
+    TextWarned, Undone, Unit, Verdict, danger_message,
 };
 use thread::Input;
 pub use tray::{BACKGROUND, DbusTray, Tray, TrayEvent, TraySeam, background_owned, system_seams};
@@ -160,6 +167,19 @@ impl Session {
     /// Stop kanata.
     pub fn stop_kanata(&self) {
         self.send(Input::Stop);
+    }
+
+    /// Start recording a macro by typing it (#69, [ADR 0039](../../../docs/adr/0039-record-macros-with-kanata-paused.md)):
+    /// kanata, which grabs the keyboard, is stopped so that the window reads the keys as the keyboard sends them. Told with
+    /// [`Event::Recording`]: `Pausing` while kanata stops, then `On`; at once `On` when kanata does not run. Ignored while
+    /// a start or a stop runs, or while recording already.
+    pub fn start_recording(&self) {
+        self.send(Input::StartRecording);
+    }
+
+    /// End the recording: kanata starts again if the recording stopped it, and [`Event::Recording`] tells `Off`.
+    pub fn stop_recording(&self) {
+        self.send(Input::StopRecording);
     }
 
     /// Ask for the keyboard access: the setup helper adds the user to the `input` and `uinput` groups, behind an
@@ -315,10 +335,55 @@ impl Session {
         self.send(Input::SetDefcfgOptions(Box::new(options)));
     }
 
+    /// Change the active preset's chords (#43): add one, change its action, timeout, release or layers, remove one, or
+    /// set the chords' idle time. The change stays unapplied until [`Session::apply_changes`] and is refused, as
+    /// [`Session::set_key`] is, while a change is on trial or another preset is shown; one the preset cannot hold is
+    /// refused with [`Event::ChordRefused`]. Ends with the keyboard view, whose chords list the change, and
+    /// [`Event::PresetSettings`].
+    pub fn change_chord(&self, change: ChordChange) {
+        self.send(Input::ChangeChord(Box::new(change)));
+    }
+
+    /// Change the active preset's leader sequences (#70): add one, change its action, remove one, or set their timeout or
+    /// input mode, as [`Session::change_chord`] changes the chords; one the preset cannot hold is refused with
+    /// [`Event::SequenceRefused`].
+    pub fn change_sequence(&self, change: SequenceChange) {
+        self.send(Input::ChangeSequence(Box::new(change)));
+    }
+
     /// Read the machine's keyboards again, for the list of [`Event::PresetSettings`]; the session reads them once at
     /// start-up.
     pub fn refresh_keyboards(&self) {
         self.send(Input::RefreshKeyboards);
+    }
+
+    /// Give the keyboard of this kernel name a preset and a kanata of its own, or take them away (ADR 0029). A claim runs
+    /// the default preset on it, after the default kanata, restarted, left the keyboard; a release stops the keyboard's
+    /// kanata and gives the keyboard back to the default one. Ends with [`Event::Keyboards`]; refused or failed with
+    /// [`Event::KeyboardRefused`]: while a change is on trial, a start or stop runs, for a name claimed already, and while
+    /// the default preset is a text preset.
+    pub fn claim_keyboard(&self, name: String, claim: bool) {
+        self.send(Input::ClaimKeyboard(name, claim));
+    }
+
+    /// Run the preset `name` on the kanata of `instance` alone: the window shows that instance, as
+    /// [`Session::show_instance`] does, and the switch runs there on trial, as [`Session::switch_preset`] does. Refused
+    /// with [`Event::KeyboardRefused`] as a show is, and with [`Event::PresetRefused`] as a switch is.
+    pub fn switch_keyboard_preset(&self, instance: InstanceId, name: String) {
+        self.send(Input::SwitchKeyboardPreset(instance, name));
+    }
+
+    /// Show the kanata of `instance` in the window: [`KanataState::shown`] names it, and the unit, the link, the layer, the
+    /// presets' active mark, the keyboard view and the changes are its. Refused with [`Event::KeyboardRefused`] while the
+    /// shown preset has changes not applied or on trial, or while a start, a stop or a claim runs (ADR 0029).
+    pub fn show_instance(&self, instance: InstanceId) {
+        self.send(Input::ShowInstance(instance));
+    }
+
+    /// Start the claimed keyboard's kanata of `instance` again, after it failed: its row's problem goes when it runs.
+    /// Ends with [`Event::Keyboards`]; refused with [`Event::KeyboardRefused`] as a claim is.
+    pub fn start_keyboard(&self, instance: InstanceId) {
+        self.send(Input::StartKeyboard(instance));
     }
 
     /// Show the layer `layer` of the active preset: the keyboard view shows its actions and [`Session::set_key`] changes

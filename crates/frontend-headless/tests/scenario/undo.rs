@@ -3,7 +3,7 @@
 
 use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::Preset;
-use kanata_gui_core::service::UNIT_NAME;
+use kanata_gui_core::service::TEMPLATE_NAME;
 use kanata_gui_core::store::Store;
 use kanata_gui_session::fake::{World, hold};
 use kanata_gui_session::{Data, Event, SetupOutcome, UinputAccess, Undone, Unit, Verb};
@@ -48,7 +48,7 @@ fn the_whole_undo_keeps_the_presets_by_default() {
     assert!(done.worked());
     assert_eq!(done.data, Data::Kept);
     assert_eq!(done.access, SetupOutcome::Done(Verb::Remove));
-    assert!(!world.dirs().units.join(UNIT_NAME).exists());
+    assert!(!world.dirs().units.join(TEMPLATE_NAME).exists());
     assert!(world.dirs().config.join("presets/work.json").exists());
 }
 

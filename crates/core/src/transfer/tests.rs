@@ -227,6 +227,17 @@ fn a_file_of_schema_6_with_tap_dances_and_caps_words_imports() {
     assert_eq!(parse(&to_json(&v6).unwrap()).unwrap(), v6);
 }
 
+/// A file of schema 10 with chords imports as it is, and what the app exports reads back.
+#[test]
+fn a_file_of_schema_10_with_chords_imports() {
+    let v10 = parse(include_bytes!(
+        "../../tests/fixtures/presets/app-v10-chords-sequences.json"
+    ))
+    .unwrap();
+    assert_eq!(v10.chords.len(), 2);
+    assert_eq!(parse(&to_json(&v10).unwrap()).unwrap(), v10);
+}
+
 #[test]
 fn a_kbd_is_text_unless_it_includes_a_file() {
     let plain = "(defsrc caps)\n(deflayer base esc)\n";

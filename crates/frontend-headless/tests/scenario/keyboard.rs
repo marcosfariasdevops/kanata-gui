@@ -694,7 +694,7 @@ fn the_key_edit_panel_makes_a_unicode_character_and_the_mouse_actions() {
 }
 
 /// Applies the pending changes, keeps them when the countdown offers it, and loads the preset the apply saved.
-fn apply_and_keep(app: &mut Frontend, world: &World, name: &str) -> Preset {
+pub(crate) fn apply_and_keep(app: &mut Frontend, world: &World, name: &str) -> Preset {
     app.ui.apply_changes();
     let applied = app.until("the apply", |e| match e {
         Event::Applied(r) => Some(r.is_ok()),

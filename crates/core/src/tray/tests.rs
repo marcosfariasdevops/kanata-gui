@@ -1,4 +1,5 @@
 use super::*;
+use crate::instance::InstanceId;
 use crate::presets::Item;
 use crate::store::Kind;
 
@@ -36,6 +37,7 @@ fn state(run: Run, busy: bool, layer: Option<&str>, presets: &List) -> State {
         layer,
         presets,
         kept: &kept(),
+        sections: &[],
     })
 }
 
@@ -48,6 +50,7 @@ fn presets_of(state: &State) -> Vec<(&str, bool, bool)> {
                 name,
                 checked,
                 enabled,
+                ..
             } => Some((name.as_str(), *checked, *enabled)),
             _ => None,
         })
@@ -214,11 +217,73 @@ fn a_line_says_its_words_or_the_presets_own_name() {
     assert_eq!(Entry::Separator.label(), None);
     assert_eq!(
         Entry::Preset {
+            instance: InstanceId::Default,
             name: "work".to_owned(),
             checked: true,
             enabled: true
         }
         .label(),
         Some(Label::Name("work"))
+    );
+    assert_eq!(
+        Entry::Heading(None).label(),
+        Some(Label::Words(Message::InstanceDefault))
+    );
+}
+
+/// ADR 0029: with keyboards of their own, each instance has a section headed by its keyboard, its own preset checked.
+#[test]
+fn each_instance_has_its_section() {
+    let sections = [
+        Section {
+            instance: InstanceId::Default,
+            keyboard: None,
+            active: Some("work".to_owned()),
+        },
+        Section {
+            instance: InstanceId::Keyboard(1),
+            keyboard: Some("K2".to_owned()),
+            active: Some("home".to_owned()),
+        },
+    ];
+    let state = State::of(&Facts {
+        run: Run::On,
+        busy: false,
+        layer: None,
+        presets: &list(),
+        kept: &kept(),
+        sections: &sections,
+    });
+    let headings: Vec<&Entry> = state
+        .entries
+        .iter()
+        .filter(|e| matches!(e, Entry::Heading(_)))
+        .collect();
+    assert_eq!(
+        headings,
+        [
+            &Entry::Heading(None),
+            &Entry::Heading(Some("K2".to_owned()))
+        ]
+    );
+    let checked: Vec<(InstanceId, &str)> = state
+        .entries
+        .iter()
+        .filter_map(|e| match e {
+            Entry::Preset {
+                instance,
+                name,
+                checked: true,
+                ..
+            } => Some((*instance, name.as_str())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        checked,
+        [
+            (InstanceId::Default, "work"),
+            (InstanceId::Keyboard(1), "home")
+        ]
     );
 }

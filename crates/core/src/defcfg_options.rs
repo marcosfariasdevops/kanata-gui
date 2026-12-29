@@ -20,14 +20,18 @@ pub const OWNED: [&str; 6] = [
     "delegate-to-first-layer",
 ];
 
-/// The options that have a control of their own, so a raw entry of one is refused.
-pub const NAMED: [&str; 6] = [
+/// The options that have a control of their own, so a raw entry of one is refused: these six on the preset settings
+/// page, the chords' idle time (#43) and the leader sequences' timeout and input mode (#70).
+pub const NAMED: [&str; 9] = [
     "linux-continue-if-no-devs-found",
     "linux-device-detect-mode",
     "block-unmapped-keys",
     "rapid-event-delay",
     "allow-hardware-repeat",
     "linux-x11-repeat-delay-rate",
+    "chords-v2-min-idle",
+    "sequence-timeout",
+    "sequence-input-mode",
 ];
 
 /// kanata's `rapid-event-delay` when the config sets none, in milliseconds.
