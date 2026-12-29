@@ -202,6 +202,7 @@ mod tests {
                 layout: Some(LayoutId::Ansi),
                 custom_layout: None,
                 follow_layer: false,
+                keyboards: Vec::new(),
             },
             ..failed()
         };

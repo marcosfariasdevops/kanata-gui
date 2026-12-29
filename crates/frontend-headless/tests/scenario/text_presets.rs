@@ -4,7 +4,7 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 
-use kanata_gui_core::activate::ACTIVE_FILE;
+use kanata_gui_core::activate::DEFAULT_ACTIVE_FILE;
 use kanata_gui_core::kanata::locate::Located;
 use kanata_gui_core::kbd;
 use kanata_gui_core::layout::LayoutId;
@@ -28,7 +28,7 @@ fn store(world: &World) -> Store {
 }
 
 fn active_kbd(world: &World) -> String {
-    fs::read_to_string(world.dirs().state.join(ACTIVE_FILE)).unwrap()
+    fs::read_to_string(world.dirs().state.join(DEFAULT_ACTIVE_FILE)).unwrap()
 }
 
 fn list(app: &mut Frontend, what: &str, wanted: impl Fn(&PresetList) -> bool) -> PresetList {

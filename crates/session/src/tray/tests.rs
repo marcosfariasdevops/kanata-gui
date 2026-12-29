@@ -8,6 +8,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use kanata_gui_core::instance::InstanceId;
 use kanata_gui_core::service::dbus::BusAddress;
 use kanata_gui_core::text::Message;
 use kanata_gui_core::tray::{Entry, Icon, State};
@@ -33,11 +34,13 @@ fn state() -> State {
             },
             Entry::Separator,
             Entry::Preset {
+                instance: InstanceId::Default,
                 name: "work".to_owned(),
                 checked: true,
                 enabled: true,
             },
             Entry::Preset {
+                instance: InstanceId::Default,
                 name: "home".to_owned(),
                 checked: false,
                 enabled: false,
@@ -291,7 +294,10 @@ fn the_menu_serves_the_lines_and_a_click_is_an_event() {
         // a separator, and a line that is off, do nothing
         (2, None),
         (4, None),
-        (3, Some(TrayEvent::Preset("work".to_owned()))),
+        (
+            3,
+            Some(TrayEvent::Preset(InstanceId::Default, "work".to_owned())),
+        ),
         (6, Some(TrayEvent::Open)),
         (7, Some(TrayEvent::Quit)),
     ];
