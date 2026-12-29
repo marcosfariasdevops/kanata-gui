@@ -14,9 +14,11 @@ use crate::service::Scope;
 use crate::service::UNIT_NAME;
 use crate::service::fake::{FakeSystemd, props};
 
-const START: &str = "user start kanata-gui-kanata.service";
-const RESTART: &str = "user restart kanata-gui-kanata.service";
-const STOP: &str = "user stop kanata-gui-kanata.service";
+/// The default instance's active file.
+const ACTIVE: &str = "active@default.kbd";
+const START: &str = "user start kanata-gui-kanata@default.service";
+const RESTART: &str = "user restart kanata-gui-kanata@default.service";
+const STOP: &str = "user stop kanata-gui-kanata@default.service";
 
 fn fast() -> Timing {
     Timing {
@@ -78,13 +80,15 @@ impl World {
     }
 
     fn active(&self) -> PathBuf {
-        self.state_dir().join(ACTIVE_FILE)
+        self.state_dir().join(ACTIVE)
     }
 
     fn setup(&self, port: u16) -> Setup {
         Setup {
             kanata: self.dir.path().join("kanata"),
             state_dir: self.state_dir(),
+            instance: InstanceId::Default,
+            devices: Devices::Alone,
             port,
             layout: LayoutId::Iso,
             wait: Duration::from_secs(3),
@@ -168,22 +172,27 @@ fn an_empty_store_runs_the_default_preset_end_to_end() {
     // active.kbd is the default preset's generated text, private, with no temp file left
     let want = kbd::generate(&Preset::new(LayoutId::Iso)).unwrap();
     assert_eq!(fs::read_to_string(w.active()).unwrap(), want);
-    assert_eq!(names(&w.state_dir()), [ACTIVE_FILE]);
+    assert_eq!(names(&w.state_dir()), [ACTIVE]);
     let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode(&w.active()), 0o600);
     assert_eq!(mode(&w.state_dir()), 0o700);
     // the check ran on the candidate, by path, in the state directory
     let log = w.check_log();
-    let candidate = format!("--check --cfg {}/.{ACTIVE_FILE}.", w.state_dir().display());
+    let candidate = format!("--check --cfg {}/.{ACTIVE}.", w.state_dir().display());
     assert!(log.starts_with(&candidate), "{log}");
-    // the unit runs that file on that port
+    // the default instance runs that file on that port
     let unit = fs::read_to_string(w.service().unit_path()).unwrap();
     assert!(
         unit.contains(&format!(
-            "--cfg {} --port 127.0.0.1:{port} ",
-            w.active().display()
+            "--cfg {}/active@%i.kbd --port 127.0.0.1:${{KANATA_GUI_PORT}} ",
+            w.state_dir().display()
         )),
         "{unit}"
+    );
+    let dropin = fs::read_to_string(w.service().dropin_path()).unwrap();
+    assert!(
+        dropin.contains(&format!("KANATA_GUI_PORT={port}\n")),
+        "{dropin}"
     );
     assert!(w.systemd.calls().contains(&START.to_owned()));
     assert_eq!(w.service().status().unwrap(), Status::Running);
@@ -207,7 +216,7 @@ fn a_config_kanata_refuses_changes_nothing_and_starts_nothing() {
     };
     assert!(diagnostics.contains("bad config"), "{diagnostics}");
     assert_eq!(fs::read_to_string(w.active()).unwrap(), "old");
-    assert_eq!(names(&w.state_dir()), [ACTIVE_FILE]);
+    assert_eq!(names(&w.state_dir()), [ACTIVE]);
     assert!(w.systemd.calls().is_empty(), "{:?}", w.systemd.calls());
     assert!(!w.service().unit_path().exists());
     assert_eq!(w.links.get(), 0);
@@ -278,7 +287,7 @@ fn a_temp_file_left_by_a_crashed_apply_is_removed() {
     let w = World::new();
     fs::create_dir_all(w.state_dir()).unwrap();
     // pid 0 never names a live process in /proc
-    let stale = w.state_dir().join(format!(".{ACTIVE_FILE}.0.0.tmp"));
+    let stale = w.state_dir().join(format!(".{ACTIVE}.0.0.tmp"));
     let f = fs::File::create(&stale).unwrap();
     f.set_modified(std::time::SystemTime::now() - Duration::from_secs(3600))
         .unwrap();
@@ -286,7 +295,7 @@ fn a_temp_file_left_by_a_crashed_apply_is_removed() {
 
     w.run(fake.addr, free_port(), None).unwrap();
 
-    assert_eq!(names(&w.state_dir()), [ACTIVE_FILE]);
+    assert_eq!(names(&w.state_dir()), [ACTIVE]);
 }
 
 #[test]
@@ -369,4 +378,47 @@ fn preparing_writes_the_active_preset_config_and_starts_nothing() {
     let err = prepare(&w.store(), &w.setup(free_port()), Some("broken")).unwrap_err();
     assert!(matches!(err, Error::Check { .. }), "{err:?}");
     assert_eq!(fs::read_to_string(w.active()).unwrap(), "old");
+}
+
+/// ADR 0029: before a file replaces an instance's, the configs of every instance must read each keyboard once at most; a
+/// text preset cannot run while a keyboard is claimed.
+#[test]
+fn no_two_instances_read_one_keyboard() {
+    let w = World::new();
+    fs::create_dir_all(w.state_dir()).unwrap();
+    let claims = vec![crate::settings::Claim {
+        name: "Keychron K2".into(),
+        instance: 1,
+        port: 21_001,
+    }];
+    let mut keyboard = w.setup(free_port());
+    keyboard.instance = InstanceId::Keyboard(1);
+    keyboard.devices = Devices::of(keyboard.instance, &claims);
+    let path = prepare(&w.store(), &keyboard, None).unwrap();
+    assert_eq!(path, w.state_dir().join("active@1.kbd"));
+    // the default instance without the claimed name excluded would read it too
+    let err = prepare(&w.store(), &w.setup(free_port()), None).unwrap_err();
+    assert!(
+        matches!(&err, Error::DeviceClash { name } if name == "Keychron K2"),
+        "{err:?}"
+    );
+    assert!(!w.active().exists());
+    let mut default = w.setup(free_port());
+    default.devices = Devices::of(InstanceId::Default, &claims);
+    prepare(&w.store(), &default, None).unwrap();
+    assert!(w.active().exists());
+    // a second claim of the name is refused the same way
+    let mut twin = keyboard.clone();
+    twin.instance = InstanceId::Keyboard(2);
+    let err = prepare(&w.store(), &twin, None).unwrap_err();
+    assert!(matches!(err, Error::DeviceClash { .. }), "{err:?}");
+    assert!(!w.state_dir().join("active@2.kbd").exists());
+    // verify checks and writes nothing
+    fs::remove_file(w.state_dir().join("active@1.kbd")).unwrap();
+    verify(&w.store(), &keyboard, None).unwrap();
+    assert!(!w.state_dir().join("active@1.kbd").exists());
+    // a text preset needs the instance alone
+    w.store().save_text("mine", "(defsrc a)").unwrap();
+    let err = prepare(&w.store(), &default, Some("mine")).unwrap_err();
+    assert!(matches!(err, Error::TextWhileClaimed), "{err:?}");
 }

@@ -9,11 +9,13 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::instance::InstanceId;
 use crate::sandbox::Sandbox;
 use crate::text::{self, Message};
 
 pub mod dbus;
 pub mod journalctl;
+pub mod migrate;
 pub mod timer;
 pub mod uinput;
 pub mod unit;
@@ -26,7 +28,10 @@ pub mod fake;
 
 pub use timer::{REVERT_SERVICE, REVERT_TIMER, TransientTimer};
 pub use uinput::{UinputAccess, uinput_access};
-pub use unit::{UNIT_NAME, UnitSpec, default_port, unit_text};
+pub use unit::{
+    LEGACY_UNIT_NAME, TEMPLATE_NAME, UNIT_NAME, UNIT_PREFIX, UnitSpec, default_port, dropin_text,
+    is_ours, template_text, unit_name,
+};
 
 /// Whose systemd instance a call goes to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -419,20 +424,23 @@ impl From<SystemdError> for ServiceError {
 /// How many journal lines a failed start carries.
 const FAILURE_JOURNAL_LINES: usize = 10;
 
-/// Our unit: the file in `unit_dir` and the systemd calls on it.
+/// One instance of our unit: the template and the instance's drop-in in `unit_dir`, and the systemd calls on the instance
+/// ([ADR 0029](../../../docs/adr/0029-a-preset-per-keyboard.md)).
 pub struct Service<S> {
     systemd: S,
     unit_dir: PathBuf,
     sandbox: Sandbox,
+    instance: InstanceId,
 }
 
 impl<S: Systemd> Service<S> {
-    /// `unit_dir` is `<config dir>/systemd/user`, resolved by the caller.
+    /// The default instance. `unit_dir` is `<config dir>/systemd/user`, resolved by the caller.
     pub fn new(systemd: S, unit_dir: PathBuf) -> Self {
         Self {
             systemd,
             unit_dir,
             sandbox: Sandbox::None,
+            instance: InstanceId::Default,
         }
     }
 
@@ -444,28 +452,63 @@ impl<S: Systemd> Service<S> {
         self
     }
 
-    /// Where the unit file lives.
+    /// The same service on another instance.
     #[must_use]
-    pub fn unit_path(&self) -> PathBuf {
-        self.unit_dir.join(UNIT_NAME)
+    pub fn for_instance(mut self, instance: InstanceId) -> Self {
+        self.instance = instance;
+        self
     }
 
-    /// Makes systemd's loaded unit match `spec`: writes the file when its text differs (atomically), then runs
-    /// `daemon-reload` when systemd says it needs one (`NeedDaemonReload`, or the unit is not loaded yet). The
-    /// reload decision comes from systemd, not from whether this call wrote, so a reload that failed after a write
-    /// is retried by the next call. Returns whether a reload ran, that is, whether the loaded unit changed.
+    /// The instance it acts on.
+    #[must_use]
+    pub const fn instance(&self) -> InstanceId {
+        self.instance
+    }
+
+    /// The instance's unit name.
+    #[must_use]
+    pub fn unit(&self) -> String {
+        unit_name(self.instance)
+    }
+
+    /// Where the template lives.
+    #[must_use]
+    pub fn unit_path(&self) -> PathBuf {
+        self.unit_dir.join(TEMPLATE_NAME)
+    }
+
+    /// Where the instance's port drop-in lives.
+    #[must_use]
+    pub fn dropin_path(&self) -> PathBuf {
+        self.unit_dir
+            .join(unit::dropin_dir_name(self.instance))
+            .join(unit::PORT_DROPIN)
+    }
+
+    /// Makes systemd's loaded instance match `spec`: writes the template and the instance's drop-in when their text
+    /// differs (atomically), then runs `daemon-reload` when systemd says it needs one (`NeedDaemonReload`, or the unit is
+    /// not loaded yet). The reload decision comes from systemd, not from whether this call wrote, so a reload that failed
+    /// after a write is retried by the next call. Returns whether a reload ran, that is, whether the loaded unit changed.
     ///
     /// # Errors
     /// An invalid path, a write error or a failed reload.
     pub fn install(&self, spec: &UnitSpec) -> Result<bool, ServiceError> {
-        let text = unit_text(&UnitSpec {
+        let template = template_text(&UnitSpec {
             binary: self.sandbox.host_path(&spec.binary),
             ..spec.clone()
         })?;
-        if !fs::read_to_string(self.unit_path()).is_ok_and(|old| old == text) {
-            unit::write_atomic(&self.unit_dir, UNIT_NAME, &text)?;
+        if !fs::read_to_string(self.unit_path()).is_ok_and(|old| old == template) {
+            unit::write_atomic(&self.unit_dir, TEMPLATE_NAME, &template)?;
         }
-        let p = self.systemd.properties(Scope::User, UNIT_NAME)?;
+        let dropin = dropin_text(spec.port);
+        if !fs::read_to_string(self.dropin_path()).is_ok_and(|old| old == dropin) {
+            unit::write_atomic(
+                &self.unit_dir.join(unit::dropin_dir_name(self.instance)),
+                unit::PORT_DROPIN,
+                &dropin,
+            )?;
+        }
+        let p = self.systemd.properties(Scope::User, &self.unit())?;
         if p.need_daemon_reload || p.load_state == "not-found" {
             self.systemd.daemon_reload(Scope::User)?;
             return Ok(true);
@@ -479,7 +522,7 @@ impl<S: Systemd> Service<S> {
     /// When systemd cannot be reached.
     pub fn status(&self) -> Result<Status, ServiceError> {
         Ok(Status::from_properties(
-            &self.systemd.properties(Scope::User, UNIT_NAME)?,
+            &self.systemd.properties(Scope::User, &self.unit())?,
         ))
     }
 
@@ -488,7 +531,7 @@ impl<S: Systemd> Service<S> {
     /// # Errors
     /// When systemd cannot be reached.
     pub fn status_with_pid(&self) -> Result<(Status, u32), ServiceError> {
-        let properties = self.systemd.properties(Scope::User, UNIT_NAME)?;
+        let properties = self.systemd.properties(Scope::User, &self.unit())?;
         Ok((Status::from_properties(&properties), properties.main_pid))
     }
 
@@ -497,7 +540,7 @@ impl<S: Systemd> Service<S> {
     /// # Errors
     /// When systemd cannot be reached.
     pub fn main_pid(&self) -> Result<u32, ServiceError> {
-        Ok(self.systemd.properties(Scope::User, UNIT_NAME)?.main_pid)
+        Ok(self.systemd.properties(Scope::User, &self.unit())?.main_pid)
     }
 
     /// Whether the unit starts at login (`enabled` or `enabled-runtime`).
@@ -505,7 +548,10 @@ impl<S: Systemd> Service<S> {
     /// # Errors
     /// When systemd cannot be reached.
     pub fn is_enabled(&self) -> Result<bool, ServiceError> {
-        Ok(self.systemd.properties(Scope::User, UNIT_NAME)?.enabled())
+        Ok(self
+            .systemd
+            .properties(Scope::User, &self.unit())?
+            .enabled())
     }
 
     /// The last `lines` journal lines.
@@ -513,7 +559,7 @@ impl<S: Systemd> Service<S> {
     /// # Errors
     /// The journal program's message.
     pub fn journal(&self, lines: usize) -> Result<Vec<String>, ServiceError> {
-        Ok(self.systemd.journal(UNIT_NAME, lines)?)
+        Ok(self.systemd.journal(&self.unit(), lines)?)
     }
 
     /// The last `lines` journal lines, or, where they cannot be read, the reason as the one line (in a Flatpak it names the
@@ -524,13 +570,14 @@ impl<S: Systemd> Service<S> {
     }
 
     fn start_job(&self, action: Action) -> Result<(), ServiceError> {
+        let unit = self.unit();
         if matches!(self.status()?, Status::Failed { .. }) {
             // after the start limit systemd refuses to start the unit until the failed state is cleared
             self.systemd
-                .action(Scope::User, Action::ResetFailed, UNIT_NAME)?;
+                .action(Scope::User, Action::ResetFailed, &unit)?;
         }
         self.systemd
-            .action(Scope::User, action, UNIT_NAME)
+            .action(Scope::User, action, &unit)
             .map_err(|e| ServiceError::StartFailed {
                 message: e.0,
                 status: self.status().unwrap_or(Status::NotInstalled),
@@ -601,7 +648,9 @@ impl<S: Systemd> Service<S> {
         if self.status()? == Status::NotInstalled {
             return Ok(());
         }
-        Ok(self.systemd.action(Scope::User, Action::Stop, UNIT_NAME)?)
+        Ok(self
+            .systemd
+            .action(Scope::User, Action::Stop, &self.unit())?)
     }
 
     /// Starts the unit at every login, writing it first if needed.
@@ -612,7 +661,7 @@ impl<S: Systemd> Service<S> {
         self.install(spec)?;
         Ok(self
             .systemd
-            .action(Scope::User, Action::Enable, UNIT_NAME)?)
+            .action(Scope::User, Action::Enable, &self.unit())?)
     }
 
     /// Stops starting the unit at login. A unit that is not installed is already disabled.
@@ -625,22 +674,37 @@ impl<S: Systemd> Service<S> {
         }
         Ok(self
             .systemd
-            .action(Scope::User, Action::Disable, UNIT_NAME)?)
+            .action(Scope::User, Action::Disable, &self.unit())?)
     }
 
-    /// Takes our unit out of the account: stops and disables it, deletes its file and reloads systemd, so that it is
-    /// not loaded any more. A unit that is not installed is already out, and the call is a no-op.
+    /// Takes the instance out: stops and disables it, deletes its drop-in and its directory, and reloads systemd. What is
+    /// already gone is no failure.
     ///
     /// # Errors
-    /// The systemd failure, or a unit file that cannot be deleted.
-    pub fn uninstall(&self) -> Result<(), ServiceError> {
+    /// The systemd failure, or a file that cannot be deleted.
+    pub fn remove_instance(&self) -> Result<(), ServiceError> {
         self.stop()?;
         self.disable()?;
-        match fs::remove_file(self.unit_path()) {
+        remove_if_there(&self.dropin_path())?;
+        let dir = self.unit_dir.join(unit::dropin_dir_name(self.instance));
+        match fs::remove_dir(&dir) {
             Ok(()) => {}
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
             Err(e) => return Err(e.into()),
         }
+        self.systemd.daemon_reload(Scope::User)?;
+        Ok(())
+    }
+
+    /// Takes our unit out of the account: [`Service::remove_instance`] for this instance, then the template is deleted and
+    /// systemd reloaded, so that nothing of ours is loaded any more. Call it on the default instance after removing the
+    /// keyboards' instances. Nothing to take out is a no-op.
+    ///
+    /// # Errors
+    /// The systemd failure, or a file that cannot be deleted.
+    pub fn uninstall(&self) -> Result<(), ServiceError> {
+        self.remove_instance()?;
+        remove_if_there(&self.unit_path())?;
         self.systemd.daemon_reload(Scope::User)?;
         Ok(())
     }
@@ -652,6 +716,14 @@ impl<S: Systemd> Service<S> {
     }
 }
 
+/// Deletes `path`; one that is not there is already gone.
+fn remove_if_there(path: &Path) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::fake::FakeSystemd;
@@ -660,7 +732,7 @@ mod tests {
     fn spec(port: u16) -> UnitSpec {
         UnitSpec {
             binary: "/usr/local/bin/kanata".into(),
-            config: "/state/kanata-gui/active.kbd".into(),
+            state_dir: "/state/kanata-gui".into(),
             port,
         }
     }
@@ -692,7 +764,7 @@ mod tests {
     }
 
     const OK: UinputAccess = UinputAccess::Ready;
-    const RESTART: &str = "user restart kanata-gui-kanata.service";
+    const RESTART: &str = "user restart kanata-gui-kanata@default.service";
 
     #[test]
     fn status_mapping() {
@@ -761,7 +833,11 @@ mod tests {
         assert!(
             fs::read_to_string(svc.unit_path())
                 .unwrap()
-                .contains("--port 127.0.0.1:21000 --no-wait")
+                .contains("--port 127.0.0.1:${KANATA_GUI_PORT} --no-wait")
+        );
+        assert_eq!(
+            fs::read_to_string(svc.dropin_path()).unwrap(),
+            dropin_text(21000)
         );
         assert_eq!(svc.status().unwrap(), Status::Stopped);
         assert!(!svc.install(&spec(21000)).unwrap());
@@ -774,7 +850,7 @@ mod tests {
         let svc = rig.service();
         svc.install(&spec(21000)).unwrap();
         // the file changes on disk (say, by an earlier run that wrote it and crashed before reloading) ...
-        fs::write(svc.unit_path(), unit_text(&spec(22000)).unwrap()).unwrap();
+        fs::write(svc.dropin_path(), dropin_text(22000)).unwrap();
         // ... and the user's own `systemctl --user daemon-reload` picks it up
         rig.fake.daemon_reload(Scope::User).unwrap();
         rig.fake.clear_calls();
@@ -816,10 +892,14 @@ mod tests {
         svc.uninstall().unwrap();
         assert_eq!(svc.status().unwrap(), Status::NotInstalled);
         assert!(!svc.unit_path().exists());
+        assert!(!svc.dropin_path().exists());
         let calls = rig.fake.calls();
         let at = |what: &str| calls.iter().position(|c| c.ends_with(what)).unwrap();
-        assert!(at("stop kanata-gui-kanata.service") < at("disable kanata-gui-kanata.service"));
-        assert!(at("disable kanata-gui-kanata.service") < at("daemon-reload"));
+        assert!(
+            at("stop kanata-gui-kanata@default.service")
+                < at("disable kanata-gui-kanata@default.service")
+        );
+        assert!(at("disable kanata-gui-kanata@default.service") < at("daemon-reload"));
         // nothing left to take out: still a success
         svc.uninstall().unwrap();
     }
@@ -842,9 +922,9 @@ mod tests {
         assert!(svc.apply(&spec(22000), &OK).unwrap());
         assert_eq!(rig.fake.calls(), ["user daemon-reload", RESTART]);
         assert!(
-            fs::read_to_string(svc.unit_path())
+            fs::read_to_string(svc.dropin_path())
                 .unwrap()
-                .contains("127.0.0.1:22000")
+                .contains("KANATA_GUI_PORT=22000")
         );
         rig.fake.clear_calls();
         assert!(!svc.apply(&spec(22000), &OK).unwrap());
@@ -937,7 +1017,7 @@ mod tests {
         assert!(
             rig.fake
                 .calls()
-                .contains(&"user reset-failed kanata-gui-kanata.service".to_owned())
+                .contains(&"user reset-failed kanata-gui-kanata@default.service".to_owned())
         );
     }
 
@@ -981,5 +1061,39 @@ mod tests {
         assert!(err.to_string().contains("log out and back in"));
         assert_eq!(rig.fake.calls(), Vec::<String>::new());
         assert!(!svc.unit_path().exists());
+    }
+
+    #[test]
+    fn two_instances_share_the_template_and_keep_their_own_port_and_state() {
+        let rig = Rig::new("instances");
+        let default = rig.service();
+        let keyboard = rig.service().for_instance(InstanceId::Keyboard(1));
+        default.start(&spec(21000), &OK).unwrap();
+        keyboard.start(&spec(21001), &OK).unwrap();
+        assert_eq!(default.status().unwrap(), Status::Running);
+        assert_eq!(keyboard.status().unwrap(), Status::Running);
+        assert_eq!(default.unit_path(), keyboard.unit_path());
+        assert_ne!(default.dropin_path(), keyboard.dropin_path());
+        assert!(
+            fs::read_to_string(keyboard.dropin_path())
+                .unwrap()
+                .contains("KANATA_GUI_PORT=21001")
+        );
+        let pid = default.main_pid().unwrap();
+        rig.fake.clear_calls();
+        // a port change of one instance restarts that one only
+        assert!(keyboard.apply(&spec(21002), &OK).unwrap());
+        assert_eq!(
+            rig.fake.calls(),
+            [
+                "user daemon-reload",
+                "user restart kanata-gui-kanata@1.service"
+            ]
+        );
+        assert_eq!(default.main_pid().unwrap(), pid);
+        keyboard.remove_instance().unwrap();
+        assert_eq!(default.status().unwrap(), Status::Running);
+        assert!(!keyboard.dropin_path().exists());
+        assert!(default.unit_path().exists());
     }
 }

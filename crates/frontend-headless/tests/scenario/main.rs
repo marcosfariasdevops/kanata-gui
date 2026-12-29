@@ -17,6 +17,7 @@ mod installation;
 mod instance;
 mod kanata;
 mod keyboard;
+mod keyboards;
 mod notify;
 mod preset_settings;
 mod presets;

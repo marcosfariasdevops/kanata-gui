@@ -1,6 +1,7 @@
-//! The text and the file of the unit `kanata-gui-kanata.service`, and the default TCP port.
+//! The template unit `kanata-gui-kanata@.service`, the port drop-in of each instance, and the default TCP port.
 //!
-//! The unit settings are fixed by [ADR 0003](../../../../docs/adr/0003-drive-kanata.md) and [ADR 0007](../../../../docs/adr/0007-user-unit-and-foreign-kanata.md).
+//! The unit settings are fixed by [ADR 0003](../../../../docs/adr/0003-drive-kanata.md) and [ADR 0007](../../../../docs/adr/0007-user-unit-and-foreign-kanata.md); the
+//! template, the instances and their drop-ins by [ADR 0029](../../../../docs/adr/0029-a-preset-per-keyboard.md).
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -8,8 +9,38 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// The name of the unit the app owns.
-pub const UNIT_NAME: &str = "kanata-gui-kanata.service";
+use crate::instance::InstanceId;
+
+/// The template the instances are made of.
+pub const TEMPLATE_NAME: &str = "kanata-gui-kanata@.service";
+/// What every unit of ours starts with: the template's instances (ADR 0029).
+pub const UNIT_PREFIX: &str = "kanata-gui-kanata@";
+/// The default instance's unit.
+pub const UNIT_NAME: &str = "kanata-gui-kanata@default.service";
+/// The one unit of the builds before ADR 0029, which the migration replaces.
+pub const LEGACY_UNIT_NAME: &str = "kanata-gui-kanata.service";
+/// The drop-in that holds an instance's port, in `<unit>.d/`.
+pub const PORT_DROPIN: &str = "port.conf";
+/// The variable the drop-in sets and `ExecStart` reads.
+const PORT_VAR: &str = "KANATA_GUI_PORT";
+
+/// The unit of `instance`: `kanata-gui-kanata@<instance>.service`.
+#[must_use]
+pub fn unit_name(instance: InstanceId) -> String {
+    format!("{UNIT_PREFIX}{instance}.service")
+}
+
+/// Whether `name` is a unit of ours: an instance of the template, or the unit before the migration.
+#[must_use]
+pub fn is_ours(name: &str) -> bool {
+    name.starts_with(UNIT_PREFIX) || name == LEGACY_UNIT_NAME
+}
+
+/// The directory of `instance`'s drop-ins, beside the template: `kanata-gui-kanata@<instance>.service.d`.
+#[must_use]
+pub fn dropin_dir_name(instance: InstanceId) -> String {
+    format!("{}.d", unit_name(instance))
+}
 
 const PORT_BASE: u16 = 20_000;
 const PORT_SPAN: u32 = 10_000;
@@ -23,14 +54,15 @@ pub fn default_port(uid: u32) -> u16 {
     PORT_BASE + offset
 }
 
-/// Everything that goes into the unit's `ExecStart`.
+/// Everything that goes into an instance's `ExecStart`: the template's part and the drop-in's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnitSpec {
     /// Absolute path of the kanata binary (from `kanata::locate`).
     pub binary: PathBuf,
-    /// Absolute path of the generated active.kbd.
-    pub config: PathBuf,
-    /// The TCP port, bound on 127.0.0.1. It exists only here: kanata has no config option for it.
+    /// Absolute path of the state directory, which holds every instance's `active@<instance>.kbd`.
+    pub state_dir: PathBuf,
+    /// The instance's TCP port, bound on 127.0.0.1, set by its drop-in. It exists only there: kanata has no config option
+    /// for it.
     pub port: u16,
 }
 
@@ -38,9 +70,9 @@ fn invalid(message: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message.to_owned())
 }
 
-/// One word of an `ExecStart` line, quoted per systemd.syntax: `%` and `$` are doubled (specifiers and variables),
-/// a word with whitespace, quotes or a semicolon is double-quoted.
-fn exec_word(word: &str) -> String {
+/// `word` with what systemd.syntax gives a meaning escaped: `%` and `$` are doubled (specifiers and variables), a
+/// backslash, a quote and a newline take a backslash.
+fn escape(word: &str) -> String {
     let mut out = String::with_capacity(word.len());
     for c in word.chars() {
         match c {
@@ -52,44 +84,66 @@ fn exec_word(word: &str) -> String {
             c => out.push(c),
         }
     }
-    let quote = word.is_empty()
-        || word
-            .chars()
-            .any(|c| c.is_whitespace() || matches!(c, '"' | '\'' | ';'));
-    if quote { format!("\"{out}\"") } else { out }
+    out
 }
 
-/// The unit file's text.
+/// Whether a word must be double-quoted: it is empty or holds whitespace, a quote or a semicolon.
+fn needs_quotes(word: &str) -> bool {
+    word.is_empty()
+        || word
+            .chars()
+            .any(|c| c.is_whitespace() || matches!(c, '"' | '\'' | ';'))
+}
+
+/// One word of an `ExecStart` line, quoted per systemd.syntax: [`escape`]d, and double-quoted when [`needs_quotes`].
+fn exec_word(word: &str) -> String {
+    let out = escape(word);
+    if needs_quotes(word) {
+        format!("\"{out}\"")
+    } else {
+        out
+    }
+}
+
+/// The template's text. Its `ExecStart` runs `<state dir>/active@%i.kbd`, the instance's config, on the port its drop-in
+/// sets.
 ///
 /// # Errors
 /// `InvalidInput` when a path is not absolute or not UTF-8.
-pub fn unit_text(spec: &UnitSpec) -> io::Result<String> {
-    if !spec.binary.is_absolute() || !spec.config.is_absolute() {
+pub fn template_text(spec: &UnitSpec) -> io::Result<String> {
+    if !spec.binary.is_absolute() || !spec.state_dir.is_absolute() {
         return Err(invalid(
-            "the kanata binary and the config path must be absolute",
+            "the kanata binary and the state directory must be absolute",
         ));
     }
     let binary = spec
         .binary
         .to_str()
         .ok_or_else(|| invalid("the kanata binary path is not UTF-8"))?;
-    let config = spec
-        .config
+    let state_dir = spec
+        .state_dir
         .to_str()
-        .ok_or_else(|| invalid("the config path is not UTF-8"))?;
+        .ok_or_else(|| invalid("the state directory is not UTF-8"))?;
+    // the directory is escaped and the file name keeps its specifier, `%i`, which systemd replaces with the instance
+    let config = format!("{}/active@%i.kbd", escape(state_dir.trim_end_matches('/')));
+    let config = if needs_quotes(state_dir) {
+        format!("\"{config}\"")
+    } else {
+        config
+    };
     let exec = [
         exec_word(binary),
         "--cfg".to_owned(),
-        exec_word(config),
+        config,
         "--port".to_owned(),
-        format!("127.0.0.1:{}", spec.port),
+        format!("127.0.0.1:${{{PORT_VAR}}}"),
         "--no-wait".to_owned(),
     ]
     .join(" ");
     Ok(format!(
         "# Written by kanata-gui; changes are overwritten.\n\
          [Unit]\n\
-         Description=kanata keyboard remapper (kanata-gui)\n\
+         Description=kanata keyboard remapper (kanata-gui, %i)\n\
          StartLimitIntervalSec=60\n\
          StartLimitBurst=5\n\
          \n\
@@ -102,6 +156,14 @@ pub fn unit_text(spec: &UnitSpec) -> io::Result<String> {
          [Install]\n\
          WantedBy=default.target\n"
     ))
+}
+
+/// The text of an instance's port drop-in.
+#[must_use]
+pub fn dropin_text(port: u16) -> String {
+    format!(
+        "# Written by kanata-gui; changes are overwritten.\n[Service]\nEnvironment={PORT_VAR}={port}\n"
+    )
 }
 
 static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -141,7 +203,7 @@ mod tests {
     fn spec() -> UnitSpec {
         UnitSpec {
             binary: "/usr/local/bin/kanata".into(),
-            config: "/home/u/.local/state/kanata-gui/active.kbd".into(),
+            state_dir: "/home/u/.local/state/kanata-gui".into(),
             port: 21000,
         }
     }
@@ -157,10 +219,14 @@ mod tests {
 
     #[test]
     fn text_has_the_adr_settings_and_the_flags() {
-        let text = unit_text(&spec()).unwrap();
+        let text = template_text(&spec()).unwrap();
         assert!(text.contains(
-            "ExecStart=/usr/local/bin/kanata --cfg /home/u/.local/state/kanata-gui/active.kbd --port 127.0.0.1:21000 --no-wait\n"
+            "ExecStart=/usr/local/bin/kanata --cfg /home/u/.local/state/kanata-gui/active@%i.kbd --port 127.0.0.1:${KANATA_GUI_PORT} --no-wait\n"
         ));
+        assert_eq!(
+            dropin_text(21000),
+            "# Written by kanata-gui; changes are overwritten.\n[Service]\nEnvironment=KANATA_GUI_PORT=21000\n"
+        );
         for line in [
             "Type=notify",
             "Restart=on-failure",
@@ -178,13 +244,30 @@ mod tests {
     fn paths_are_quoted_per_systemd_syntax() {
         let spec = UnitSpec {
             binary: "/opt/my apps/kanata".into(),
-            config: "/home/u/100%/a\"b$c.kbd".into(),
+            state_dir: "/home/u/100%/a\"b$c".into(),
             port: 1,
         };
-        let text = unit_text(&spec).unwrap();
+        let text = template_text(&spec).unwrap();
         assert!(text.contains(
-            "ExecStart=\"/opt/my apps/kanata\" --cfg \"/home/u/100%%/a\\\"b$$c.kbd\" --port"
+            "ExecStart=\"/opt/my apps/kanata\" --cfg \"/home/u/100%%/a\\\"b$$c/active@%i.kbd\" --port"
         ));
+    }
+
+    #[test]
+    fn units_are_named_by_their_instance() {
+        assert_eq!(unit_name(InstanceId::Default), UNIT_NAME);
+        assert_eq!(
+            unit_name(InstanceId::Keyboard(2)),
+            "kanata-gui-kanata@2.service"
+        );
+        assert_eq!(
+            dropin_dir_name(InstanceId::Keyboard(2)),
+            "kanata-gui-kanata@2.service.d"
+        );
+        for ours in [UNIT_NAME, "kanata-gui-kanata@7.service", LEGACY_UNIT_NAME] {
+            assert!(is_ours(ours), "{ours}");
+        }
+        assert!(!is_ours("kanata.service"));
     }
 
     #[test]
@@ -210,21 +293,25 @@ mod tests {
         // the verifier checks that ExecStart is an executable file: use the test binary
         let spec = UnitSpec {
             binary: std::env::current_exe().unwrap(),
-            config: "/tmp/active.kbd".into(),
+            state_dir: "/tmp".into(),
             port: 21000,
         };
+        write_atomic(&dir, TEMPLATE_NAME, &template_text(&spec).unwrap()).unwrap();
+        let instance = InstanceId::Keyboard(1);
         write_atomic(
-            &dir,
-            "kanata-gui-kanata.service",
-            &unit_text(&spec).unwrap(),
+            &dir.join(dropin_dir_name(instance)),
+            PORT_DROPIN,
+            &dropin_text(21001),
         )
         .unwrap();
+        // the verifier loads an instance from the template beside it, with its drop-in
+        std::os::unix::fs::symlink(TEMPLATE_NAME, dir.join(unit_name(instance))).unwrap();
         // why: --user looks up the user manager's runtime directory, which a CI container has no session to set
         let out = std::process::Command::new("systemd-analyze")
             .env("XDG_RUNTIME_DIR", &dir)
             .arg("--user")
             .arg("verify")
-            .arg(dir.join("kanata-gui-kanata.service"))
+            .arg(dir.join(unit_name(instance)))
             .output();
         match out {
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
@@ -246,7 +333,7 @@ mod tests {
         let mut s = spec();
         s.binary = "kanata".into();
         assert_eq!(
-            unit_text(&s).unwrap_err().kind(),
+            template_text(&s).unwrap_err().kind(),
             io::ErrorKind::InvalidInput
         );
     }

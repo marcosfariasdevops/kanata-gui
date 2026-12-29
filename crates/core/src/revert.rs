@@ -20,10 +20,12 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 use crate::fsutil;
+use crate::instance::InstanceId;
 use crate::kanata::tcp::{Command, Event, KanataLink, ReloadOutcome};
 use crate::preset::Preset;
 use crate::service::{
-    Action, REVERT_SERVICE, REVERT_TIMER, Scope, Systemd, SystemdError, TransientTimer, UNIT_NAME,
+    Action, LEGACY_UNIT_NAME, REVERT_SERVICE, REVERT_TIMER, Scope, Systemd, SystemdError,
+    TransientTimer, unit_name,
 };
 use crate::settings::{Problem, Slot, State};
 use crate::store::{self, Kind, Store};
@@ -44,8 +46,9 @@ pub const LOCK_FILE: &str = "pending-revert.lock";
 /// Where the packages install `kanata-gui-ctl` (`kanata-gui-common`, ADR 0015).
 pub const CTL_PATH: &str = "/usr/libexec/kanata-gui/kanata-gui-ctl";
 
-/// The record's format; a record of a newer one is not read.
-const VERSION: i64 = 1;
+/// The record's format; a record of a newer one is not read. Version 2 names its instance (ADR 0029); a version 1 record is
+/// the single unit's from before it, and is still read and reverted as that.
+const VERSION: i64 = 2;
 
 /// What a restart-class countdown adds: kanata's two second start delay and its half-second release phase, rounded up,
 /// because the timer is made before the restart and the remap goes live only after it (ADR 0012).
@@ -177,7 +180,11 @@ impl Trial {
 /// Everything a revert needs (ADR 0012, "The record"), and what Keep saves (ADR 0025).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Record {
-    /// The absolute path of active.kbd.
+    /// The instance the change is on (ADR 0029); `None` in a version 1 record, which is the single unit's from before the
+    /// instances.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instance: Option<InstanceId>,
+    /// The absolute path of the instance's active file.
     pub active: PathBuf,
     /// active.kbd's text before the apply; `None` when there was no file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -194,7 +201,7 @@ pub struct Record {
     pub id: String,
     /// The port kanata listened on before the apply.
     pub port: u16,
-    /// The unit file before the apply, when the apply changed it (the port, the binary).
+    /// The instance's port drop-in before the apply, when the apply changed it (in a version 1 record, the unit file).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unit: Option<UnitBackup>,
     /// The preset on trial, when the change has one to save (an edited app preset, the draft of a text preset; a switch
@@ -205,6 +212,13 @@ pub struct Record {
 }
 
 impl Record {
+    /// The unit the change is on: its instance's, or the single unit of a version 1 record.
+    #[must_use]
+    pub fn unit_name(&self) -> String {
+        self.instance
+            .map_or_else(|| LEGACY_UNIT_NAME.to_owned(), unit_name)
+    }
+
     /// Puts `trial` in the record.
     ///
     /// # Errors
@@ -293,16 +307,21 @@ pub fn read(state_dir: &Path) -> Result<Option<Record>, Error> {
         reason,
     };
     let mut table: toml::Table = toml::from_str(&text).map_err(|e| bad(e.to_string()))?;
-    match table.remove("version").and_then(|v| v.as_integer()) {
-        Some(VERSION) => {}
+    let version = match table.remove("version").and_then(|v| v.as_integer()) {
+        Some(version @ 1..=VERSION) => version,
         Some(found) if found > VERSION => {
             return Err(bad(format!(
                 "version {found} is newer than this build's {VERSION}"
             )));
         }
         _ => return Err(bad("no valid version".to_owned())),
+    };
+    let record: Record = table.try_into().map_err(|e| bad(e.to_string()))?;
+    // a version 2 record always names its instance; only a version 1 record is the single unit's
+    if version > 1 && record.instance.is_none() {
+        return Err(bad("the record names no instance".to_owned()));
     }
-    table.try_into().map(Some).map_err(|e| bad(e.to_string()))
+    Ok(Some(record))
 }
 
 /// Reads the record file, at most [`MAX_RECORD_BYTES`] of it.
@@ -657,9 +676,10 @@ pub enum Reverted {
 
 /// `kanata-gui-ctl revert`: puts back what the record in `state_dir` holds (ADR 0012, "kanata-gui-ctl"). With no record it
 /// does nothing, touches neither the bus nor the directory, and succeeds. With one, under the lock, it stops the timer
-/// when it still waits, writes the previous active.kbd (and unit file, then `daemon-reload`), puts the previous preset
-/// back in `state.toml`, brings kanata back, and removes the record. `connect` makes a link to kanata's port on
-/// 127.0.0.1, called only for a reload.
+/// when it still waits, writes the previous active file (and drop-in, then `daemon-reload`) of the record's instance, puts
+/// that instance's previous preset back in `state.toml`, brings that instance back, and removes the record. A version 1
+/// record is the single unit's: its `active.kbd`, `active_preset` and `kanata-gui-kanata.service` (ADR 0029). `connect`
+/// makes a link to kanata's port on 127.0.0.1, called only for a reload.
 ///
 /// kanata comes back as it was: a unit that was not active before the apply is stopped; a unit that is not active now
 /// (the emergency exit, a stop by the user) stays stopped; otherwise it is restarted for a restart-class change or a
@@ -689,7 +709,10 @@ pub fn revert<S: Systemd, L: KanataLink>(
     }
     let mut state = Slot::<State>::open(state_dir);
     let mut previous = state.value().clone();
-    previous.active_preset.clone_from(&record.previous_preset);
+    previous.set_active(
+        record.instance.unwrap_or_default(),
+        record.previous_preset.clone(),
+    );
     state.set(previous).map_err(Error::State)?;
     bring_back(systemd, &record, connect, waits)?;
     note_outcome(state_dir, &record, Outcome::Reverted);
@@ -711,18 +734,19 @@ fn bring_back<S: Systemd, L: KanataLink>(
     connect: impl FnOnce(u16) -> L,
     waits: &Waits,
 ) -> Result<(), Error> {
-    let state = systemd.properties(Scope::User, UNIT_NAME)?.active_state;
+    let unit = record.unit_name();
+    let state = systemd.properties(Scope::User, &unit)?.active_state;
     let up = running(&state);
     if !record.was_active {
         if up {
-            systemd.action(Scope::User, Action::Stop, UNIT_NAME)?;
+            systemd.action(Scope::User, Action::Stop, &unit)?;
         }
         return Ok(());
     }
     if state == "failed" {
         // the new config did not start (ADR 0012, apply step 4): the old one runs again, after the start limit too
-        systemd.action(Scope::User, Action::ResetFailed, UNIT_NAME)?;
-        systemd.action(Scope::User, Action::Restart, UNIT_NAME)?;
+        systemd.action(Scope::User, Action::ResetFailed, &unit)?;
+        systemd.action(Scope::User, Action::Restart, &unit)?;
         return Ok(());
     }
     if !up {
@@ -732,7 +756,7 @@ fn bring_back<S: Systemd, L: KanataLink>(
         && record.unit.is_none()
         && reload(&connect(record.port), waits);
     if !reloaded {
-        systemd.action(Scope::User, Action::Restart, UNIT_NAME)?;
+        systemd.action(Scope::User, Action::Restart, &unit)?;
     }
     Ok(())
 }

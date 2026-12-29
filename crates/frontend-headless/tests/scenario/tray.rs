@@ -7,6 +7,7 @@ use std::fs;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+use kanata_gui_core::instance::InstanceId;
 use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::{Action, Preset};
 use kanata_gui_core::service::fake::props;
@@ -155,7 +156,9 @@ fn only_the_presets_that_were_kept_are_run_from_the_tray_and_with_no_question() 
     // started on default: it is offered, work was never kept
     let state = shown(&world, "the running tray", |s| s.icon == Icon::On);
     assert_eq!(presets(&state), vec![("default", true)]);
-    world.tray.click(TrayEvent::Preset("work".to_owned()));
+    world
+        .tray
+        .click(TrayEvent::Preset(InstanceId::Default, "work".to_owned()));
     let refused = app.until("a refusal", |e| match e {
         Event::PresetRefused(r) => Some(r.clone()),
         _ => None,
@@ -187,7 +190,9 @@ fn only_the_presets_that_were_kept_are_run_from_the_tray_and_with_no_question() 
 
     // from the tray the switch is kept at once: nobody answers a countdown
     let before = app.ui.seen().len();
-    world.tray.click(TrayEvent::Preset("default".to_owned()));
+    world
+        .tray
+        .click(TrayEvent::Preset(InstanceId::Default, "default".to_owned()));
     app.until("the switch from the tray", |e| match e {
         Event::Applied(r) => Some(r.is_ok()),
         _ => None,

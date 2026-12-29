@@ -3,7 +3,7 @@
 
 use std::fs;
 
-use kanata_gui_core::activate::ACTIVE_FILE;
+use kanata_gui_core::activate::DEFAULT_ACTIVE_FILE;
 use kanata_gui_core::kbd;
 use kanata_gui_core::layout::LayoutId;
 use kanata_gui_core::preset::{Action, Preset};
@@ -61,7 +61,7 @@ fn applied(world: &World) -> Frontend {
 }
 
 fn active(world: &World) -> String {
-    fs::read_to_string(world.dirs().state.join(ACTIVE_FILE)).unwrap()
+    fs::read_to_string(world.dirs().state.join(DEFAULT_ACTIVE_FILE)).unwrap()
 }
 
 fn default_config() -> String {

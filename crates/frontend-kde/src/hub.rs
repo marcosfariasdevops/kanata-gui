@@ -25,13 +25,14 @@ struct Hub {
     /// What starts the session, until it is started.
     starter: Option<Starter>,
     listeners: Vec<Listener>,
-    /// The last keyboard view, the last checks, the last changes, the last preset list and the last settings of the
-    /// preset, for a listener that comes later.
+    /// The last keyboard view, the last checks, the last changes, the last preset list, the last settings of the preset
+    /// and the last keyboards with a preset of their own, for a listener that comes later.
     keyboard: Option<Event>,
     checks: Option<Event>,
     changes: Option<Event>,
     presets: Option<Event>,
     preset_settings: Option<Event>,
+    claims: Option<Event>,
     /// The name this launch owns, served once the session starts (ADR 0009).
     instance: Option<Instance>,
 }
@@ -84,7 +85,8 @@ pub fn with(command: impl FnOnce(&Session)) {
 }
 
 /// Hands every event from now on to `listener`, on the UI thread, beginning with the last keyboard view, the last
-/// checks, the last changes, the last preset list and the last settings of the preset, until it returns false.
+/// checks, the last changes, the last preset list, the last settings of the preset and the last keyboards with a preset
+/// of their own, until it returns false.
 pub fn listen(listener: impl Fn(&Event) -> bool + 'static) {
     let kept = HUB.with(|hub| {
         let hub = hub.borrow();
@@ -94,6 +96,7 @@ pub fn listen(listener: impl Fn(&Event) -> bool + 'static) {
             hub.changes.clone(),
             hub.presets.clone(),
             hub.preset_settings.clone(),
+            hub.claims.clone(),
         ]
     });
     if kept.iter().flatten().all(&listener) {
@@ -110,6 +113,7 @@ fn dispatch(event: &Event) {
             Event::Changes(_) => hub.borrow_mut().changes = Some(event.clone()),
             Event::Presets(_) => hub.borrow_mut().presets = Some(event.clone()),
             Event::PresetSettings(_) => hub.borrow_mut().preset_settings = Some(event.clone()),
+            Event::Keyboards(_) => hub.borrow_mut().claims = Some(event.clone()),
             _ => {}
         }
         hub.borrow_mut()
