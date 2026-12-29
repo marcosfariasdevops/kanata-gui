@@ -341,7 +341,7 @@ fn instances_in(state_dir: &Path) -> io::Result<Vec<InstanceId>> {
 }
 
 /// Whether `text`, as `instance`'s config, and the active files of the other instances in `state_dir` read every keyboard
-/// once at most ([`defcfg::device_clash`]).
+/// once at most (`defcfg::device_clash`).
 ///
 /// # Errors
 /// [`Error::DeviceClash`] with the keyboard, or [`Error::Io`] when a file cannot be read.
