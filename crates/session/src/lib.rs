@@ -73,11 +73,11 @@ pub use shortcuts::{
     PortalShortcuts, ShortcutAction, ShortcutEvent, Shortcuts, ShortcutsSeam, ShortcutsState,
 };
 pub use state::{
-    Access, Answered, ApplyError, Changes, Checks, ClaimRow, ConvertRefused, CustomLayout, DangerAsk, Data, Event,
-    GeometryDraft, GeometryRow, ImportClash, KanataState, KanataWords, KeyboardClaims, LayerText,
-    Link, LoginUnit, Notice, Offer, Order, OwnKanata, QuitNote, Refused, SelectNote, Severity,
-    StartError, StopError, TextChecked, TextOpened, TextWarned, Undone, Unit, Verdict,
-    danger_message,
+    Access, Answered, ApplyError, Changes, Checks, ClaimRow, ConvertRefused, CustomLayout,
+    DangerAsk, Data, Event, GeometryDraft, GeometryRow, ImportClash, KanataState, KanataWords,
+    KeyboardClaims, LayerText, Link, LoginUnit, Notice, Offer, Order, OwnKanata, QuitNote, Refused,
+    SelectNote, Severity, StartError, StopError, TextChecked, TextOpened, TextWarned, Undone, Unit,
+    Verdict, danger_message,
 };
 use thread::Input;
 pub use tray::{BACKGROUND, DbusTray, Tray, TrayEvent, TraySeam, background_owned, system_seams};
