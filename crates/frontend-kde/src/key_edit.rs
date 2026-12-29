@@ -963,7 +963,7 @@ impl ffi::KeyEditor {
         let panel = self.as_mut().rust_mut().panel.take();
         match panel.and_then(|p| p.outcome()) {
             Some(Outcome::Key { code, action }) => {
-                hub::with(|session| session.set_key(code, action))
+                hub::with(|session| session.set_key(code, action));
             }
             Some(Outcome::Chord(change)) => hub::with(|session| session.change_chord(change)),
             Some(Outcome::Sequence(change)) => {

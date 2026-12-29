@@ -60,7 +60,7 @@ fn a_chord_is_picked_given_an_action_changed_and_kept() {
     let view = keyboard(&mut app, "the preset's keyboard", |v| {
         v.chord_editor.is_some()
     });
-    assert!(view.chords.is_empty());
+    assert_eq!(view.chords, []);
     app.ui.start_kanata();
     app.until("the start", |e| match e {
         Event::Started(r) => Some(r.is_ok()),
@@ -77,7 +77,7 @@ fn a_chord_is_picked_given_an_action_changed_and_kept() {
     let added = keyboard(&mut app, "the chord added", |v| v.chords.len() == 1);
     assert_eq!(added.chords[0].chord.action, Action::Key { code: KEY_X });
     assert_eq!(added.chords[0].layers, [true, true]);
-    assert!(settings(&mut app, |s| s.concurrent_tap_hold()).concurrent_tap_hold());
+    assert!(settings(&mut app, PresetSettings::concurrent_tap_hold).concurrent_tap_hold());
 
     // the same keys again are refused, with why
     let again = Panel::new_chord(&added, &keys).unwrap();

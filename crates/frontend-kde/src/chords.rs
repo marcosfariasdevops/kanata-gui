@@ -2,14 +2,7 @@
 //! Keyboard page, with its leader sequences (#70) as lists of their own, and the user's changes to them forwarded to the
 //! session. The rows are core's, in the keyboard view the
 //! session sends; this converts them for the QML and decides nothing. A chord's keys and action are picked and set
-//! through the KeyEditor.
-
-// why: cxx-qt makes a boxed constructor for every object, and this one holds a few lists and strings, which clippy finds
-// too small to box
-#![expect(
-    clippy::unnecessary_box_returns,
-    reason = "cxx-qt makes a boxed constructor for every object, and this one is small"
-)]
+//! through the `KeyEditor`.
 
 use core::pin::Pin;
 
