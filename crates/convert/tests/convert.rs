@@ -9,9 +9,9 @@ use std::path::{Path, PathBuf};
 
 use kanata_gui_convert::{Reason, convert};
 use kanata_gui_core::check::{CheckOutcome, check_text};
-use kanata_gui_core::defcfg_options::RawOption;
 use kanata_gui_core::kbd::generate;
 use kanata_gui_core::layout::LayoutId;
+use kanata_gui_core::preset::SequenceInputMode;
 use kanata_gui_core::preset::{Action, Hold, LayerId, MacroStep, Modifier, Preset, TapHoldVariant};
 
 const KANATA: &str = "/usr/local/bin/kanata";
@@ -260,7 +260,7 @@ fn a_timing_that_is_not_the_default_stays_on_the_key() {
     );
 }
 
-const WITH_OPTIONS: &str = "(defcfg rapid-event-delay 10 allow-hardware-repeat no linux-continue-if-no-devs-found yes sequence-timeout 500)\n(defsrc a s)\n(deflayer base s a)\n";
+const WITH_OPTIONS: &str = "(defcfg rapid-event-delay 10 allow-hardware-repeat no linux-continue-if-no-devs-found yes sequence-timeout 500 sequence-input-mode hidden-delay-type chords-v2-min-idle 20)\n(defsrc a s)\n(deflayer base s a)\n";
 
 #[test]
 fn the_options_the_model_holds_become_the_presets_defcfg() {
@@ -268,13 +268,13 @@ fn the_options_the_model_holds_become_the_presets_defcfg() {
     assert_eq!(preset.defcfg.rapid_event_delay, 10);
     assert!(preset.defcfg.drop_hardware_repeat);
     assert!(preset.defcfg.continue_if_no_devs_found);
+    assert_eq!(preset.sequence_timeout, 500);
+    assert_eq!(preset.chords_min_idle, 20);
     assert_eq!(
-        preset.defcfg.raw,
-        vec![RawOption {
-            name: "sequence-timeout".to_owned(),
-            value: "500".to_owned(),
-        }]
+        preset.sequence_input_mode,
+        SequenceInputMode::HiddenDelayType
     );
+    assert_eq!(preset.defcfg.raw, []);
     assert!(preset.defcfg.check().is_ok());
 }
 
