@@ -4241,73 +4241,6 @@ msgstr ""
 "Digite as teclas: cada uma é um passo, com os modificadores segurados. O "
 "kanata fica parado até a gravação terminar e depois volta a rodar."
 
-#: packaging/gnome/dev.marcosfarias.KanataGui.Gnome.desktop
-#: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
-msgid "Kanata"
-msgstr "Kanata"
-
-#: packaging/gnome/dev.marcosfarias.KanataGui.Gnome.desktop
-#: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
-msgid "Keyboard Remapper"
-msgstr "Remapeador de teclado"
-
-#: packaging/gnome/dev.marcosfarias.KanataGui.Gnome.desktop
-#: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
-msgid "Remap the keyboard with kanata"
-msgstr "Remapeie o teclado com o kanata"
-
-#: packaging/gnome/dev.marcosfarias.KanataGui.Gnome.desktop
-#: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
-msgid "keyboard;remap;layer;tap-hold;kanata;"
-msgstr "teclado;remapear;camada;tap-hold;kanata;"
-
-#: packaging/gnome/dev.marcosfarias.KanataGui.Gnome.metainfo.xml
-#: packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
-msgid ""
-"Keep your keyboard remappings as presets, apply one with a click, and see "
-"which layer is active. The app writes the config, checks it with kanata and "
-"runs kanata in a systemd user unit. A new preset that you do not confirm in "
-"time is reverted."
-msgstr ""
-"Guarde seus remapeamentos de teclado como predefinições, aplique uma com um "
-"clique e veja qual camada está ativa. O aplicativo escreve a configuração, a "
-"verifica com o kanata e executa o kanata em uma unidade de usuário do "
-"systemd. Uma nova predefinição que você não confirmar a tempo é revertida."
-
-#: packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
-msgid "The keyboard view of a running preset"
-msgstr "O teclado de uma predefinição em execução"
-
-#: packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
-msgid "Editing what a key does"
-msgstr "Editando o que uma tecla faz"
-
-#: packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
-msgid "A change on trial, kept or reverted"
-msgstr "Uma alteração em teste, mantida ou revertida"
-
-#: packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
-msgid "The presets"
-msgstr "As predefinições"
-
-#: packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
-msgid "The first-run checks"
-msgstr "As verificações da primeira execução"
-
-#: packaging/common/dev.marcosfarias.KanataGui.policy
-msgid "Change whether your account can use the keyboards for kanata"
-msgstr "Alterar se a sua conta pode usar os teclados para o kanata"
-
-#: packaging/common/dev.marcosfarias.KanataGui.policy
-msgid ""
-"Authentication is required to add your account to the input and uinput "
-"groups, or to take it out of them. A member of input can read every "
-"keystroke, and a member of uinput can type as a keyboard"
-msgstr ""
-"É necessário se autenticar para adicionar a sua conta aos grupos input e "
-"uinput, ou para tirá-la deles. Um membro de input pode ler cada tecla "
-"digitada, e um membro de uinput pode digitar como um teclado"
-
 #: crates/core/src/text/message.rs
 msgctxt "@title:group the keyboards that may run a preset of their own"
 msgid "Keyboards with a preset of their own"
@@ -4503,3 +4436,70 @@ msgctxt ""
 "value is its name"
 msgid "{name} runs on another keyboard, so it cannot be deleted."
 msgstr "{name} roda em outro teclado, então não pode ser excluída."
+
+#: packaging/gnome/dev.marcosfarias.KanataGui.Gnome.desktop
+#: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
+msgid "Kanata"
+msgstr "Kanata"
+
+#: packaging/gnome/dev.marcosfarias.KanataGui.Gnome.desktop
+#: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
+msgid "Keyboard Remapper"
+msgstr "Remapeador de teclado"
+
+#: packaging/gnome/dev.marcosfarias.KanataGui.Gnome.desktop
+#: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
+msgid "Remap the keyboard with kanata"
+msgstr "Remapeie o teclado com o kanata"
+
+#: packaging/gnome/dev.marcosfarias.KanataGui.Gnome.desktop
+#: packaging/kde/dev.marcosfarias.KanataGui.Kde.desktop
+msgid "keyboard;remap;layer;tap-hold;kanata;"
+msgstr "teclado;remapear;camada;tap-hold;kanata;"
+
+#: packaging/gnome/dev.marcosfarias.KanataGui.Gnome.metainfo.xml
+#: packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
+msgid ""
+"Keep your keyboard remappings as presets, apply one with a click, and see "
+"which layer is active. The app writes the config, checks it with kanata and "
+"runs kanata in a systemd user unit. A new preset that you do not confirm in "
+"time is reverted."
+msgstr ""
+"Guarde seus remapeamentos de teclado como predefinições, aplique uma com um "
+"clique e veja qual camada está ativa. O aplicativo escreve a configuração, a "
+"verifica com o kanata e executa o kanata em uma unidade de usuário do "
+"systemd. Uma nova predefinição que você não confirmar a tempo é revertida."
+
+#: packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
+msgid "The keyboard view of a running preset"
+msgstr "O teclado de uma predefinição em execução"
+
+#: packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
+msgid "Editing what a key does"
+msgstr "Editando o que uma tecla faz"
+
+#: packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
+msgid "A change on trial, kept or reverted"
+msgstr "Uma alteração em teste, mantida ou revertida"
+
+#: packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
+msgid "The presets"
+msgstr "As predefinições"
+
+#: packaging/kde/dev.marcosfarias.KanataGui.Kde.metainfo.xml
+msgid "The first-run checks"
+msgstr "As verificações da primeira execução"
+
+#: packaging/common/dev.marcosfarias.KanataGui.policy
+msgid "Change whether your account can use the keyboards for kanata"
+msgstr "Alterar se a sua conta pode usar os teclados para o kanata"
+
+#: packaging/common/dev.marcosfarias.KanataGui.policy
+msgid ""
+"Authentication is required to add your account to the input and uinput "
+"groups, or to take it out of them. A member of input can read every "
+"keystroke, and a member of uinput can type as a keyboard"
+msgstr ""
+"É necessário se autenticar para adicionar a sua conta aos grupos input e "
+"uinput, ou para tirá-la deles. Um membro de input pode ler cada tecla "
+"digitada, e um membro de uinput pode digitar como um teclado"
