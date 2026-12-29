@@ -454,6 +454,14 @@ enum SettingsSent {
     Told(SettingsView),
 }
 
+#[derive(Default)]
+struct ClaimStatus {
+    /// A claim, a release, a start of one instance or the move of the old unit is under way.
+    busy: bool,
+    /// The keyboards with a preset of their own, as sent last.
+    sent: Option<KeyboardClaims>,
+}
+
 struct Runner<S, E> {
     parts: Parts<Arc<S>>,
     input: Sender<Input>,
@@ -486,10 +494,7 @@ struct Runner<S, E> {
     own_runs: BTreeMap<InstanceId, keyboards::OwnRun>,
     /// Why the last start of an instance other than the shown one failed, while it does not run.
     own_problems: BTreeMap<InstanceId, Message>,
-    /// A claim, a release, a start of one instance or the move of the old unit is under way.
-    keyboards_busy: bool,
-    /// The keyboards with a preset of their own, as sent last.
-    keyboards_sent: Option<KeyboardClaims>,
+    claim_status: ClaimStatus,
     /// The source text of kanata's active layer, as the link last answered; shown only while kanata runs a text preset.
     layer_text: Option<LayerText>,
     /// The layer text sent last.
@@ -745,8 +750,7 @@ where
             shown: InstanceId::Default,
             own_runs: BTreeMap::new(),
             own_problems: BTreeMap::new(),
-            keyboards_busy: false,
-            keyboards_sent: None,
+            claim_status: ClaimStatus::default(),
             layer_text: None,
             layer_text_sent: None,
             link: None,
@@ -2086,7 +2090,7 @@ where
     /// Starts kanata on its own thread: the activation waits on systemd and on kanata.
     fn start(&mut self) {
         // a thread about the keyboards rewrites the instances: the start waits for it (ADR 0029)
-        if self.keyboards_busy {
+        if self.claim_status.busy {
             self.after_job = AfterJob::Start;
             return;
         }
@@ -2167,7 +2171,7 @@ where
     }
 
     fn stop(&mut self) {
-        if self.keyboards_busy {
+        if self.claim_status.busy {
             self.after_job = AfterJob::Stop;
             return;
         }

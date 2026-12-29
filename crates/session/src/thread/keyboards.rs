@@ -564,7 +564,7 @@ where
     pub(super) fn migrate_unit(&mut self) {
         let kanata = self.found_kanata();
         let kit = self.kit();
-        if self.state.busy || self.keyboards_busy || !kit.has_work() {
+        if self.state.busy || self.claim_status.busy || !kit.has_work() {
             return;
         }
         let uinput = self.parts.uinput.clone();
@@ -621,7 +621,7 @@ where
     /// Why no claim or release can begin now: one is under way, or a start, a stop or an apply; or a change is on trial,
     /// whose revert puts back the instances as they were (ADR 0029).
     fn keyboards_blocked(&self) -> Option<Message> {
-        if self.keyboards_busy || self.state.busy || self.changes.busy {
+        if self.claim_status.busy || self.state.busy || self.changes.busy {
             return Some(Message::ClaimBusy);
         }
         self.on_trial().then_some(Message::ClaimPending)
@@ -630,7 +630,7 @@ where
     /// Marks a thread about the keyboards under way: the session is busy, so no start, stop, apply or other claim begins
     /// until it ends. One that restarts the shown instance (`drops`) drops its link, which the poll after it makes again.
     fn begin_keyboards(&mut self, drops: bool) {
-        self.keyboards_busy = true;
+        self.claim_status.busy = true;
         self.state.busy = true;
         if drops {
             self.journal_stale = true;
@@ -666,7 +666,7 @@ where
             ));
             return false;
         }
-        if self.keyboards_busy || self.state.busy || self.changes.busy {
+        if self.claim_status.busy || self.state.busy || self.changes.busy {
             self.keyboards_refused(Message::ClaimBusy);
             return false;
         }
@@ -882,7 +882,7 @@ where
     /// A thread about the keyboards ended.
     fn keyboards_done(&mut self, done: KeyboardsDone) {
         if !matches!(done, KeyboardsDone::Started(_)) {
-            self.keyboards_busy = false;
+            self.claim_status.busy = false;
             self.state.busy = false;
         }
         match done {
@@ -1062,11 +1062,11 @@ where
         let view = KeyboardClaims {
             rows,
             readable: self.nodes.is_some(),
-            busy: self.keyboards_busy || self.state.busy,
+            busy: self.claim_status.busy || self.state.busy,
             shown: self.shown,
         };
-        if self.keyboards_sent.as_ref() != Some(&view) {
-            self.keyboards_sent = Some(view.clone());
+        if self.claim_status.sent.as_ref() != Some(&view) {
+            self.claim_status.sent = Some(view.clone());
             (self.emit)(Event::Keyboards(Box::new(view)));
         }
     }

@@ -561,7 +561,7 @@ where
             && instance != self.shown
             && self.before_trial.is_none()
             && !self.state.busy
-            && !self.keyboards_busy
+            && !self.claim_status.busy
             && (instance == InstanceId::Default || self.settings.value().claim(instance).is_some())
         {
             self.set_shown(instance);
