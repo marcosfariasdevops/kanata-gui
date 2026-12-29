@@ -1,6 +1,6 @@
 # 0026: The release's second builds run beside the first
 
-Status: accepted, 2026-12-09. Amends [ADR 0016](0016-reproducible-offline-builds.md) (its consequence that the second build runs after the first). #240 and #241 asked for it.
+Status: accepted, 2026-12-09. Amends [ADR 0016](0016-reproducible-offline-builds.md) (its consequence that the second build runs after the first). #240 and #241 asked for it. Amended by [ADR 0038](0038-shorter-release.md): `reproduce` holds the GNOME entries alone.
 
 ## Context
 [ADR 0016](0016-reproducible-offline-builds.md) proves each release target reproducible by building it twice and comparing the two builds. On GitHub the `reproduce` and `flatpak-reproduce` jobs needed the first build's job: they downloaded its artifact, built again, and compared. That put two full builds in a row on the release's critical chain. Over the last five runs of `release.yml` (tags and dry runs) the wall time had a median of 35m42s, and its chain was plan, a build of 9 to 12 min, then a rebuild of 6 to 11 min. The second build reads nothing from the first: it builds from a clone of the commit at another path, with caches of its own.

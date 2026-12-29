@@ -13,6 +13,7 @@ mod ffi {
         include!("src/platform.h");
 
         fn choose_style(engine: &QQmlApplicationEngine);
+        fn current_style() -> QString;
         fn choose_icon_theme();
         fn keep_running_without_window();
         fn trigger(engine: &QQmlApplicationEngine, name: &QString) -> bool;
@@ -28,9 +29,14 @@ mod ffi {
     }
 }
 
-/// Call before loading any QML: `org.kde.desktop` unless another style is chosen, or Qt's Basic one when it is missing.
+/// Call before loading any QML: honor Union if installed, otherwise fall back to desktop or Basic.
 pub fn choose_style(engine: &QQmlApplicationEngine) {
     ffi::choose_style(engine);
+}
+
+/// Reports Qt's selected style after the application has loaded.
+pub fn current_style() -> String {
+    ffi::current_style().to_string()
 }
 
 /// Call once the application exists: Breeze is the fallback icon theme, so icons load outside Plasma.

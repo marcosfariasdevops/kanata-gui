@@ -2,7 +2,7 @@
 //! (kanata not there, the notice of a kanata used in place of the bundled one, the first-run checks with the layout picked
 //! there, every physical layout drawn, kanata running and stopped, a start that fails and a unit that failed with its
 //! journal, the settings page with a port set, put back and refused, the Presets page with a new preset shown and one made
-//! from a template, the About page, the Quit question), logs no warning but the ones on [`KNOWN`], and quits through [`App::exec`] as `main` does,
+//! from a template, the About page, the Quit question), logs no warning but the documented upstream ones on [`KNOWN`], and quits through [`App::exec`] as `main` does,
 //! with exit code 0. The logic is the session's and the headless scenario's (docs/testing.md); this proves that the QML
 //! loads and binds.
 //!
@@ -47,8 +47,9 @@ const CHILD_WAIT: Duration = Duration::from_secs(180);
 const SETTLE: Duration = Duration::from_millis(150);
 
 /// Warnings that are not the app's, each as the parts a message holds and why it is not ours: Kirigami's own, on a
-/// window that uses it as documented, and the offscreen platform's. Any other warning fails the test. The parts leave out
-/// line numbers, which move with Kirigami's version.
+/// window that uses it as documented, and the offscreen platform's. Only warnings can match this list; critical/fatal
+/// messages always fail. Exceptions are reported, and strict mode (`KANATA_GUI_SMOKE_STRICT_WARNINGS=1`) also fails them.
+/// The parts leave out line numbers, which move with Kirigami's version.
 const KNOWN: &[(&[&str], &str)] = &[
     (
         &["QML KeyboardPage: Created graphical object was not placed in the graphics scene."],
@@ -74,6 +75,13 @@ const KNOWN: &[(&[&str], &str)] = &[
     (
         &["QML PresetSettingsPage: Created graphical object was not placed in the graphics scene."],
         "as the Keyboard page: PageRow's",
+    ),
+    (
+        &[
+            "qrc:/qt/qml/org/kde/union/ItemDelegate.qml:35:51",
+            "Unable to assign [undefined] to bool",
+        ],
+        "Union 6.8.4's own inside-table hint returns undefined outside a TableView; upstream now coalesces to false",
     ),
     (
         &["This plugin does not support raise()"],
@@ -127,8 +135,19 @@ fn main() -> ExitCode {
 
 /// Runs the child and fails on a warning it logged that is not on [`KNOWN`].
 fn parent() -> ExitCode {
+    check_warning_policy();
     let exe = std::env::current_exe().expect("the test's own path");
-    let mut child = Command::new(exe)
+    let mut command = Command::new(exe);
+    if let Ok(style) = std::env::var("KANATA_GUI_SMOKE_STYLE") {
+        // Union\'s Plasma platform plugin supports offscreen only with a KDE session name.
+        if style == "org.kde.union" {
+            command.env("XDG_CURRENT_DESKTOP", "KDE");
+        }
+        command.env("QT_QUICK_CONTROLS_STYLE", style);
+    } else {
+        command.env_remove("QT_QUICK_CONTROLS_STYLE");
+    }
+    let mut child = command
         .env(CHILD, "1")
         .env("QT_QPA_PLATFORM", "offscreen")
         // why: the render loop of a desktop session, whose thread outlives an exit that leaves the window alive (#158);
@@ -144,7 +163,6 @@ fn parent() -> ExitCode {
         .env_remove("QT_LOGGING_RULES")
         .env_remove("QT_FATAL_WARNINGS")
         .env_remove("QT_QPA_PLATFORMTHEME")
-        .env_remove("QT_QUICK_CONTROLS_STYLE")
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
@@ -174,15 +192,13 @@ fn parent() -> ExitCode {
         eprintln!("smoke: the window's run failed or hung ({status:?}):\n{stderr}");
         return ExitCode::FAILURE;
     };
-    let unexpected = unexpected(&stderr);
+    let strict = std::env::var("KANATA_GUI_SMOKE_STRICT_WARNINGS").is_ok_and(|value| value == "1");
+    let unexpected = unexpected(&stderr, strict);
     if unexpected.is_empty() {
-        println!("smoke: the window ran ({status}) with no warning of its own");
+        println!("smoke: the window ran ({status}) with no unexpected warning");
         return ExitCode::SUCCESS;
     }
-    eprintln!(
-        "smoke: {} warnings that are not on KNOWN:",
-        unexpected.len()
-    );
+    eprintln!("smoke: {} unexpected log messages:", unexpected.len());
     for message in unexpected {
         eprintln!("{message}");
     }
@@ -191,7 +207,7 @@ fn parent() -> ExitCode {
 
 /// The messages in `stderr` that fail the test: every one but Qt's debug and info and the known warnings. A line that
 /// does not start with [`MARK`] goes on the message before it, or is a message of its own (output that is not Qt's).
-fn unexpected(stderr: &str) -> Vec<String> {
+fn unexpected(stderr: &str, strict: bool) -> Vec<String> {
     let mut messages: Vec<String> = Vec::new();
     // the app's own log (kanata_gui_core::log) shares stderr: a line of its levels is no message of Qt's
     let own = ["ERROR ", "WARN ", "INFO ", "DEBUG "];
@@ -212,11 +228,42 @@ fn unexpected(stderr: &str) -> Vec<String> {
         .into_iter()
         .filter(|m| !quiet.iter().any(|q| m.starts_with(q.as_str())))
         .filter(|m| {
-            !KNOWN
-                .iter()
-                .any(|(parts, _)| parts.iter().all(|part| m.contains(part)))
+            if !strict && let Some(reason) = known_warning(m) {
+                eprintln!("smoke: documented upstream warning ({reason}): {m}");
+                return false;
+            }
+            true
         })
         .collect()
+}
+
+/// Never let a critical/fatal message match a documented warning, even if its text is identical.
+fn known_warning(message: &str) -> Option<&'static str> {
+    let warning = format!("{MARK} warning: ");
+    if !message.starts_with(&warning) {
+        return None;
+    }
+    KNOWN
+        .iter()
+        .find(|(parts, _)| parts.iter().all(|part| message.contains(part)))
+        .map(|(_, reason)| *reason)
+}
+
+/// The policy is itself checked before the actual GUI test.
+fn check_warning_policy() {
+    let known = format!("{MARK} warning: This plugin does not support raise()");
+    assert!(known_warning(&known).is_some());
+    assert_eq!(unexpected(&known, true), [known]);
+    for severity in ["warning", "critical", "fatal"] {
+        let unknown = format!("{MARK} {severity}: a new unexpected problem");
+        assert_eq!(unexpected(&unknown, false), [unknown]);
+    }
+    let critical = format!("{MARK} critical: This plugin does not support raise()");
+    assert_eq!(unexpected(&critical, false), [critical]);
+    assert_eq!(
+        unexpected(&format!("{MARK} info: harmless"), true),
+        [] as [String; 0]
+    );
 }
 
 /// The window on its fakes, and the session's events as its bridges got them.
@@ -363,8 +410,20 @@ impl Window {
             self.app.shown("keyMissing"),
             "a tap-hold with no tap key is not told to need more"
         );
+        // Complete the choice while the panel is still open: the new pending banner reflows both the editor and page.
+        // This is the exact Union layout regression, which previously hung after pick_choice returned.
+        self.press("keyChoice0");
+        self.until("the complete tap-hold change", |e| {
+            matches!(e, Event::Changes(c) if c.offers_apply()).then_some(())
+        });
+        assert!(!self.app.shown("keyMissing"));
+        self.named("the completed tap-hold panel and pending banner");
         assert!(self.app.press_key(KEY_ESCAPE));
         self.wait_closed();
+        self.press("discardChanges");
+        self.until("the tap-hold change discarded", |e| {
+            matches!(e, Event::Changes(c) if c.editable && !c.unapplied).then_some(())
+        });
     }
 
     /// Opens the panel on a macro (#35), whose steps and fields are all named for a screen reader, and leaves it with Esc:
@@ -515,7 +574,9 @@ impl Window {
 /// then discarded; reset again and left unapplied, which the Quit question then names.
 fn changes(window: &mut Window) {
     // the caps preset that ran is an app preset, so its keys can be changed
+    layer_tabs(window);
     window.pick_a_key();
+    window.look_at_tap_hold();
     window.look_at_tap_hold();
     window.look_at_macro();
     window.look_at_one_shot();
@@ -558,6 +619,34 @@ fn changes(window: &mut Window) {
         .then_some(())
     });
     window.named("the Quit question");
+}
+
+/// The layer tabs remain selectable when their dynamic model changes; discarding restores the original model.
+fn layer_tabs(window: &mut Window) {
+    window.press("addLayer");
+    assert!(window.app.enter("layerNameField", "QA layer"));
+    window.press("layerNameOk");
+    window.until("the new layer", |e| {
+        matches!(e, Event::Keyboard(view) if view.layer.as_deref() == Some("QA layer"))
+            .then_some(())
+    });
+    window.named("the new layer tabs");
+    window.press("layerTab0");
+    window.until("the first layer", |e| {
+        matches!(e, Event::Keyboard(view) if view.layers.first().is_some_and(|tab| tab.shown))
+            .then_some(())
+    });
+    window.press("layerTab1");
+    window.until("the second layer", |e| {
+        matches!(e, Event::Keyboard(view) if view.layer.as_deref() == Some("QA layer"))
+            .then_some(())
+    });
+    window.press("discardChanges");
+    window.until("the original layer model", |e| {
+        matches!(e, Event::Keyboard(view) if view.layers.len() == 1 && view.layers.first().is_some_and(|tab| tab.shown))
+            .then_some(())
+    });
+    window.named("the restored layer tabs");
 }
 
 /// The Presets page: a preset made from a template, a new preset made from its action, shown in place of the active one
@@ -962,6 +1051,9 @@ fn child() -> ! {
     )
     .unwrap();
     let mut window = Window::open(&world);
+    if let Ok(expected) = std::env::var("KANATA_GUI_SMOKE_EXPECT_STYLE") {
+        assert_eq!(window.app.style_name(), expected);
+    }
 
     // start-up: kanata is not there, and the window opens on the checks, since the layout is not picked yet
     window.state("the first state", |s| s.unit == Unit::NotInstalled);

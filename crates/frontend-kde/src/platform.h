@@ -3,8 +3,11 @@
 #include <QtQml/QQmlApplicationEngine>
 
 // Picks the org.kde.desktop QtQuick Controls style where no style is chosen and it is installed, as Plasma's platform theme
-// does, so the app looks the same outside Plasma; falls back to Qt's Basic style when it is asked for and missing.
+// does; honors org.kde.union when selected and present, otherwise falls back to desktop and then Basic.
 void choose_style(const QQmlApplicationEngine& engine);
+
+// Reports the selected Qt Quick Controls style.
+QString current_style();
 
 // Makes Breeze the theme Qt looks in for an icon the current theme lacks, as KIconTheme::initTheme() does for KDE apps, so the
 // icons load outside Plasma (GNOME, a window manager); a no-op where Breeze is not installed. Call it once the application exists.
