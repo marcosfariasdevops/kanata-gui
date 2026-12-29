@@ -1634,6 +1634,7 @@ impl Message {
             Self::DiagnosticsCopied,
         ];
         fixed.extend(Self::fixed_from_layers());
+        fixed.extend(Self::fixed_settings());
         fixed
     }
 
@@ -1713,6 +1714,11 @@ impl Message {
             Self::CheckNoOthers,
             Self::CheckOthersPartial,
             Self::CheckLayoutGuessed,
+        ]
+    }
+
+    fn fixed_settings() -> Vec<Self> {
+        vec![
             Self::PageSettings,
             Self::PagePreferences,
             Self::GoPreferences,
