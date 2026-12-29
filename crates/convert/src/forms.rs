@@ -20,10 +20,13 @@ const KNOWN: [&str; 8] = [
 ];
 
 /// The `defcfg` options read from the compiled config (`lib.rs`, `settings`) instead of from the text.
-const HELD: [&str; 3] = [
+const HELD: [&str; 6] = [
     "process-unmapped-keys",
     "linux-dev-names-exclude",
     "delegate-to-first-layer",
+    "sequence-timeout",
+    "sequence-input-mode",
+    "chords-v2-min-idle",
 ];
 
 /// What the first pass found.

@@ -14,7 +14,7 @@ mod reason;
 use kanata_gui_core::devices;
 use kanata_gui_core::kbd;
 use kanata_gui_core::layout::{Layout, LayoutId};
-use kanata_gui_core::preset::Preset;
+use kanata_gui_core::preset::{Preset, SequenceInputMode};
 use kanata_parser::cfg::{Cfg, new_from_str};
 
 pub use reason::{Reason, Refusal};
@@ -117,6 +117,19 @@ fn message_of(report: &miette::Report) -> String {
 /// (`delegate-to-first-layer` is the generator's own; `actions` reads it for the transparent keys.)
 fn settings(cfg: &Cfg, preset: &mut Preset, reasons: &mut Vec<Reason>) {
     let options = &cfg.options;
+    preset.sequence_timeout = options.sequence_timeout;
+    preset.chords_min_idle = options.chords_v2_min_idle;
+    preset.sequence_input_mode = match options.sequence_input_mode {
+        kanata_parser::custom_action::SequenceInputMode::HiddenSuppressed => {
+            SequenceInputMode::HiddenSuppressed
+        }
+        kanata_parser::custom_action::SequenceInputMode::HiddenDelayType => {
+            SequenceInputMode::HiddenDelayType
+        }
+        kanata_parser::custom_action::SequenceInputMode::VisibleBackspaced => {
+            SequenceInputMode::VisibleBackspaced
+        }
+    };
     if options.process_unmapped_keys_exceptions.is_some() {
         forms::push(reasons, Reason::Option("process-unmapped-keys".to_owned()));
     } else {

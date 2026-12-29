@@ -42,3 +42,4 @@ Each record says what was decided and why. A later record that changes one says 
 | [0036](0036-releases-tagged-on-github.md) | Releases are tagged on GitHub after an approval | Accepted |
 | [0037](0037-a-picked-layout-moves-the-active-preset.md) | Picking a physical layout moves the active preset to it | Accepted |
 | [0038](0038-shorter-release.md) | A shorter release: fewer second builds, and no job held by a slow mirror | Accepted |
+| [0039](0039-record-macros-with-kanata-paused.md) | A macro is recorded by typing it, with kanata stopped meanwhile | Accepted |

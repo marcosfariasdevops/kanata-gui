@@ -278,7 +278,70 @@ fn every() -> Vec<Message> {
     all.extend(the_settings());
     all.extend(outside_the_window());
     all.extend(the_gnome_frontend());
+    all.extend(the_chords());
     all
+}
+
+/// What the keyboard page and the preset settings say of the chords (#43).
+fn the_chords() -> Vec<Message> {
+    let s = |text: &str| text.to_owned();
+    vec![
+        Message::Chords,
+        Message::ChordsIntro,
+        Message::ChordsEmpty,
+        Message::AddChord,
+        Message::ChordPickIntro,
+        Message::ChordPickNext,
+        Message::CancelPick,
+        Message::NoKeysPicked,
+        Message::ChordEditTitle,
+        Message::EditChord,
+        Message::RemoveChord,
+        Message::LabelChordTimeout,
+        Message::LabelChordRelease,
+        Message::LabelChordLayers,
+        Message::ChordReleaseFirst,
+        Message::ChordReleaseAll,
+        Message::ChordKeys {
+            keys: s("J"),
+            key: s("K"),
+        },
+        Message::ChordTapHold { key: s("J") },
+        Message::ChordNotChanged,
+        Message::ChordKeysTaken,
+        Message::ChordKeyCount { min: 2, max: 6 },
+        Message::ChordInvalid { number: 2 },
+        Message::LabelChordsMinIdle,
+        Message::ChordsMinIdleHint,
+        Message::ConcurrentTapHold,
+        Message::ConcurrentTapHoldHint,
+        Message::KindLeader,
+        Message::ActionLeader,
+        Message::Sequences,
+        Message::SequencesIntro,
+        Message::SequencesEmpty,
+        Message::AddSequence,
+        Message::SequencePickIntro,
+        Message::SequenceEditTitle,
+        Message::SequencesNoLeader,
+        Message::SequenceKeys {
+            keys: s("J"),
+            key: s("K"),
+        },
+        Message::SequenceNotChanged,
+        Message::SequenceKeysTaken,
+        Message::SequenceKeyCount { max: 8 },
+        Message::SequenceInvalid { number: 2 },
+        Message::LabelSequenceTimeout,
+        Message::LabelSequenceInputMode,
+        Message::SequenceModeHidden,
+        Message::SequenceModeVisible,
+        Message::SequenceModeDelay,
+        Message::RecordKeys,
+        Message::StopRecording,
+        Message::RecordingPausing,
+        Message::RecordingOn,
+    ]
 }
 
 /// The words only the GNOME frontend shows: its menus and its dialogs' own buttons.

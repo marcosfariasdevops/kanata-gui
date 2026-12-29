@@ -195,7 +195,7 @@ pub type Step = fn(Value) -> Result<Value, String>;
 /// The steps from schema N to N+1, at index N-1. Changing the model in a way an old reader cannot read bumps `SCHEMA`
 /// and appends a step here, in the same change.
 const STEPS: &[Step] = &[
-    v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8, v8_to_v9,
+    v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8, v8_to_v9, v9_to_v10,
 ];
 
 /// Schema 2 added the tap-hold action and the tap-hold timings (#33), which a document of schema 1 does not have and
@@ -279,6 +279,60 @@ fn v7_to_v8(v: Value) -> Result<Value, String> {
 )]
 fn v8_to_v9(v: Value) -> Result<Value, String> {
     Ok(v)
+}
+
+/// Schema 10 added the chords and their `chords-v2-min-idle` (#43), and the leader sequences with `sequence-timeout` and
+/// `sequence-input-mode` (#70). Those options have a setting of their own now, so a raw entry of one (#48) moves to the
+/// setting; a value the setting cannot hold stays raw, where the generator refuses it as it
+/// refuses any raw entry of an option with a setting of its own.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "a migration step returns a result"
+)]
+fn v9_to_v10(mut v: Value) -> Result<Value, String> {
+    let mut moved: Vec<(&'static str, Value)> = Vec::new();
+    if let Some(raw) = v.pointer_mut("/defcfg/raw").and_then(Value::as_array_mut) {
+        raw.retain(|entry| {
+            let name = entry
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            let value = entry
+                .get("value")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            moved_setting(name, value.trim()).is_none_or(|setting| {
+                moved.push(setting);
+                false
+            })
+        });
+    }
+    if let Some(object) = v.as_object_mut() {
+        for (field, value) in moved {
+            object.insert(field.to_owned(), value);
+        }
+    }
+    Ok(v)
+}
+
+/// The preset's field and value of a raw `defcfg` option that has a setting of its own since schema 10, when the setting
+/// can hold the value.
+fn moved_setting(name: &str, value: &str) -> Option<(&'static str, Value)> {
+    match name {
+        "chords-v2-min-idle" => value
+            .parse::<u16>()
+            .ok()
+            .filter(|ms| *ms >= crate::preset::CHORDS_MIN_IDLE)
+            .map(|ms| ("chords_min_idle", Value::from(ms))),
+        "sequence-timeout" => value
+            .parse::<u16>()
+            .ok()
+            .filter(|ms| *ms > 0)
+            .map(|ms| ("sequence_timeout", Value::from(ms))),
+        "sequence-input-mode" => crate::preset::SequenceInputMode::from_kanata_name(value)
+            .map(|mode| ("sequence_input_mode", Value::from(mode.kanata_name()))),
+        _ => None,
+    }
 }
 
 /// Unicode format (Cf) characters, as of Unicode 16, by hand: the standard library has no
@@ -1477,6 +1531,68 @@ mod tests {
             parse_app("newer", newer.as_bytes()),
             Err(Error::TooNew { found: 99, .. })
         ));
+    }
+
+    #[test]
+    fn a_preset_with_chords_and_sequences_reads_and_round_trips() {
+        let v10 = parse_app(
+            "v10",
+            include_bytes!("../tests/fixtures/presets/app-v10-chords-sequences.json"),
+        )
+        .unwrap();
+        assert_eq!(v10.schema, SCHEMA);
+        assert_eq!(v10.chords.len(), 2);
+        assert_eq!(v10.chords[0].keys, [36, 37].into_iter().collect());
+        assert_eq!(v10.chords[0].timeout, 40);
+        assert_eq!(
+            v10.chords[1].release,
+            crate::preset::ChordRelease::AllReleased
+        );
+        assert_eq!(
+            v10.chords[1].disabled_layers,
+            [crate::preset::LayerId(1)].into_iter().collect()
+        );
+        assert_eq!(v10.chords_min_idle, 20);
+        assert_eq!(v10.layers[0].keys[&58], Action::Leader);
+        assert_eq!(v10.sequences.len(), 2);
+        assert_eq!(v10.sequences[1].keys, [2, 3, 4]);
+        assert_eq!(v10.sequence_timeout, 600);
+        assert_eq!(
+            v10.sequence_input_mode,
+            crate::preset::SequenceInputMode::VisibleBackspaced
+        );
+        assert_eq!(
+            parse_app("again", serde_json::to_string(&v10).unwrap().as_bytes()).unwrap(),
+            v10
+        );
+    }
+
+    #[test]
+    fn schema_10_moves_the_raw_chords_and_sequence_options_to_their_settings() {
+        let v9 = json!({
+            "schema": 9,
+            "layout": "iso",
+            "layers": [{ "id": 0, "name": "base", "keys": {} }],
+            "defcfg": { "raw": [
+                { "name": "chords-v2-min-idle", "value": " 30 " },
+                { "name": "sequence-timeout", "value": "600" },
+                { "name": "sequence-input-mode", "value": "visible-backspaced" },
+                { "name": "linux-use-trackpoint-property", "value": "yes" }
+            ] }
+        });
+        let v10 = v9_to_v10(v9).unwrap();
+        assert_eq!(v10["chords_min_idle"], json!(30));
+        assert_eq!(v10["sequence_timeout"], json!(600));
+        assert_eq!(v10["sequence_input_mode"], json!("visible-backspaced"));
+
+        assert_eq!(
+            v10["defcfg"]["raw"],
+            json!([{ "name": "linux-use-trackpoint-property", "value": "yes" }])
+        );
+
+        let odd = json!({ "defcfg": { "raw": [{ "name": "chords-v2-min-idle", "value": "2" }] } });
+        let kept = v9_to_v10(odd.clone()).unwrap();
+        assert_eq!(kept, odd);
     }
 
     #[test]

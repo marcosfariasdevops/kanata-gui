@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use kanata_gui_core::activate::{self, Activated, Setup, activate, active_file};
 use kanata_gui_core::apply::RunningConfig;
 use kanata_gui_core::autostart::{Close, StartWindow, on_close, start_window};
+use kanata_gui_core::chords::{ChordChange, SequenceChange};
 use kanata_gui_core::conflict::{self, ProcessLister};
 use kanata_gui_core::defcfg_options::DefcfgOptions;
 use kanata_gui_core::devices::Node;
@@ -51,8 +52,8 @@ use crate::parts::{Find, Parts};
 use crate::shortcuts::{ShortcutAction, ShortcutEvent, Shortcuts, ShortcutsSeam};
 use crate::state::{
     Access, Answered, ApplyError, Changes, Checks, CustomLayout, Data, Event, KanataState,
-    KeyboardClaims, LayerText, Link, LoginUnit, Notice, Order, QuitNote, Refused, StartError,
-    StopError, Undone, Unit,
+    KeyboardClaims, LayerText, Link, LoginUnit, Notice, Order, QuitNote, Recording, Refused,
+    StartError, StopError, Undone, Unit,
 };
 use crate::tray::{Tray, TrayEvent, TraySeam};
 
@@ -61,6 +62,7 @@ mod geometry;
 mod keyboards;
 mod live;
 mod presets;
+mod record;
 mod settings;
 mod setup;
 mod unit;
@@ -298,6 +300,14 @@ pub(crate) enum Input {
     SetMouseTimings(MouseTimings),
     /// Set the other `defcfg` options of the preset (#48).
     SetDefcfgOptions(Box<DefcfgOptions>),
+    /// Change the preset's chords (#43).
+    ChangeChord(Box<ChordChange>),
+    /// Change the preset's leader sequences (#70).
+    ChangeSequence(Box<SequenceChange>),
+    /// Pause kanata and read the keys for a macro (#69).
+    StartRecording,
+    /// End the recording, and start kanata again if it ran before.
+    StopRecording,
     /// Read the machine's keyboards again.
     RefreshKeyboards,
     /// Give the keyboard of this name a kanata of its own, or give it back to the default one (ADR 0029).
@@ -577,6 +587,8 @@ struct Runner<S, E> {
     shortcuts: Option<Arc<dyn Shortcuts>>,
     /// Whether the window is on screen, for a run that keeps it hidden while a tray host shows the app.
     presence: Presence,
+    /// Where the recording of a macro stands (#69), and whether it stopped kanata, which its end starts again.
+    recording: record::Capture,
 }
 
 /// What the checks look for and found: the kanata programs and the units that may be in the way.
@@ -790,6 +802,10 @@ where
             autostart,
             shortcuts,
             presence: Presence::Shown,
+            recording: record::Capture {
+                phase: Recording::Off,
+                resume: false,
+            },
             settings,
             remembered,
             window,
@@ -1842,6 +1858,8 @@ where
             | Input::UnitChanged(_)
             | Input::UnitWatchEnded(_)
             | Input::SetUnitAtLogin(_)) => self.handle_unit(input),
+            Input::StartRecording => self.start_recording(),
+            Input::StopRecording => self.stop_recording(),
             input @ (Input::ChangeSettings(_)
             | Input::UseBundledKanata
             | Input::PickLayout(_)
@@ -1890,6 +1908,8 @@ where
             | Input::SetOneShotTimeout(_)
             | Input::SetMouseTimings(_)
             | Input::SetDefcfgOptions(_)
+            | Input::ChangeChord(_)
+            | Input::ChangeSequence(_)
             | Input::Apply
             | Input::Discard
             | Input::Keep
@@ -2071,6 +2091,8 @@ where
 
     /// Quits at once when kanata surely does not run, and asks first otherwise.
     fn quit(&mut self) {
+        // a recording stopped kanata, which runs again before the app goes
+        self.stop_recording();
         // the last poll may be a tick old
         self.poll();
         self.publish();

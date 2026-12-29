@@ -60,14 +60,24 @@ FocusScope {
 
             Controls.Label {
                 Layout.fillWidth: true
-                text: panel.editor.onLayer
+                text: panel.editor.editingGroup ? panel.editor.title : panel.editor.onLayer
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 opacity: 0.7
             }
 
             Controls.ToolButton {
+                objectName: "keyEditApply"
+                visible: panel.editor.editingGroup
+                text: Words.textSave
+                icon.name: "document-save"
+                enabled: panel.editable && panel.editor.missing === ""
+                onClicked: panel.editor.accept()
+            }
+
+            Controls.ToolButton {
                 objectName: "keyReset"
+                visible: !panel.editor.editingGroup
                 text: panel.stacked ? Words.resetShort : Words.resetToDefault
                 icon.name: "edit-undo"
                 enabled: panel.editable && panel.editor.opened && !panel.editor.resets

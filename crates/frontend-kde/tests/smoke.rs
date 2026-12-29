@@ -32,7 +32,7 @@ use kanata_gui_kde::App;
 use kanata_gui_session::fake::{World, hold};
 use kanata_gui_session::{
     Answered, DefcfgOptions, Event, InstanceId, KanataState, Link, Order, QuitNote, RawOption,
-    Settings, ShortcutAction, ShortcutsState, TapHoldTimings, Unit, Verdict,
+    Recording, Settings, ShortcutAction, ShortcutsState, TapHoldTimings, Unit, Verdict,
 };
 
 /// Set in the child's environment: run the window.
@@ -453,6 +453,29 @@ impl Window {
         self.wait_closed();
     }
 
+    /// Records a macro's steps (#69): kanata, running, stops while the keys are read, the note that says so is named for a
+    /// screen reader, and kanata runs again when the recording ends.
+    fn record_macro(&mut self) {
+        const KEY_ESCAPE: i32 = 0x0100_0000;
+        self.open_panel();
+        self.choose_kind("Macro");
+        self.press("macroRecord");
+        self.until("the recording", |e| {
+            matches!(e, Event::Recording(Recording::On)).then_some(())
+        });
+        self.settle();
+        self.named("the macro panel recording");
+        self.press("macroRecord");
+        self.until("the recording's end", |e| {
+            matches!(e, Event::Recording(Recording::Off)).then_some(())
+        });
+        self.state("kanata running after the recording", |s| {
+            s.unit == Unit::Running && matches!(s.link, Link::Connected { .. })
+        });
+        assert!(self.app.press_key(KEY_ESCAPE));
+        self.wait_closed();
+    }
+
     /// Opens the panel on a one-shot (#34), whose fields are all named for a screen reader, and leaves it with Esc.
     fn look_at_one_shot(&mut self) {
         const KEY_ESCAPE: i32 = 0x0100_0000;
@@ -496,6 +519,75 @@ impl Window {
         self.wait_closed();
         // a mouse button needs nothing more, so it is set
         self.edit_key("MouseButton");
+    }
+
+    /// Adds a chord (#43) with the keyboard alone: its first two keys picked by Enter on a key and on the one right of it,
+    /// then its action set in the panel; the chord's row in the list and the panel are named for a screen reader.
+    fn add_chord(&mut self) {
+        const KEY_TAB: i32 = 0x0100_0001;
+        const KEY_RETURN: i32 = 0x0100_0004;
+        const KEY_RIGHT: i32 = 0x0100_0014;
+        self.press("addChord");
+        self.named("the chord's keys being picked");
+        for _ in 0..200 {
+            if self.app.focused() == "keycap" {
+                break;
+            }
+            assert!(self.app.press_key(KEY_TAB), "the window takes no key");
+            self.settle();
+        }
+        assert_eq!(self.app.focused(), "keycap", "Tab reaches no key");
+        assert!(self.app.press_key(KEY_RETURN));
+        self.settle();
+        assert!(self.app.press_key(KEY_RIGHT));
+        self.settle();
+        assert!(self.app.press_key(KEY_RETURN));
+        self.settle();
+        assert!(!self.app.shown("keyPanel"), "a picked key opens the panel");
+        self.press("chordPickDone");
+        assert!(self.app.shown("keyPanel"), "the chord's keys open no panel");
+        self.named("the chord panel");
+        self.choose_kind("Disable");
+        self.press("keyEditApply");
+        self.wait_closed();
+        self.until("the chord", |e| {
+            matches!(e, Event::Keyboard(view) if !view.chords.is_empty()).then_some(())
+        });
+        self.settle();
+        self.named("the chords' list");
+    }
+
+    /// Adds a leader sequence (#70) with the keyboard alone: one key picked by Enter, then its action set in the panel;
+    /// the sequence's row and the warning that no key is the leader key are named for a screen reader.
+    fn add_sequence(&mut self) {
+        const KEY_TAB: i32 = 0x0100_0001;
+        const KEY_RETURN: i32 = 0x0100_0004;
+        self.press("addSequence");
+        self.named("the sequence's keys being picked");
+        for _ in 0..200 {
+            if self.app.focused() == "keycap" {
+                break;
+            }
+            assert!(self.app.press_key(KEY_TAB), "the window takes no key");
+            self.settle();
+        }
+        assert_eq!(self.app.focused(), "keycap", "Tab reaches no key");
+        assert!(self.app.press_key(KEY_RETURN));
+        self.settle();
+        self.press("chordPickDone");
+        assert!(
+            self.app.shown("keyPanel"),
+            "the sequence's keys open no panel"
+        );
+        self.named("the sequence panel");
+        self.choose_kind("Disable");
+        self.press("keyEditApply");
+        self.wait_closed();
+        self.until("the sequence", |e| {
+            matches!(e, Event::Keyboard(view) if !view.sequences.is_empty()).then_some(())
+        });
+        self.settle();
+        self.named("the sequences' list");
     }
 
     /// The templates (#36): the dialog the action opens lists each one with its line, and a choice makes the preset, shown on
@@ -579,9 +671,17 @@ fn changes(window: &mut Window) {
     window.look_at_tap_hold();
     window.look_at_tap_hold();
     window.look_at_macro();
+    window.record_macro();
     window.look_at_one_shot();
     window.look_at_tap_dance_and_caps_word();
     window.look_at_unicode_and_mouse();
+    window.add_chord();
+    window.add_sequence();
+    // The chord and sequence already made the preset dirty. Start the key test from a clean preset.
+    window.press("discardChanges");
+    window.until("the original preset", |e| {
+        matches!(e, Event::Changes(c) if c.editable && !c.unapplied).then_some(())
+    });
     window.edit_key("Disable");
     window.until("the unapplied change", |e| {
         matches!(e, Event::Changes(c) if c.offers_apply()).then_some(())

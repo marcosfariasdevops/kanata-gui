@@ -463,6 +463,52 @@ Kirigami.FormLayout {
         Kirigami.FormData.label: form.editor.labelSteps
         Kirigami.FormData.labelAlignment: Qt.AlignTop
 
+        // records the keys typed as steps (#69, ADR 0039): kanata stops meanwhile; the recording ends where the
+        // focus leaves the button, on Esc or when it is clicked again
+        Controls.Button {
+            readonly property bool active: form.editor.recording || form.editor.recordPausing
+
+            objectName: "macroRecord"
+            text: active ? form.editor.stopRecordText : form.editor.recordText
+            icon.name: active ? "media-playback-stop" : "media-record"
+            checkable: true
+            checked: active
+            enabled: form.editor.opened && (active || !form.editor.macroFull)
+            onClicked: form.editor.record(!active)
+            onActiveFocusChanged: {
+                if (!activeFocus && active) {
+                    form.editor.record(false);
+                }
+            }
+            Keys.onPressed: event => {
+                if (!form.editor.recording) {
+                    return;
+                }
+                event.accepted = true;
+                if (event.key === Qt.Key_Escape) {
+                    form.editor.record(false);
+                } else if (!event.isAutoRepeat) {
+                    form.editor.recordPress(event.nativeScanCode);
+                }
+            }
+            Keys.onReleased: event => {
+                if (!form.editor.recording) {
+                    return;
+                }
+                event.accepted = true;
+                if (!event.isAutoRepeat) {
+                    form.editor.recordRelease(event.nativeScanCode);
+                }
+            }
+        }
+
+        Controls.Label {
+            Layout.fillWidth: true
+            visible: form.editor.macroKind && (form.editor.recording || form.editor.recordPausing)
+            text: form.editor.recording ? form.editor.recordingNote : form.editor.recordPausingText
+            wrapMode: Text.Wrap
+        }
+
         Controls.Label {
             visible: form.editor.stepCount === 0
             text: form.editor.noSteps
